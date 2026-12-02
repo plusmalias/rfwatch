@@ -104,9 +104,11 @@ dependencies {
     // Biometric app lock.
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // Offline-first vector maps. MapLibre renders user-imported MBTiles with no network.
-    implementation("org.maplibre.gl:android-sdk:11.5.2")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Offline-first maps via osmdroid (offline flavor strips INTERNET and stays strictly offline).
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
+    implementation("androidx.annotation:annotation:1.8.2")
+    implementation("androidx.fragment:fragment:1.8.2")
+    implementation("com.squareup.okio:okio:3.6.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test:1.9.24")

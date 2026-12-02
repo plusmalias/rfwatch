@@ -42,6 +42,10 @@ interface ObservationDao {
     suspend fun geoAccuraciesSince(since: Long): List<Double>
     @Query("SELECT * FROM observations WHERE lat IS NOT NULL AND lon IS NOT NULL ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
     suspend fun recentGeoTrack(limit: Int): List<ObservationEntity>
+    @Query("SELECT * FROM observations WHERE lat IS NOT NULL AND lon IS NOT NULL AND timestampMs >= :since ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
+    suspend fun geoSince(since: Long, limit: Int = 8_000): List<ObservationEntity>
+    @Query("SELECT * FROM observations ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
+    suspend fun recentAll(limit: Int = 10_000): List<ObservationEntity>
     @Query("SELECT COUNT(*) FROM observations WHERE sessionId = :sessionId")
     suspend fun countForSession(sessionId: Long): Int
     @Query("DELETE FROM observations WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int

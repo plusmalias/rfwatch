@@ -92,6 +92,16 @@ data class LiveContact(
     val kind: com.rfwatch.core.id.DeviceKind = com.rfwatch.core.id.DeviceKind.UNKNOWN,
     /** Model decoded from the payload ("AirPods Pro (2nd gen)"), when known. */
     val model: String? = null,
+    /** BLE physical layer ("LE 1M", "LE 2M", "LE Coded", "LE Ext") or Wi-Fi band. */
+    val phy: String = "LE 1M",
+    /** Calibrated 1 m TX power (dBm) from iBeacon / AltBeacon / Eddystone / AD 0x0A, when present. */
+    val txPower1m: Int? = null,
+    /** Raw BLE advertising bytes (uppercase hex) for on-demand Advert Inspector. */
+    val rawAdvHex: String? = null,
+    /** Live merged Drone Remote ID telemetry (ASTM F3411, French Drone ID, or DJI DroneID). */
+    val remoteId: com.rfwatch.core.id.RemoteIdInfo? = null,
+    /** Short evidence/telemetry summary for Radar Selected Target Card. */
+    val detail: String = "",
 )
 
 /** A drone heard via Remote ID / DJI DroneID, with everything it has broadcast so far. */
@@ -192,6 +202,146 @@ class RfWatchRepository(
     private val trackerAlertGate = TrackerAlertGate()
     private val fixHolder = LocationFixHolder()
 
+    /** Hunt-ported live engines: compass shadow radar, GPS hearing locator, BLE cadence/flood & kit correlator, walk track. */
+    val radarTracker = com.rfwatch.core.df.RadarTracker()
+    val locateTracker = com.rfwatch.core.df.LocateTracker()
+    val cadenceAnalyzer = com.rfwatch.core.detect.BleCadenceAnalyzer()
+    private val kitCorrelator = com.rfwatch.core.detect.SurveillanceKitCorrelator()
+    private val walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
+    private val _walkTrack = MutableStateFlow<List<List<com.rfwatch.core.map.GeoLocation>>>(emptyList())
+    val walkTrack: StateFlow<List<List<com.rfwatch.core.map.GeoLocation>>> = _walkTrack.asStateFlow()
+    private val liveRemoteIds = java.util.concurrent.ConcurrentHashMap<String, com.rfwatch.core.id.RemoteIdInfo>()
+    private val lastKitAlertMs = HashMap<String, Long>()
+
+    fun cadenceText(addr: String): String? = cadenceAnalyzer.cadenceText(addr, System.currentTimeMillis())
+
+    /** Builds Hunt-grade [com.rfwatch.core.map.MapItem] captures (with 2D trilateration + spatial PCA) from Room history. */
+    suspend fun buildMapItems(sinceMs: Long): List<com.rfwatch.core.map.MapItem> {
+        val devices = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); deviceCache.values.toList() }
+        val obs = database.observationDao().geoSince(sinceMs, 8_000)
+        val byDev = obs.groupBy { it.deviceId }
+        val out = ArrayList<com.rfwatch.core.map.MapItem>(devices.size)
+        for (d in devices) {
+            if (d.lastSeenMs < sinceMs) continue
+            val devObs = byDev[d.id].orEmpty()
+            val live = liveContacts[d.id]
+            val rid = live?.remoteId ?: liveRemoteIds[d.id]
+            val hasExactRid = rid?.lat != null && rid.lon != null
+            if (devObs.isEmpty() && d.observedLat == null && !hasExactRid) continue
+            val layer = if (d.band == Band.WIFI.name) com.rfwatch.core.map.Layer.WIFI else com.rfwatch.core.map.Layer.BLE
+            val label = d.nickname?.takeIf { it.isNotBlank() }
+                ?: d.displayName?.takeIf { it.isNotBlank() && it != d.id }
+                ?: d.model?.let { m -> d.brand?.takeIf { !m.contains(it, ignoreCase = true) }?.let { "$it $m" } ?: m }
+                ?: d.brand?.let { "$it device" }
+                ?: if (layer == com.rfwatch.core.map.Layer.WIFI) "(hidden network)" else "Unknown Bluetooth device"
+            val kind = mapKindOf(d, live)
+            val group = if (layer == com.rfwatch.core.map.Layer.BLE) mapBleGroupOf(d, kind) else ""
+            val advStr = buildList {
+                live?.txPower1m?.let { add("tx:$it") }
+                d.wifiSecurity?.takeIf { it.isNotBlank() }?.let { add(it) }
+                d.wifiBand?.takeIf { it.isNotBlank() }?.let { add(it) }
+                if (live?.phy?.isNotEmpty() == true && live.phy != "LE 1M") add(live.phy)
+            }.joinToString(" · ")
+            val detail = live?.detail?.takeIf { it.isNotBlank() }
+                ?: d.category?.takeIf { it.isNotBlank() }
+                ?: ""
+            var item: com.rfwatch.core.map.MapItem? = null
+            // Feed oldest-to-newest observations through Hunt's MapAgg.merge for 2D Gauss-Newton trilateration!
+            for (o in devObs.asReversed()) {
+                val lat = o.lat ?: continue; val lon = o.lon ?: continue
+                item = com.rfwatch.core.map.MapAgg.merge(
+                    item, layer, d.id, label, kind, d.brand, detail,
+                    o.rssi, lat, lon, o.timestampMs / 1000.0,
+                    accM = o.gpsAccuracyM ?: 15.0,
+                    group = group,
+                    adv = advStr,
+                    exactLat = rid?.lat ?: 0.0, exactLon = rid?.lon ?: 0.0,
+                )
+            }
+            if (item == null) {
+                val lat = rid?.lat ?: d.observedLat ?: continue
+                val lon = rid?.lon ?: d.observedLon ?: continue
+                item = com.rfwatch.core.map.MapAgg.merge(
+                    null, layer, d.id, label, kind, d.brand, detail,
+                    d.lastRssi, lat, lon, d.lastSeenMs / 1000.0,
+                    accM = d.observedAccuracyM ?: 15.0,
+                    group = group,
+                    adv = advStr,
+                    exactLat = rid?.lat ?: 0.0, exactLon = rid?.lon ?: 0.0,
+                )
+            }
+            out += item
+        }
+        return out
+    }
+
+    private fun mapKindOf(d: DeviceEntity, live: LiveContact?): String {
+        if (live?.remoteId != null || d.kind == com.rfwatch.core.id.DeviceKind.DRONE.name) {
+            return if (d.band == Band.WIFI.name) "drone_wifi" else "remote_id"
+        }
+        val cat = d.category.orEmpty().lowercase()
+        val k = runCatching { com.rfwatch.core.id.DeviceKind.valueOf(d.kind ?: "") }.getOrDefault(com.rfwatch.core.id.DeviceKind.UNKNOWN)
+        return when {
+            d.classification == "TRACKER" && "owner nearby" !in cat -> "tracker"
+            k == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT || "axon" in cat || "taser" in cat || "law-enforcement" in cat -> "police"
+            k == com.rfwatch.core.id.DeviceKind.MILITARY -> "military"
+            k == com.rfwatch.core.id.DeviceKind.SURVEILLANCE_HUB -> "surveillance_hub"
+            "fire & rescue" in cat || "fire_rescue" in cat -> "fire_rescue"
+            "ambulance" in cat || "ems" in cat -> "ambulance"
+            k == com.rfwatch.core.id.DeviceKind.EMERGENCY -> "public_safety"
+            k == com.rfwatch.core.id.DeviceKind.ATTACK_TOOL -> "hacking"
+            "licence-plate" in cat || "alpr" in cat -> "alpr"
+            "camera glasses" in cat -> "camera_glasses"
+            k == com.rfwatch.core.id.DeviceKind.CAMERA_IOT -> "camera"
+            k == com.rfwatch.core.id.DeviceKind.FLEET -> "fleet"
+            k == com.rfwatch.core.id.DeviceKind.TRACKER && "owner nearby" !in cat -> "tracker"
+            else -> if (d.band == Band.WIFI.name) "ap" else "other"
+        }
+    }
+
+    private fun mapBleGroupOf(d: DeviceEntity, mapKind: String): String {
+        val k = runCatching { com.rfwatch.core.id.DeviceKind.valueOf(d.kind ?: "") }.getOrDefault(com.rfwatch.core.id.DeviceKind.UNKNOWN)
+        return when (mapKind) {
+            "remote_id", "drone_ble" -> com.rfwatch.core.detect.Category.DRONES.title
+            "police" -> com.rfwatch.core.detect.Category.POLICE.title
+            "fire_rescue" -> com.rfwatch.core.detect.Category.FIRE_RESCUE.title
+            "ambulance" -> com.rfwatch.core.detect.Category.AMBULANCE.title
+            "military" -> com.rfwatch.core.detect.Category.MILITARY.title
+            "surveillance_hub" -> com.rfwatch.core.detect.Category.SURVEILLANCE_HUB.title
+            "public_safety" -> com.rfwatch.core.detect.Category.EMERGENCY.title
+            "hacking" -> com.rfwatch.core.detect.Category.HACKING.title
+            "alpr" -> com.rfwatch.core.detect.Category.PLATE_READERS.title
+            "camera_glasses" -> com.rfwatch.core.detect.Category.GLASSES.title
+            "camera" -> com.rfwatch.core.detect.Category.CAMERAS.title
+            "fleet" -> com.rfwatch.core.detect.Category.FLEET.title
+            "tracker" -> com.rfwatch.core.detect.Category.TRACKERS.title
+            else -> when (k) {
+                com.rfwatch.core.id.DeviceKind.PHONE -> com.rfwatch.core.detect.Category.PHONES.title
+                com.rfwatch.core.id.DeviceKind.COMPUTER -> com.rfwatch.core.detect.Category.COMPUTERS.title
+                com.rfwatch.core.id.DeviceKind.AUDIO -> com.rfwatch.core.detect.Category.AUDIO.title
+                com.rfwatch.core.id.DeviceKind.WEARABLE -> com.rfwatch.core.detect.Category.WEARABLES.title
+                com.rfwatch.core.id.DeviceKind.HEALTH -> com.rfwatch.core.detect.Category.MEDICAL.title
+                com.rfwatch.core.id.DeviceKind.TV_MEDIA -> com.rfwatch.core.detect.Category.TV.title
+                com.rfwatch.core.id.DeviceKind.SMART_HOME -> com.rfwatch.core.detect.Category.SMART_HOME.title
+                com.rfwatch.core.id.DeviceKind.LOCK -> com.rfwatch.core.detect.Category.LOCKS.title
+                com.rfwatch.core.id.DeviceKind.VEHICLE -> com.rfwatch.core.detect.Category.VEHICLES.title
+                com.rfwatch.core.id.DeviceKind.MARINE -> com.rfwatch.core.detect.Category.MARINE.title
+                com.rfwatch.core.id.DeviceKind.AGRICULTURE -> com.rfwatch.core.detect.Category.AGRICULTURE.title
+                com.rfwatch.core.id.DeviceKind.ENVIRONMENT -> com.rfwatch.core.detect.Category.ENVIRONMENT.title
+                com.rfwatch.core.id.DeviceKind.INFRASTRUCTURE -> com.rfwatch.core.detect.Category.INFRASTRUCTURE.title
+                com.rfwatch.core.id.DeviceKind.ENERGY -> com.rfwatch.core.detect.Category.ENERGY.title
+                com.rfwatch.core.id.DeviceKind.TOOL -> com.rfwatch.core.detect.Category.TOOLS.title
+                com.rfwatch.core.id.DeviceKind.RETAIL_POS -> com.rfwatch.core.detect.Category.RETAIL.title
+                com.rfwatch.core.id.DeviceKind.INPUT -> com.rfwatch.core.detect.Category.INPUT.title
+                com.rfwatch.core.id.DeviceKind.BEACON -> com.rfwatch.core.detect.Category.BEACONS.title
+                com.rfwatch.core.id.DeviceKind.HOTSPOT -> com.rfwatch.core.detect.Category.HOTSPOTS.title
+                com.rfwatch.core.id.DeviceKind.NETWORK -> com.rfwatch.core.detect.Category.ROUTERS.title
+                else -> if (!d.displayName.isNullOrBlank() || !d.model.isNullOrBlank()) com.rfwatch.core.detect.Category.NAMED.title
+                else com.rfwatch.core.detect.Category.UNNAMED.title
+            }
+        }
+    }
+
     private val _heading = MutableStateFlow(Heading(null, HeadingSource.NONE, SensorAccuracy.UNRELIABLE))
     val heading: StateFlow<Heading> = _heading.asStateFlow()
 
@@ -209,7 +359,13 @@ class RfWatchRepository(
     private val roomLastSeenMs = HashMap<String, Long>()
     private var roomDirty = false
     /** Last parse per BLE address, reused while the advert payload is byte-identical. */
-    private class BleParse(val key: String, val match: TrackerMatch?, val fingerprint: com.rfwatch.core.id.Fingerprint)
+    private class BleParse(
+        val key: String,
+        val match: TrackerMatch?,
+        val fingerprint: com.rfwatch.core.id.Fingerprint,
+        val huntBle: com.rfwatch.core.id.Makers.BleId?,
+        val txPower1m: Int?,
+    )
     private val bleParseCache = HashMap<String, BleParse>()
     private val _room = MutableStateFlow<List<com.rfwatch.core.cs.SweepFinding>>(emptyList())
     val roomFindings: StateFlow<List<com.rfwatch.core.cs.SweepFinding>> = _room.asStateFlow()
@@ -813,11 +969,17 @@ class RfWatchRepository(
                 fixHolder.update(fix)
                 _userLocation.value = fix
                 headingProvider.updateFix(fix)
+                if (walkTrackBuilder.add(com.rfwatch.core.map.GeoLocation(fix.lat, fix.lon, fix.accuracyM), fix.timestampMs, gps = fix.provider != "network")) {
+                    _walkTrack.value = walkTrackBuilder.segments()
+                }
                 runCatching { onHomeFix(fix) }
             }
         }
         scope.launch {
-            headingProvider.headings().collect { _heading.value = it }
+            headingProvider.headings().collect { h ->
+                _heading.value = h
+                h.deg?.let { deg -> radarTracker.observeHeading(deg, System.currentTimeMillis()) }
+            }
         }
         scope.launch {
             scope.launch {
@@ -841,6 +1003,21 @@ class RfWatchRepository(
                 val adv = sighting.advertisement
                 healthBleCount.incrementAndGet(); healthBleAddrs.add(adv.address)
                 if (com.rfwatch.app.BuildConfig.DEBUG) { bleCallbacks++; bleAddrsWindow.add(adv.address) }
+                _heading.value.deg?.let { deg -> radarTracker.observe(adv.address, adv.rssi, deg, adv.timestampMs) }
+                val pubAddr = com.rfwatch.core.id.Vendors.maybePublic(adv.address)
+                // Feed raw unthrottled BLE adverts into Hunt's cadence/flood/Axon-burst analyzer.
+                runCatching {
+                    val cadenceFindings = cadenceAnalyzer.observe(adv.address, adv.timestampMs, adv.rssi, adv, sighting.deviceName ?: adv.localName, pubAddr)
+                    for (cf in cadenceFindings) {
+                        when (cf.kind) {
+                            "ble_spam" -> onCadenceBleSpam(cf.title, cf.detail, adv.timestampMs)
+                            "police_ble" -> {
+                                handleLawAction(lawTracker.onHit(adv.address, cf.title, Threat.PRIORITY, adv.rssi, adv.timestampMs), "axon")
+                                observeKitFinding(cf, adv.timestampMs)
+                            }
+                        }
+                    }
+                }
                 // Most adverts repeat byte-for-byte; reuse the parse/fingerprint/details from the
                 // last identical advert of this address and only rebuild when the payload changes.
                 val parseKey = "${sighting.rawAdvertisingHex}|${sighting.deviceName}|${sighting.connectable}|${sighting.legacyAdvertisement}"
@@ -857,59 +1034,99 @@ class RfWatchRepository(
                 com.rfwatch.core.cs.BleSpamDetector.popupType(adv)?.let { type ->
                     bleSpam.onPopupAdvert(adv.address, type, adv.rssi, adv.timestampMs)?.let { onBleSpam(it, adv.timestampMs) }
                 }
+                var mergedRid: com.rfwatch.core.id.RemoteIdInfo? = liveRemoteIds[adv.address]
                 adv.serviceData16[com.rfwatch.core.id.RemoteIdParser.BLE_SERVICE_UUID]
                     ?.let { com.rfwatch.core.id.RemoteIdParser.parseBleServiceData(it) }
-                    ?.let { onDrone(adv.address, it, adv.rssi, adv.timestampMs, "Bluetooth Remote ID") }
+                    ?.let { parsed ->
+                        mergedRid = mergedRid?.merge(parsed) ?: parsed
+                        liveRemoteIds[adv.address] = mergedRid!!
+                        onDrone(adv.address, mergedRid!!, adv.rssi, adv.timestampMs, "Bluetooth Remote ID")
+                    }
                 if (cachedParse != null) {
                     // Unchanged payload: previous radioDetails stay on the row (null = keep).
-                    onDevice(adv.address, Band.BLE, sighting.deviceName ?: cachedParse.fingerprint.name, adv.rssi, adv.timestampMs, facts, match, null, cachedParse.fingerprint)
+                    onDevice(
+                        adv.address, Band.BLE, sighting.deviceName ?: cachedParse.fingerprint.name,
+                        adv.rssi, adv.timestampMs, facts, match, null, cachedParse.fingerprint,
+                        huntBle = cachedParse.huntBle, phy = sighting.phy, txPower1m = cachedParse.txPower1m,
+                        rawAdvHex = sighting.rawAdvertisingHex, remoteId = mergedRid,
+                    )
                     return@collect
                 }
-                val addressType = runCatching {
-                    val firstOctet = adv.address.substringBefore(':').toInt(16)
-                    if ((firstOctet and 0x02) != 0) "Locally administered address (may be private/rotating)" else "Globally administered address"
-                }.getOrDefault("Address type unavailable")
+                val addressType = com.rfwatch.core.id.AdvDecoder.classifyAddress(adv.address)
                 val manufacturerData = adv.manufacturerData.toSortedMap().map { (companyId, bytes) ->
                     "0x${companyId.toString(16).uppercase().padStart(4, '0')}=${com.rfwatch.core.math.Hex.upper(bytes)}"
                 }
                 val fingerprint = com.rfwatch.core.id.BleFingerprinter.fingerprint(adv, sighting.deviceName)
-                bleParseCache[adv.address] = BleParse(parseKey, match, fingerprint)
+                val huntBle = runCatching { com.rfwatch.core.id.Makers.ble(adv, adv.address, sighting.deviceName ?: fingerprint.name, pubAddr) }.getOrNull()
+                val txPower1m = com.rfwatch.core.id.AdvDecoder.calibratedTxPower1m(adv)
+                bleParseCache[adv.address] = BleParse(parseKey, match, fingerprint, huntBle, txPower1m)
                 val radioDetails = buildList {
                     add("BLE address ${adv.address}")
                     add(addressType)
                     add("Advertised name ${sighting.deviceName ?: "none"}")
+                    huntBle?.takeIf { it.detail.isNotBlank() }?.let { add("Database match: ${it.label} (${it.detail})") }
                     add("Identification evidence: ${fingerprint.evidence}")
+                    txPower1m?.let { add("Calibrated TX @ 1 m: $it dBm") }
                     add("Manufacturer data ${manufacturerData.ifEmpty { listOf("none") }.joinToString(", ")}")
                     add("16-bit service IDs ${adv.serviceUuids16.sorted().joinToString(", ") { "0x${it.toString(16).uppercase().padStart(4, '0')}" }.ifEmpty { "none" }}")
                     add("All service UUIDs ${sighting.serviceUuids.joinToString(", ").ifEmpty { "none" }}")
                     add("Service-data UUIDs ${sighting.serviceDataUuids.joinToString(", ").ifEmpty { "none" }}")
-                    add("${if (sighting.connectable) "Connectable" else "Not connectable"} · ${if (sighting.legacyAdvertisement) "legacy" else "extended"} advertisement · ${sighting.payloadLength} bytes")
+                    add("${if (sighting.connectable) "Connectable" else "Not connectable"} · ${sighting.phy} · ${if (sighting.legacyAdvertisement) "legacy" else "extended"} · ${sighting.payloadLength} bytes")
                     add("Raw advertisement hex: ${sighting.rawAdvertisingHex}")
                 }.joinToString(" · ")
-                onDevice(adv.address, Band.BLE, sighting.deviceName ?: fingerprint.name, adv.rssi, adv.timestampMs, facts, match, radioDetails, fingerprint)
+                onDevice(
+                    adv.address, Band.BLE, sighting.deviceName ?: fingerprint.name, adv.rssi, adv.timestampMs,
+                    facts, match, radioDetails, fingerprint,
+                    huntBle = huntBle, phy = sighting.phy, txPower1m = txPower1m,
+                    rawAdvHex = sighting.rawAdvertisingHex, remoteId = mergedRid,
+                )
             }
         }
         scope.launch {
             wifiScanner.scans().collect { list ->
-                if (list.isNotEmpty()) _scanHealth.value = _scanHealth.value.copy(lastWifiScanMs = System.currentTimeMillis())
+                val nowMs = System.currentTimeMillis()
+                if (list.isNotEmpty()) {
+                    _scanHealth.value = _scanHealth.value.copy(lastWifiScanMs = nowMs)
+                    val anchor = HashMap<String, Int>()
+                    list.forEach { s ->
+                        if (s.facts.rssi >= -82 && s.bssid.isNotEmpty()) anchor[s.bssid] = s.facts.rssi
+                    }
+                    locationProvider.updateWifiAnchor(anchor, nowMs)
+                }
                 list.forEach { s ->
+                    _heading.value.deg?.let { deg -> radarTracker.observe(s.bssid, s.facts.rssi, deg, s.timestampMs) }
                     evilTwin.observe(s.facts.ssid, s.bssid, com.rfwatch.core.id.WifiFingerprinter.security(s.capabilities).label, s.timestampMs)
                         ?.let { onEvilTwin(it, s.bssid, s.facts.rssi, s.timestampMs) }
                     s.pwnagotchi?.let { onAttackTool(s.bssid, "Pwnagotchi \"$it\" (beacon element 222)", "Wi-Fi beacon announces a Pwnagotchi peer", s.facts.rssi, s.timestampMs) }
+                    val mergedRid = s.remoteId?.let { parsed ->
+                        val next = liveRemoteIds[s.bssid]?.merge(parsed) ?: parsed
+                        liveRemoteIds[s.bssid] = next
+                        next
+                    } ?: liveRemoteIds[s.bssid]
                     when {
-                        s.remoteId != null -> onDrone(s.bssid, s.remoteId, s.facts.rssi, s.timestampMs, "Wi-Fi Remote ID")
+                        mergedRid != null -> onDrone(s.bssid, mergedRid, s.facts.rssi, s.timestampMs, "${mergedRid.protocol} (Wi-Fi)")
                         s.djiDroneId -> onDrone(s.bssid, com.rfwatch.core.id.RemoteIdInfo(description = s.facts.ssid), s.facts.rssi, s.timestampMs, "DJI DroneID beacon")
                     }
-                    val fingerprint = if (s.remoteId != null || s.djiDroneId)
-                        com.rfwatch.core.id.Fingerprint(com.rfwatch.core.id.DeviceKind.DRONE, "Drone" + (s.remoteId?.serial?.let { " · $it" } ?: ""), "drone beacon vendor element (Remote ID / DJI DroneID)")
+                    val huntWifi = runCatching { com.rfwatch.core.id.Makers.wifi(s.facts.ssid.orEmpty(), s.bssid) }.getOrNull()
+                    val fingerprint = if (mergedRid != null || s.djiDroneId)
+                        com.rfwatch.core.id.Fingerprint(
+                            com.rfwatch.core.id.DeviceKind.DRONE,
+                            mergedRid?.djiProductType ?: ("Drone" + (mergedRid?.serial?.let { " · $it" } ?: "")),
+                            mergedRid?.summary()?.ifBlank { "drone beacon vendor element (Remote ID / DJI DroneID)" }
+                                ?: "drone beacon vendor element (Remote ID / DJI DroneID)",
+                        )
                     else com.rfwatch.core.id.WifiFingerprinter.fingerprint(s.facts.ssid, s.bssid, s.ies)
+                    val wifiBandStr = com.rfwatch.core.id.WifiFingerprinter.band(s.frequencyMhz)
                     onDevice(
                         // Hidden SSID: a WPS device name ("Porch Cam") is the best name the beacon offers.
                         s.bssid, Band.WIFI, s.facts.ssid ?: fingerprint.name, s.facts.rssi, s.timestampMs, s.facts, null,
-                        radioDetails = "${s.radioDetails} · Identification evidence: ${fingerprint.evidence}",
+                        radioDetails = "${s.radioDetails}${huntWifi?.let { " · Database match: ${it.label} (${it.evidence})" } ?: ""} · Identification evidence: ${fingerprint.evidence}",
                         fingerprint = fingerprint,
                         wifiSecurity = com.rfwatch.core.id.WifiFingerprinter.security(s.capabilities).label,
-                        wifiBand = com.rfwatch.core.id.WifiFingerprinter.band(s.frequencyMhz),
+                        wifiBand = wifiBandStr,
+                        huntWifi = huntWifi,
+                        phy = wifiBandStr ?: "Wi-Fi",
+                        remoteId = mergedRid,
                     )
                 }
             }
@@ -956,20 +1173,33 @@ class RfWatchRepository(
         facts: DeviceFacts, match: TrackerMatch?, radioDetails: String? = null,
         fingerprint: com.rfwatch.core.id.Fingerprint? = null,
         wifiSecurity: String? = null, wifiBand: String? = null,
+        huntBle: com.rfwatch.core.id.Makers.BleId? = null,
+        huntWifi: com.rfwatch.core.id.Makers.WifiId? = null,
+        phy: String = if (band == Band.WIFI) wifiBand ?: "Wi-Fi" else "LE 1M",
+        txPower1m: Int? = null,
+        rawAdvHex: String? = null,
+        remoteId: com.rfwatch.core.id.RemoteIdInfo? = null,
     ) {
         val hits = ruleEngine.evaluate(facts)
-        val identity = DeviceIdentityClassifier.classify(band, facts, match, hits, fingerprint)
+        val identity = DeviceIdentityClassifier.classify(band, facts, match, hits, fingerprint, huntBle, huntWifi)
         val topThreat = hits.maxByOrNull { it.threat.ordinal }?.threat ?: Threat.INFO
+        val huntAlertKind = huntBle?.takeIf { it.grade == com.rfwatch.core.detect.FingerprintDb.Grade.ALERT || it.kind == "tracker" }?.kind
+            ?: huntWifi?.takeIf { it.grade == com.rfwatch.core.detect.FingerprintDb.Grade.ALERT }?.kind
+        val huntNotice = huntBle?.grade == com.rfwatch.core.detect.FingerprintDb.Grade.NOTICE ||
+            huntWifi?.grade == com.rfwatch.core.detect.FingerprintDb.Grade.NOTICE
         val classification = when {
-            match != null -> "TRACKER"
-            topThreat == Threat.PRIORITY -> "PRIORITY"
-            topThreat == Threat.NOTABLE -> "NOTABLE"
+            match != null || huntAlertKind == "tracker" -> "TRACKER"
+            topThreat == Threat.PRIORITY || huntAlertKind in setOf("police", "gunshot", "military", "surveillance_hub", "alpr", "camera_glasses", "drone_ble", "drone_wifi") -> "PRIORITY"
+            topThreat == Threat.NOTABLE || huntAlertKind in setOf("fire_rescue", "ambulance", "public_safety", "emergency_vehicle", "camera") || huntNotice -> "NOTABLE"
             else -> "UNKNOWN"
         }
 
         val fix = fixHolder.current?.takeIf {
             val age = System.currentTimeMillis() - it.timestampMs
             age in 0..MAX_FIX_AGE_MS && it.accuracyM <= MAX_FIX_ACCURACY_M
+        }
+        if (fix != null) {
+            locateTracker.observe(id, rssi, fix.lat, fix.lon, fix.accuracyM, ts)
         }
         val previous = deviceCache[id]
         // One stored observation per device per OBSERVATION_MIN_INTERVAL_MS keeps drive-by and
@@ -1053,6 +1283,11 @@ class RfWatchRepository(
         val prevContact = liveContacts[id]
         // Same rule as the stored row: a nameless BLE advert keeps the name already heard.
         val liveLabel = name?.takeIf { it.isNotBlank() } ?: prevContact?.label?.takeIf { band == Band.BLE } ?: id
+        val liveDetail = remoteId?.summary()?.takeIf { it.isNotBlank() }
+            ?: huntBle?.detail?.takeIf { it.isNotBlank() }
+            ?: huntWifi?.evidence?.takeIf { it.isNotBlank() }
+            ?: fingerprint?.evidence?.takeIf { it != "no identifying payload" && !it.startsWith("advert carries only flags") }
+            ?: prevContact?.detail.orEmpty()
         liveContacts[id] = (prevContact ?: LiveContact(id, band, liveLabel, classification)).copy(
             label = liveLabel, classification = classification,
             trackerType = match?.type, lastRssi = rssi, lastSeenMs = ts,
@@ -1060,8 +1295,51 @@ class RfWatchRepository(
             category = identity.category,
             kind = identity.kind,
             model = identity.model ?: prevContact?.model,
+            phy = phy.ifEmpty { prevContact?.phy ?: "LE 1M" },
+            txPower1m = txPower1m ?: prevContact?.txPower1m,
+            rawAdvHex = rawAdvHex?.takeIf { it.length >= (prevContact?.rawAdvHex?.length ?: 0) } ?: prevContact?.rawAdvHex,
+            remoteId = remoteId ?: prevContact?.remoteId,
+            detail = liveDetail,
         )
         contactsDirty = true
+
+        // Feed Hunt's 3,297-rule FingerprintDb ALERT matches into LawEncounterTracker & SurveillanceKitCorrelator!
+        if (!updated.isOwnDevice && !updated.isAllowlisted && huntAlertKind != null) {
+            val hLabel = huntBle?.label ?: huntWifi?.label ?: liveLabel
+            when (huntAlertKind) {
+                "police", "gunshot" -> {
+                    val ruleId = if (hLabel.contains("axon", true) || hLabel.contains("taser", true)) "axon" else "hunt_police"
+                    handleLawAction(lawTracker.onHit(id, hLabel, Threat.PRIORITY, rssi, ts), ruleId)
+                    observeKitFinding(
+                        com.rfwatch.core.detect.Finding(
+                            "ble-$huntAlertKind-$id",
+                            if (huntAlertKind == "gunshot") "gunshot_sensor" else "police_ble",
+                            hLabel, liveDetail, com.rfwatch.core.detect.Tier.LOUD, 0.85, 2440.0, rssi.toDouble(), ts / 1000.0, deviceId = id,
+                        ),
+                        ts,
+                    )
+                }
+                "alpr", "surveillance_hub", "emergency_vehicle", "public_safety" -> {
+                    val fKind = when (huntAlertKind) {
+                        "alpr" -> "alpr_camera"
+                        "surveillance_hub" -> "surveillance_hub"
+                        "emergency_vehicle" -> "emergency_vehicle"
+                        else -> "safety_ble"
+                    }
+                    observeKitFinding(
+                        com.rfwatch.core.detect.Finding(
+                            "ble-$huntAlertKind-$id", fKind, hLabel, liveDetail,
+                            com.rfwatch.core.detect.Tier.NOTIFY, 0.78, 2440.0, rssi.toDouble(), ts / 1000.0, deviceId = id,
+                        ),
+                        ts,
+                    )
+                }
+                "drone_ble", "drone_wifi" -> {
+                    onDrone(id, remoteId ?: com.rfwatch.core.id.RemoteIdInfo(description = listOfNotNull(hLabel, name).joinToString(" · ")),
+                        rssi, ts, "${if (band == Band.WIFI) "Wi-Fi" else "Bluetooth"} DB signature: $hLabel", loud = false)
+                }
+            }
+        }
 
         hits.firstOrNull { it.category == com.rfwatch.core.rules.RuleCategory.ATTACK_TOOLS }
             ?.let { hit -> onAttackTool(id, hit.label, "${hit.matchedOn} (rule ${hit.ruleId})", rssi, ts) }
@@ -1152,6 +1430,39 @@ class RfWatchRepository(
         database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.BLE_SPAM.name, timestampMs = ts, deviceId = null, message = detail))
         val fix = fixHolder.current
         database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "BLE_SPAM", timestampMs = ts, detail = detail, lat = fix?.lat, lon = fix?.lon))
+    }
+
+    private suspend fun onCadenceBleSpam(title: String, detail: String, ts: Long) {
+        if (ts - (lastKitAlertMs["ble_spam"] ?: 0L) < ALERT_DEBOUNCE_MS) return
+        lastKitAlertMs["ble_spam"] = ts
+        alertManager.raise(AlertType.BLE_SPAM, title, detail, null, 0.0)
+        database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.BLE_SPAM.name, timestampMs = ts, deviceId = null, message = "$title — $detail"))
+        val fix = fixHolder.current
+        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "BLE_SPAM", timestampMs = ts, detail = "$title — $detail", lat = fix?.lat, lon = fix?.lon))
+    }
+
+    private suspend fun observeKitFinding(f: com.rfwatch.core.detect.Finding, ts: Long) {
+        val kits = kitCorrelator.observe(f, ts / 1000.0)
+        for (kit in kits) {
+            if (ts - (lastKitAlertMs[kit.key] ?: 0L) < ALERT_DEBOUNCE_MS) continue
+            lastKitAlertMs[kit.key] = ts
+            if (kit.tier == com.rfwatch.core.detect.Tier.LOUD) {
+                alertManager.raise(AlertType.LAW_ENFORCEMENT_SIGNATURE, kit.title, kit.detail, null, kit.confidence)
+            }
+            database.alertDao().insert(
+                com.rfwatch.app.data.AlertEntity(
+                    type = AlertType.LAW_ENFORCEMENT_SIGNATURE.name, timestampMs = ts, deviceId = null,
+                    message = "${kit.title}: ${kit.detail}", confidence = kit.confidence,
+                )
+            )
+            val fix = fixHolder.current
+            database.eventDao().insert(
+                com.rfwatch.app.data.EventEntity(
+                    kind = "SURVEILLANCE_KIT", timestampMs = ts, detail = "${kit.title}: ${kit.detail}",
+                    lat = fix?.lat, lon = fix?.lon,
+                )
+            )
+        }
     }
 
     private suspend fun onEvilTwin(d: com.rfwatch.core.cs.EvilTwinDetection, bssid: String, rssi: Int, ts: Long) {
@@ -1291,6 +1602,9 @@ class RfWatchRepository(
             com.rfwatch.core.cs.AdvParser.fromRawAdvBytes(com.rfwatch.core.cs.AdvParser.hex(hex), d.id, d.lastRssi, d.lastSeenMs)
         }.getOrNull() ?: return null
         val fp = runCatching { com.rfwatch.core.id.BleFingerprinter.fingerprint(adv, d.displayName) }.getOrNull() ?: return null
+        val huntBle = runCatching {
+            com.rfwatch.core.id.Makers.ble(adv, d.id, d.displayName ?: fp.name, com.rfwatch.core.id.Vendors.maybePublic(d.id))
+        }.getOrNull()
         val unknown = com.rfwatch.core.id.DeviceKind.UNKNOWN
         val current = d.kind?.let { k -> runCatching { com.rfwatch.core.id.DeviceKind.valueOf(k) }.getOrNull() } ?: unknown
         var out = d
@@ -1300,6 +1614,21 @@ class RfWatchRepository(
             // Rule/tracker categories stay; only the generic placeholder is replaced.
             category = if (d.classification == "UNKNOWN" && (d.category == null || d.category == "Bluetooth device")) fp.kind.label else d.category,
         )
+        if (huntBle != null && huntBle.grade == com.rfwatch.core.detect.FingerprintDb.Grade.ALERT && current == unknown) {
+            val promotedKind = when (huntBle.kind) {
+                "police", "gunshot" -> com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT
+                "military" -> com.rfwatch.core.id.DeviceKind.MILITARY
+                "surveillance_hub" -> com.rfwatch.core.id.DeviceKind.SURVEILLANCE_HUB
+                "fire_rescue", "ambulance", "public_safety", "emergency_vehicle" -> com.rfwatch.core.id.DeviceKind.EMERGENCY
+                "drone_ble" -> com.rfwatch.core.id.DeviceKind.DRONE
+                "camera", "camera_glasses", "alpr" -> com.rfwatch.core.id.DeviceKind.CAMERA_IOT
+                "tracker" -> com.rfwatch.core.id.DeviceKind.TRACKER
+                else -> null
+            }
+            if (promotedKind != null) {
+                out = out.copy(kind = promotedKind.name, category = "${promotedKind.label} · ${huntBle.label}")
+            }
+        }
         val kindNow = if (current == unknown) fp.kind else current
         if (fp.model != null && fp.model != d.model && fp.kind == kindNow) out = out.copy(model = fp.model)
         if (out.brand == null && fp.brand != null) out = out.copy(brand = fp.brand)

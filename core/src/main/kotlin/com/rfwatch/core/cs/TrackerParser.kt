@@ -25,6 +25,10 @@ data class BleAdvertisement(
     val localName: String? = null,
     /** Every manufacturer-specific record in order (company, bytes) — a payload may hold several. */
     val manufacturerRecords: List<Pair<Int, ByteArray>> = emptyList(),
+    /** Advertised 128-bit service UUIDs (canonical lowercase hyphenated form, e.g. "0000180d-..."). */
+    val serviceUuids128: Set<String> = emptySet(),
+    /** 128-bit service UUID (lowercase hyphenated) → service data bytes. */
+    val serviceData128: Map<String, ByteArray> = emptyMap(),
 )
 
 enum class TrackerType {

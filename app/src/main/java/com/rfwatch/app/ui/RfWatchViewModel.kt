@@ -43,6 +43,11 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
     val scanHealth = repo.scanHealth
     val followers = repo.followers
     val homeStatus = repo.homeStatus
+    val walkTrack = repo.walkTrack
+    val radarTracker get() = repo.radarTracker
+    val locateTracker get() = repo.locateTracker
+    fun cadenceText(addr: String): String? = repo.cadenceText(addr)
+    suspend fun buildMapItems(sinceMs: Long): List<com.rfwatch.core.map.MapItem> = repo.buildMapItems(sinceMs)
 
     /** One-shot request from another screen (car sweep, radar) to open Hunt on a device. */
     val huntRequest = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)

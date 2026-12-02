@@ -54,7 +54,8 @@ data class DeviceListView(
 
 /** Kinds that make a device worth a look even without a rule hit. */
 private val THREAT_KINDS = setOf(
-    DeviceKind.TRACKER, DeviceKind.LAW_ENFORCEMENT, DeviceKind.ATTACK_TOOL, DeviceKind.DRONE, DeviceKind.FLEET,
+    DeviceKind.TRACKER, DeviceKind.LAW_ENFORCEMENT, DeviceKind.MILITARY, DeviceKind.SURVEILLANCE_HUB,
+    DeviceKind.ATTACK_TOOL, DeviceKind.DRONE, DeviceKind.FLEET,
 )
 private val THREAT_CLASSES = setOf("TRACKER", "PRIORITY", "NOTABLE")
 private const val NEW_WINDOW_MS = 24 * 60 * 60_000L

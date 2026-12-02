@@ -40,18 +40,82 @@ object WifiFingerprinter {
         return if (fp.brand != null) fp else fp.copy(brand = VendorDb.ouiVendor(bssid))
     }
 
+    private val GENERIC_WIFI_OUI_KINDS = setOf(
+        DeviceKind.NETWORK, DeviceKind.PHONE, DeviceKind.COMPUTER, DeviceKind.UNKNOWN,
+    )
+
     private fun classify(ssid: String?, bssid: String): Fingerprint {
         val firstOctet = bssid.substringBefore(':').toIntOrNull(16)
         val locallyAdministered = firstOctet?.let(VendorDb::isLocallyAdministered) ?: false
+        val ouiVendor = if (!locallyAdministered) VendorDb.ouiVendor(bssid) else null
         if (ssid != null) {
             if (ssid.startsWith("DIRECT-", ignoreCase = true)) {
-                val hint = NameHints.wifi(ssid.removeRange(0, 7), locallyAdministered)
+                val tail = ssid.removeRange(0, 7)
+                val hint = NameHints.wifi(tail, locallyAdministered)
+                val brand = BrandDb.match(name = tail)
+                val kind = hint?.kind?.takeIf { it != DeviceKind.HOTSPOT }
+                    ?: brand?.kind?.takeIf { it != DeviceKind.HOTSPOT && it != DeviceKind.UNKNOWN }
+                    ?: DeviceKind.SMART_HOME
+                val extra = brand?.product ?: hint?.evidence
                 return Fingerprint(
-                    hint?.kind?.takeIf { it != DeviceKind.HOTSPOT } ?: DeviceKind.SMART_HOME,
-                    "Wi-Fi Direct device", "Wi-Fi Direct SSID" + (hint?.let { " · ${it.evidence}" } ?: ""),
+                    kind,
+                    "Wi-Fi Direct" + (brand?.brand?.let { " · $it" } ?: " device"),
+                    "Wi-Fi Direct SSID" + (extra?.let { " · $it" } ?: ""),
+                    brand = brand?.brand,
                 )
             }
-            NameHints.wifi(ssid, locallyAdministered)?.let { return it }
+            NameHints.wifi(ssid, locallyAdministered)?.let { nh ->
+                // Enrich with BrandDb model/brand when available without weakening hotspot/drone/safe classification.
+                val bm = BrandDb.match(name = ssid)
+                return if (bm != null && (bm.kind == nh.kind || nh.kind == DeviceKind.SMART_HOME)) {
+                    val model = bm.product?.let { p -> if (p.contains(bm.brand, true)) p else "${bm.brand} $p" } ?: bm.brand
+                    nh.copy(model = nh.model ?: model, brand = nh.brand ?: bm.brand)
+                } else nh
+            }
+            // Specific brand/product SSIDs (safes, solar inverters, EV chargers, shopping centres, ISPs, retail gear).
+            BrandDb.match(name = ssid)?.let { bm ->
+                val model = bm.product?.let { p -> if (p.contains(bm.brand, true)) p else "${bm.brand} $p" } ?: bm.brand
+                if (bm.kind != DeviceKind.UNKNOWN) {
+                    return Fingerprint(
+                        kind = bm.kind,
+                        model = model,
+                        evidence = "SSID brand match: ${bm.via.label} ${bm.evidence}",
+                        brand = bm.brand,
+                    )
+                }
+            }
+        }
+        // Dedicated non-router hardware identified by IEEE OUI (safes, EFTPOS, ESL gateways, elevators, solar, signage, printers).
+        if (!locallyAdministered && bssid.isNotBlank()) {
+            val infoHit = com.rfwatch.core.detect.FingerprintDb.bundled.matchWifi(bssid, null)
+                .firstOrNull { it.fp.category == "identity" }
+            val brandByVendor = ouiVendor?.let { BrandDb.match(vendor = it) }
+            if (brandByVendor != null && brandByVendor.kind !in GENERIC_WIFI_OUI_KINDS) {
+                val model = infoHit?.fp?.label
+                    ?: brandByVendor.product?.let { p -> if (p.contains(brandByVendor.brand, true)) p else "${brandByVendor.brand} $p" }
+                    ?: brandByVendor.brand
+                return Fingerprint(
+                    kind = brandByVendor.kind,
+                    model = model,
+                    evidence = "Wi-Fi OUI: ${ouiVendor} (${brandByVendor.via.label})",
+                    brand = brandByVendor.brand,
+                )
+            }
+            val companyHint = ouiVendor?.let { NameHints.company(it) }
+            if (companyHint != null && companyHint.kind !in GENERIC_WIFI_OUI_KINDS) {
+                return companyHint.copy(
+                    model = infoHit?.fp?.label ?: "${ouiVendor} ${companyHint.kind.label}",
+                    brand = ouiVendor,
+                )
+            }
+            if (infoHit != null) {
+                return Fingerprint(
+                    kind = DeviceKind.NETWORK,
+                    model = infoHit.fp.label,
+                    evidence = "Wi-Fi OUI: ${infoHit.evidence}",
+                    brand = ouiVendor,
+                )
+            }
         }
         return Fingerprint(
             DeviceKind.NETWORK,

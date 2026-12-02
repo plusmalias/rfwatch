@@ -19,6 +19,15 @@ B	3F6718	AUDIO	Galaxy Bronze Buds Live
 B	42C519	AUDIO	Galaxy Red Buds Live
 B	AE073A	AUDIO	Galaxy Black & White Buds2
 B	011716	AUDIO	Galaxy Sleek Black Buds2
+B	980001	AUDIO	Galaxy Buds2 Pro (Graphite)
+B	980002	AUDIO	Galaxy Buds2 Pro (White)
+B	980003	AUDIO	Galaxy Buds2 Pro (Bora Purple)
+B	785301	AUDIO	Galaxy Buds FE (Graphite)
+B	785302	AUDIO	Galaxy Buds FE (White)
+B	A40101	AUDIO	Galaxy Buds3 (Silver)
+B	A40102	AUDIO	Galaxy Buds3 (White)
+B	A40201	AUDIO	Galaxy Buds3 Pro (Silver)
+B	A40202	AUDIO	Galaxy Buds3 Pro (White)
 W	1A	WEARABLE	Galaxy Fallback Watch
 W	01	WEARABLE	Galaxy White Watch4 Classic 44m
 W	02	WEARABLE	Galaxy Black Watch4 Classic 40m
@@ -49,3 +58,8 @@ W	1E	WEARABLE	Galaxy Black Watch6 Classic 43m
 W	20	WEARABLE	Galaxy Green Watch6 Classic 43m
 W	EC	WEARABLE	Galaxy Black Watch6 Golf Edition
 W	EF	WEARABLE	Galaxy Black Watch6 TB Edition
+W	21	WEARABLE	Galaxy Watch FE 40mm
+W	22	WEARABLE	Galaxy Watch7 40mm
+W	23	WEARABLE	Galaxy Watch7 44mm
+W	24	WEARABLE	Galaxy Watch Ultra 47mm
+W	25	WEARABLE	Galaxy Ring

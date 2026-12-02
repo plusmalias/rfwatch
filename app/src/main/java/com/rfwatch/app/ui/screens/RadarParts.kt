@@ -12,10 +12,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Construction
+import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flight
@@ -25,9 +30,13 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.LocalPolice
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
@@ -97,10 +106,16 @@ internal fun kindIcon(kind: DeviceKind): ImageVector = when (kind) {
     DeviceKind.DRONE -> Icons.Filled.Flight
     DeviceKind.LAW_ENFORCEMENT -> Icons.Filled.LocalPolice
     DeviceKind.EMERGENCY -> Icons.Filled.LocalHospital
+    DeviceKind.MILITARY -> Icons.Filled.Security
+    DeviceKind.SURVEILLANCE_HUB -> Icons.Filled.Videocam
     DeviceKind.ATTACK_TOOL -> Icons.Filled.Warning
     DeviceKind.CAMERA_IOT -> Icons.Filled.Videocam
     DeviceKind.FLEET -> Icons.Filled.LocalShipping
     DeviceKind.VEHICLE -> Icons.Filled.DirectionsCar
+    DeviceKind.MARINE -> Icons.Filled.DirectionsBoat
+    DeviceKind.AGRICULTURE -> Icons.Filled.Agriculture
+    DeviceKind.ENVIRONMENT -> Icons.Filled.Sensors
+    DeviceKind.INFRASTRUCTURE -> Icons.Filled.Construction
     DeviceKind.PHONE -> Icons.Filled.PhoneAndroid
     DeviceKind.COMPUTER -> Icons.Filled.Computer
     DeviceKind.AUDIO -> Icons.Filled.Headphones
@@ -109,6 +124,10 @@ internal fun kindIcon(kind: DeviceKind): ImageVector = when (kind) {
     DeviceKind.HEALTH -> Icons.Filled.Favorite
     DeviceKind.INPUT -> Icons.Filled.Keyboard
     DeviceKind.SMART_HOME -> Icons.Filled.Home
+    DeviceKind.LOCK -> Icons.Filled.Lock
+    DeviceKind.ENERGY -> Icons.Filled.Bolt
+    DeviceKind.TOOL -> Icons.Filled.Build
+    DeviceKind.RETAIL_POS -> Icons.Filled.Storefront
     DeviceKind.BEACON -> Icons.Filled.Campaign
     DeviceKind.HOTSPOT -> Icons.Filled.WifiTethering
     DeviceKind.NETWORK -> Icons.Filled.Router

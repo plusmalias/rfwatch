@@ -202,10 +202,20 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
         SettingsSection("Data")
         androidx.compose.material3.OutlinedButton(
+            onClick = {
+                val db = (context.applicationContext as RfWatchApp).container.database
+                scope.launch {
+                    val intent = com.rfwatch.app.export.EvidenceExporter.export(context, db, null)
+                    context.startActivity(intent)
+                }
+            },
+            modifier = Modifier.padding(top = 4.dp),
+        ) { Text("Export all data (JSON / CSV / KML)") }
+        androidx.compose.material3.OutlinedButton(
             onClick = { confirmWipe = true },
             border = androidx.compose.foundation.BorderStroke(1.dp, com.rfwatch.app.ui.theme.DangerRed),
             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = com.rfwatch.app.ui.theme.DangerRed),
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 8.dp),
         ) { Text("Wipe all data") }
 
         Text(

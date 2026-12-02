@@ -2,8 +2,10 @@ package com.rfwatch.app.repo
 
 import com.rfwatch.core.cs.TrackerMatch
 import com.rfwatch.core.cs.TrackerType
+import com.rfwatch.core.detect.FingerprintDb
 import com.rfwatch.core.id.DeviceKind
 import com.rfwatch.core.id.Fingerprint
+import com.rfwatch.core.id.Makers
 import com.rfwatch.core.model.Band
 import com.rfwatch.core.rules.DeviceFacts
 import com.rfwatch.core.rules.RuleCategory
@@ -19,28 +21,37 @@ internal data class DeviceIdentity(
 
 internal object DeviceIdentityClassifier {
     /**
-     * Rule hits (law enforcement, trackers, cameras, fleet) take precedence; otherwise the
+     * Rule hits + Hunt's 3,297-rule [FingerprintDb] ALERT hits take precedence; otherwise the
      * payload [fingerprint] from :core decides the kind. Brand prefers tracker/payload evidence
      * over the registered company / OUI.
      */
     fun classify(
         band: Band, facts: DeviceFacts, match: TrackerMatch?, hits: List<RuleHit>,
         fingerprint: Fingerprint? = null,
+        huntBle: Makers.BleId? = null,
+        huntWifi: Makers.WifiId? = null,
     ): DeviceIdentity {
         val taserHit = hits.any { it.ruleId == "taser" }
-        val axonHit = taserHit || hits.any { it.ruleId == "axon" }
+        val axonHit = taserHit || hits.any { it.ruleId == "axon" } ||
+            (huntBle?.kind == "police" && huntBle.label.contains("axon", ignoreCase = true))
         val lawHit = hits.firstOrNull { it.category == RuleCategory.LAW_ENFORCEMENT }
         val emergencyHit = hits.firstOrNull { it.category == RuleCategory.EMERGENCY_SERVICES }
         val toolHit = hits.firstOrNull { it.category == RuleCategory.ATTACK_TOOLS }
         val droneHit = hits.firstOrNull { it.category == RuleCategory.DRONE }
+        val huntKind = huntBle?.takeIf { it.grade == FingerprintDb.Grade.ALERT || it.kind == "tracker" }?.kind
+            ?: huntWifi?.takeIf { it.grade == FingerprintDb.Grade.ALERT }?.kind
+        val huntLabel = huntBle?.label ?: huntWifi?.label
         val brand = if (axonHit) "Axon" else match?.type?.brand() ?: fingerprint?.brand ?: serviceBrand(facts) ?: advertiserBrand(facts)
         val fpKind = fingerprint?.kind?.takeIf { it != DeviceKind.UNKNOWN }
         val kind = when {
-            axonHit || lawHit != null -> DeviceKind.LAW_ENFORCEMENT
+            axonHit || lawHit != null || huntKind in setOf("police", "gunshot") -> DeviceKind.LAW_ENFORCEMENT
+            huntKind == "military" -> DeviceKind.MILITARY
+            huntKind == "surveillance_hub" -> DeviceKind.SURVEILLANCE_HUB
+            huntKind in setOf("fire_rescue", "ambulance", "public_safety", "emergency_vehicle") -> DeviceKind.EMERGENCY
             toolHit != null -> DeviceKind.ATTACK_TOOL
-            match != null -> DeviceKind.TRACKER
-            droneHit != null -> DeviceKind.DRONE
-            hits.any { it.category == RuleCategory.CAMERA_IOT } -> DeviceKind.CAMERA_IOT
+            match != null || huntKind == "tracker" -> DeviceKind.TRACKER
+            droneHit != null || huntKind in setOf("drone_ble", "drone_wifi") -> DeviceKind.DRONE
+            hits.any { it.category == RuleCategory.CAMERA_IOT } || huntKind in setOf("camera", "camera_glasses", "alpr") -> DeviceKind.CAMERA_IOT
             hits.any { it.category == RuleCategory.FLEET } -> DeviceKind.FLEET
             emergencyHit != null -> DeviceKind.EMERGENCY
             fpKind != null -> fpKind
@@ -54,6 +65,18 @@ internal object DeviceIdentityClassifier {
             // distinguishable even when the payload names a model, so it is not a threat.
             match != null && match.state == com.rfwatch.core.cs.TrackerState.NEARBY -> "Bluetooth item tracker (owner nearby)"
             match != null -> "Bluetooth item tracker"
+            huntKind == "tracker" -> "Bluetooth item tracker · ${huntLabel ?: "Separated"}"
+            huntKind == "police" -> "Law-enforcement signature · ${huntLabel ?: "Police gear"}"
+            huntKind == "gunshot" -> "Gunshot sensor · ${huntLabel ?: "Acoustic sensor"}"
+            huntKind == "fire_rescue" -> "Fire & rescue · ${huntLabel ?: "Fire gear"}"
+            huntKind == "ambulance" -> "Ambulance & EMS · ${huntLabel ?: "Medical gear"}"
+            huntKind == "military" -> "Military & defence · ${huntLabel ?: "Defence gear"}"
+            huntKind == "surveillance_hub" -> "Surveillance hub · ${huntLabel ?: "Station / hub"}"
+            huntKind in setOf("public_safety", "emergency_vehicle") -> "Emergency services · ${huntLabel ?: "Public safety"}"
+            huntKind == "alpr" -> "Licence-plate camera · ${huntLabel ?: "ALPR"}"
+            huntKind == "camera_glasses" -> "Camera glasses · ${huntLabel ?: "Smart glasses"}"
+            huntKind == "camera" -> "Camera / IoT candidate · ${huntLabel ?: "Camera"}"
+            huntKind in setOf("drone_ble", "drone_wifi") -> "Drone signature · ${huntLabel ?: "Drone"}"
             droneHit != null -> "Drone signature · ${droneHit.label}"
             hits.any { it.category == RuleCategory.CAMERA_IOT } -> "Camera / IoT candidate"
             hits.any { it.category == RuleCategory.FLEET } -> "Fleet / vehicle signature"
@@ -65,7 +88,8 @@ internal object DeviceIdentityClassifier {
             band == Band.BLE -> "Bluetooth device"
             else -> "Radio device"
         }
-        return DeviceIdentity(brand, category, kind, fingerprint?.model)
+        val bestModel = fingerprint?.model ?: huntLabel?.takeIf { huntBle?.kind == "notice" || huntWifi?.kind == "notice" }
+        return DeviceIdentity(brand, category, kind, bestModel)
     }
 
     private fun TrackerType.brand(): String? = when (this) {

@@ -1,4 +1,4 @@
-# 16-bit UUID	type (S=SIG service, M=member/company)	name — source: Bluetooth SIG assigned numbers
+# 16-bit UUID	type (S=SIG service/SDO, M=member/company)	name — source: Bluetooth SIG assigned numbers
 1800	S	GAP
 1801	S	GATT
 1802	S	Immediate Alert
@@ -75,6 +75,12 @@
 185E	S	Voice Assistant
 185F	S	Generic Voice Assistant
 1860	S	Tire Pressure Monitoring System
+FC1A	M	Hitachi Industrial Equipment Systems Co.,Ltd.
+FC1B	M	InVue Security Products Inc
+FC1C	M	DS TAGS Group B.V.
+FC1D	M	BKS GmbH
+FC1E	M	Atomis Inc.
+FC1F	M	Eight Sleep Inc.
 FC20	M	PreStartGo Pty Ltd
 FC21	M	Plejd AB
 FC22	M	InPlay, Inc.
@@ -245,6 +251,7 @@ FCC8	M	Allthenticate, Inc.
 FCC9	M	SkyHawke Technologies
 FCCA	M	Cosmed s.r.l.
 FCCB	M	TOTO LTD.
+FCCC	S	Wi-Fi Easy Connect Specification
 FCCD	M	Marshall Group AB
 FCCE	M	Luna Health, Inc.
 FCCF	M	Google LLC
@@ -264,7 +271,7 @@ FCDC	M	Amazon.com Services, LLC
 FCDD	M	Mobilaris AB
 FCDE	M	ARCTOP, INC.
 FCDF	M	NIO USA, Inc.
-FCE0	M	Akciju sabiedriba \"SAF TEHNIKA\
+FCE0	M	Akciju sabiedriba \"SAF TEHNIKA\"
 FCE1	M	Sony Group Corporation
 FCE2	M	Baracoda Daily Healthtech
 FCE3	M	Smith & Nephew Medical Limited
@@ -376,7 +383,7 @@ FD4C	M	Adolf Wuerth GmbH & Co KG
 FD4D	M	70mai Co.,Ltd.
 FD4E	M	70mai Co.,Ltd.
 FD4F	M	SONITOR TECHNOLOGIES AS
-FD50	M	Hangzhou Tuya Information Technology Co., Ltd
+FD50	M	Hangzhou Tuya Information  Technology Co., Ltd
 FD51	M	UTC Fire and Security
 FD52	M	UTC Fire and Security
 FD53	M	PCI Private Limited
@@ -800,3 +807,19 @@ FEFC	M	Gimbal, Inc.
 FEFD	M	Gimbal, Inc.
 FEFE	M	GN Hearing A/S
 FEFF	M	GN Netcom
+FFEF	S	Wi-Fi Direct Specification
+FFF0	S	Public Key Open Credential (PKOC)
+FFF1	S	ICCE Digital Key
+FFF2	S	Aliro
+FFF3	S	FiRa Consortium
+FFF4	S	FiRa Consortium
+FFF5	S	Car Connectivity Consortium, LLC
+FFF6	S	Matter Profile ID
+FFF7	S	Zigbee Direct
+FFF8	S	Mopria Alliance BLE
+FFF9	S	FIDO2 secure client-to-authenticator transport
+FFFA	S	ASTM Remote ID
+FFFB	S	Direct Thread Commissioning
+FFFC	S	Wireless Power Transfer (WPT)
+FFFD	S	Universal Second Factor Authenticator
+FFFE	S	Wireless Power Transfer

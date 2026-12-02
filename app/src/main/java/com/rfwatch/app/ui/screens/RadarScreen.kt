@@ -1,200 +1,397 @@
 package com.rfwatch.app.ui.screens
 
-import com.rfwatch.app.ui.toRowInfo
-import kotlinx.coroutines.launch
-import androidx.compose.ui.draw.clip
-
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.horizontalScroll
-import com.rfwatch.app.ui.theme.OkGreen
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
+import com.rfwatch.app.ui.DeviceDest
+import com.rfwatch.app.ui.DeviceFilter
 import com.rfwatch.app.ui.RfWatchViewModel
-import com.rfwatch.app.ui.theme.DangerRed
-import com.rfwatch.app.ui.theme.RadarCyan
-import com.rfwatch.app.ui.theme.RadarPink
-import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.app.ui.StatusFilter
+import com.rfwatch.app.ui.TimeWindow
+import com.rfwatch.app.ui.friendlyName
+import com.rfwatch.app.ui.isThreat
+import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
-import com.rfwatch.app.ui.theme.ConsolePanelRaised
-import com.rfwatch.app.ui.theme.ConsoleMuted
+import com.rfwatch.app.ui.theme.ConsoleText
+import com.rfwatch.app.ui.theme.DangerRed
+import com.rfwatch.app.ui.theme.OkGreen
+import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.SignalBlue
-import com.rfwatch.app.data.DeviceEntity
-import com.rfwatch.app.repo.ScanSessionStatus
+import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.detect.Category
 import com.rfwatch.core.df.EstimateStatus
+import com.rfwatch.core.df.RadarTracker
+import com.rfwatch.core.id.DeviceKind
+import com.rfwatch.core.id.RemoteIdInfo
+import com.rfwatch.core.map.MapAgg
+import com.rfwatch.core.model.Band
 import kotlin.math.cos
-import kotlin.math.min
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.sin
-import java.util.Locale
+
+private val RadarRingsM = listOf(1.0, 4.0, 15.0, 50.0, 120.0)
+private val RadarRangesM = listOf(10.0, 25.0, 50.0, 100.0, 250.0)
+private const val RADAR_MIN_M = 0.3
+private val RadarClosedByDefault = setOf(Category.UNNAMED, Category.HIDDEN_NETS)
+private const val SWARM_MIN_M = 0.5
+private const val SWARM_MAX_M = 100.0
+private const val LAW_BANNER_KEEP_MS = 10 * 60_000L
+
+private fun radarRadiusOf(m: Double, maxM: Double): Float =
+    (ln(m.coerceIn(RADAR_MIN_M, maxM) / RADAR_MIN_M) / ln(maxM / RADAR_MIN_M)).toFloat()
+
+private fun swarmX(m: Double): Float =
+    (log10(m.coerceIn(SWARM_MIN_M, SWARM_MAX_M) / SWARM_MIN_M) / log10(SWARM_MAX_M / SWARM_MIN_M)).toFloat()
+
+private enum class DistQuality(val badge: String) {
+    EXACT("GPS"),
+    CALIBRATED("CAL"),
+    ESTIMATE("EST"),
+}
+
+private enum class BearingSource {
+    EXACT_GPS,
+    TRILATERATED,
+    COMPASS_SHADOW,
+}
+
+private data class HuntRadarTarget(
+    val id: String,
+    val label: String,
+    val category: Category,
+    val rssi: Int,
+    val distM: Double,
+    val distQuality: DistQuality,
+    val bearingDeg: Double?,
+    val bearingSource: BearingSource?,
+    val spreadDb: Int?,
+    val phy: String,
+    val vendor: String?,
+    val detail: String,
+    val isWifi: Boolean,
+    val txPower1m: Int?,
+    val rawAdvHex: String?,
+    val remoteId: RemoteIdInfo?,
+    val isMine: Boolean,
+    val contact: LiveContact,
+    val stored: DeviceEntity?,
+) {
+    val color: Color get() = categoryColor(category)
+    val threat: Boolean get() = category.threat
+}
 
 /**
- * Radar v2 (step 5). Heading-up: the display rotates with the device, so the top of the
- * scope is whatever direction the phone is pointing. Contacts with a confident estimate are
- * drawn at their true relative bearing and scaled distance with an uncertainty wedge;
- * contacts without one sit on the grey outer ring labelled "bearing unknown"; mobile
- * emitters show an approach/recede arrow. Below the scope, each contact lists its actions.
+ * Hunt-grade Tactical Radar HUD for RFWatch:
+ *  - Compact RFWatch scan-health console + REC session control + live Law/Followers banners.
+ *  - High-contrast dark phosphor scope with animated sweep cone, pulsing threat diamonds, and top-2 threat tags.
+ *  - Compass phones: true Heading-Up / North-Up bearings with live 30°-arc turn-coverage bezel.
+ *  - No-compass phones: Hunt's 8-sector updated-DB layout (dedicated `WI-FI / NETS` at 135° separate from
+ *    `PHONES / PC` at 180°, and 8 Threat sectors in Threats mode) with anti-collision spreading.
+ *  - Full updated-DB Category Picker sheet + one-tap BLE Advert / Drone Telemetry / GATT / Ring Inspector.
+ *  - Dark-glass Proximity Strip + collapsible category-grouped target list (threats first, closest-first).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val heading by vm.heading.collectAsState()
+    val headingState by vm.heading.collectAsState()
     val contacts by vm.contacts.collectAsState()
     val devices by vm.devices.collectAsState()
     val law by vm.lawEncounter.collectAsState()
-    // Keep discovery order stable. RSSI fluctuates per packet, so sorting on it makes targets jump.
-    val list = contacts.values.toList()
-    var selectedContactId by remember { mutableStateOf<String?>(null) }
-    var chartContactId by remember { mutableStateOf<String?>(null) }
-    var showAllNearby by remember { mutableStateOf(false) }
-    var sessionDialog by remember { mutableStateOf(false) }
-    // Contacts are kept for the whole session; "now" means heard within the last minute (Wi-Fi 2.5 min).
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5_000); nowMs = System.currentTimeMillis() } }
-    val trendTracker = remember { TrendTracker() }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("rfwatch_settings", android.content.Context.MODE_PRIVATE) }
-    var radarFilter by remember { mutableStateOf(prefs.getString("radar_filter", RADAR_FILTER_ALL) ?: RADAR_FILTER_ALL) }
-    val liveNow = list.filter { it.isLiveNow(maxOf(nowMs, System.currentTimeMillis() - 1_000)) }
-    val filtered = liveNow.filter { it.matchesRadarFilter(radarFilter) }
-    val trends = remember(contacts, nowMs) { trendTracker.update(liveNow, System.currentTimeMillis()) }
     val positions by vm.positions.collectAsState()
     val drones by vm.drones.collectAsState()
     val followers by vm.followers.collectAsState()
     val userLocation by vm.userLocation.collectAsState()
-    // Live contact, or (when opened from another screen) one rebuilt from the stored device.
-    val selectedContact = selectedContactId?.let { id -> contacts[id] ?: devices.firstOrNull { it.id == id }?.let { vm.contactFor(id) } }
-    val radarListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val health by vm.scanHealth.collectAsState()
+    val bleState by vm.bleScanState.collectAsState()
+    val session by vm.scanSession.collectAsState()
     val nav by vm.deviceNav.collectAsState()
+
+    var filter by rememberSaveable { mutableIntStateOf(1) } // 0 Threats, 1 Named, 2 All
+    var catFilterName by rememberSaveable { mutableStateOf<String?>(null) }
+    val catFilter = catFilterName?.let { n -> Category.entries.firstOrNull { it.name == n } }
+    var includeWifi by rememberSaveable { mutableStateOf(true) }
+    var northUp by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var chartContactId by remember { mutableStateOf<String?>(null) }
+    var inspectedId by remember { mutableStateOf<String?>(null) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var sessionDialog by remember { mutableStateOf(false) }
+    var confirmClearSession by remember { mutableStateOf(false) }
+    var zoom by rememberSaveable { mutableStateOf<Double?>(null) } // null = Auto
+    val openCats = remember { mutableStateMapOf<String, Boolean>() }
+
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2_000); nowMs = System.currentTimeMillis() } }
+
+    val trendTracker = remember { TrendTracker() }
+    val radarListState = rememberLazyListState()
+
     LaunchedEffect(nav) {
         val n = nav ?: return@LaunchedEffect
-        if (n.dest != com.rfwatch.app.ui.DeviceDest.LOCATE) return@LaunchedEffect
-        selectedContactId = n.deviceId
+        if (n.dest != DeviceDest.LOCATE) return@LaunchedEffect
+        selected = n.deviceId
         chartContactId = n.deviceId
-        // Bring the Locate panel into view: walk down until its keyed item is laid out.
-        // Consume only afterwards — clearing the request re-keys (cancels) this effect.
-        try {
-            androidx.compose.runtime.withFrameNanos { }
-            radarListState.scrollToItem(0)
-            for (step in 0 until 40) {
-                val hit = radarListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "locate-${n.deviceId}" }
-                if (hit != null) { radarListState.animateScrollToItem(hit.index); break }
-                radarListState.scrollToItem(radarListState.firstVisibleItemIndex + 1)
-                androidx.compose.runtime.withFrameNanos { }
-            }
-        } finally {
-            vm.consumeNav(n)
-        }
+        vm.consumeNav(n)
     }
-    val latestIds by androidx.compose.runtime.rememberUpdatedState(filtered.map { it.id })
-    LaunchedEffect(Unit) {
-        if (com.rfwatch.app.BuildConfig.DEBUG) { kotlinx.coroutines.delay(10_000); vm.logRadarReport(latestIds) }
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            vm.refreshPositions(latestIds)
-            kotlinx.coroutines.delay(5_000)
-        }
-    }
-    val facing = heading.deg ?: 0.0
-    val priorityCount = list.count { it.classification == "PRIORITY" || it.classification == "TRACKER" }
-    val session by vm.scanSession.collectAsState()
-    var confirmClearSession by remember { mutableStateOf(false) }
 
-    val storedById = devices.associateBy { it.id }
-    val threatIds = liveNow.filter { it.isThreatNow(storedById[it.id]) }.map { it.id }.toSet()
-    Box(modifier.fillMaxSize()) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = radarListState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = if (selectedContact != null) 190.dp else 12.dp),
-    ) {
-        item(key = "radar-header") {
-            // Same rule as the Devices "Threats" chip, so the two screens never disagree.
-            val now = System.currentTimeMillis()
-            val toCheck = devices.count { now - it.lastSeenMs < 2 * 60_000L && com.rfwatch.app.ui.isThreat(it, it.effectiveKind()) }
-            val liveFilter = com.rfwatch.app.ui.DeviceFilter(window = com.rfwatch.app.ui.TimeWindow.LIVE, status = setOf(com.rfwatch.app.ui.StatusFilter.THREATS))
-            val health by vm.scanHealth.collectAsState()
-            val ble by vm.bleScanState.collectAsState()
-            val located = liveNow.count { positions[it.id]?.directional == true || it.estimate?.status == EstimateStatus.LOCATED }
-            val trackersNow = liveNow.count { it.kind == com.rfwatch.core.id.DeviceKind.TRACKER || it.trackerType != null }
-            RadarConsole(
-                toCheck = toCheck, nearby = liveNow.size, located = located, trackers = trackersNow,
-                health = health, bleState = ble, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
-                session = session, onRec = { sessionDialog = true },
-                onToCheck = { vm.openDevicesWith(liveFilter) },
-                onTrackers = { vm.openDevicesWith(com.rfwatch.app.ui.DeviceFilter(kinds = setOf(com.rfwatch.core.id.DeviceKind.TRACKER), window = com.rfwatch.app.ui.TimeWindow.LIVE)) },
-            )
-        }
-        item(key = "status-strip") {
-            val home by vm.homeStatus.collectAsState()
-            val activeLaw = law?.takeIf { it.active }
-            val trackers = liveNow.count { it.kind == com.rfwatch.core.id.DeviceKind.TRACKER || it.trackerType != null }
-            val recentDrones = drones.values.count { System.currentTimeMillis() - it.lastSeenMs < 5 * 60_000L }
-            val ble by vm.bleScanState.collectAsState()
-            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
-                fun open(kind: com.rfwatch.core.id.DeviceKind, window: com.rfwatch.app.ui.TimeWindow) =
-                    vm.openDevicesWith(com.rfwatch.app.ui.DeviceFilter(kinds = setOf(kind), window = window))
-                StatusPill(if (activeLaw != null) "POLICE ${activeLaw.signatures.size}" else "No police", if (activeLaw != null) DangerRed else OkGreen) {
-                    open(com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT, com.rfwatch.app.ui.TimeWindow.TODAY)
+    val storedById = remember(devices) { devices.associateBy { it.id } }
+    val liveNow = remember(contacts, nowMs) {
+        val cutoffRef = maxOf(nowMs, System.currentTimeMillis() - 1_000L)
+        contacts.values.filter { it.isLiveNow(cutoffRef) }
+    }
+    LaunchedEffect(liveNow.size) {
+        vm.refreshPositions(liveNow.map { it.id })
+    }
+    remember(contacts, nowMs) { trendTracker.update(liveNow, nowMs) }
+
+    val heading = headingState.deg
+    val allTargets = remember(liveNow, storedById, positions, drones, userLocation, includeWifi, nowMs) {
+        buildList {
+            for (c in liveNow) {
+                val isWifi = c.band == Band.WIFI
+                if (isWifi && !includeWifi) continue
+                val stored = storedById[c.id]
+                if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) continue
+                val cat = categoryOf(c, stored)
+                val kindNow = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
+                val label = friendlyName(stored?.nickname, c.label.takeIf { it != c.id }, c.brand ?: stored?.brand, kindNow, c.id, c.model ?: stored?.model)
+                val rid = c.remoteId ?: drones[c.id]?.info
+
+                var distM = RadarTracker.distanceM(c.lastRssi, c.txPower1m ?: -59)
+                var distQ = if (c.txPower1m != null) DistQuality.CALIBRATED else DistQuality.ESTIMATE
+                var bearingDeg: Double? = null
+                var bearingSrc: BearingSource? = null
+                var spreadDb: Int? = null
+
+                // Priority 1: Exact Remote ID broadcast coordinates
+                val ridLat = rid?.lat; val ridLon = rid?.lon
+                if (userLocation != null && ridLat != null && ridLon != null) {
+                    val (dm, brg) = MapAgg.distanceBearing(userLocation!!.lat, userLocation!!.lon, ridLat, ridLon)
+                    distM = dm.coerceIn(RADAR_MIN_M, 500.0)
+                    distQ = DistQuality.EXACT
+                    bearingDeg = brg
+                    bearingSrc = BearingSource.EXACT_GPS
                 }
-                StatusPill(if (followers.isNotEmpty()) "FOLLOWING ${followers.size}" else "No followers", if (followers.isNotEmpty()) WarnAmber else OkGreen) {
-                    // Followers live on Radar's own card, just below.
-                    if (followers.isNotEmpty()) scope.launch {
-                        radarListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "followers" }?.let { radarListState.animateScrollToItem(it.index) }
-                            ?: radarListState.animateScrollToItem(3)
+                // Priority 2: Compass body-shadow bearing from RadarTracker
+                if (bearingDeg == null) {
+                    vm.radarTracker.bearing(c.id, nowMs)?.let { b ->
+                        bearingDeg = b.deg
+                        bearingSrc = BearingSource.COMPASS_SHADOW
+                        spreadDb = b.spreadDb
                     }
                 }
-                StatusPill(if (recentDrones > 0) "DRONES $recentDrones" else "No drones", if (recentDrones > 0) Color(0xFFE040FB) else OkGreen) {
-                    open(com.rfwatch.core.id.DeviceKind.DRONE, com.rfwatch.app.ui.TimeWindow.TODAY)
+                // Priority 3: GPS-trilaterated bearing from LocateTracker or RFWatch DriveBy/Centroid
+                if (bearingDeg == null && userLocation != null) {
+                    val locView = vm.locateTracker.view(c.id)
+                    val place = locView?.place
+                    if (place != null && place.lat != 0.0 && place.lon != 0.0 && locView.spots.size >= 3) {
+                        val (dm, brg) = MapAgg.distanceBearing(userLocation!!.lat, userLocation!!.lon, place.lat, place.lon)
+                        distM = dm.coerceIn(RADAR_MIN_M, 250.0)
+                        bearingDeg = brg
+                        bearingSrc = BearingSource.TRILATERATED
+                    } else if (c.estimate?.status == EstimateStatus.LOCATED && c.estimate.bearingFromUserDeg != null) {
+                        bearingDeg = c.estimate.bearingFromUserDeg
+                        c.estimate.distanceFromUserM?.let { distM = it.coerceIn(RADAR_MIN_M, 250.0) }
+                        bearingSrc = BearingSource.TRILATERATED
+                    } else {
+                        val pos = positions[c.id]
+                        if (pos?.directional == true) {
+                            val (dm, brg) = MapAgg.distanceBearing(userLocation!!.lat, userLocation!!.lon, pos.lat, pos.lon)
+                            distM = dm.coerceIn(RADAR_MIN_M, 250.0)
+                            bearingDeg = brg
+                            bearingSrc = BearingSource.TRILATERATED
+                        }
+                    }
                 }
-                StatusPill(
-                    when { !home.isSet -> "Home: not set"; !home.mature -> "Home: learning ${home.visitsLearned}/3"; home.inside -> "Home: watching"; else -> "Away" },
-                    if (home.isSet) RadarCyan else ConsoleMuted,
+
+                val rawHex = c.rawAdvHex ?: stored?.radioDetails?.substringAfter("Raw advertisement hex: ", "")?.substringBefore(" ")?.takeIf { it.length >= 4 }
+                add(
+                    HuntRadarTarget(
+                        id = c.id,
+                        label = label,
+                        category = cat,
+                        rssi = c.lastRssi,
+                        distM = distM,
+                        distQuality = distQ,
+                        bearingDeg = bearingDeg,
+                        bearingSource = bearingSrc,
+                        spreadDb = spreadDb,
+                        phy = c.phy,
+                        vendor = c.brand ?: stored?.brand,
+                        detail = rid?.summary()?.takeIf { it.isNotBlank() } ?: c.detail,
+                        isWifi = isWifi,
+                        txPower1m = c.txPower1m,
+                        rawAdvHex = rawHex,
+                        remoteId = rid,
+                        isMine = stored?.isOwnDevice == true,
+                        contact = c,
+                        stored = stored,
+                    ),
                 )
             }
         }
+    }
+
+    val countsByCat = remember(allTargets) { allTargets.groupingBy { it.category }.eachCount() }
+    val totalThreats = remember(allTargets) { allTargets.count { it.threat } }
+    val threatsMode = filter == 0 && catFilter == null
+
+    val visible = remember(allTargets, filter, catFilter) {
+        allTargets.filter { t ->
+            when {
+                catFilter != null -> t.category == catFilter
+                filter == 0 -> t.threat
+                filter == 1 -> t.category != Category.UNNAMED && t.category != Category.HIDDEN_NETS
+                else -> true
+            }
+        }.sortedWith(compareByDescending<HuntRadarTarget> { it.threat }.thenBy { it.distM })
+    }
+
+    val useCompassScope = heading != null && vm.hasCompass
+    val sectorAngles = remember(visible, useCompassScope, threatsMode) {
+        if (useCompassScope) emptyMap()
+        else {
+            val out = HashMap<String, Double>(visible.size)
+            val bySector = visible.groupBy { RadarTracker.sectorCenterDeg(it.category, threatsOnly = threatsMode) }
+            for ((center, group) in bySector) {
+                out.putAll(RadarTracker.spreadSectorAngles(center, group.map { it.id }))
+            }
+            out
+        }
+    }
+
+    fun screenAngleDeg(t: HuntRadarTarget): Double? = when {
+        useCompassScope -> t.bearingDeg?.let { brg -> if (northUp) brg else brg - heading!! }
+        else -> sectorAngles[t.id]
+    }
+
+    val placed = remember(visible, heading, northUp, sectorAngles) {
+        visible.mapNotNull { t -> screenAngleDeg(t)?.let { a -> t to a } }
+    }
+    val pendingCompass = remember(visible, heading, placed) {
+        if (!useCompassScope) emptyList()
+        else {
+            val placedIds = placed.mapTo(HashSet()) { it.first.id }
+            visible.filter { it.id !in placedIds }
+        }
+    }
+    val autoRange = remember(placed) {
+        RadarRangesM.firstOrNull { r -> placed.all { (t, _) -> t.distM <= r } } ?: RadarRangesM.last()
+    }
+    val rangeM = zoom ?: autoRange
+    val coverageMask = remember(headingState.deg, nowMs) {
+        if (useCompassScope) vm.radarTracker.turnCoverageMask(nowMs) else 0
+    }
+    val coveredBins = Integer.bitCount(coverageMask)
+
+    val anim = rememberInfiniteTransition(label = "rfwatch-radar")
+    val sweep by anim.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep",
+    )
+    val pulse by anim.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        label = "pulse",
+    )
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        state = radarListState,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        // 0. Compact RFWatch Console Health + REC header
+        item(key = "radar-header") {
+            val toCheck = devices.count { nowMs - it.lastSeenMs < 2 * 60_000L && isThreat(it, it.effectiveKind()) }
+            val liveFilter = DeviceFilter(window = TimeWindow.LIVE, status = setOf(StatusFilter.THREATS))
+            val located = liveNow.count { positions[it.id]?.directional == true || it.estimate?.status == EstimateStatus.LOCATED }
+            val trackersNow = liveNow.count { it.kind == DeviceKind.TRACKER || it.trackerType != null }
+            RadarConsole(
+                toCheck = toCheck, nearby = liveNow.size, located = located, trackers = trackersNow,
+                health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
+                session = session, onRec = { sessionDialog = true },
+                onToCheck = { vm.openDevicesWith(liveFilter) },
+                onTrackers = { vm.openDevicesWith(DeviceFilter(kinds = setOf(DeviceKind.TRACKER), window = TimeWindow.LIVE)) },
+            )
+        }
+
+        // Active Law / Followers alerts right above the scope when firing
         law?.let { encounter ->
-            if (encounter.active || System.currentTimeMillis() - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) {
+            if (encounter.active || nowMs - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) {
                 item(key = "law-banner") { LawBanner(encounter) }
             }
         }
@@ -205,74 +402,559 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     colors = CardDefaults.cardColors(containerColor = WarnAmber.copy(alpha = 0.10f)),
                     border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.6f)),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("TRAVELLING WITH YOU (${followers.size})", fontSize = 12.sp, color = WarnAmber, letterSpacing = 1.sp)
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("TRAVELLING WITH YOU (${followers.size})", fontSize = 11.5.sp, color = WarnAmber, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         followers.values.sortedByDescending { it.score }.forEach { f ->
                             val c = contacts[f.deviceId]
                             Text(
-                                "• ${c?.label ?: f.deviceId} · ${c?.kind?.label ?: ""} — ${f.distinctLocations} places, " +
-                                    "${"%.1f".format(f.maxSeparationM / 1000)} km apart, ${f.spanMs / 60_000} min",
-                                fontSize = 12.sp,
-                                modifier = Modifier.clickable { selectedContactId = f.deviceId; chartContactId = f.deviceId },
+                                "• ${c?.label ?: f.deviceId} — ${f.distinctLocations} places, ${"%.1f".format(f.maxSeparationM / 1000)} km apart",
+                                fontSize = 11.5.sp, color = ConsoleText,
+                                modifier = Modifier.clickable { selected = f.deviceId; chartContactId = f.deviceId },
                             )
                         }
-                        Text("Heard at several separate places while you moved. Your own phone/watch/earbuds will show here — mark them Mine in Devices.", fontSize = 10.sp, color = ConsoleMuted)
                     }
                 }
             }
         }
-        item(key = "radar-filter") { RadarFilterChips(liveNow, radarFilter) { radarFilter = it; prefs.edit().putString("radar_filter", it).apply() } }
-        item(key = "radar-scope") {
-            LocationScopePanel(filtered, positions, userLocation, selectedContactId, drones.values, trends, threatIds) {
-                selectedContactId = if (selectedContactId == it) null else it
+
+        // 1. Clean 3-way filter bar (Threats / Named / All)
+        item(key = "seg") {
+            val threatTab = if (totalThreats > 0) "Threats ($totalThreats)" else "Threats"
+            HuntSeg(listOf(threatTab, "Named", "All"), filter) {
+                filter = it
+                catFilterName = null
+                selected = null
             }
         }
+
+        // 2. Updated-DB Category Picker pill + BLE+Wi-Fi toggle + Compass mode chip
+        item(key = "controls") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val catCol = catFilter?.let { categoryColor(it) } ?: RadarCyan
+                Row(
+                    Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
+                        .background(if (catFilter != null) catCol.copy(alpha = 0.16f) else ConsolePanel, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (catFilter != null) catCol else ConsoleOutline, RoundedCornerShape(10.dp))
+                        .clickable { pickerOpen = true }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (catFilter != null) {
+                        Text(categoryIcon(catFilter), fontSize = 13.sp)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "${catFilter.short} (${countsByCat[catFilter] ?: 0})",
+                            color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.Filled.Close, "Clear category", tint = catCol,
+                            modifier = Modifier.size(16.dp).clickable { catFilterName = null; selected = null },
+                        )
+                    } else {
+                        Icon(Icons.Filled.FilterList, "Category filter", tint = RadarCyan, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Category (${AllHuntCategories.size})",
+                            color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        Text("▾", color = RadarCyan, fontSize = 12.sp)
+                    }
+                }
+
+                Row(
+                    Modifier.defaultMinSize(minHeight = 36.dp)
+                        .background(if (includeWifi) RadarCyan.copy(alpha = 0.14f) else ConsolePanel, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (includeWifi) RadarCyan else ConsoleOutline, RoundedCornerShape(10.dp))
+                        .clickable { includeWifi = !includeWifi }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (includeWifi) "BLE+Wi-Fi" else "BLE only",
+                        color = if (includeWifi) RadarCyan else ConsoleMuted,
+                        fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                if (useCompassScope) {
+                    Row(
+                        Modifier.defaultMinSize(minHeight = 36.dp)
+                            .background(ConsolePanel, RoundedCornerShape(10.dp))
+                            .border(1.dp, ConsoleOutline, RoundedCornerShape(10.dp))
+                            .clickable { northUp = !northUp }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (northUp) "N-UP" else "HDG",
+                            color = OkGreen, fontSize = 11.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Clean Tactical Radar Scope
+        item(key = "scope") {
+            val scopeShape = RoundedCornerShape(16.dp)
+            val threatInView = visible.count { it.threat }
+            val sectorDefs = if (threatsMode) RadarTracker.THREAT_SECTORS else RadarTracker.ALL_SECTORS
+            val hotSectors = remember(visible, threatsMode) {
+                visible.filter { it.threat }.mapTo(HashSet()) { RadarTracker.sectorCenterDeg(it.category, threatsOnly = threatsMode) }
+            }
+            val autoTaggedIds = remember(placed, selected) {
+                placed.filter { (t, _) -> t.threat && t.id != selected }
+                    .sortedBy { (t, _) -> t.distM }
+                    .take(2)
+                    .mapTo(HashSet()) { it.first.id }
+            }
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .background(Color(0xFF050B0F), scopeShape)
+                    .border(1.dp, if (threatInView > 0) DangerRed.copy(alpha = 0.45f) else Color(0xFF16323C), scopeShape),
+            ) {
+                Canvas(
+                    Modifier.fillMaxSize().pointerInput(placed, rangeM) {
+                        detectTapGestures { tap ->
+                            val c = Offset(size.width / 2f, size.height / 2f)
+                            val r = minOf(size.width, size.height) / 2f * 0.84f
+                            val hit = placed.minByOrNull { (t, deg) ->
+                                val a = Math.toRadians(deg - 90.0)
+                                val rr = r * radarRadiusOf(t.distM, rangeM)
+                                hypot(c.x + rr * cos(a).toFloat() - tap.x, c.y + rr * sin(a).toFloat() - tap.y)
+                            }
+                            selected = hit?.let { (t, deg) ->
+                                val a = Math.toRadians(deg - 90.0)
+                                val rr = r * radarRadiusOf(t.distM, rangeM)
+                                if (hypot(c.x + rr * cos(a).toFloat() - tap.x, c.y + rr * sin(a).toFloat() - tap.y) < 30.dp.toPx()) t.id else null
+                            }
+                        }
+                    },
+                ) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val r = minOf(size.width, size.height) / 2f * 0.84f
+
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF0A2026), Color(0xFF061217), Color(0xFF040A0E)),
+                            center = c,
+                            radius = r * 1.06f,
+                        ),
+                        radius = r,
+                        center = c,
+                    )
+
+                    val sweepArcStart = sweep - 90f - 42f
+                    val sweepSteps = 7
+                    for (k in 0 until sweepSteps) {
+                        val frac = (k + 1).toFloat() / sweepSteps
+                        val segSweep = 42f / sweepSteps
+                        drawArc(
+                            color = OkGreen.copy(alpha = 0.015f + 0.09f * frac * frac),
+                            startAngle = sweepArcStart + k * segSweep,
+                            sweepAngle = segSweep + 0.4f,
+                            useCenter = true,
+                            topLeft = Offset(c.x - r, c.y - r),
+                            size = Size(r * 2f, r * 2f),
+                        )
+                    }
+                    val leadRad = Math.toRadians(sweep - 90.0)
+                    drawLine(
+                        color = OkGreen.copy(alpha = 0.48f),
+                        start = c,
+                        end = Offset(c.x + r * cos(leadRad).toFloat(), c.y + r * sin(leadRad).toFloat()),
+                        strokeWidth = 2.2f,
+                        cap = StrokeCap.Round,
+                    )
+
+                    val gridCol = Color(0xFF173840)
+                    val ringPaint = android.graphics.Paint().apply {
+                        color = Color(0xFF5D8591).toArgb()
+                        textSize = 9.5.sp.toPx()
+                        isAntiAlias = true
+                        typeface = android.graphics.Typeface.MONOSPACE
+                    }
+                    for (m in RadarRingsM.filter { it < rangeM }) {
+                        val rr = r * radarRadiusOf(m, rangeM)
+                        drawCircle(gridCol, rr, c, style = Stroke(1.2f))
+                        val ang = Math.toRadians(210.0 - 90.0)
+                        drawContext.canvas.nativeCanvas.drawText(
+                            "${m.toInt()}m",
+                            c.x + rr * cos(ang).toFloat() + 3f,
+                            c.y + rr * sin(ang).toFloat() + 3f,
+                            ringPaint,
+                        )
+                    }
+                    drawCircle(Color(0xFF214E59), r, c, style = Stroke(1.8f))
+
+                    if (useCompassScope) {
+                        val refRot = if (northUp) 0.0 else -heading!!
+                        for (bin in 0 until 12) {
+                            if ((coverageMask and (1 shl bin)) != 0) {
+                                val startDeg = (bin * 30.0 + refRot - 90.0).toFloat()
+                                drawArc(
+                                    color = RadarCyan.copy(alpha = 0.65f),
+                                    startAngle = startDeg,
+                                    sweepAngle = 28f,
+                                    useCenter = false,
+                                    topLeft = Offset(c.x - r - 4f, c.y - r - 4f),
+                                    size = Size((r + 4f) * 2f, (r + 4f) * 2f),
+                                    style = Stroke(3.5f, cap = StrokeCap.Round),
+                                )
+                            }
+                        }
+                        for (deg in 0 until 360 step 30) {
+                            val rad = Math.toRadians(deg + refRot - 90.0)
+                            val major = deg % 90 == 0
+                            val inner = if (major) 0f else r * 0.94f
+                            drawLine(
+                                if (major) gridCol else Color(0xFF1E444D),
+                                Offset(c.x + inner * cos(rad).toFloat(), c.y + inner * sin(rad).toFloat()),
+                                Offset(c.x + r * cos(rad).toFloat(), c.y + r * sin(rad).toFloat()),
+                                if (major) 1.2f else 1.5f,
+                            )
+                        }
+                        val cardPaint = android.graphics.Paint().apply {
+                            textSize = 10.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
+                            textAlign = android.graphics.Paint.Align.CENTER
+                        }
+                        for ((deg, lbl) in listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")) {
+                            val rad = Math.toRadians(deg + refRot - 90.0)
+                            val pt = Offset(c.x + (r + 13.dp.toPx()) * cos(rad).toFloat(), c.y + (r + 13.dp.toPx()) * sin(rad).toFloat())
+                            if (lbl == "N") {
+                                drawCircle(DangerRed, 9.dp.toPx(), pt)
+                                cardPaint.color = android.graphics.Color.WHITE
+                            } else {
+                                cardPaint.color = Color(0xFF7CA5B2).toArgb()
+                            }
+                            drawContext.canvas.nativeCanvas.drawText(lbl, pt.x, pt.y + 3.5.dp.toPx(), cardPaint)
+                        }
+                    } else {
+                        for (i in 0 until 8) {
+                            val divRad = Math.toRadians(i * 45.0 + 22.5 - 90.0)
+                            drawLine(Color(0xFF143139), c, Offset(c.x + r * cos(divRad).toFloat(), c.y + r * sin(divRad).toFloat()), 1.2f)
+                        }
+                        for (hotCenter in hotSectors) {
+                            drawArc(
+                                color = DangerRed.copy(alpha = 0.55f),
+                                startAngle = (hotCenter - 22.5 - 90.0).toFloat(),
+                                sweepAngle = 45f,
+                                useCenter = false,
+                                topLeft = Offset(c.x - r - 2f, c.y - r - 2f),
+                                size = Size((r + 2f) * 2f, (r + 2f) * 2f),
+                                style = Stroke(3f),
+                            )
+                        }
+                        val secPaint = android.graphics.Paint().apply {
+                            textSize = 9.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
+                            textAlign = android.graphics.Paint.Align.CENTER
+                        }
+                        for ((deg, text) in sectorDefs) {
+                            val isHot = deg in hotSectors
+                            secPaint.color = if (isHot) DangerRed.toArgb() else Color(0xFF7CA5B2).toArgb()
+                            val rad = Math.toRadians(deg - 90.0)
+                            val labelR = r + 13.dp.toPx()
+                            val lx = (c.x + labelR * cos(rad).toFloat()).coerceIn(34.dp.toPx(), size.width - 34.dp.toPx())
+                            val ly = (c.y + labelR * sin(rad).toFloat() + 3.dp.toPx()).coerceIn(14.dp.toPx(), size.height - 6.dp.toPx())
+                            drawContext.canvas.nativeCanvas.drawText(text, lx, ly, secPaint)
+                        }
+                    }
+
+                    drawCircle(RadarCyan.copy(alpha = 0.25f), 11f, c)
+                    drawCircle(Color.White, 5.5f, c)
+
+                    placed.firstOrNull { (t, _) -> t.id == selected }?.let { (t, deg) ->
+                        val rad = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                        drawLine(t.color.copy(alpha = 0.55f), c, pt, 1.8f)
+                    }
+
+                    val dimEveryday = threatInView > 0 && selected == null
+                    for ((t, deg) in placed) {
+                        if (t.threat) continue
+                        val rad = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                        val sel = t.id == selected
+                        val alpha = if (sel) 1f else if (dimEveryday) 0.45f else 0.90f
+                        drawCircle(t.color.copy(alpha = 0.20f * alpha), if (sel) 18f else 11f, pt)
+                        drawCircle(t.color.copy(alpha = alpha), if (sel) 8.5f else 5.5f, pt)
+                        if (sel) drawTargetReticle(pt, t.color)
+                    }
+
+                    for ((t, deg) in placed) {
+                        if (!t.threat) continue
+                        val rad = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                        val sel = t.id == selected
+                        val ringR = (10f + pulse * 18f)
+                        drawCircle(t.color.copy(alpha = (1f - pulse) * 0.55f), ringR, pt, style = Stroke(2f))
+                        val sz = if (sel) 11f else 8.5f
+                        val diamond = Path().apply {
+                            moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
+                        }
+                        drawPath(diamond, t.color)
+                        drawPath(diamond, Color.White.copy(alpha = 0.92f), style = Stroke(1.8f))
+                        if (sel) drawTargetReticle(pt, Color.White)
+                    }
+
+                    for ((t, deg) in placed) {
+                        if (t.id !in autoTaggedIds) continue
+                        val rad = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                        drawFloatingTag(pt, "${t.label.take(18)} · ${fmtM(t.distM)}", t.color, compact = true)
+                    }
+
+                    placed.firstOrNull { (t, _) -> t.id == selected }?.let { (t, deg) ->
+                        val rad = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                        val text = "${if (t.label.length > 22) t.label.take(21) + "…" else t.label} · ${fmtM(t.distM)}"
+                        drawFloatingTag(pt, text, t.color, compact = false)
+                    }
+                }
+
+                Text(
+                    when {
+                        useCompassScope -> "${if (northUp) "N-UP" else "HDG"} %03d° %s".format(heading!!.toInt(), compassOf(heading))
+                        threatsMode -> "THREAT SECTORS"
+                        else -> "8-SECTOR SCOPE"
+                    },
+                    color = Color(0xFF7CA5B2), fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                )
+                Text(
+                    if (threatInView > 0) "⚠ $threatInView THREAT${if (threatInView == 1) "" else "S"}" else "${visible.size} LIVE",
+                    color = if (threatInView > 0) DangerRed else RadarCyan, fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                )
+                Text(
+                    "RNG ${rangeM.toInt()}m",
+                    color = Color(0xFF6B8E9B), fontSize = 9.5.sp, fontFamily = HuntMono,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                )
+                Text(
+                    if (useCompassScope) "ARC $coveredBins/12 · ${placed.size}/${visible.size}" else "${placed.size} PLOTTED",
+                    color = if (useCompassScope && coveredBins >= 8) OkGreen else Color(0xFF6B8E9B),
+                    fontSize = 9.5.sp, fontFamily = HuntMono,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                )
+            }
+        }
+
+        if (useCompassScope && placed.isEmpty() && visible.isNotEmpty()) {
+            item(key = "turn-hint") {
+                Text(
+                    "Turn slowly in a circle ($coveredBins/12 arcs swept) to lock compass bearings on ${visible.size} live devices.",
+                    color = RadarCyan, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
+        }
+
+        // 4. Clean Range Selector Row directly under scope
+        item(key = "ranges") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                RadarRangeChip(if (zoom == null) "Auto ${rangeM.toInt()}m" else "Auto", zoom == null, Modifier.weight(1.45f)) { zoom = null }
+                for (r in RadarRangesM) RadarRangeChip("${r.toInt()}m", zoom == r, Modifier.weight(1f)) { zoom = r }
+            }
+        }
+
+        // 5. Focused Selected Target Card
+        val selTarget = visible.firstOrNull { it.id == selected }
+        if (selTarget != null) {
+            item(key = "selected-card") {
+                HuntCard(accent = selTarget.color) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(categoryIcon(selTarget.category), fontSize = 20.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(selTarget.label, color = ConsoleText, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(
+                                listOfNotNull(selTarget.category.title, selTarget.vendor, selTarget.phy.ifEmpty { null }).joinToString(" · "),
+                                color = ConsoleMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${selTarget.rssi} dBm", color = selTarget.color, fontFamily = HuntMono, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${fmtBar(selTarget.distM)} ${selTarget.distQuality.badge}",
+                                color = if (selTarget.distQuality == DistQuality.EXACT) OkGreen else ConsoleMuted,
+                                fontFamily = HuntMono, fontSize = 10.5.sp,
+                            )
+                        }
+                    }
+
+                    val bearingLine = selTarget.bearingDeg?.let { brg ->
+                        val cue = heading?.let { " · ${RadarTracker.turnCue(brg, it)}" } ?: ""
+                        val src = when (selTarget.bearingSource) {
+                            BearingSource.EXACT_GPS -> "Exact GPS"
+                            BearingSource.TRILATERATED -> "Map fix"
+                            BearingSource.COMPASS_SHADOW -> "Shadow ±${selTarget.spreadDb ?: 0} dB"
+                            else -> ""
+                        }
+                        "Bearing %03d° %s%s (%s)".format(brg.toInt(), compassOf(brg), cue, src)
+                    }
+                    if (bearingLine != null) {
+                        Text(bearingLine, color = RadarCyan, fontSize = 11.5.sp, fontFamily = HuntMono, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (selTarget.detail.isNotBlank()) {
+                        Text(selTarget.detail, color = ConsoleMuted, fontSize = 11.5.sp, maxLines = 2, modifier = Modifier.padding(top = 3.dp))
+                    }
+
+                    val spark = remember(contacts, selTarget.id) { trendTracker.history(selTarget.id) }
+                    if (spark.size >= 2) RadarSparkline(spark, selTarget.color)
+
+                    FlowRow(
+                        Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        HuntPillButton("⌖ Hunt", RadarCyan) { vm.openDevice(selTarget.id, DeviceDest.HUNT) }
+                        if (!selTarget.isWifi) {
+                            HuntPillButton("🔍 Inspect", RadarCyan) { inspectedId = selTarget.id }
+                        }
+                        HuntPillButton(if (chartContactId == selTarget.id) "Hide chart" else "Signal chart", ConsoleMuted) {
+                            chartContactId = if (chartContactId == selTarget.id) null else selTarget.id
+                        }
+                        HuntPillButton("Map", SignalBlue) { vm.openDevice(selTarget.id, DeviceDest.MAP) }
+                        HuntPillButton("Details", ConsoleMuted) { vm.openDevice(selTarget.id, DeviceDest.DETAILS) }
+                        HuntPillButton(if (selTarget.isMine) "★ Mine" else "☆ Mine", if (selTarget.isMine) OkGreen else ConsoleMuted) {
+                            vm.setDeviceFlags(selTarget.id, own = !selTarget.isMine)
+                        }
+                    }
+                }
+            }
+        }
+
         val chartContact = chartContactId?.let { id -> contacts[id] ?: devices.firstOrNull { it.id == id }?.let { vm.contactFor(id) } }
         chartContact?.let { c ->
             item(key = "locate-${c.id}") { DeviceLocateChart(vm, c, userLocation) { chartContactId = null } }
         }
-        item(key = "live-devices-heading") {
-            val label = if (radarFilter == RADAR_FILTER_ALL) null
-                else com.rfwatch.core.id.DeviceKind.entries.firstOrNull { it.name == radarFilter }?.label ?: radarFilter
-            NearbyHeading(filtered.size, label) { radarFilter = RADAR_FILTER_ALL; prefs.edit().putString("radar_filter", RADAR_FILTER_ALL).apply() }
-        }
-        if (filtered.isEmpty()) {
-            item(key = "no-live-devices") { EmptyConsoleNotice("Nothing heard in the last minute", "BLE and Wi-Fi detections appear here as the monitors receive them.") }
-        }
-        val nearby = sortNearby(filtered, storedById)
-        items(if (showAllNearby) nearby else nearby.take(NEARBY_ROWS), key = { "live-${it.id}" }) { c ->
-            NearbyRow(c, storedById[c.id], trends[c.id] ?: com.rfwatch.core.df.RssiTrend.UNKNOWN, selectedContactId == c.id) {
-                selectedContactId = if (selectedContactId == c.id) null else c.id
+
+        // 6. Dark-Glass Proximity Strip + Category-Grouped Target List (threats first, closest-first within each category)
+        val listTargets = if (useCompassScope && pendingCompass.isNotEmpty()) pendingCompass else visible
+        if (listTargets.isNotEmpty()) {
+            val groupedTargets = RadarTracker.groupByCategory(listTargets, { it.category }, { it.distM }, { it.rssi })
+            item(key = "prox-hdr") {
+                val hdr = if (useCompassScope && pendingCompass.isNotEmpty()) {
+                    "Awaiting bearing (${pendingCompass.size} · ${groupedTargets.size} cat)"
+                } else {
+                    "By category (${listTargets.size} · ${groupedTargets.size} cat)"
+                }
+                HuntSectionTitle(hdr, Modifier.padding(top = 4.dp))
+            }
+            item(key = "swarm") {
+                DistanceSwarm(listTargets, selected) { selected = it }
+            }
+            for ((cat, targets) in groupedTargets) {
+                val isOpen = openCats[cat.name] ?: (catFilter == cat || cat !in RadarClosedByDefault)
+                val catCol = categoryColor(cat)
+                item(key = "rcat-hdr-${cat.name}") {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .defaultMinSize(minHeight = 38.dp)
+                            .background(if (cat.threat) catCol.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { openCats[cat.name] = !isOpen }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (isOpen) "▾" else "▸", color = ConsoleMuted, fontSize = 13.sp, modifier = Modifier.width(16.dp))
+                        Box(Modifier.size(8.dp).background(catCol, CircleShape))
+                        Spacer(Modifier.width(7.dp))
+                        Text(categoryIcon(cat), fontSize = 13.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            cat.title.uppercase(),
+                            color = if (cat.threat) catCol else ConsoleText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(fmtBar(targets.first().distM), color = ConsoleMuted, fontSize = 10.5.sp, fontFamily = HuntMono)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "${targets.size}",
+                            color = if (cat.threat) catCol else RadarCyan,
+                            fontSize = 11.5.sp,
+                            fontFamily = HuntMono,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (isOpen) {
+                    items(targets, key = { "bar-" + it.id }) { t ->
+                        TargetProximityRow(t, t.id == selected) { selected = if (selected == t.id) null else t.id }
+                    }
+                }
+            }
+        } else {
+            item(key = "empty") {
+                Text(
+                    when {
+                        catFilter != null -> "No ${catFilter.title.lowercase()} heard right now."
+                        filter == 0 -> "No active threat transmitters detected."
+                        else -> "Scanning nearby Bluetooth & Wi-Fi radios…"
+                    },
+                    color = ConsoleMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
-        if (nearby.size > NEARBY_ROWS) item(key = "nearby-more") {
-            TextButton(onClick = { showAllNearby = !showAllNearby }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showAllNearby) "Show top $NEARBY_ROWS" else "Show all ${nearby.size} nearby", fontSize = 12.sp)
-            }
-        }
+
         item(key = "inventory-link") {
-            // The full saved inventory lives on the Devices tab (search, filters, details).
-            TextButton(onClick = { vm.openDevicesWith(com.rfwatch.app.ui.DeviceFilter()) }, modifier = Modifier.fillMaxWidth()) {
-                Text("All ${devices.size} saved devices → Devices", fontSize = 13.sp)
+            TextButton(onClick = { vm.openDevicesWith(DeviceFilter()) }, modifier = Modifier.fillMaxWidth()) {
+                Text("All ${devices.size} saved devices → Devices", fontSize = 12.5.sp, color = RadarCyan)
             }
         }
+        item { Spacer(Modifier.height(12.dp)) }
     }
 
-    // Pop-up card for the selected device, over the bottom of the screen.
-    selectedContact?.let { c ->
-        Box(Modifier.align(Alignment.BottomCenter).padding(10.dp)) {
-            SelectedDeviceCard(
-                contact = c, stored = storedById[c.id], trend = trends[c.id] ?: com.rfwatch.core.df.RssiTrend.UNKNOWN,
-                recent = trendTracker.history(c.id),
-                positioned = positions[c.id]?.directional == true || c.estimate?.status == EstimateStatus.LOCATED,
-                chartOpen = chartContactId == c.id,
-                onHunt = { vm.openDevice(c.id, com.rfwatch.app.ui.DeviceDest.HUNT) },
-                onChart = { chartContactId = if (chartContactId == c.id) null else c.id },
-                onDetails = { vm.openDevice(c.id, com.rfwatch.app.ui.DeviceDest.DETAILS) },
-                onClose = { selectedContactId = null },
+    if (pickerOpen) {
+        HuntCategoryPickerSheet(
+            counts = countsByCat,
+            selected = catFilter,
+            threatsOnly = filter == 0 && catFilter == null,
+            totalAll = allTargets.size,
+            totalThreats = totalThreats,
+            onSelectAll = { catFilterName = null; filter = 2; selected = null; pickerOpen = false },
+            onSelectThreats = { catFilterName = null; filter = 0; selected = null; pickerOpen = false },
+            onSelectCategory = { cat -> catFilterName = cat.name; selected = null; pickerOpen = false },
+            onDismiss = { pickerOpen = false },
+        )
+    }
+
+    inspectedId?.let { id ->
+        val t = allTargets.firstOrNull { it.id == id }
+        if (t != null) {
+            HuntBleInspectorSheet(
+                id = t.id,
+                title = t.label,
+                category = t.category,
+                vendor = t.vendor,
+                phy = t.phy,
+                rssi = t.rssi,
+                txPower1m = t.txPower1m,
+                rawAdvHex = t.rawAdvHex,
+                detail = t.detail,
+                cadenceText = vm.cadenceText(t.id),
+                remoteId = t.remoteId,
+                isMine = t.isMine,
+                onHunt = { vm.openDevice(t.id, DeviceDest.HUNT) },
+                onDetails = { vm.openDevice(t.id, DeviceDest.DETAILS) },
+                onToggleMine = { vm.setDeviceFlags(t.id, own = !t.isMine) },
+                onDismiss = { inspectedId = null },
             )
         }
-    }
     }
 
     if (sessionDialog) {
@@ -281,78 +963,184 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             onClear = { confirmClearSession = true }, onDismiss = { sessionDialog = false },
         )
     }
-
     if (confirmClearSession) {
         AlertDialog(
             onDismissRequest = { confirmClearSession = false },
             title = { Text("Clear this scan session?") },
-            text = {
-                Text("This deletes observations tagged to the current session. Your device inventory and observations from other sessions stay saved.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.clearScanSession()
-                    confirmClearSession = false
-                }) { Text("Clear session") }
-            },
+            text = { Text("This deletes observations tagged to the current session. Your device inventory and observations from other sessions stay saved.") },
+            confirmButton = { TextButton(onClick = { vm.clearScanSession(); confirmClearSession = false }) { Text("Clear session") } },
             dismissButton = { TextButton(onClick = { confirmClearSession = false }) { Text("Cancel") } },
         )
     }
 }
 
-@Composable
-private fun StatusPill(text: String, color: Color, onClick: (() -> Unit)? = null) {
-    androidx.compose.material3.Surface(
-        modifier = if (onClick != null) Modifier.clip(CircleShape).clickable(onClick = onClick) else Modifier,
-        color = color.copy(alpha = 0.12f), shape = CircleShape, border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
-    ) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 11.sp, color = color, letterSpacing = 0.6.sp) }
+private fun DrawScope.drawTargetReticle(pt: Offset, col: Color) {
+    val rr = 15f
+    drawCircle(col, rr, pt, style = Stroke(2f))
+    drawLine(col, Offset(pt.x - rr - 5f, pt.y), Offset(pt.x - rr + 3f, pt.y), 2f)
+    drawLine(col, Offset(pt.x + rr - 3f, pt.y), Offset(pt.x + rr + 5f, pt.y), 2f)
+    drawLine(col, Offset(pt.x, pt.y - rr - 5f), Offset(pt.x, pt.y - rr + 3f), 2f)
+    drawLine(col, Offset(pt.x, pt.y + rr - 3f), Offset(pt.x, pt.y + rr + 5f), 2f)
+}
+
+private fun DrawScope.drawFloatingTag(pt: Offset, text: String, accent: Color, compact: Boolean) {
+    val tp = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        textSize = (if (compact) 10.sp else 11.5.sp).toPx()
+        isAntiAlias = true
+        isFakeBoldText = true
+    }
+    val pad = (if (compact) 5.dp else 7.dp).toPx()
+    val h = (if (compact) 19.dp else 23.dp).toPx()
+    val w = tp.measureText(text) + pad * 2f
+    val x = (pt.x - w / 2f).coerceIn(4f, maxOf(4f, size.width - w - 4f))
+    val offsetY = (if (compact) 14.dp else 18.dp).toPx()
+    val y = (pt.y - h - offsetY).let { if (it < 22.dp.toPx()) pt.y + offsetY else it }
+    val corner = CornerRadius(6.dp.toPx())
+    drawRoundRect(Color(0xEB071016), Offset(x, y), Size(w, h), corner)
+    drawRoundRect(accent.copy(alpha = if (compact) 0.78f else 1f), Offset(x, y), Size(w, h), corner, style = Stroke(if (compact) 1.4f else 1.8f))
+    drawContext.canvas.nativeCanvas.drawText(text, x + pad, y + h / 2f - (tp.ascent() + tp.descent()) / 2f, tp)
 }
 
 @Composable
-private fun EmptyConsoleNotice(title: String, detail: String) {
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-        border = BorderStroke(1.dp, ConsoleOutline),
+private fun RadarRangeChip(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        modifier.height(34.dp)
+            .background(if (on) RadarCyan.copy(alpha = 0.16f) else ConsolePanel, shape)
+            .border(1.dp, if (on) RadarCyan else ConsoleOutline, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            Text(detail, fontSize = 11.sp, color = ConsoleMuted)
-        }
+        Text(
+            text, color = if (on) RadarCyan else ConsoleMuted,
+            fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1, softWrap = false,
+        )
     }
 }
 
 @Composable
-private fun InventoryRow(device: DeviceEntity) {
-    val tint = deviceCategoryColor(device.category, device.classification)
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-        border = BorderStroke(1.dp, ConsoleOutline),
+private fun DistanceSwarm(items: List<HuntRadarTarget>, selected: String?, onSelect: (String) -> Unit) {
+    val dotPx = with(androidx.compose.ui.platform.LocalDensity.current) { 9.dp.toPx() }
+    val spots = remember { arrayOf<List<Pair<HuntRadarTarget, Offset>>>(emptyList()) }
+    Box(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF061015), RoundedCornerShape(12.dp))
+            .border(1.dp, Color(0xFF15303A), RoundedCornerShape(12.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.padding(end = 10.dp).size(9.dp).clip(CircleShape).background(tint))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(device.displayName ?: device.lastMac ?: device.id, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
-                Text("${device.brand ?: "Brand unknown"} · ${device.category ?: if (device.band == "WIFI") "Wi-Fi device" else "Bluetooth device"}", fontSize = 11.sp, color = tint, maxLines = 1)
-                Text("${device.band} · ${device.lastRssi} dBm · ~${formatRssiDistance(rssiDistanceEstimateMeters(device.lastRssi))} m RSSI estimate", fontSize = 10.sp, color = ConsoleMuted)
+        Canvas(
+            Modifier.fillMaxWidth().height(84.dp).pointerInput(items) {
+                detectTapGestures { t ->
+                    spots[0].minByOrNull { (_, o) -> hypot(o.x - t.x, o.y - t.y) }
+                        ?.takeIf { (_, o) -> hypot(o.x - t.x, o.y - t.y) < dotPx * 2.8f }
+                        ?.let { onSelect(it.first.id) }
+                }
+            },
+        ) {
+            val axisY = size.height - 17.sp.toPx()
+            val left = 8f; val usable = size.width - 16f
+            val grid = Color(0xFF173840)
+            drawLine(grid, Offset(left, axisY), Offset(left + usable, axisY), 1.4f)
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true; textSize = 9.5.sp.toPx(); color = Color(0xFF6B8E9B).toArgb()
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.MONOSPACE
+            }
+            for (m in listOf(1.0, 3.0, 10.0, 30.0, 100.0)) {
+                val x = left + swarmX(m) * usable
+                drawLine(grid, Offset(x, 6f), Offset(x, axisY + 4f), 0.9f)
+                paint.textAlign = if (m == 100.0) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.CENTER
+                drawContext.canvas.nativeCanvas.drawText("${m.toInt()}m", x, size.height - 2f, paint)
+            }
+            val columns = HashMap<Int, Int>()
+            val sortedForStack = items.sortedBy { it.threat }
+            val raw = sortedForStack.map { d ->
+                val col = ((left + swarmX(d.distM) * usable) / dotPx).toInt()
+                val stack = columns[col] ?: 0; columns[col] = stack + 1
+                Triple(d, col, stack)
+            }
+            val step = minOf(dotPx, (axisY - 6f) / (columns.values.maxOrNull() ?: 1).coerceAtLeast(1))
+            val placed = raw.map { (d, col, stack) ->
+                d to Offset(col * dotPx + dotPx / 2f, axisY - 6f - step / 2f - stack * step)
+            }
+            spots[0] = placed
+            for ((d, o) in placed) {
+                if (d.threat) {
+                    val sz = step * 0.56f
+                    val dia = Path().apply {
+                        moveTo(o.x, o.y - sz); lineTo(o.x + sz, o.y); lineTo(o.x, o.y + sz); lineTo(o.x - sz, o.y); close()
+                    }
+                    drawPath(dia, d.color)
+                    drawPath(dia, Color.White.copy(alpha = 0.85f), style = Stroke(1.3f))
+                } else {
+                    drawCircle(d.color, step * 0.42f, o)
+                }
+                if (d.id == selected) drawCircle(Color.White, step * 0.78f, o, style = Stroke(2.2f))
             }
         }
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.foundation.Canvas(Modifier.size(7.dp)) {
-            drawCircle(color)
+private fun TargetProximityRow(t: HuntRadarTarget, selected: Boolean, onClick: () -> Unit) {
+    val bg = when {
+        selected -> t.color.copy(alpha = 0.16f)
+        t.threat -> t.color.copy(alpha = 0.08f)
+        else -> ConsolePanel
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(bg, RoundedCornerShape(10.dp))
+            .border(1.dp, if (selected) t.color else if (t.threat) t.color.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.width(3.dp).height(26.dp).background(t.color, RoundedCornerShape(2.dp)))
+        Text(categoryIcon(t.category), fontSize = 14.sp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                t.label,
+                color = if (selected) RadarCyan else ConsoleText,
+                fontSize = 12.sp,
+                fontWeight = if (t.threat || selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Canvas(Modifier.weight(1f).height(5.dp)) {
+                    drawRoundRect(Color(0xFF102832), cornerRadius = CornerRadius(3f))
+                    val w = size.width * (1f - swarmX(t.distM)).coerceIn(0.06f, 1f)
+                    drawRoundRect(t.color, size = size.copy(width = w), cornerRadius = CornerRadius(3f))
+                }
+                if (t.phy.isNotEmpty() && t.phy != "LE 1M") {
+                    Text(t.phy, color = ConsoleMuted, fontSize = 9.5.sp, fontFamily = HuntMono, maxLines = 1)
+                }
+            }
         }
-        Text(label, fontSize = 9.sp, color = Color(0xFF9BB0B8), maxLines = 1)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(fmtBar(t.distM), color = if (t.threat) t.color else ConsoleText, fontSize = 11.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold)
+            Text("${t.rssi} dBm", color = ConsoleMuted, fontSize = 10.sp, fontFamily = HuntMono)
+        }
     }
 }
 
-private const val LAW_BANNER_KEEP_MS = 10 * 60_000L
-private const val NEARBY_ROWS = 8
+@Composable
+private fun RadarSparkline(levels: List<Int>, color: Color) {
+    Canvas(Modifier.fillMaxWidth().height(24.dp).padding(top = 4.dp)) {
+        val lo = levels.min() - 2; val hi = maxOf(levels.max() + 2, lo + 10)
+        val path = Path()
+        levels.forEachIndexed { i, v ->
+            val x = size.width * i / (levels.size - 1)
+            val y = size.height * (1f - (v - lo).toFloat() / (hi - lo))
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = Stroke(2.2f))
+    }
+}
 
 @Composable
 private fun LawBanner(encounter: com.rfwatch.core.alerts.LawEncounter) {
@@ -363,16 +1151,16 @@ private fun LawBanner(encounter: com.rfwatch.core.alerts.LawEncounter) {
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
         border = BorderStroke(1.dp, color.copy(alpha = 0.6f)),
     ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 if (encounter.active) "POSSIBLE POLICE EQUIPMENT NEARBY"
                 else "POLICE EQUIPMENT LAST HEARD ${((now - encounter.lastSeenMs) / 60_000).coerceAtLeast(0)} MIN AGO",
-                fontSize = 12.sp, color = color, letterSpacing = 1.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontSize = 11.5.sp, color = color, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold,
             )
             encounter.signatures.take(6).forEach {
                 Text(
                     "• ${it.label} — ${it.lastRssi} dBm (max ${it.maxRssi}) · ${((now - it.lastSeenMs) / 1000).coerceAtLeast(0)} s ago",
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp, color = ConsoleText,
                 )
             }
             Text("Vendor radio signatures only — not proof that police are present.", fontSize = 10.sp, color = ConsoleMuted)
@@ -380,51 +1168,7 @@ private fun LawBanner(encounter: com.rfwatch.core.alerts.LawEncounter) {
     }
 }
 
-private fun colorFor(c: LiveContact): Color = deviceCategoryColor(c.category, c.classification)
-
-@Composable
-private fun ContactRow(c: LiveContact, vm: RfWatchViewModel, selected: Boolean, onSelect: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onSelect),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) Color(0xFF102A2A) else ConsolePanel,
-        ),
-        border = BorderStroke(1.dp, if (selected) RadarCyan.copy(alpha = 0.75f) else ConsoleOutline),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.padding(end = 10.dp).size(10.dp).clip(CircleShape)
-                    .background(colorFor(c)),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(c.label, fontSize = 14.sp)
-                if (selected) Text("Selected · tap Locate to estimate", fontSize = 11.sp, color = RadarCyan)
-                Text(
-                    "${c.brand ?: "Unknown brand"} · ${c.category ?: c.band.name}",
-                    fontSize = 11.sp, color = colorFor(c), maxLines = 1,
-                )
-                val est = c.estimate
-                val detail = when {
-                    est?.status == EstimateStatus.LOCATED ->
-                        "${est.bearingFromUserDeg?.toInt() ?: "?"}° · ${est.distanceFromUserM?.toInt() ?: "?"} m · conf ${"%.2f".format(est.confidence)}"
-                    est?.status == EstimateStatus.MOBILE -> "MOBILE · ${est.trend}"
-                    est?.status == EstimateStatus.INSUFFICIENT -> "Need GPS-tagged readings while moving · ${c.lastRssi} dBm"
-                    else -> "${c.classification} · ${c.lastRssi} dBm · ~${formatRssiDistance(rssiDistanceEstimateMeters(c.lastRssi))} m RSSI proxy"
-                }
-                Text(detail, fontSize = 12.sp, color = ConsoleMuted)
-                if (est?.status == EstimateStatus.LOCATED && est.lat != null && est.lon != null) {
-                    val uncertainty = est.ellipse?.semiMajorM?.let { " · ±${it.toInt()} m" } ?: ""
-                    Text(
-                        "Estimated device position ${String.format(Locale.US, "%.5f, %.5f", est.lat, est.lon)}$uncertainty",
-                        fontSize = 11.sp, color = Color(0xFF9CA3AF),
-                    )
-                }
-            }
-            Button(onClick = { vm.estimate(c.id) {} }) { Text("Locate") }
-        }
-    }
-}
+private fun fmtBar(m: Double): String = if (m < 10) "~%.1f m".format(m) else "~${m.toInt()} m"
+private fun fmtM(m: Double): String = if (m < 1) "<1 m" else if (m < 10) "%.1f m".format(m) else "${(m / 5).toInt() * 5} m"
+private val Compass = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+private fun compassOf(d: Double): String = Compass[(((d % 360) + 360) % 360 / 45 + 0.5).toInt() % 8]

@@ -79,7 +79,7 @@ class WifiScanner(private val context: Context) {
         }
     }
 
-    /** Remote ID / DJI DroneID vendor-specific elements (API 30+ exposes beacon IEs). */
+    /** Remote ID / French Drone ID / DJI DroneID vendor-specific elements (API 30+ exposes beacon IEs). */
     private fun ScanResult.droneVendorElements(): Pair<com.rfwatch.core.id.RemoteIdInfo?, Boolean> {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null to false
         var remoteId: com.rfwatch.core.id.RemoteIdInfo? = null
@@ -90,9 +90,10 @@ class WifiScanner(private val context: Context) {
                 val body = ByteArray(buf.remaining()).also { buf.get(it) }
                 if (body.size >= 3) {
                     val oui = body.copyOfRange(0, 3)
-                    if (oui.contentEquals(com.rfwatch.core.id.RemoteIdParser.WIFI_OUI)) {
-                        com.rfwatch.core.id.RemoteIdParser.parseWifiVendorElement(body)?.let { remoteId = remoteId?.merge(it) ?: it }
-                    } else if (oui.contentEquals(com.rfwatch.core.id.RemoteIdParser.DJI_OUI)) dji = true
+                    if (oui.contentEquals(com.rfwatch.core.id.RemoteIdParser.DJI_OUI)) dji = true
+                    com.rfwatch.core.id.RemoteIdParser.parseWifiVendorElement(body)?.let {
+                        remoteId = remoteId?.merge(it) ?: it
+                    }
                 }
             }
         }
