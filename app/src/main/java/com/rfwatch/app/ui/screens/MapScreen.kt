@@ -34,9 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,7 +72,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rfwatch.app.BuildConfig
 import com.rfwatch.app.ui.DeviceDest
+import com.rfwatch.app.ui.DeviceTier
 import com.rfwatch.app.ui.RfWatchViewModel
+import com.rfwatch.app.ui.categoryTier
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
@@ -111,7 +116,7 @@ private enum class MapPeriod(val label: String, val ms: Long?) {
 }
 
 private enum class MapMode(val label: String) {
-    THREATS("Threats"),
+    FLAGGED("Flagged"),
     LIVE("Live"),
     ALL("All"),
     TRACK("Track"),
@@ -173,8 +178,8 @@ private class TacticalClusterOverlay(
     private val onTapCluster: (List<MapItem>) -> Unit,
     private val onMiss: () -> Unit,
 ) : Overlay() {
-    private val threats = items.filter { it.category.threat }
-    private val everyday = items.filter { !it.category.threat }
+    private val alerts = items.filter { categoryTier(it.category) == DeviceTier.ALERT }
+    private val everyday = items.filter { categoryTier(it.category) != DeviceTier.ALERT }
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -265,8 +270,8 @@ private class TacticalClusterOverlay(
             canvas.drawText(if (n > 999) "999+" else n.toString(), cx, cy - textOffset, textPaint)
         }
 
-        val drawnThreats = ArrayList<MapCluster.ScreenPoint>(threats.size)
-        for (m in threats) {
+        val drawnThreats = ArrayList<MapCluster.ScreenPoint>(alerts.size)
+        for (m in alerts) {
             val lat = m.drawLat; val lon = m.drawLon
             if (lat < bb.latSouth - pad || lat > bb.latNorth + pad || lon < bb.lonWest - pad || lon > bb.lonEast + pad) continue
             tmp.latitude = lat; tmp.longitude = lon
@@ -470,16 +475,17 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 if (q !in hay) return@filter false
             }
             when (mode) {
-                MapMode.THREATS -> m.category.threat
-                MapMode.LIVE -> m.lastT >= liveCutoffS && (m.category.threat || m.category !in hiddenCats)
-                MapMode.ALL -> m.category.threat || m.category !in hiddenCats
+                MapMode.FLAGGED -> categoryTier(m.category) != DeviceTier.HINT
+                MapMode.LIVE -> m.lastT >= liveCutoffS && (categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats)
+                MapMode.ALL -> categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats
                 MapMode.TRACK -> false
             }
         }
-        if (groupRotating && mode != MapMode.THREATS) MapAgg.collapseMapClutter(base) else base
+        if (groupRotating && mode != MapMode.FLAGGED) MapAgg.collapseMapClutter(base) else base
     }
     val countsByCat = remember(rawItems) { rawItems.groupingBy { it.category }.eachCount() }
-    val threatTotal = remember(rawItems) { rawItems.count { it.category.threat } }
+    val flaggedTotal = remember(rawItems) { rawItems.count { categoryTier(it.category) != DeviceTier.HINT } }
+    val alertTotal = remember(rawItems) { rawItems.count { categoryTier(it.category) == DeviceTier.ALERT } }
 
     fun fitAll() {
         val mv = mapRef[0] ?: return
@@ -525,7 +531,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     userLocation?.let {
                         controller.setCenter(GeoPoint(it.lat, it.lon))
                         centeredOnce[0] = true
-                    } ?: controller.setCenter(GeoPoint(-27.4705, 153.0260))
+                    }
                     setOnTouchListener { _, ev ->
                         if (ev.action == MotionEvent.ACTION_MOVE) followUser = false
                         false
@@ -543,6 +549,10 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     } else {
                         mv.controller.animateTo(gp)
                     }
+                } else if (!centeredOnce[0] && rawItems.isNotEmpty()) {
+                    val first = rawItems.first()
+                    mv.controller.setCenter(GeoPoint(first.drawLat, first.drawLon))
+                    centeredOnce[0] = true
                 }
                 val newOverlays = ArrayList<Overlay>(4)
 
@@ -559,16 +569,20 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     }
                 }
 
-                // Selected item uncertainty radius circle
+                // Selected item uncertainty radius circle (no 400 m clamp; dashed ring when > 400 m)
                 selectedItem?.let { sel ->
                     val rad = sel.place.radiusM
                     if (rad > 1.0 && sel.place.method != PlaceMethod.EXACT_GPS) {
                         val col = categoryColor(sel.category).toArgb()
+                        val wide = rad > 400.0
                         val circle = Polygon(mv).apply {
-                            points = Polygon.pointsAsCircle(GeoPoint(sel.place.lat, sel.place.lon), rad.coerceAtMost(400.0))
-                            fillPaint.color = (col and 0x00FFFFFF) or 0x26000000
+                            points = Polygon.pointsAsCircle(GeoPoint(sel.place.lat, sel.place.lon), rad)
+                            fillPaint.color = (col and 0x00FFFFFF) or (if (wide) 0x18000000 else 0x26000000)
                             outlinePaint.color = (col and 0x00FFFFFF) or 0xAA000000.toInt()
                             outlinePaint.strokeWidth = 1.8f * density
+                            if (wide) {
+                                outlinePaint.pathEffect = DashPathEffect(floatArrayOf(10f * density, 7f * density), 0f)
+                            }
                         }
                         newOverlays += circle
                     }
@@ -664,14 +678,35 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MapModePill(
-                    label = if (threatTotal > 0) "Threats ($threatTotal)" else "Threats",
-                    dotColor = DangerRed,
-                    active = mode == MapMode.THREATS,
+                    label = if (flaggedTotal > 0) "Flagged ($flaggedTotal)" else "Flagged",
+                    dotColor = if (alertTotal > 0) DangerRed else WarnAmber,
+                    active = mode == MapMode.FLAGGED,
                     modifier = Modifier.weight(1.2f),
-                ) { mode = MapMode.THREATS }
+                ) { mode = MapMode.FLAGGED }
                 MapModePill("Live", OkGreen, mode == MapMode.LIVE, Modifier.weight(0.9f)) { mode = MapMode.LIVE }
                 MapModePill("All (${displayItems.size})", RadarCyan, mode == MapMode.ALL, Modifier.weight(1.1f)) { mode = MapMode.ALL }
                 MapModePill("Track", SignalBlue, mode == MapMode.TRACK, Modifier.weight(0.9f)) { mode = MapMode.TRACK; showTrack = true }
+            }
+        }
+
+        // Calm empty GPS notice when there is no location fix and no saved captures yet.
+        if (userLocation == null && rawItems.isEmpty()) {
+            Column(
+                Modifier.align(Alignment.Center)
+                    .padding(horizontal = 28.dp)
+                    .background(SheetBg, RoundedCornerShape(16.dp))
+                    .border(1.dp, ConsoleOutline, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Filled.MyLocation, contentDescription = null, tint = RadarCyan, modifier = Modifier.size(22.dp))
+                Text("Waiting for GPS fix", color = ConsoleText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Move near a window or outdoors so captures can be placed on the map.",
+                    color = ConsoleMuted,
+                    fontSize = 12.sp,
+                )
             }
         }
 
@@ -732,7 +767,8 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         onCenter = { focusItem(sel) },
                         onCopy = {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val coords = "%.6f, %.6f".format(Locale.US, sel.place.lat, sel.place.lon)
+                            val coordFmt = if (sel.place.radiusM <= 50.0) "%.4f, %.4f" else "%.3f, %.3f"
+                            val coords = coordFmt.format(Locale.US, sel.place.lat, sel.place.lon)
                             cm.setPrimaryClip(ClipData.newPlainText("RFWatch capture", "${sel.label} | ${sel.id} | $coords | ${sel.bestRssi} dBm"))
                         },
                         onClose = { selectedItem = null },
@@ -835,7 +871,8 @@ private fun MapCircleBtn(active: Boolean, onClick: () -> Unit, content: @Composa
 @Composable
 private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit, onClose: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    val threatCount = remember(items) { items.count { it.category.threat } }
+    val alertCount = remember(items) { items.count { categoryTier(it.category) == DeviceTier.ALERT } }
+    val checkCount = remember(items) { items.count { categoryTier(it.category) == DeviceTier.CHECK } }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 340.dp)
             .background(SheetBg, shape)
@@ -846,8 +883,10 @@ private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${items.size} captures here", color = ConsoleText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                if (threatCount > 0) {
-                    Text("$threatCount threat${if (threatCount == 1) "" else "s"} listed first · tap any to inspect", color = DangerRed, fontSize = 11.sp)
+                if (alertCount > 0) {
+                    Text("$alertCount alert${if (alertCount == 1) "" else "s"} listed first · tap any to inspect", color = DangerRed, fontSize = 11.sp)
+                } else if (checkCount > 0) {
+                    Text("$checkCount to check · tap any to inspect", color = WarnAmber, fontSize = 11.sp)
                 }
             }
             Box(Modifier.size(34.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
@@ -865,7 +904,7 @@ private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit
                 ) {
                     Box(Modifier.size(9.dp).background(col, CircleShape))
                     Spacer(Modifier.width(7.dp))
-                    Text(categoryIcon(m.category), fontSize = 13.sp)
+                    Icon(categoryIcon(m.category), contentDescription = null, tint = col, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(7.dp))
                     Column(Modifier.weight(1f)) {
                         Text(m.label, color = ConsoleText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -904,7 +943,12 @@ private fun MapInspectorCard(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(categoryIcon(item.category), fontSize = 18.sp)
+            Box(
+                Modifier.size(32.dp).background(accent.copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(categoryIcon(item.category), contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.label, color = ConsoleText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -918,6 +962,9 @@ private fun MapInspectorCard(
             }
         }
         Text(placeLine(item.place), color = ConsoleText.copy(alpha = 0.9f), fontSize = 11.5.sp)
+        if (item.place.radiusM > 400.0 && item.place.method != PlaceMethod.EXACT_GPS) {
+            Text("Wide uncertainty (±${item.place.radiusM.toInt()} m) — dashed ring shows approximate area.", color = WarnAmber, fontSize = 10.5.sp)
+        }
         if (item.place.guidance.isNotBlank()) {
             Text("Tip: ${item.place.guidance}", color = WarnAmber, fontSize = 11.sp)
         }
@@ -935,12 +982,17 @@ private fun MapInspectorCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            HuntPillButton("⌖ Hunt", RadarCyan, onHunt)
-            if (onInspect != null) HuntPillButton("🔍 Inspect", RadarCyan, onInspect)
-            HuntPillButton("Details", SignalBlue, onDetails)
-            HuntPillButton(if (isMine) "★ Mine" else "☆ Mine", if (isMine) OkGreen else ConsoleMuted, onToggleMine)
-            HuntPillButton("Centre", ConsoleMuted, onCenter)
-            HuntPillButton("Copy", ConsoleMuted, onCopy)
+            HuntPillButton("Hunt", RadarCyan, Icons.Filled.GpsFixed, onHunt)
+            if (onInspect != null) HuntPillButton("Inspect", RadarCyan, Icons.Filled.Search, onInspect)
+            HuntPillButton("Details", SignalBlue, onClick = onDetails)
+            HuntPillButton(
+                if (isMine) "Mine" else "Mark mine",
+                if (isMine) OkGreen else ConsoleMuted,
+                if (isMine) Icons.Filled.Star else Icons.Filled.StarBorder,
+                onToggleMine,
+            )
+            HuntPillButton("Centre", ConsoleMuted, onClick = onCenter)
+            HuntPillButton("Copy", ConsoleMuted, onClick = onCopy)
         }
     }
 }
@@ -960,7 +1012,7 @@ private fun MapLayersOverlay(
     onClose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val activeCats = remember(counts) { AllHuntCategories.filter { (counts[it] ?: 0) > 0 && !it.threat } }
+    val activeCats = remember(counts) { AllHuntCategories.filter { (counts[it] ?: 0) > 0 && categoryTier(it) != DeviceTier.ALERT } }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 390.dp)
             .background(SheetBg, shape)
@@ -979,7 +1031,7 @@ private fun MapLayersOverlay(
         LayerToggleRow("Group rotating everyday BLE clutter", groupRotating, onToggleGroup)
         if (!isOfflineFlavor) LayerToggleRow("Offline tiles only (no OSM fetch)", offlineTiles, onToggleOffline)
         if (activeCats.isNotEmpty()) {
-            HuntSectionTitle("Everyday categories (threats always shown)")
+            HuntSectionTitle("Everyday & hint categories (alerts always shown)")
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(activeCats, key = { it.name }) { cat ->
                     val on = cat !in hidden
@@ -990,7 +1042,7 @@ private fun MapLayersOverlay(
                     ) {
                         Box(Modifier.size(8.dp).background(if (on) col else col.copy(alpha = 0.25f), CircleShape))
                         Spacer(Modifier.width(8.dp))
-                        Text(categoryIcon(cat), fontSize = 13.sp)
+                        Icon(categoryIcon(cat), contentDescription = null, tint = if (on) col else col.copy(alpha = 0.4f), modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(7.dp))
                         Text(cat.title, color = if (on) ConsoleText else ConsoleMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text("${counts[cat] ?: 0}", color = if (on) col else ConsoleMuted, fontSize = 11.5.sp, fontFamily = HuntMono)
@@ -1051,14 +1103,15 @@ private fun MapCapturesDrawer(
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((cat, list) in grouped) {
                     item(key = "mcat-${cat.name}") {
+                        val isAlert = categoryTier(cat) == DeviceTier.ALERT
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).background(categoryColor(cat), CircleShape))
                             Spacer(Modifier.width(6.dp))
-                            Text(categoryIcon(cat), fontSize = 12.sp)
+                            Icon(categoryIcon(cat), contentDescription = null, tint = categoryColor(cat), modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 "${cat.title.uppercase()} (${list.size})",
-                                color = if (cat.threat) categoryColor(cat) else ConsoleMuted,
+                                color = if (isAlert) categoryColor(cat) else ConsoleMuted,
                                 fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                             )
                         }

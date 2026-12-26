@@ -32,6 +32,7 @@ import com.rfwatch.app.ui.screens.rssiDistanceEstimateMeters
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
+import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.id.DeviceKind
@@ -112,16 +113,17 @@ data class DeviceRowInfo(
     val badgeColor: Color = ConsoleMuted,
 )
 
-private fun badgeFor(own: Boolean, trusted: Boolean, threat: Boolean): Pair<String, Color>? = when {
+private fun badgeFor(own: Boolean, trusted: Boolean, tier: DeviceTier): Pair<String, Color>? = when {
     own -> "MINE" to RadarCyan
     trusted -> "TRUSTED" to RadarCyan
-    threat -> "CHECK" to WarnAmber
+    tier == DeviceTier.ALERT -> "ALERT" to DangerRed
+    tier == DeviceTier.CHECK -> "CHECK" to WarnAmber
     else -> null
 }
 
 fun DeviceEntity.toRowInfo(nowMs: Long): DeviceRowInfo {
     val kind = effectiveKind()
-    val badge = badgeFor(isOwnDevice, isAllowlisted, isThreat(this, kind))
+    val badge = badgeFor(isOwnDevice, isAllowlisted, deviceTier(this, kind))
     return DeviceRowInfo(
         id = id,
         title = friendlyName(nickname, displayName, brand, kind, id, model),
@@ -146,7 +148,7 @@ internal fun rowSubtitle(title: String, brand: String?, model: String?, kind: De
 /** Live radar contact, enriched with the stored row (nickname, model, flags) when there is one. */
 fun LiveContact.toRowInfo(stored: DeviceEntity?): DeviceRowInfo {
     val kindNow = if (kind != DeviceKind.UNKNOWN) kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
-    val badge = stored?.let { badgeFor(it.isOwnDevice, it.isAllowlisted, isThreat(it, kindNow)) }
+    val badge = badgeFor(stored?.isOwnDevice == true, stored?.isAllowlisted == true, deviceTier(this, stored))
     return DeviceRowInfo(
         id = id,
         title = friendlyName(stored?.nickname, label.takeIf { it != id }, brand ?: stored?.brand, kindNow, id, stored?.model),

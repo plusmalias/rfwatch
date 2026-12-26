@@ -23,6 +23,7 @@ import com.rfwatch.core.model.SensorAccuracy
 object HeadingFusion {
 
     const val SPEED_GPS_THRESHOLD_MPS = 3.0
+    const val MAX_GPS_ACCURACY_M = 25.0
     const val FIELD_MIN_UT = 25.0
     const val FIELD_MAX_UT = 65.0
 
@@ -36,9 +37,15 @@ object HeadingFusion {
         val gpsBearing = gps?.let { if (it.hasBearing) it.bearingDeg else null }
         val speed = gps?.speedMps ?: 0.0
         val moving = gps?.hasSpeed == true && speed > SPEED_GPS_THRESHOLD_MPS
+        val gpsAccurate = gps != null && gps.accuracyM <= MAX_GPS_ACCURACY_M
+        val gpsHeadingAccuracy = when {
+            moving && gpsAccurate -> SensorAccuracy.HIGH
+            gpsAccurate -> SensorAccuracy.MEDIUM
+            else -> SensorAccuracy.LOW
+        }
 
-        // 1. Moving fast → prefer GPS course.
-        if (moving && gpsBearing != null) {
+        // 1. Moving fast with accurate GPS → prefer GPS course.
+        if (moving && gpsAccurate && gpsBearing != null) {
             return Heading(norm(gpsBearing), HeadingSource.GPS_BEARING, SensorAccuracy.HIGH)
         }
 
@@ -49,7 +56,7 @@ object HeadingFusion {
         val disturbed = fieldBad || accuracyBad
         if (disturbed) {
             return if (gpsBearing != null) {
-                Heading(norm(gpsBearing), HeadingSource.GPS_BEARING, SensorAccuracy.HIGH)
+                Heading(norm(gpsBearing), HeadingSource.GPS_BEARING, gpsHeadingAccuracy)
             } else {
                 Heading(null, HeadingSource.NONE, accuracy)
             }
@@ -59,7 +66,7 @@ object HeadingFusion {
         return if (magneticHeadingDeg != null) {
             Heading(norm(magneticHeadingDeg + declinationDeg), HeadingSource.COMPASS, accuracy)
         } else if (gpsBearing != null) {
-            Heading(norm(gpsBearing), HeadingSource.GPS_BEARING, SensorAccuracy.HIGH)
+            Heading(norm(gpsBearing), HeadingSource.GPS_BEARING, gpsHeadingAccuracy)
         } else {
             Heading(null, HeadingSource.NONE, accuracy)
         }

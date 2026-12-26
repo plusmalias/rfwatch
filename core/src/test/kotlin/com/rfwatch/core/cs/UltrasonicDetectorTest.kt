@@ -95,4 +95,32 @@ class UltrasonicDetectorTest {
         val mags = DoubleArray(n / 2) { re[it] * re[it] + im[it] * im[it] }
         assertEquals(64, mags.indices.maxByOrNull { mags[it] })
     }
+
+    @Test fun driftingSteadyTvWhineIsMergedAndNotBeaconLike() {
+        // Tone shifts by 70 Hz halfway through 6 s (one A->B step, within ±100 Hz merge band).
+        val r = run(
+            signal(
+                6.0,
+                Triple(19_000.0, 0.01, { t: Double -> t < 3.0 }),
+                Triple(19_070.0, 0.01, { t: Double -> t >= 3.0 }),
+            ),
+        )
+        assertFalse(r.summary(), r.alternatingGroup)
+        assertFalse(r.summary(), r.beaconLike)
+        assertEquals(1, r.tones.size)
+        assertEquals(ToneKind.STEADY, r.tones[0].kind)
+    }
+
+    @Test fun singleStepBetweenTwoDistantTonesDoesNotTriggerAlternating() {
+        // 18.5 kHz for first 3 s then 19.0 kHz for last 3 s: only 1 transition (< 4 required).
+        val r = run(
+            signal(
+                6.0,
+                Triple(18_500.0, 0.01, { t: Double -> t < 3.0 }),
+                Triple(19_000.0, 0.01, { t: Double -> t >= 3.0 }),
+            ),
+        )
+        assertFalse(r.summary(), r.alternatingGroup)
+        assertFalse(r.summary(), r.beaconLike)
+    }
 }

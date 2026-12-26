@@ -33,6 +33,22 @@ class RoomSweepAndBaselineTest {
     }
 
     @Test
+    fun knownOuiHiddenSsidApIsNotDoubleFlaggedAsStrongSourceless() {
+        val findings = RoomSweep.analyze(
+            listOf(DeviceFacts(mac = "3C:2E:F9:11:22:33", ssid = null, name = null, hiddenSsid = true, rssi = -40)),
+            engine,
+        )
+        assertTrue(findings.any { it.reason == SweepReason.HIDDEN_SSID })
+        assertTrue(findings.none { it.reason == SweepReason.STRONG_SOURCELESS })
+        // Randomised/unknown OUI hidden AP at strong RSSI still raises STRONG_SOURCELESS.
+        val unknown = RoomSweep.analyze(
+            listOf(DeviceFacts(mac = "DA:11:22:33:44:55", ssid = null, name = null, hiddenSsid = true, rssi = -40)),
+            engine,
+        )
+        assertTrue(unknown.any { it.reason == SweepReason.STRONG_SOURCELESS })
+    }
+
+    @Test
     fun hikvisionCameraIsFlaggedAndHuntable() {
         val findings = RoomSweep.analyze(
             listOf(DeviceFacts(mac = "44:19:B6:aa:bb:cc", ssid = "Lobby", name = null, rssi = -60)),

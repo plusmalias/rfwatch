@@ -605,4 +605,24 @@ class MapAggTest {
         assertEquals(com.rfwatch.core.detect.Category.UNNAMED, legacyOther.category)
         assertEquals(com.rfwatch.core.detect.Category.UNNAMED, legacyPhone.category)
     }
+
+    @org.junit.Test fun placeOfPreservesActualAccMWhenLocalReadingsEmpty() {
+        val coarse = MapItem(
+            Layer.BLE, "COARSE1", "Dev", "other", null, "", -60, -27.47000, 153.02000,
+            10.0, 20.0, 1, readings = listOf(Reading(-27.47000, 153.02000, -60, 120.0)),
+        )
+        assertTrue("Expected radius >= 120 m, got ${coarse.place.radiusM}", coarse.place.radiusM >= 120.0)
+
+        val empty = MapItem(
+            Layer.BLE, "EMPTY1", "Dev", "other", null, "", -60, -27.47000, 153.02000,
+            10.0, 20.0, 1, readings = emptyList(),
+        )
+        assertTrue("Expected radius >= MAX_FIX_M when no readings, got ${empty.place.radiusM}", empty.place.radiusM >= MapAgg.MAX_FIX_M)
+    }
+
+    @org.junit.Test fun singleDroppedFarReadingReportsMultiAreaHint() {
+        var item = MapAgg.merge(null, Layer.WIFI, "02:00:00:00:01:09", "MobileAP", "ap", null, "", -70, -27.47000, 153.02000, 10.0, accM = 5.0)
+        item = MapAgg.merge(item, Layer.WIFI, "02:00:00:00:01:09", "MobileAP", "ap", null, "", -80, -27.47500, 153.02000, 200.0, accM = 5.0)
+        assertTrue("Expected multi-area hint, got '${item.place.guidance}'", item.place.guidance.contains("multiple areas"))
+    }
 }

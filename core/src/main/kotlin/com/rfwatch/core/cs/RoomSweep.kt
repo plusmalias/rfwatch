@@ -49,8 +49,11 @@ object RoomSweep {
         if (d.hiddenSsid) {
             out.add(SweepFinding(key, SweepReason.HIDDEN_SSID, Threat.NOTABLE, "Access point hiding its SSID", d.rssi))
         }
+        val knownVendor = d.mac?.let { com.rfwatch.core.id.VendorDb.ouiVendor(it) } != null
         val nameless = d.ssid.isNullOrBlank() && d.name.isNullOrBlank()
-        if (d.rssi >= STRONG_RSSI && (nameless || d.hiddenSsid)) {
+        // Known-OUI hidden APs (mesh nodes, hotel APs) are already reported as HIDDEN_SSID;
+        // don't double-flag them as STRONG_SOURCELESS PRIORITY.
+        if (d.rssi >= STRONG_RSSI && (nameless || d.hiddenSsid) && !(d.hiddenSsid && knownVendor)) {
             out.add(SweepFinding(key, SweepReason.STRONG_SOURCELESS, Threat.PRIORITY,
                 "Strong signal (${d.rssi} dBm) with no visible source", d.rssi))
         }

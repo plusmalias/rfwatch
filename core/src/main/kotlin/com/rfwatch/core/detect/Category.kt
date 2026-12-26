@@ -18,33 +18,47 @@ enum class Tile(val title: String, val short: String) {
 }
 
 /**
+ * Confidence / actionability tier for a [Category], distinguishing passive ambient hints from active high-risk signals.
+ * - [HINT]: passive, everyday, neighbor, or public-service/ambient radio context (not an urgent threat alert).
+ * - [CHECK]: noteworthy device signature worth manual inspection (e.g. cameras, glasses, surveillance hubs, aircraft).
+ * - [ALERT]: active or high-risk signal category (trackers/followers, drones, law-enforcement gear, fake cell signs, jamming, hacking tools).
+ */
+enum class SignalTier { HINT, CHECK, ALERT }
+
+/**
  * The app's one strict category list: each is a single specific type of thing. Map panels, dot colours, the saved-items
  * list and the Devices tab all read from here. [tile] is set for threats; everyday devices have none.
+ * [tier] gives the Play-friendly actionability tier; [threat] is retained for backward compatibility.
  */
-enum class Category(val title: String, val short: String, val tile: Tile? = null) {
-    DRONES("Drones", "Drones", Tile.DRONES),
-    DRONE_LINKS("Drone control links", "Control", Tile.DRONES),
-    TRACKERS("Trackers", "Trackers", Tile.TRACKERS),
-    FOLLOWERS("Following you", "Followers", Tile.TRACKERS),
-    FLEET("Fleet & GPS trackers", "Fleet", Tile.TRACKERS),
-    CAMERAS("Cameras", "Cameras", Tile.CAMERAS),
-    GLASSES("Camera glasses", "Glasses", Tile.CAMERAS),
-    PLATE_READERS("Licence-plate cameras", "Plates", Tile.CAMERAS),
-    POLICE("Police gear", "Police", Tile.POLICE),
-    FIRE_RESCUE("Fire & rescue", "Fire", Tile.POLICE),
-    AMBULANCE("Ambulance & EMS", "Ambo", Tile.POLICE),
-    EMERGENCY("Emergency services", "Emergency", Tile.POLICE),
-    MILITARY("Military & defence", "Military", Tile.POLICE),
-    SURVEILLANCE_HUB("Surveillance & stations", "Surv hub", Tile.CAMERAS),
-    AIRCRAFT_WATCH("Surveillance aircraft", "Air watch", Tile.POLICE),
-    VHF("VHF radio", "VHF", Tile.RADIO),
-    UHF_CB("UHF CB radio", "UHF CB", Tile.RADIO),
-    FAKE_CELLS("Fake cell signs", "Fake cell", Tile.CELL),
-    NEW_CELLS("New cell carriers", "New cell", Tile.CELL),
-    UPLINKS("Phones transmitting", "Uplink", Tile.CELL),
-    JAMMING("Jamming & interference", "Jamming", Tile.JAMMING),
-    DIRECTED_ENERGY("Directed energy & radar", "DEW", Tile.JAMMING),
-    HACKING("Hacking tools", "Hacking", Tile.HACKING),
+enum class Category(
+    val title: String,
+    val short: String,
+    val tile: Tile? = null,
+    val tier: SignalTier = SignalTier.HINT,
+) {
+    DRONES("Drones", "Drones", Tile.DRONES, SignalTier.ALERT),
+    DRONE_LINKS("Drone control links", "Control", Tile.DRONES, SignalTier.CHECK),
+    TRACKERS("Trackers", "Trackers", Tile.TRACKERS, SignalTier.ALERT),
+    FOLLOWERS("Following you", "Followers", Tile.TRACKERS, SignalTier.ALERT),
+    FLEET("Fleet & GPS trackers", "Fleet", Tile.TRACKERS, SignalTier.HINT),
+    CAMERAS("Cameras", "Cameras", Tile.CAMERAS, SignalTier.CHECK),
+    GLASSES("Camera glasses", "Glasses", Tile.CAMERAS, SignalTier.CHECK),
+    PLATE_READERS("Licence-plate cameras", "Plates", Tile.CAMERAS, SignalTier.CHECK),
+    POLICE("Police gear", "Police", Tile.POLICE, SignalTier.ALERT),
+    FIRE_RESCUE("Fire & rescue", "Fire", Tile.POLICE, SignalTier.HINT),
+    AMBULANCE("Ambulance & EMS", "Ambo", Tile.POLICE, SignalTier.HINT),
+    EMERGENCY("Emergency services", "Emergency", Tile.POLICE, SignalTier.HINT),
+    MILITARY("Military & defence", "Military", Tile.POLICE, SignalTier.CHECK),
+    SURVEILLANCE_HUB("Surveillance & stations", "Surv hub", Tile.CAMERAS, SignalTier.CHECK),
+    AIRCRAFT_WATCH("Surveillance aircraft", "Air watch", Tile.POLICE, SignalTier.CHECK),
+    VHF("VHF radio", "VHF", Tile.RADIO, SignalTier.HINT),
+    UHF_CB("UHF CB radio", "UHF CB", Tile.RADIO, SignalTier.HINT),
+    FAKE_CELLS("Fake cell signs", "Fake cell", Tile.CELL, SignalTier.ALERT),
+    NEW_CELLS("New cell carriers", "New cell", Tile.CELL, SignalTier.HINT),
+    UPLINKS("Phones transmitting", "Uplink", Tile.CELL, SignalTier.HINT),
+    JAMMING("Jamming & interference", "Jamming", Tile.JAMMING, SignalTier.ALERT),
+    DIRECTED_ENERGY("Directed energy & radar", "DEW", Tile.JAMMING, SignalTier.ALERT),
+    HACKING("Hacking tools", "Hacking", Tile.HACKING, SignalTier.ALERT),
     PHONES("Phones & tablets", "Phones"),
     COMPUTERS("Computers", "Computers"),
     AUDIO("Headphones & speakers", "Audio"),
@@ -72,6 +86,7 @@ enum class Category(val title: String, val short: String, val tile: Tile? = null
     UNNAMED("Unnamed", "Unnamed"),
     OTHER("Other", "Other");
 
+    /** Legacy non-everyday flag kept for backward compatibility; prefer [tier] for alert gating. */
     val threat: Boolean get() = tile != null
 
     companion object {

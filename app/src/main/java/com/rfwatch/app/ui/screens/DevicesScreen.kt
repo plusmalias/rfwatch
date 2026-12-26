@@ -47,9 +47,11 @@ import kotlinx.coroutines.isActive
 import com.rfwatch.app.ui.BandFilter
 import com.rfwatch.app.ui.DeviceFilter
 import com.rfwatch.app.ui.DeviceSort
+import com.rfwatch.app.ui.DeviceTier
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.StatusFilter
 import com.rfwatch.app.ui.TimeWindow
+import com.rfwatch.app.ui.deviceTier
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.ConsolePanelRaised
@@ -106,7 +108,6 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             if (!filter.isDefault) {
                 TextButton(onClick = { vm.updateDeviceFilter { DeviceFilter(sort = it.sort) } }) { Text("Clear") }
             }
-            Button(onClick = onRoom, modifier = Modifier.padding(start = 6.dp)) { Text("Room sweep") }
         }
         OutlinedTextField(
             value = filter.query, onValueChange = { q -> vm.updateDeviceFilter { it.copy(query = q) } }, singleLine = true,
@@ -279,6 +280,7 @@ private fun DeviceCard(d: com.rfwatch.app.data.DeviceEntity, selected: Boolean, 
                                 ?.takeIf { it != d.radioDetails && it.isNotBlank() }
                             val detailText = d.radioDetails?.substringBefore(" · Raw advertisement hex:")
                             if (rawHex != null && d.band == "BLE") AdvertIdentity(rawHex, d)
+                            TierExplainer(d)
                             Text(detailText ?: "Detailed radio identifiers not available yet", fontSize = 10.sp, color = Color(0xFF9CA3AF))
                             if (rawHex != null) {
                                 TextButton(onClick = { showRawAdvertisement = !showRawAdvertisement }) {
@@ -452,6 +454,64 @@ private fun AdvertIdentity(rawHex: String, d: com.rfwatch.app.data.DeviceEntity)
             fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         )
         Text(fp.evidence, fontSize = 10.sp, color = Color(0xFFB6C2CF))
+    }
+}
+
+/** Calm plain-English explanation of why a device was flagged and plausible benign causes. */
+@Composable
+private fun TierExplainer(d: com.rfwatch.app.data.DeviceEntity) {
+    val kind = d.effectiveKind()
+    val tier = deviceTier(d, kind)
+    if (tier == DeviceTier.HINT && d.trackerType == null && d.classification == "UNKNOWN") return
+    val accent = when (tier) {
+        DeviceTier.ALERT -> com.rfwatch.app.ui.theme.DangerRed
+        DeviceTier.CHECK -> com.rfwatch.app.ui.theme.WarnAmber
+        DeviceTier.HINT -> ConsoleMuted
+    }
+    val triggered = buildString {
+        append(
+            when (tier) {
+                DeviceTier.ALERT -> "Alert tier: "
+                DeviceTier.CHECK -> "Check tier: "
+                DeviceTier.HINT -> "Note: "
+            },
+        )
+        val clues = buildList {
+            if (d.classification != "UNKNOWN") add("classification ${d.classification.lowercase()}")
+            d.trackerType?.let { add("tracker signature $it") }
+            add("matched ${d.category ?: kind.label}")
+            d.model?.takeIf { it.isNotBlank() }?.let { add("model hint \"$it\"") }
+        }
+        append(clues.joinToString(" · "))
+        append('.')
+    }
+    val benign = when {
+        kind == DeviceKind.TRACKER || d.trackerType != null ->
+            "Nearby AirTags, earbuds, wallets, or luggage tags belonging to commuters or neighbours also broadcast tracker signals."
+        kind == DeviceKind.LAW_ENFORCEMENT || kind == DeviceKind.EMERGENCY ->
+            "Public-safety, ambulance, fire, and private security fleets often share the same routers and radio hardware vendors."
+        kind == DeviceKind.CAMERA_IOT ->
+            "Home doorbells, baby monitors, smart TVs, and neighbour Wi-Fi cameras are common in residential areas."
+        kind == DeviceKind.ATTACK_TOOL ->
+            "Hobbyist dev boards (ESP32), SDRs, and legitimate Bluetooth testing tools can share similar chipset IDs."
+        kind == DeviceKind.DRONE ->
+            "Recreational, mapping, or delivery drones flying lawfully also broadcast Remote ID."
+        kind == DeviceKind.FLEET ->
+            "Delivery vans, buses, trades vehicles, and rental cars routinely carry fleet telematics beacons."
+        else ->
+            "Consumer electronics and passing vehicles frequently reuse radio chipsets and generic BLE service UUIDs."
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .background(com.rfwatch.app.ui.theme.ConsoleBackground, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .border(1.dp, accent.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text("WHY IT TRIGGERED", fontSize = 9.5.sp, letterSpacing = 1.sp, color = accent, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Text(triggered, fontSize = 11.5.sp, color = Color(0xFFE2E8F0))
+        Text("WHY IT MIGHT BE BENIGN", fontSize = 9.5.sp, letterSpacing = 1.sp, color = com.rfwatch.app.ui.theme.RadarCyan, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+        Text(benign, fontSize = 11.5.sp, color = ConsoleMuted)
     }
 }
 

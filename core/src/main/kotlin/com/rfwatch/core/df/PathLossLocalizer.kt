@@ -63,6 +63,8 @@ object PathLossLocalizer {
 
     const val N_MIN = 1.8
     const val N_MAX = 4.0
+    const val MIN_SAMPLES_RSSI = 6
+    const val MIN_SAMPLES_RTT = 4
     private const val N_INIT = 2.7
     private const val MAX_ITER = 100
     private const val LN10_OVER_10 = 0.23025850929940458 // ln(10)/10
@@ -70,14 +72,24 @@ object PathLossLocalizer {
     /** Standard deviation (dB) assumed for an RSSI residual when weighting against RTT. */
     private const val RSSI_SIGMA_DB = 4.0
 
+    /** Cauchy robust scale (dB): quadratic near 0, redescending against extreme multipath spikes. */
+    private const val CAUCHY_DELTA_DB = 6.0
+    private const val CAUCHY_DELTA2 = CAUCHY_DELTA_DB * CAUCHY_DELTA_DB
+    private const val LM_DIAG_FLOOR = 1e-4
+
     fun locate(samples: List<EnuSample>): LocalizationFit {
-        require(samples.size >= 3) { "need at least 3 samples to fit 4 parameters (RSSI) " +
-            "— gating should enforce 8" }
+        val hasRtt = samples.any { it.rttDistanceM != null }
+        val minSamples = if (hasRtt) MIN_SAMPLES_RTT else MIN_SAMPLES_RSSI
+        require(samples.size >= minSamples) {
+            "need at least $minSamples samples to fit 4 parameters" +
+                if (hasRtt) " (with RTT)" else " (RSSI-only)"
+        }
 
         val centroid = weightedCentroid(samples)
-        var x = centroid.first
-        var y = centroid.second
-        var p0 = samples.maxOf { it.rssi } + 5.0 // strongest sample ≈ closest approach
+        val (seedEast, seedNorth, seedP0) = robustSeed(samples, centroid)
+        var x = seedEast
+        var y = seedNorth
+        var p0 = seedP0
         var n = N_INIT
 
         var lambda = 1e-3
@@ -88,9 +100,9 @@ object PathLossLocalizer {
         while (iter < MAX_ITER) {
             iter++
             val (jtj, jtr) = normalEquations(samples, x, y, p0, n)
-            // Levenberg–Marquardt damping on the diagonal.
+            // Levenberg–Marquardt damping with diagonal floor to stay nonsingular on flat geometry.
             val damped = Array(4) { i -> DoubleArray(4) { j ->
-                jtj[i][j] + if (i == j) lambda * jtj[i][j] else 0.0
+                jtj[i][j] + if (i == j) lambda * (jtj[i][j] + LM_DIAG_FLOOR) else 0.0
             } }
             val delta = LinAlg.solve(damped, jtr.map { -it }.toDoubleArray())
             if (delta == null) {
@@ -119,7 +131,8 @@ object PathLossLocalizer {
         }
 
         val dof = (samples.size + samples.count { it.rttDistanceM != null } - 4).coerceAtLeast(1)
-        val rms = sqrt(prevCost / dof)
+        val rssiDof = (samples.size - 4).coerceAtLeast(1)
+        val rms = rawRssiRmsDb(samples, x, y, p0, n, rssiDof)
 
         // Covariance = residual-variance × (JᵀJ)⁻¹ over position block.
         val (jtj, _) = normalEquations(samples, x, y, p0, n)
@@ -156,6 +169,31 @@ object PathLossLocalizer {
         )
     }
 
+    /** Robust seed that excludes an extreme isolated positive RSSI spike so Cauchy does not reject inliers. */
+    private fun robustSeed(samples: List<EnuSample>, fallbackCentroid: Pair<Double, Double>): Triple<Double, Double, Double> {
+        val sortedRssi = samples.map { it.rssi }.sorted()
+        val maxRssi = sortedRssi.last()
+        val secondRssi = if (sortedRssi.size >= 2) sortedRssi[sortedRssi.size - 2] else maxRssi
+        val inliers = if (samples.size >= MIN_SAMPLES_RSSI && maxRssi - secondRssi > 10.0) {
+            samples.filter { it.rssi <= secondRssi + 2.0 }.ifEmpty { samples }
+        } else samples
+        val c = if (inliers === samples) fallbackCentroid else weightedCentroid(inliers)
+        val p0 = inliers.maxOf { it.rssi } + 5.0
+        return Triple(c.first, c.second, p0)
+    }
+
+    /** Unweighted RSSI RMS residual (dB) so mobility detection cannot be masked by Cauchy compression. */
+    private fun rawRssiRmsDb(samples: List<EnuSample>, x: Double, y: Double, p0: Double, n: Double, dof: Int): Double {
+        var ss = 0.0
+        for (s in samples) {
+            val d = hypot(x - s.east, y - s.north).coerceAtLeast(0.5)
+            val pred = p0 - 10.0 * n * log10(d)
+            val r = s.rssi - pred
+            ss += r * r
+        }
+        return sqrt(ss / dof)
+    }
+
     /** RSSI-weighted centroid, weighting by linear received power 10^(rssi/10). */
     fun weightedCentroid(samples: List<EnuSample>): Pair<Double, Double> {
         var sw = 0.0; var sx = 0.0; var sy = 0.0
@@ -176,7 +214,7 @@ object PathLossLocalizer {
             val d = hypot(x - s.east, y - s.north).coerceAtLeast(0.5)
             val pred = p0 - 10.0 * n * log10(d)
             val r = s.rssi - pred
-            c += wRssi * r * r
+            c += wRssi * CAUCHY_DELTA2 * ln(1.0 + (r * r) / CAUCHY_DELTA2)
             if (s.rttDistanceM != null) {
                 val sig = (s.rttStdM ?: 2.0).coerceAtLeast(0.3)
                 val wr = 1.0 / (sig * sig)
@@ -187,7 +225,7 @@ object PathLossLocalizer {
         return c
     }
 
-    /** Returns (JᵀWJ, JᵀWr) for the current parameter vector. */
+    /** Returns (JᵀWJ, JᵀWr) for the current parameter vector using Cauchy IRLS weights on RSSI. */
     private fun normalEquations(
         samples: List<EnuSample>, x: Double, y: Double, p0: Double, n: Double,
     ): Pair<Array<DoubleArray>, DoubleArray> {
@@ -200,10 +238,11 @@ object PathLossLocalizer {
             val d = hypot(dx, dy).coerceAtLeast(0.5)
             val pred = p0 - 10.0 * n * log10(d)
             val r = s.rssi - pred
+            val robustW = wRssi / (1.0 + (r * r) / CAUCHY_DELTA2)
             // ∂r/∂x, ∂r/∂y, ∂r/∂P0, ∂r/∂n
             val k = 10.0 * n / (ln(10.0) * d * d)
             val j = doubleArrayOf(k * dx, k * dy, -1.0, 10.0 * log10(d))
-            accumulate(jtj, jtr, j, r, wRssi)
+            accumulate(jtj, jtr, j, r, robustW)
             if (s.rttDistanceM != null) {
                 val sig = (s.rttStdM ?: 2.0).coerceAtLeast(0.3)
                 val wr = 1.0 / (sig * sig)

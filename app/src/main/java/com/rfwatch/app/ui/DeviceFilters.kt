@@ -1,8 +1,29 @@
 package com.rfwatch.app.ui
 
 import com.rfwatch.app.data.DeviceEntity
+import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.ui.screens.effectiveKind
+import com.rfwatch.core.detect.Category
+import com.rfwatch.core.detect.SignalTier
 import com.rfwatch.core.id.DeviceKind
+
+/**
+ * Calm 3-tier severity shared by Radar, Devices, Map, and Event Log.
+ * Neighbor cameras, ambulances, fire, fleets, and unnamed BLE stay [HINT] so only genuine
+ * high-risk detections escalate to [ALERT].
+ */
+enum class DeviceTier(val label: String) {
+    HINT("Hint"),
+    CHECK("Check"),
+    ALERT("Alert"),
+}
+
+/** Unified severity tier for any [Category], delegating directly to [Category.tier]. */
+fun categoryTier(category: Category): DeviceTier = when (category.tier) {
+    SignalTier.HINT -> DeviceTier.HINT
+    SignalTier.CHECK -> DeviceTier.CHECK
+    SignalTier.ALERT -> DeviceTier.ALERT
+}
 
 /** How far back the Devices tab looks, by last time a device was heard. */
 enum class TimeWindow(val label: String, val ms: Long?) {
@@ -14,7 +35,7 @@ enum class TimeWindow(val label: String, val ms: Long?) {
 
 /** Extra status filters; several can be on at once (AND). */
 enum class StatusFilter(val label: String) {
-    THREATS("Threats"),
+    THREATS("Flagged"),
     NEW("New 24 h"),
     HIDE_MINE("Hide mine / trusted"),
     NAMED("Named"),
@@ -52,35 +73,81 @@ data class DeviceListView(
     val statusCounts: Map<StatusFilter, Int> = emptyMap(),
 )
 
-/** Kinds that make a device worth a look even without a rule hit. */
-private val THREAT_KINDS = setOf(
-    DeviceKind.TRACKER, DeviceKind.LAW_ENFORCEMENT, DeviceKind.MILITARY, DeviceKind.SURVEILLANCE_HUB,
-    DeviceKind.ATTACK_TOOL, DeviceKind.DRONE, DeviceKind.FLEET,
+/** Kinds that warrant [DeviceTier.ALERT] or [DeviceTier.CHECK] even without a rule hit. */
+private val ALERT_KINDS = setOf(
+    DeviceKind.TRACKER, DeviceKind.LAW_ENFORCEMENT, DeviceKind.ATTACK_TOOL, DeviceKind.DRONE,
 )
-private val THREAT_CLASSES = setOf("TRACKER", "PRIORITY", "NOTABLE")
+private val CHECK_KINDS = setOf(
+    DeviceKind.MILITARY, DeviceKind.SURVEILLANCE_HUB,
+)
 private const val NEW_WINDOW_MS = 24 * 60 * 60_000L
-
-/**
- * Worth a look: not yours/trusted, and either a rule hit or a notable kind. A Find My broadcast
- * with its owner nearby is someone's own AirTag/iPhone travelling with them — like Apple's own
- * unwanted-tracking alerts, only the "separated from owner" state counts (measured on-device:
- * owner-nearby broadcasts made up most of 95 "threats" at home).
- */
-internal fun isThreat(d: DeviceEntity, kind: DeviceKind): Boolean {
-    if (d.isOwnDevice || d.isAllowlisted) return false
-    val ownerNearby = listOfNotNull(d.model, d.category).any { "owner nearby" in it }
-    if (ownerNearby && d.classification == "TRACKER" && kind == DeviceKind.TRACKER) return false
-    // trackers.json "apple_findmy" matches Apple's company ID alone, so every iPhone/Mac/AirPod
-    // comes out NOTABLE (measured: 63 of 63 remaining "threats" at home). Real Find My trackers
-    // are caught by the tracker parser (classification TRACKER), so ignore that flag here.
-    if (d.classification == "NOTABLE" && d.brand == "Apple" && kind in EVERYDAY_KINDS) return false
-    return d.classification in THREAT_CLASSES || kind in THREAT_KINDS
-}
 
 private val EVERYDAY_KINDS = setOf(
     DeviceKind.PHONE, DeviceKind.COMPUTER, DeviceKind.AUDIO, DeviceKind.WEARABLE, DeviceKind.TV_MEDIA,
     DeviceKind.INPUT, DeviceKind.HEALTH, DeviceKind.UNKNOWN,
 )
+
+/**
+ * Computes the single calm [DeviceTier] for a device from its flags, rule classification, kind,
+ * category text, decoded model, and brand.
+ *
+ * - Own / trusted devices, owner-nearby Find My broadcasts, everyday Apple NOTABLE hits,
+ *   ambulance/fire, fleet trackers, and unflagged neighbor cameras stay [DeviceTier.HINT].
+ * - Rule-flagged cameras and general emergency services become [DeviceTier.CHECK].
+ * - Only high-risk detections (separated trackers, drones, police, military, surveillance hubs,
+ *   attack tools, PRIORITY) escalate to [DeviceTier.ALERT].
+ */
+fun deviceTier(
+    own: Boolean,
+    allowlisted: Boolean,
+    classification: String,
+    kind: DeviceKind,
+    category: String?,
+    model: String?,
+    brand: String?,
+): DeviceTier {
+    if (own || allowlisted) return DeviceTier.HINT
+    val catLow = category.orEmpty().lowercase()
+    val modelLow = model.orEmpty().lowercase()
+    val ownerNearby = "owner nearby" in modelLow || "owner nearby" in catLow
+    if (ownerNearby && classification == "TRACKER" && kind == DeviceKind.TRACKER) return DeviceTier.HINT
+    // trackers.json "apple_findmy" matches Apple's company ID alone, so every iPhone/Mac/AirPod
+    // comes out NOTABLE. Real Find My trackers are caught by the tracker parser (TRACKER).
+    if (classification == "NOTABLE" && brand == "Apple" && kind in EVERYDAY_KINDS) return DeviceTier.HINT
+    // Fire, ambulance, and fleet devices stay calm Hint unless explicitly escalated to PRIORITY.
+    if (classification != "PRIORITY" && (kind == DeviceKind.FLEET || "fire & rescue" in catLow || "ambulance" in catLow || "ems" in catLow)) {
+        return DeviceTier.HINT
+    }
+    return when {
+        classification == "PRIORITY" || classification == "TRACKER" || kind in ALERT_KINDS -> DeviceTier.ALERT
+        classification == "NOTABLE" || kind in CHECK_KINDS -> DeviceTier.CHECK
+        else -> DeviceTier.HINT
+    }
+}
+
+fun deviceTier(d: DeviceEntity, kind: DeviceKind = d.effectiveKind()): DeviceTier =
+    deviceTier(d.isOwnDevice, d.isAllowlisted, d.classification, kind, d.category, d.model, d.brand)
+
+fun deviceTier(contact: LiveContact, stored: DeviceEntity? = null): DeviceTier {
+    val kind = if (contact.kind != DeviceKind.UNKNOWN) contact.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
+    if (stored != null) return deviceTier(stored, kind)
+    val base = deviceTier(
+        own = false,
+        allowlisted = false,
+        classification = contact.classification,
+        kind = kind,
+        category = contact.category,
+        model = contact.model,
+        brand = contact.brand,
+    )
+    return if (contact.remoteId != null) DeviceTier.ALERT else base
+}
+
+/**
+ * Worth a look (either [DeviceTier.CHECK] or [DeviceTier.ALERT]). Kept for existing callers and
+ * unit tests; delegates to the unified [deviceTier] helper.
+ */
+internal fun isThreat(d: DeviceEntity, kind: DeviceKind): Boolean = deviceTier(d, kind) != DeviceTier.HINT
 
 private fun searchText(d: DeviceEntity, kind: DeviceKind): String =
     listOfNotNull(d.nickname, d.displayName, d.id, d.lastMac, d.brand, d.category, d.band, d.trackerType, d.model, kind.label)
@@ -101,18 +168,18 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         if (windowStart != null && d.lastSeenMs < windowStart) continue
         val kind = d.effectiveKind()
         if (needle.isNotEmpty() && !searchText(d, kind).contains(needle)) continue
-        val threat = isThreat(d, kind)
+        val flagged = isThreat(d, kind)
         val isNew = d.firstSeenMs >= nowMs - NEW_WINDOW_MS
         val mineOrTrusted = d.isOwnDevice || d.isAllowlisted
         val named = !d.displayName.isNullOrBlank()
         // Status counts ignore the status filter itself so each chip shows what it would add.
-        if (threat) statusCounts.merge(StatusFilter.THREATS, 1, Int::plus)
+        if (flagged) statusCounts.merge(StatusFilter.THREATS, 1, Int::plus)
         if (isNew) statusCounts.merge(StatusFilter.NEW, 1, Int::plus)
         if (mineOrTrusted) statusCounts.merge(StatusFilter.HIDE_MINE, 1, Int::plus)
         if (named) statusCounts.merge(StatusFilter.NAMED, 1, Int::plus)
         val passesStatus = filter.status.all {
             when (it) {
-                StatusFilter.THREATS -> threat
+                StatusFilter.THREATS -> flagged
                 StatusFilter.NEW -> isNew
                 StatusFilter.HIDE_MINE -> !mineOrTrusted
                 StatusFilter.NAMED -> named
@@ -131,7 +198,7 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         DeviceSort.STRONGEST -> visible.sortedByDescending { it.lastRssi }
         DeviceSort.LAST_HEARD -> visible.sortedByDescending { it.lastSeenMs }
         DeviceSort.MOST_HEARD -> visible.sortedByDescending { it.seenCount }
-        DeviceSort.NAME -> visible.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName ?: "￿" + it.id })
+        DeviceSort.NAME -> visible.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName ?: "\uFFFF" + it.id })
     }
     return DeviceListView(sorted, devices.size, kindCounts, bandCounts, statusCounts)
 }

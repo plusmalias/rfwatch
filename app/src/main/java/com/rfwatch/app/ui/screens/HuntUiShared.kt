@@ -23,7 +23,60 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Construction
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.DeviceHub
+import androidx.compose.material.icons.filled.DeviceUnknown
+import androidx.compose.material.icons.filled.DirectionsBoat
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocalPolice
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Watch
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -36,6 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -46,12 +100,13 @@ import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.scan.GattInspector
 import com.rfwatch.app.scan.TrackerRinger
-import com.rfwatch.app.ui.isThreat
+import com.rfwatch.app.ui.DeviceTier
+import com.rfwatch.app.ui.categoryTier
+import com.rfwatch.app.ui.deviceTier
 import com.rfwatch.app.ui.theme.ConsoleBackground
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
-import com.rfwatch.app.ui.theme.ConsolePanelRaised
 import com.rfwatch.app.ui.theme.ConsoleText
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
@@ -60,7 +115,6 @@ import com.rfwatch.app.ui.theme.SignalBlue
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.AdvParser
 import com.rfwatch.core.detect.Category
-import com.rfwatch.core.detect.Tile
 import com.rfwatch.core.id.AdvDecoder
 import com.rfwatch.core.id.DeviceKind
 import com.rfwatch.core.id.RemoteIdInfo
@@ -68,114 +122,123 @@ import com.rfwatch.core.model.Band
 
 internal val HuntMono = FontFamily.Monospace
 
-/** Every strict category shown in Radar/Map pickers (threats first, then everyday devices & infrastructure). */
-internal val AllHuntCategories: List<Category> = Category.entries.filter { it != Category.OTHER }
+private val HiddenPickerCategories = setOf(
+    Category.VHF,
+    Category.UHF_CB,
+    Category.DIRECTED_ENERGY,
+    Category.AIRCRAFT,
+    Category.TOWERS,
+)
 
-/** Bold, solid colour of a category: matches Hunt across Radar, Map, and Category Picker. */
+/** Bluetooth & Wi-Fi categories shown in Radar/Map pickers (non-BLE/Wi-Fi entries hidden). */
+internal val AllHuntCategories: List<Category> = Category.entries.filter {
+    it != Category.OTHER && it !in HiddenPickerCategories
+}
+
+/** Shared calm colour of a category: matches [deviceCategoryColor] across Radar, Map, and Devices. */
 internal fun categoryColor(c: Category): Color = when (c) {
-    Category.FIRE_RESCUE -> Color(0xFFFF5722)
-    Category.AMBULANCE -> Color(0xFF00E676)
-    Category.MILITARY -> Color(0xFF7CB342)
-    Category.SURVEILLANCE_HUB -> Color(0xFFD500F9)
-    Category.MARINE -> Color(0xFF00B0FF)
-    Category.AGRICULTURE -> Color(0xFF9CCC65)
-    Category.ENVIRONMENT -> Color(0xFF00ACC1)
-    Category.INFRASTRUCTURE -> Color(0xFFFFB300)
-    else -> when (c.tile) {
-        Tile.DRONES -> Color(0xFFFF1744)
-        Tile.TRACKERS -> Color(0xFFE6007E)
-        Tile.CAMERAS -> Color(0xFF8E24FF)
-        Tile.POLICE -> Color(0xFF1E5BFF)
-        Tile.RADIO -> Color(0xFF00BCD4)
-        Tile.CELL -> Color(0xFFFF9100)
-        Tile.JAMMING -> Color(0xFFFF3D00)
-        Tile.HACKING -> Color(0xFFFFD600)
-        null -> when (c) {
-            Category.PHONES -> Color(0xFF1E9BFF)
-            Category.COMPUTERS -> Color(0xFF5C6BFF)
-            Category.AUDIO -> Color(0xFFFFC400)
-            Category.WEARABLES -> Color(0xFFFF6D00)
-            Category.MEDICAL -> Color(0xFFFF4081)
-            Category.TV -> Color(0xFFAA00FF)
-            Category.SMART_HOME -> Color(0xFF00A88F)
-            Category.LOCKS -> Color(0xFFAB47BC)
-            Category.VEHICLES -> Color(0xFFC77700)
-            Category.ENERGY -> Color(0xFF76FF03)
-            Category.TOOLS -> Color(0xFFFFA000)
-            Category.RETAIL -> Color(0xFF26A69A)
-            Category.INPUT -> Color(0xFFD500A0)
-            Category.BEACONS -> Color(0xFF8BC400)
-            Category.NAMED -> Color(0xFFF5F5F5)
-            Category.ROUTERS -> Color(0xFF00C853)
-            Category.HOTSPOTS -> Color(0xFF00D68F)
-            Category.HIDDEN_NETS -> Color(0xFF2E9E4F)
-            Category.TOWERS -> Color(0xFFB0BEC5)
-            Category.AIRCRAFT -> Color(0xFF38BDF8)
-            else -> Color(0xFF78909C)
-        }
-    }
+    Category.DRONES, Category.DRONE_LINKS -> CatColors.DroneCoral
+    Category.TRACKERS, Category.FOLLOWERS -> CatColors.Tracker
+    Category.FLEET -> CatColors.FleetIndigo
+    Category.CAMERAS -> CatColors.CameraSlate
+    Category.GLASSES, Category.PLATE_READERS -> CatColors.CheckAmber
+    Category.SURVEILLANCE_HUB -> CatColors.SurveillanceViolet
+    Category.POLICE -> CatColors.AlertRed
+    Category.FIRE_RESCUE -> CatColors.FireSlate
+    Category.AMBULANCE -> CatColors.AmbulanceBlue
+    Category.EMERGENCY -> CatColors.EmergencyBlue
+    Category.MILITARY -> CatColors.MilitaryOlive
+    Category.AIRCRAFT_WATCH -> CatColors.CheckAmber
+    Category.VHF, Category.UHF_CB -> CatColors.RadioSlate
+    Category.FAKE_CELLS, Category.JAMMING, Category.DIRECTED_ENERGY -> CatColors.AlertRed
+    Category.NEW_CELLS, Category.UPLINKS -> CatColors.CheckAmber
+    Category.HACKING -> CatColors.HackingCyan
+    Category.PHONES -> CatColors.PhoneBlue
+    Category.COMPUTERS -> CatColors.ComputerIndigo
+    Category.AUDIO -> CatColors.AudioSlate
+    Category.WEARABLES -> CatColors.WearableTeal
+    Category.MEDICAL -> CatColors.MedicalSlate
+    Category.TV -> CatColors.TvViolet
+    Category.SMART_HOME -> CatColors.SmartHomeCyan
+    Category.LOCKS -> CatColors.LockViolet
+    Category.VEHICLES -> CatColors.FleetIndigo
+    Category.MARINE -> CatColors.MarineBlue
+    Category.AGRICULTURE -> CatColors.AgricultureSage
+    Category.ENVIRONMENT -> CatColors.EnvironmentTeal
+    Category.INFRASTRUCTURE -> CatColors.InfraSlate
+    Category.ENERGY -> CatColors.EnergyGreen
+    Category.TOOLS -> CatColors.ToolSand
+    Category.RETAIL -> CatColors.RetailTeal
+    Category.INPUT -> CatColors.InputSlate
+    Category.BEACONS -> CatColors.SmartHomeCyan
+    Category.NAMED -> CatColors.NamedSilver
+    Category.ROUTERS, Category.HOTSPOTS -> CatColors.WifiSky
+    Category.HIDDEN_NETS -> CatColors.HiddenNetBlue
+    Category.TOWERS -> CatColors.TowerSlate
+    Category.AIRCRAFT -> CatColors.WifiSky
+    Category.UNNAMED, Category.OTHER -> CatColors.CalmSlate
 }
 
-/** Consistent icon for every strict [Category] across Radar, Map Layers, and Captures. */
-internal fun categoryIcon(c: Category): String = when (c) {
-    Category.DRONES -> "🛸"
-    Category.DRONE_LINKS -> "🎮"
-    Category.TRACKERS -> "📍"
-    Category.FOLLOWERS -> "👣"
-    Category.FLEET -> "🚚"
-    Category.CAMERAS -> "📷"
-    Category.GLASSES -> "🕶"
-    Category.PLATE_READERS -> "🚘"
-    Category.SURVEILLANCE_HUB -> "🏛"
-    Category.POLICE -> "🚓"
-    Category.FIRE_RESCUE -> "🚒"
-    Category.AMBULANCE -> "🚑"
-    Category.EMERGENCY -> "🚨"
-    Category.MILITARY -> "🎖"
-    Category.AIRCRAFT_WATCH -> "🚁"
-    Category.VHF -> "📻"
-    Category.UHF_CB -> "🚧"
-    Category.FAKE_CELLS -> "🗼"
-    Category.NEW_CELLS -> "📶"
-    Category.UPLINKS -> "📤"
-    Category.JAMMING -> "📡"
-    Category.DIRECTED_ENERGY -> "⚡"
-    Category.HACKING -> "⚠"
-    Category.PHONES -> "📱"
-    Category.COMPUTERS -> "💻"
-    Category.AUDIO -> "🎧"
-    Category.WEARABLES -> "⌚"
-    Category.MEDICAL -> "🏥"
-    Category.TV -> "📺"
-    Category.SMART_HOME -> "🏠"
-    Category.LOCKS -> "🔒"
-    Category.VEHICLES -> "🚗"
-    Category.MARINE -> "⚓"
-    Category.AGRICULTURE -> "🚜"
-    Category.ENVIRONMENT -> "🌊"
-    Category.INFRASTRUCTURE -> "🛣"
-    Category.ENERGY -> "🔋"
-    Category.TOOLS -> "🔧"
-    Category.RETAIL -> "💳"
-    Category.INPUT -> "⌨"
-    Category.BEACONS -> "📍"
-    Category.NAMED -> "🏷"
-    Category.ROUTERS -> "📶"
-    Category.HOTSPOTS -> "📲"
-    Category.HIDDEN_NETS -> "🕵"
-    Category.TOWERS -> "🗼"
-    Category.AIRCRAFT -> "✈"
-    Category.UNNAMED -> "ᛒ"
-    Category.OTHER -> "•"
+/** Material vector icon for every [Category] across Radar, Map Layers, and Captures. */
+internal fun categoryIcon(c: Category): ImageVector = when (c) {
+    Category.DRONES -> Icons.Filled.Flight
+    Category.DRONE_LINKS -> Icons.Filled.SettingsInputAntenna
+    Category.TRACKERS -> Icons.Filled.Sell
+    Category.FOLLOWERS -> Icons.Filled.DirectionsWalk
+    Category.FLEET -> Icons.Filled.LocalShipping
+    Category.CAMERAS -> Icons.Filled.Videocam
+    Category.GLASSES -> Icons.Filled.Visibility
+    Category.PLATE_READERS -> Icons.Filled.DirectionsCar
+    Category.SURVEILLANCE_HUB -> Icons.Filled.DeviceHub
+    Category.POLICE -> Icons.Filled.LocalPolice
+    Category.FIRE_RESCUE -> Icons.Filled.LocalFireDepartment
+    Category.AMBULANCE -> Icons.Filled.LocalHospital
+    Category.EMERGENCY -> Icons.Filled.HealthAndSafety
+    Category.MILITARY -> Icons.Filled.Security
+    Category.AIRCRAFT_WATCH -> Icons.Filled.AirplanemodeActive
+    Category.VHF -> Icons.Filled.Radio
+    Category.UHF_CB -> Icons.Filled.Radio
+    Category.FAKE_CELLS -> Icons.Filled.CellTower
+    Category.NEW_CELLS -> Icons.Filled.SignalCellularAlt
+    Category.UPLINKS -> Icons.Filled.Upload
+    Category.JAMMING -> Icons.Filled.WifiOff
+    Category.DIRECTED_ENERGY -> Icons.Filled.Bolt
+    Category.HACKING -> Icons.Filled.Warning
+    Category.PHONES -> Icons.Filled.PhoneAndroid
+    Category.COMPUTERS -> Icons.Filled.Computer
+    Category.AUDIO -> Icons.Filled.Headphones
+    Category.WEARABLES -> Icons.Filled.Watch
+    Category.MEDICAL -> Icons.Filled.MedicalServices
+    Category.TV -> Icons.Filled.Tv
+    Category.SMART_HOME -> Icons.Filled.Home
+    Category.LOCKS -> Icons.Filled.Lock
+    Category.VEHICLES -> Icons.Filled.DirectionsCar
+    Category.MARINE -> Icons.Filled.DirectionsBoat
+    Category.AGRICULTURE -> Icons.Filled.Agriculture
+    Category.ENVIRONMENT -> Icons.Filled.WaterDrop
+    Category.INFRASTRUCTURE -> Icons.Filled.Construction
+    Category.ENERGY -> Icons.Filled.BatteryChargingFull
+    Category.TOOLS -> Icons.Filled.Build
+    Category.RETAIL -> Icons.Filled.CreditCard
+    Category.INPUT -> Icons.Filled.Keyboard
+    Category.BEACONS -> Icons.Filled.Campaign
+    Category.NAMED -> Icons.Filled.Label
+    Category.ROUTERS -> Icons.Filled.Router
+    Category.HOTSPOTS -> Icons.Filled.WifiTethering
+    Category.HIDDEN_NETS -> Icons.Filled.VisibilityOff
+    Category.TOWERS -> Icons.Filled.CellTower
+    Category.AIRCRAFT -> Icons.Filled.AirplanemodeActive
+    Category.UNNAMED -> Icons.Filled.Bluetooth
+    Category.OTHER -> Icons.Filled.DeviceUnknown
 }
 
-/** Maps a live RFWatch contact (+ optional stored row) cleanly onto Hunt's strict updated-DB [Category]. */
+/** Maps a live RFWatch contact (+ optional stored row) cleanly onto its [Category]. */
 internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category {
     if (c.remoteId != null) return Category.DRONES
     val kind = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
     val cat = (c.category ?: stored?.category).orEmpty().lowercase()
     val name = (stored?.nickname ?: stored?.displayName ?: c.label).takeIf { it != c.id && it.isNotBlank() }
-    val threat = stored?.let { isThreat(it, kind) } ?: (c.classification == "PRIORITY" || (c.classification == "TRACKER" && "owner nearby" !in cat))
+    val tier = deviceTier(c, stored)
     return when {
         kind == DeviceKind.DRONE -> Category.DRONES
         kind == DeviceKind.LAW_ENFORCEMENT || "axon" in cat || "taser" in cat || "law-enforcement" in cat -> Category.POLICE
@@ -189,7 +252,7 @@ internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category 
         "camera glasses" in cat -> Category.GLASSES
         kind == DeviceKind.CAMERA_IOT -> Category.CAMERAS
         kind == DeviceKind.FLEET -> Category.FLEET
-        (kind == DeviceKind.TRACKER || c.trackerType != null) && "owner nearby" !in cat && threat -> Category.TRACKERS
+        (kind == DeviceKind.TRACKER || c.trackerType != null) && "owner nearby" !in cat && tier == DeviceTier.ALERT -> Category.TRACKERS
         kind == DeviceKind.HOTSPOT -> Category.HOTSPOTS
         c.band == Band.WIFI -> when {
             kind == DeviceKind.VEHICLE -> Category.VEHICLES
@@ -285,39 +348,50 @@ internal fun HuntCard(
 }
 
 @Composable
-internal fun HuntPillButton(text: String, color: Color, onClick: () -> Unit) {
-    Box(
+internal fun HuntPillButton(
+    text: String,
+    color: Color,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    Row(
         Modifier
             .defaultMinSize(minHeight = 34.dp)
             .background(color.copy(alpha = 0.13f), RoundedCornerShape(9.dp))
             .border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        }
         Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/** Two-column tactical category picker showing all strict updated-DB categories with live counts. */
+/** Two-column category picker showing Bluetooth & Wi-Fi categories grouped by calm severity tier. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HuntCategoryPickerSheet(
     counts: Map<Category, Int>,
     selected: Category?,
-    threatsOnly: Boolean,
+    flaggedOnly: Boolean,
     totalAll: Int,
-    totalThreats: Int,
+    totalFlagged: Int,
     onSelectAll: () -> Unit,
-    onSelectThreats: () -> Unit,
+    onSelectFlagged: () -> Unit,
     onSelectCategory: (Category) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val threatCats = remember { AllHuntCategories.filter { it.threat } }
-    val everydayCats = remember { AllHuntCategories.filter { !it.threat } }
-    val threatRows = remember(threatCats) { threatCats.chunked(2) }
-    val everydayRows = remember(everydayCats) { everydayCats.chunked(2) }
+    val alertCats = remember { AllHuntCategories.filter { categoryTier(it) == DeviceTier.ALERT } }
+    val checkCats = remember { AllHuntCategories.filter { categoryTier(it) == DeviceTier.CHECK } }
+    val hintCats = remember { AllHuntCategories.filter { categoryTier(it) == DeviceTier.HINT } }
+    val alertRows = remember(alertCats) { alertCats.chunked(2) }
+    val checkRows = remember(checkCats) { checkCats.chunked(2) }
+    val hintRows = remember(hintCats) { hintCats.chunked(2) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -331,15 +405,15 @@ internal fun HuntCategoryPickerSheet(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("Filter by Category", color = ConsoleText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("All ${AllHuntCategories.size} updated-database categories", color = ConsoleMuted, fontSize = 11.5.sp)
+                    Text("${AllHuntCategories.size} Bluetooth & Wi-Fi categories", color = ConsoleMuted, fontSize = 11.5.sp)
                 }
-                if (selected != null || threatsOnly) {
-                    HuntPillButton("Reset", RadarCyan, onSelectAll)
+                if (selected != null || flaggedOnly) {
+                    HuntPillButton("Reset", RadarCyan, onClick = onSelectAll)
                 }
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val allOn = selected == null && !threatsOnly
+                val allOn = selected == null && !flaggedOnly
                 Row(
                     Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
                         .background(if (allOn) RadarCyan.copy(alpha = 0.16f) else ConsolePanel, RoundedCornerShape(12.dp))
@@ -353,16 +427,16 @@ internal fun HuntCategoryPickerSheet(
                 }
                 Row(
                     Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
-                        .background(if (threatsOnly) DangerRed.copy(alpha = 0.18f) else ConsolePanel, RoundedCornerShape(12.dp))
-                        .border(1.5.dp, if (threatsOnly) DangerRed else if (totalThreats > 0) DangerRed.copy(alpha = 0.5f) else ConsoleOutline, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onSelectThreats)
+                        .background(if (flaggedOnly) WarnAmber.copy(alpha = 0.18f) else ConsolePanel, RoundedCornerShape(12.dp))
+                        .border(1.5.dp, if (flaggedOnly) WarnAmber else if (totalFlagged > 0) WarnAmber.copy(alpha = 0.5f) else ConsoleOutline, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onSelectFlagged)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(8.dp).background(DangerRed, CircleShape))
+                    Box(Modifier.size(8.dp).background(WarnAmber, CircleShape))
                     Spacer(Modifier.width(6.dp))
-                    Text("Threats", color = ConsoleText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("$totalThreats", color = if (totalThreats > 0) DangerRed else ConsoleMuted, fontSize = 12.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold)
+                    Text("Flagged", color = ConsoleText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("$totalFlagged", color = if (totalFlagged > 0) WarnAmber else ConsoleMuted, fontSize = 12.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -370,12 +444,18 @@ internal fun HuntCategoryPickerSheet(
                 Modifier.fillMaxWidth().weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "hdr-threats") { HuntSectionTitle("Threats & alerts (${threatCats.size})") }
-                items(threatRows, key = { "tr-" + it.joinToString("-") { c -> c.name } }) { pair ->
+                item(key = "hdr-alerts") { HuntSectionTitle("Alerts (${alertCats.size})") }
+                items(alertRows, key = { "al-" + it.joinToString("-") { c -> c.name } }) { pair ->
                     CategoryGridRow(pair, counts, selected, onSelectCategory)
                 }
-                item(key = "hdr-everyday") { HuntSectionTitle("Everyday devices & infrastructure (${everydayCats.size})", Modifier.padding(top = 6.dp)) }
-                items(everydayRows, key = { "ev-" + it.joinToString("-") { c -> c.name } }) { pair ->
+                if (checkCats.isNotEmpty()) {
+                    item(key = "hdr-checks") { HuntSectionTitle("Checks (${checkCats.size})", Modifier.padding(top = 6.dp)) }
+                    items(checkRows, key = { "ck-" + it.joinToString("-") { c -> c.name } }) { pair ->
+                        CategoryGridRow(pair, counts, selected, onSelectCategory)
+                    }
+                }
+                item(key = "hdr-hints") { HuntSectionTitle("Nearby & everyday (${hintCats.size})", Modifier.padding(top = 6.dp)) }
+                items(hintRows, key = { "hi-" + it.joinToString("-") { c -> c.name } }) { pair ->
                     CategoryGridRow(pair, counts, selected, onSelectCategory)
                 }
                 item { Spacer(Modifier.height(24.dp)) }
@@ -420,10 +500,15 @@ private fun CategoryGridRow(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(8.dp).background(if (active || isSel) col else col.copy(alpha = 0.35f), CircleShape))
+                Box(Modifier.size(7.dp).background(if (active || isSel) col else col.copy(alpha = 0.35f), CircleShape))
                 Spacer(Modifier.width(7.dp))
-                Text(categoryIcon(cat), fontSize = 14.sp)
-                Spacer(Modifier.width(6.dp))
+                Icon(
+                    categoryIcon(cat),
+                    contentDescription = null,
+                    tint = if (active || isSel) col else col.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(7.dp))
                 Text(
                     cat.title,
                     color = if (active || isSel) ConsoleText else ConsoleMuted,
@@ -444,7 +529,7 @@ private fun CategoryGridRow(
     }
 }
 
-/** Hunt-grade BLE Advert + Drone Telemetry + GATT + Tracker Ring Inspector sheet reusable across Radar & Devices. */
+/** BLE Advert + Drone Telemetry + GATT + Tracker Ring Inspector sheet reusable across Radar & Devices. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun HuntBleInspectorSheet(
@@ -496,6 +581,7 @@ internal fun HuntBleInspectorSheet(
         TrackerRinger.supportsRing(category == Category.TRACKERS, title, rawAdvHex)
     }
     val addrKind = remember(id) { AdvDecoder.classifyAddress(id) }
+    val catColor = categoryColor(category)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -507,7 +593,12 @@ internal fun HuntBleInspectorSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(categoryIcon(category), fontSize = 22.sp)
+                Box(
+                    Modifier.size(36.dp).background(catColor.copy(alpha = 0.16f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(categoryIcon(category), contentDescription = null, tint = catColor, modifier = Modifier.size(20.dp))
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, color = if (isMine) OkGreen else ConsoleText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -530,7 +621,7 @@ internal fun HuntBleInspectorSheet(
                 val rows = remember(ridInfo) { ridInfo.telemetryLines() }
                 if (rows.isNotEmpty()) {
                     HuntCard(accent = if (ridInfo.isEmergency) DangerRed else RadarCyan) {
-                        HuntSectionTitle(if (ridInfo.isEmergency) "⚠ Drone Emergency Telemetry" else "Live Drone Telemetry")
+                        HuntSectionTitle(if (ridInfo.isEmergency) "Drone Emergency Telemetry" else "Live Drone Telemetry")
                         Spacer(Modifier.height(4.dp))
                         for ((k, v) in rows) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
@@ -543,11 +634,16 @@ internal fun HuntBleInspectorSheet(
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HuntPillButton("⌖ Hunt", RadarCyan) { onHunt(); onDismiss() }
+                HuntPillButton("Hunt", RadarCyan, Icons.Filled.GpsFixed) { onHunt(); onDismiss() }
                 HuntPillButton("Details", SignalBlue) { onDetails(); onDismiss() }
-                HuntPillButton(if (isMine) "★ Mine" else "☆ Mine", if (isMine) OkGreen else ConsoleMuted, onToggleMine)
+                HuntPillButton(
+                    if (isMine) "Mine" else "Mark mine",
+                    if (isMine) OkGreen else ConsoleMuted,
+                    if (isMine) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    onToggleMine,
+                )
                 val gattBusy = gattRes != null && !gattRes!!.done
-                HuntPillButton(if (gattBusy) "Inspecting…" else "Inspect GATT", RadarCyan) {
+                HuntPillButton(if (gattBusy) "Inspecting…" else "Inspect GATT", RadarCyan, Icons.Filled.Search) {
                     if (!gattBusy) {
                         gattCancel?.invoke()
                         gattCancel = GattInspector.inspect(ctx, id) { gattRes = it }
@@ -555,7 +651,7 @@ internal fun HuntBleInspectorSheet(
                 }
                 if (canRing) {
                     val ringBusy = ringMsg != null && !ringMsg!!.second
-                    HuntPillButton(if (ringBusy) "Ringing…" else "🔊 Play Sound", WarnAmber) {
+                    HuntPillButton(if (ringBusy) "Ringing…" else "Play Sound", WarnAmber, Icons.Filled.VolumeUp) {
                         if (!ringBusy) {
                             ringCancel?.invoke()
                             ringCancel = TrackerRinger.ring(ctx, id) { msg, done, ok -> ringMsg = Triple(msg, done, ok) }

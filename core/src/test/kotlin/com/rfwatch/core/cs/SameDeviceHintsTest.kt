@@ -86,6 +86,14 @@ class SameDeviceHintsTest {
         assertTrue(SameDeviceHints.forDevice(a, listOf(a, b)) { -60 }.isEmpty())
     }
 
+    @Test fun isRandomAddressMatchesBleRpaAndStaticRandomOnly() {
+        assertTrue(SameDeviceHints.isRandomAddress("42:11:22:33:44:55")) // RPA (01xxxxxx)
+        assertTrue(SameDeviceHints.isRandomAddress("C2:11:22:33:44:55")) // Static random (11xxxxxx)
+        assertTrue(!SameDeviceHints.isRandomAddress("02:11:22:33:44:55")) // Wi-Fi local bit only (00xxxxxx)
+        assertTrue(!SameDeviceHints.isRandomAddress("82:11:22:33:44:55")) // 10xxxxxx
+        assertTrue(!SameDeviceHints.isRandomAddress("00:11:22:33:44:55")) // Public
+    }
+
     @Test fun dualBandRouterIsLinked() {
         val a = wifi("d4:35:1d:00:10:b9", "Telstra0010B9")
         val b = wifi("d6:35:1d:00:10:c1", "Telstra0010B9")

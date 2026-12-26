@@ -1,11 +1,32 @@
 package com.rfwatch.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,45 +36,119 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rfwatch.app.alerts.AlertManager
+import com.rfwatch.app.ui.theme.ConsoleMuted
+import com.rfwatch.app.ui.theme.ConsolePanelRaised
+import com.rfwatch.app.ui.theme.ConsoleText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 
 /**
- * Full-screen colour pulse shown over every tab while a loud alert dings (red = police,
- * orange = travelling with you, magenta = drone, amber = camera / new at home). Touches pass
- * through: the overlay never consumes input and fades out after a few pulses.
+ * Calm dismissible alert banner shown at the top edge over every tab when an alert fires,
+ * paired with a subtle pulsing border glow. The rest of the screen stays readable and interactive.
  */
 @Composable
 fun AlertFlashOverlay(flashes: SharedFlow<AlertManager.FlashRequest>) {
     var current by remember { mutableStateOf<AlertManager.FlashRequest?>(null) }
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(flashes) { flashes.collect { current = it } }
-    LaunchedEffect(current) {
-        if (current == null) return@LaunchedEffect
-        repeat(PULSES) {
-            alpha.animateTo(0.78f, tween(110))
-            alpha.animateTo(0.12f, tween(260))
+    val glowAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(flashes) {
+        flashes.collect { req ->
+            current = req
         }
-        alpha.animateTo(0f, tween(300))
+    }
+
+    LaunchedEffect(current) {
+        if (current == null) {
+            glowAlpha.snapTo(0f)
+            return@LaunchedEffect
+        }
+        repeat(GLOW_PULSES) {
+            glowAlpha.animateTo(0.42f, tween(550))
+            glowAlpha.animateTo(0.14f, tween(650))
+        }
+        delay(1200)
+        glowAlpha.animateTo(0f, tween(400))
         current = null
     }
+
     val req = current ?: return
-    Box(
-        Modifier.fillMaxSize().alpha(alpha.value).background(Color(req.colorArgb)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            req.title.uppercase(),
-            color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp),
+    val accent = Color(req.colorArgb)
+
+    Box(Modifier.fillMaxSize()) {
+        // Subtle perimeter glow (does not obscure content or intercept touches).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(BorderStroke(3.dp, accent.copy(alpha = glowAlpha.value))),
         )
+
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn(tween(220)) + slideInVertically { -it },
+            exit = fadeOut(tween(220)) + slideOutVertically { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { current = null },
+                shape = RoundedCornerShape(14.dp),
+                color = ConsolePanelRaised.copy(alpha = 0.96f),
+                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+                shadowElevation = 6.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(accent.copy(alpha = 0.16f + glowAlpha.value * 0.2f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            req.title.ifBlank { "Alert" },
+                            color = ConsoleText,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "Tap to dismiss",
+                            color = ConsoleMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Dismiss alert",
+                        tint = ConsoleMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
-private const val PULSES = 4
+private const val GLOW_PULSES = 3

@@ -100,23 +100,39 @@ object TrackerParser {
     private const val FMDN_UUID = 0xFEAA
     private const val FMDN_FRAME_NORMAL = 0x40
     private const val FMDN_FRAME_UTP = 0x41
+    private const val CHIPOLO_PRIMARY_UUID = 0xFE33
 
     fun parse(adv: BleAdvertisement): TrackerMatch? {
-        // Apple Find My via manufacturer data.
-        adv.manufacturerData[APPLE_COMPANY_ID]?.let { data ->
-            if (data.isNotEmpty() && (data[0].toInt() and 0xFF) == APPLE_TYPE_FIND_MY) {
-                val subLen = if (data.size >= 2) data[1].toInt() and 0xFF else 0
-                val status = if (data.size >= 3) data[2].toInt() and 0xFF else 0
-                val separated = subLen == APPLE_FIND_MY_LEN_SEPARATED
-                return TrackerMatch(
-                    type = TrackerType.APPLE_FIND_MY,
-                    state = if (separated) TrackerState.SEPARATED else TrackerState.NEARBY,
-                    battery = appleBattery(status),
-                    registered = null,
-                    confidence = if (separated) 0.95 else 0.8,
-                    evidence = "Apple 0x004C type 0x12 len=0x${subLen.toString(16)} status=0x${status.toString(16)}",
-                )
+        // Apple Find My via manufacturer data: walk Continuity TLVs so 0x12 is found even when
+        // preceded by another Continuity sub-frame (e.g. 0x10 Nearby Info) and payload bytes
+        // are never mistaken for type bytes.
+        val applePayloads = adv.manufacturerRecords
+            .asSequence()
+            .filter { it.first == APPLE_COMPANY_ID }
+            .map { it.second }
+            .ifEmpty {
+                adv.manufacturerData[APPLE_COMPANY_ID]?.let { sequenceOf(it) } ?: emptySequence()
             }
+        for (data in applePayloads) {
+            var match: TrackerMatch? = null
+            walkAppleContinuity(data) { type, len, off, avail ->
+                if (match == null && type == APPLE_TYPE_FIND_MY) {
+                    val status = if (avail >= 1) data[off].toInt() and 0xFF else 0
+                    val devType = (status shr 4) and 0x03
+                    val separated = len == APPLE_FIND_MY_LEN_SEPARATED
+                    val isTrackerDevType = devType == 1 || devType == 2
+                    val confidence = if (separated && isTrackerDevType) 0.95 else 0.3
+                    match = TrackerMatch(
+                        type = TrackerType.APPLE_FIND_MY,
+                        state = if (separated) TrackerState.SEPARATED else TrackerState.NEARBY,
+                        battery = appleBattery(status),
+                        registered = null,
+                        confidence = confidence,
+                        evidence = "Apple 0x004C type 0x12 len=0x${len.toString(16)} status=0x${status.toString(16)} devType=$devType",
+                    )
+                }
+            }
+            if (match != null) return match
         }
 
         // Service-UUID based families.
@@ -126,39 +142,81 @@ object TrackerParser {
                 return match(TrackerType.APPLE_FIND_MY_ACCESSORY, TrackerState.SEPARATED, 0.9,
                     "service UUID 0xFD44 (Apple Find My Network accessory)")
 
-            SAMSUNG_REGISTERED in adv.serviceData16 || SAMSUNG_REGISTERED in adv.serviceUuids16 ->
-                return match(TrackerType.SAMSUNG_SMARTTAG, TrackerState.SEPARATED, 0.9,
-                    "service UUID 0xFD5A (Samsung SmartTag, registered)", registered = true)
+            SAMSUNG_REGISTERED in adv.serviceData16 || SAMSUNG_REGISTERED in adv.serviceUuids16 -> {
+                val sd = adv.serviceData16[SAMSUNG_REGISTERED]
+                if (sd != null && sd.isNotEmpty() && (sd[0].toInt() and 0xF8) == 0x10) {
+                    val st = sd[0].toInt() and 0x07
+                    val separated = st in 2..3
+                    return match(
+                        TrackerType.SAMSUNG_SMARTTAG,
+                        if (separated) TrackerState.SEPARATED else TrackerState.NEARBY,
+                        if (separated) 0.9 else 0.35,
+                        "service data 0xFD5A state=$st" + if (separated) " (separated/UTP)" else " (near owner)",
+                        registered = true,
+                    )
+                }
+                return match(TrackerType.SAMSUNG_SMARTTAG, TrackerState.UNKNOWN, 0.5,
+                    "service UUID 0xFD5A (Samsung SmartTag, registered; no separated status)", registered = true)
+            }
 
             SAMSUNG_UNREGISTERED in adv.serviceData16 || SAMSUNG_UNREGISTERED in adv.serviceUuids16 ->
                 return match(TrackerType.SAMSUNG_SMARTTAG, TrackerState.UNKNOWN, 0.85,
                     "service UUID 0xFD59 (Samsung SmartTag, unregistered)", registered = false)
 
             adv.serviceUuids16.any { it in TILE_UUIDS } || adv.serviceData16.keys.any { it in TILE_UUIDS } ->
-                return match(TrackerType.TILE, TrackerState.UNKNOWN, 0.9, "Tile service UUID")
+                return match(TrackerType.TILE, TrackerState.UNKNOWN, 0.5,
+                    "Tile service UUID (no separated status)")
 
-            adv.serviceUuids16.any { it in CHIPOLO_UUIDS } || adv.serviceData16.keys.any { it in CHIPOLO_UUIDS } ->
-                return match(TrackerType.CHIPOLO, TrackerState.UNKNOWN, 0.9, "Chipolo service UUID")
+            adv.serviceUuids16.any { it in CHIPOLO_UUIDS } || adv.serviceData16.keys.any { it in CHIPOLO_UUIDS } -> {
+                val sd = adv.serviceData16[CHIPOLO_PRIMARY_UUID]
+                val fw = adv.address.take(2).uppercase()
+                val separated = sd != null && sd.size >= 2 && fw <= "D8" && (sd[1].toInt() and 0x01) == 1
+                return match(
+                    TrackerType.CHIPOLO,
+                    if (separated) TrackerState.SEPARATED else TrackerState.UNKNOWN,
+                    if (separated) 0.85 else 0.5,
+                    if (separated) "Chipolo 0xFE33 offline/separated bit set" else "Chipolo service UUID (no separated status)",
+                )
+            }
         }
 
         // Google FMDN / Find Hub via service data; require an FMDN frame byte.
+        // Only frame 0x41 (UTP / separated) qualifies for solo high confidence.
         adv.serviceData16[FMDN_UUID]?.let { sd ->
             if (sd.isNotEmpty()) {
                 val frame = sd[0].toInt() and 0xFF
                 if (frame == FMDN_FRAME_NORMAL || frame == FMDN_FRAME_UTP) {
+                    val utp = frame == FMDN_FRAME_UTP
                     return TrackerMatch(
                         type = TrackerType.GOOGLE_FIND_MY,
-                        state = if (frame == FMDN_FRAME_UTP) TrackerState.SEPARATED else TrackerState.UNKNOWN,
+                        state = if (utp) TrackerState.SEPARATED else TrackerState.UNKNOWN,
                         battery = BatteryHint.UNKNOWN,
                         registered = null,
-                        confidence = 0.85,
+                        confidence = if (utp) 0.85 else 0.4,
                         evidence = "FMDN 0xFEAA frame=0x${frame.toString(16)}" +
-                            if (frame == FMDN_FRAME_UTP) " (unwanted-tracking-protection)" else "",
+                            if (utp) " (unwanted-tracking-protection)" else " (normal mode)",
                     )
                 }
             }
         }
         return null
+    }
+
+    internal inline fun walkAppleContinuity(data: ByteArray, fn: (type: Int, len: Int, off: Int, avail: Int) -> Unit) {
+        var i = 0
+        while (i < data.size) {
+            val type = data[i].toInt() and 0xFF
+            if (i + 1 >= data.size) {
+                fn(type, 0, i + 1, 0)
+                break
+            }
+            val len = data[i + 1].toInt() and 0xFF
+            val off = i + 2
+            val avail = data.size - off
+            fn(type, len, off, avail)
+            if (len == 0 || off + len > data.size) break
+            i = off + len
+        }
     }
 
     /**

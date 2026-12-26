@@ -62,12 +62,30 @@ class StalkerwareTest {
         assertTrue(a.reasons.any { it.contains("public") })
     }
 
-    @Test fun systemAppPermissionsAreNotCountedButUserGrantedPowersAre() {
+    @Test fun systemAppPermissionsAreNotCountedAndBehavioralCapPreventsAutoHigh() {
         val shell = AppFacts("com.android.shell", "Shell", isSystem = true, hasLauncherIcon = false,
             grantedPermissions = setOf("android.permission.READ_SMS", "android.permission.READ_CALL_LOG", "android.permission.RECORD_AUDIO"))
         assertEquals(AppRisk.LOW, StalkerwareScorer.assess(shell, now).risk)
         val sysWithAccessibility = shell.copy(packageName = "com.vendor.sys", accessibilityEnabled = true, deviceAdminActive = true, notificationListenerEnabled = true)
-        assertEquals(AppRisk.HIGH, StalkerwareScorer.assess(sysWithAccessibility, now).risk)
+        assertEquals(AppRisk.MEDIUM, StalkerwareScorer.assess(sysWithAccessibility, now).risk)
+    }
+
+    @Test fun broadSystemWordsOnlyPenalisedWhenHiddenAndSideloadedAndNewStoresTrusted() {
+        for (store in listOf("org.auroraoss.store", "app.grapheneos.apps", "dev.imranr.obtainium", "app.accrescent.client")) {
+            val fromStore = StalkerwareScorer.assess(
+                AppFacts("com.example.vault", "Password Manager", installer = store, hasLauncherIcon = true), now,
+            )
+            assertTrue("expected no sideload penalty for $store", fromStore.reasons.none { it.contains("outside an app store") })
+            assertTrue("expected no broad-word penalty for $store", fromStore.reasons.none { it.contains("imitates a system component") })
+        }
+        val visibleSideload = StalkerwareScorer.assess(
+            AppFacts("com.example.backup", "Cloud Backup", installer = null, hasLauncherIcon = true), now,
+        )
+        assertTrue(visibleSideload.reasons.none { it.contains("imitates a system component") })
+        val hiddenSideload = StalkerwareScorer.assess(
+            AppFacts("com.example.helper", "Battery Helper", installer = null, hasLauncherIcon = false), now,
+        )
+        assertTrue(hiddenSideload.reasons.any { it.contains("imitates a system component") })
     }
 
     @Test fun userAppWithPublicKeyStillScoredOnBehaviour() {

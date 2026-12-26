@@ -122,4 +122,25 @@ class LocationFilterTest {
         assertNotNull(snapped)
         assertEquals(baseLat, snapped!!.loc.lat, 1e-7)
     }
+
+    @Test fun coarseInitialFixOver50mDoesNotPinAnchor() {
+        val f = LocationFilter()
+        // Initial coarse 75 m fix far from true position must not pin the anchor.
+        assertNotNull(f.accept(100.0, latAt(200.0), baseLon, accM = 75.0, highAccuracy = false, deviceStill = true))
+        // Crisp 5 m fix arriving 2 s later 200 m away must immediately become the anchor.
+        val crisp = f.accept(102.0, baseLat, baseLon, accM = 5.0, highAccuracy = true, deviceStill = true)!!
+        assertEquals(baseLat, crisp.loc.lat, 1e-7)
+        assertFalse(crisp.stationaryHeld)
+    }
+
+    @Test fun equalTimestampBetterAccuracyFixIsAccepted() {
+        val f = LocationFilter()
+        assertNotNull(f.accept(100.0, latAt(10.0), baseLon, accM = 20.0, highAccuracy = false))
+        // Worse accuracy at the same timestamp is rejected.
+        assertNull(f.accept(100.0, latAt(15.0), baseLon, accM = 30.0, highAccuracy = false))
+        // Better accuracy from an interleaved provider at the same timestamp is accepted and updates anchor.
+        val better = f.accept(100.0, baseLat, baseLon, accM = 4.0, highAccuracy = true)!!
+        assertEquals(baseLat, better.loc.lat, 1e-7)
+        assertEquals(4.0, better.loc.accM, 1e-7)
+    }
 }

@@ -47,7 +47,9 @@ object SameDeviceHints {
     const val OTHER_SSID_MAX_TAIL = 16
 
     fun isRandomAddress(mac: String): Boolean =
-        mac.substringBefore(':').toIntOrNull(16)?.let { (it and 0x02) != 0 } ?: false
+        mac.substringBefore(':').toIntOrNull(16)?.let { b0 ->
+            (b0 and 0xC0) == 0x40 || (b0 and 0xC0) == 0xC0
+        } ?: false
 
     /** Identity signature for rotation matching, or null when too little is known to match on. */
     fun signature(d: DeviceSummary): String? {

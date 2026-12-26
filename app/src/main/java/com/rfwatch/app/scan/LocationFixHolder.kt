@@ -5,11 +5,12 @@ import com.rfwatch.core.model.GpsFix
 /**
  * Thread-safe holder for the most recent location fix, shared across scan collectors.
  *
- * GPS and Android's network location both feed it. A network fix (often ±100 m) arriving between
- * GPS fixes (±2–5 m, every second) used to replace the good one, so ~2 % of sightings were stamped
- * with a rough position. Now a non-GPS fix is ignored while a GPS fix that arrived within
- * [GPS_FRESH_MS] is at least as accurate. Freshness uses arrival time (monotonic clock), not the
- * fix's own timestamp. Without fresh GPS (indoors, car parks) network fixes are used as before.
+ * GPS, high-accuracy fused (≤ [FUSED_HIGH_ACC_MAX_M] m), and Android's network location all feed it.
+ * A rough fix (often ±100 m) arriving between high-accuracy fixes used to replace the good one, so
+ * ~2 % of sightings were stamped with a rough position. Now a lower-accuracy fix is ignored while a
+ * GPS or high-accuracy fused fix that arrived within [GPS_FRESH_MS] is at least as accurate. Freshness
+ * uses arrival time (monotonic clock), not the fix's own timestamp. Without fresh high-accuracy fixes
+ * (indoors, car parks) network fixes are used as before.
  */
 class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
     @Volatile var current: GpsFix? = null
@@ -25,13 +26,19 @@ class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock
             return
         }
         val held = current
-        val gpsFresh = held?.provider == GPS && now - gpsArrivedAt <= GPS_FRESH_MS
-        if (gpsFresh && held!!.accuracyM <= fix.accuracyM) return
+        val highAccFresh = held != null && isHighAccuracy(held) && now - gpsArrivedAt <= GPS_FRESH_MS
+        if (highAccFresh && held!!.accuracyM <= fix.accuracyM) return
+        if (isHighAccuracy(fix)) gpsArrivedAt = now
         current = fix
     }
 
+    private fun isHighAccuracy(fix: GpsFix): Boolean =
+        fix.provider == GPS || (fix.provider == FUSED && fix.accuracyM <= FUSED_HIGH_ACC_MAX_M)
+
     companion object {
         const val GPS = "gps"
+        const val FUSED = "fused"
+        const val FUSED_HIGH_ACC_MAX_M = 25.0
         /** At 100 km/h a 5 s old GPS fix is ~140 m behind; GPS normally updates every second. */
         const val GPS_FRESH_MS = 5_000L
     }

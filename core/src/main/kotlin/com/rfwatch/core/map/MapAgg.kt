@@ -450,7 +450,10 @@ object MapAgg {
 
         val calTx1m = if (m.layer == Layer.BLE) parseCalibratedTx1m(m.adv) else null
         val range = rssiRangeM(m.bestRssi, calTx1m)
-        if (localReadings.isEmpty()) return Place(m.lat, m.lon, maxOf(range, 15.0), 0.0, PlaceKind.NEAR, PlaceMethod.SINGLE_AREA, 0.0, 0)
+        if (localReadings.isEmpty()) {
+            val fallbackAcc = m.readings.minOfOrNull { it.accM } ?: MAX_FIX_M
+            return Place(m.lat, m.lon, maxOf(range, fallbackAcc), 0.0, PlaceKind.NEAR, PlaceMethod.SINGLE_AREA, 0.0, 0)
+        }
 
         // Spatial peak-band centroid strictly over coherent local readings (prevents multi-town averaging of mobile devices)
         val top = localReadings.maxOf { it.rssi }
@@ -533,10 +536,15 @@ object MapAgg {
                 val mirrorBoost = if (solved.mirrorAmbiguous) 1.55 else 1.0
                 val radius = (solved.crMajorM * 1.15 * mirrorBoost + avgAcc * 0.35)
                     .coerceIn(3.5, maxOf(35.0, range * 0.78))
-                val guide = when {
+                val baseGuide = when {
                     solved.mirrorAmbiguous -> "Mirror ambiguity — walk ~20 m ${axisCompassPair(solved.majorEast, solved.majorNorth)} to confirm which side"
                     solved.crMajorM > 14.0 -> "Walk ~${solved.crMajorM.toInt().coerceIn(15, 40)} m ${axisCompassPair(solved.majorEast, solved.majorNorth)} to tighten fix"
                     else -> ""
+                }
+                val guide = when {
+                    droppedFar < 1 -> baseGuide
+                    baseGuide.isEmpty() -> "Seen in multiple areas (likely mobile)"
+                    else -> "$baseGuide · also seen in another area"
                 }
                 return Place(
                     sLat, sLon, radius, readingSpread, PlaceKind.LIKELY, PlaceMethod.TRILATERATED,
@@ -548,16 +556,18 @@ object MapAgg {
         val located = droppedFar < 2 && m.n >= 3 && band.size >= 2 && readingSpread >= MIN_SPREAD_M && rssiSpan >= MIN_VARIATION_DB
         return if (located) {
             val perpAxis = axisCompassPair(u2x, u2y)
+            val baseGuide = "Walk ~20 m $perpAxis (side street) to triangulate off-path"
+            val guide = if (droppedFar >= 1) "$baseGuide · also seen in another area" else baseGuide
             Place(
                 cLat, cLon, maxOf(scatter * 1.3 + gps * 0.5, range * 0.5), readingSpread,
                 PlaceKind.LIKELY, PlaceMethod.ALONG_WALK, 0.0, localReadings.size, 0.0,
-                "Walk ~20 m $perpAxis (side street) to triangulate off-path",
+                guide,
             )
         } else {
             Place(
                 cLat, cLon, maxOf(range, gps), readingSpread, PlaceKind.NEAR, PlaceMethod.SINGLE_AREA,
                 0.0, localReadings.size, 0.0,
-                if (droppedFar >= 2) "Seen in multiple areas (likely mobile)" else "Walk around 2 sides (~25 m apart) to pinpoint",
+                if (droppedFar >= 1) "Seen in multiple areas (likely mobile)" else "Walk around 2 sides (~25 m apart) to pinpoint",
             )
         }
     }

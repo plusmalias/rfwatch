@@ -2,8 +2,8 @@ package com.rfwatch.core.cs
 
 /** Dampens noisy BLE tracker candidates; a packet signature alone never proves following. */
 class TrackerAlertGate(
-    private val minSightings: Int = 3,
-    private val minPersistenceMs: Long = 60_000L,
+    private val minSightings: Int = 5,
+    private val minPersistenceMs: Long = 5 * 60_000L,
     private val globalCooldownMs: Long = 30 * 60_000L,
     private val perDeviceCooldownMs: Long = 6 * 60 * 60_000L,
 ) {
@@ -13,7 +13,7 @@ class TrackerAlertGate(
     private val lastAlertByDevice = HashMap<String, Long>()
     private var lastGlobalAlertMs = 0L
 
-    /** True only after repeated observations spanning a minute and cooldown checks pass. */
+    /** True only after repeated observations spanning the persistence window and cooldown checks pass. */
     @Synchronized
     fun shouldAlert(deviceId: String, nowMs: Long, confidence: Double): Boolean {
         candidates.entries.removeAll { nowMs - it.value.lastSeenMs > CANDIDATE_TTL_MS }

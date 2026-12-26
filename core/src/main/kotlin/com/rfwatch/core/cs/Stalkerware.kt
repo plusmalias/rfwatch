@@ -71,8 +71,12 @@ data class AppAssessment(val facts: AppFacts, val score: Int, val risk: AppRisk,
 object StalkerwareScorer {
 
     private val SYSTEM_SOUNDING = Regex(
-        "^(system|sys|android|google|update|service|sync|wi-?fi|settings|device|security|battery|framework|backup|cloud)" +
-            "|(service|services|update|updater|sync|framework|manager|helper|core)$",
+        "^(system|sys|android|google|update|service|sync|wi-?fi|settings|device|framework)" +
+            "|(service|services|update|updater|sync|framework|core)$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val BROAD_SYSTEM_WORDS = Regex(
+        "^(security|battery|backup|cloud)|(manager|helper)$",
         RegexOption.IGNORE_CASE,
     )
     /** Android's published sample signing certificates (SHA-1). Anyone can sign with these. */
@@ -81,7 +85,18 @@ object StalkerwareScorer {
         "27196E386B875E76ADF700E7EA84E4C6EEE33DFA" to "AOSP 'platform' test key",
     )
 
-    private val STORES = setOf("com.android.vending", "com.amazon.venezia", "com.huawei.appmarket", "com.sec.android.app.samsungapps", "com.xiaomi.market", "org.fdroid.fdroid")
+    private val STORES = setOf(
+        "com.android.vending",
+        "com.amazon.venezia",
+        "com.huawei.appmarket",
+        "com.sec.android.app.samsungapps",
+        "com.xiaomi.market",
+        "org.fdroid.fdroid",
+        "org.auroraoss.store",
+        "app.grapheneos.apps",
+        "dev.imranr.obtainium",
+        "app.accrescent.client",
+    )
 
     private val PERMISSION_POINTS = listOf(
         "android.permission.READ_SMS" to (10 to "reads SMS messages"),
@@ -133,17 +148,21 @@ object StalkerwareScorer {
             if (reasons.isEmpty()) reasons += "±0 preinstalled system app — normal system permissions are not counted"
         } else {
             if (!f.hasLauncherIcon) add(20, "has no app-drawer icon (hidden from you)")
-            if (f.installer == null || f.installer !in STORES) {
+            val sideloaded = f.installer == null || f.installer !in STORES
+            if (sideloaded) {
                 add(10, "installed outside an app store (installer: ${f.installer ?: "unknown / sideloaded"})")
             }
-            if (SYSTEM_SOUNDING.containsMatchIn(f.label)) add(15, "name \"${f.label}\" imitates a system component")
+            val hiddenAndSideloaded = !f.hasLauncherIcon && sideloaded
+            if (SYSTEM_SOUNDING.containsMatchIn(f.label) || (hiddenAndSideloaded && BROAD_SYSTEM_WORDS.containsMatchIn(f.label))) {
+                add(15, "name \"${f.label}\" imitates a system component")
+            }
             PERMISSION_POINTS.forEach { (perm, pr) -> if (perm in f.grantedPermissions && pr.first > 0) add(pr.first, pr.second) }
             if (f.firstInstallMs > 0 && nowMs - f.firstInstallMs < 30L * 24 * 3600_000) add(5, "installed in the last 30 days")
         }
 
         val risk = when {
             family != null -> AppRisk.CRITICAL
-            score >= 70 -> AppRisk.HIGH
+            !f.isSystem && score >= 70 -> AppRisk.HIGH
             score >= 40 -> AppRisk.MEDIUM
             else -> AppRisk.LOW
         }

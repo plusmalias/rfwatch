@@ -44,14 +44,11 @@ object RssiCentroidLocator {
     const val MAX_FIX_ACCURACY_M = 20.0
 
     fun estimate(observations: List<RadioObservation>): CentroidEstimate? {
-        val all = observations.filter { it.fix != null }
-        if (all.size < MIN_SAMPLES) return null
         // Poor fixes (network location, GPS warm-up) land tens of metres off and would fake "spread"
-        // on their own, so direction is judged from good fixes only. Without enough of them the
-        // estimate is still returned, but never directional.
-        val good = all.filter { it.fix!!.accuracyM <= MAX_FIX_ACCURACY_M }
-        val enoughGood = good.size >= MIN_SAMPLES
-        val geo = if (enoughGood) good else all
+        // or misplace the centroid, so return null unless enough accurate fixes are present.
+        val good = observations.filter { it.fix != null && it.fix.accuracyM <= MAX_FIX_ACCURACY_M }
+        if (good.size < MIN_SAMPLES) return null
+        val geo = good
         val maxRssi = geo.maxOf { it.rssi }
         val near = geo.filter { it.rssi >= maxRssi - WINDOW_DB }
         val frame = LocalFrame(near.map { it.fix!!.lat }.average(), near.map { it.fix!!.lon }.average())
@@ -68,7 +65,7 @@ object RssiCentroidLocator {
         val allEnu = geo.map { frame.toEnu(it.fix!!.lat, it.fix.lon) }
         val spread = hypot(allEnu.maxOf { it.east } - allEnu.minOf { it.east }, allEnu.maxOf { it.north } - allEnu.minOf { it.north })
         val typicalAccuracy = geo.map { it.fix!!.accuracyM }.sorted()[geo.size / 2]
-        val directional = enoughGood && spread >= MIN_SPREAD_M && spread >= SPREAD_OVER_ACCURACY * typicalAccuracy &&
+        val directional = spread >= MIN_SPREAD_M && spread >= SPREAD_OVER_ACCURACY * typicalAccuracy &&
             bracketed(geo, frame, east, north)
         // Without spread the device could be anywhere around the spot at roughly the RSSI range.
         val rangeFloor = rssiRangeM(maxRssi)

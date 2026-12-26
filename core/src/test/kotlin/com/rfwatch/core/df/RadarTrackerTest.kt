@@ -52,4 +52,41 @@ class RadarTrackerTest {
         assertTrue(RadarTracker.distanceM(-80) > RadarTracker.distanceM(-70))
         assertEquals(0.3, RadarTracker.distanceM(-20), 0.0)
     }
+
+    @Test fun singleMultipathSpikeDoesNotFakeDirection() {
+        val t = RadarTracker()
+        var ms = 0L
+        // 3 samples per 30° bin across all 12 bins at flat -70 dBm, plus one +15 dB spike at 95°.
+        for (bin in 0 until 12) {
+            val base = bin * 30.0
+            for (j in 0 until 3) {
+                val h = base + 5.0 + j * 8.0
+                val r = if (bin == 3 && j == 1) -55 else -70
+                t.observe("d", r, h, ms); ms += 300
+            }
+        }
+        assertNull(t.bearing("d", ms))
+    }
+
+    @Test fun gapOver120DegAndSpread6DbReturnNull() {
+        val tGap = RadarTracker()
+        var ms = 0L
+        // Sweep 0..220° (140° gap > 120° limit).
+        for (k in 0..22) {
+            val h = k * 10.0
+            val r = (-62 + 9 * cos(Math.toRadians(h - 90.0))).toInt()
+            tGap.observe("d", r, h, ms); ms += 300
+        }
+        assertNull(tGap.bearing("d", ms))
+
+        val tSpread = RadarTracker()
+        ms = 0L
+        // Full 360° turn with 6 dB peak-to-trough spread (< MIN_SPREAD_DB = 7).
+        for (bin in 0 until 12) {
+            val h = bin * 30.0 + 15.0
+            val r = if (bin < 6) -65 else -71
+            tSpread.observe("d", r, h, ms); ms += 300
+        }
+        assertNull(tSpread.bearing("d", ms))
+    }
 }

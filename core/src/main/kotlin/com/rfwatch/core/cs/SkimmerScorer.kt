@@ -36,7 +36,11 @@ object SkimmerScorer {
         Regex("^(spp-ca|cc41-a|bolutek|zs-040|at-09)$", RegexOption.IGNORE_CASE) to "factory default of a generic serial (SPP) module",
     )
     private val GENERIC_SERIAL = Regex("(serial|spp|uart|bt-?module)", RegexOption.IGNORE_CASE)
-    private val BENIGN_NAMES = Regex("(obd|elm327|vlink|vgate|car|printer|pos|scale|thermal|speaker|buds|watch|phone|tv)", RegexOption.IGNORE_CASE)
+    private val BENIGN_NAMES = Regex(
+        "\\b(obd\\w*|elm327|vlink|vgate|car|printer|pos|scale|thermal|speaker|buds|watch|phone|tv|" +
+            "tyro|ingenico|verifone|square|sumup|pax|eftpos|zebra|epson|clover|stripe|bambora|star)\\b",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val MODULE_MAKER_OUIS = mapOf("98d331" to "Shenzhen Bolutek (HC-05/06 module maker)", "000666" to "Roving Networks (RN-41/42 module maker)")
     private val CLONE_PREFIXES = listOf(Regex("^98d33[2-9]"), Regex("^001403"), Regex("^002113"), Regex("^201[3-7][0-9a-f]{2}"))
@@ -44,7 +48,14 @@ object SkimmerScorer {
     /** Major device classes from the Bluetooth Class of Device (bits 8–12). */
     private const val MAJOR_UNCATEGORIZED = 0x1F
     private const val MAJOR_MISC = 0x00
-    private val EXCULPATORY_MAJORS = mapOf(0x01 to "computer", 0x02 to "phone", 0x04 to "audio/video", 0x05 to "keyboard/mouse", 0x07 to "wearable")
+    private val EXCULPATORY_MAJORS = mapOf(
+        0x01 to "computer",
+        0x02 to "phone",
+        0x04 to "audio/video",
+        0x05 to "keyboard/mouse",
+        0x06 to "imaging/printer",
+        0x07 to "wearable",
+    )
 
     /**
      * @param deviceClass the raw Class-of-Device value (null if unknown).
@@ -53,34 +64,46 @@ object SkimmerScorer {
     fun score(address: String, name: String?, deviceClass: Int?, rssi: Int, classicOnly: Boolean): SkimmerAssessment {
         val reasons = ArrayList<String>()
         var score = 0
+        var independentSignals = 0
         fun add(points: Int, why: String) { score += points; reasons += (if (points >= 0) "+$points " else "$points ") + why }
 
         val trimmed = name?.trim().orEmpty()
         val moduleName = MODULE_NAMES.firstOrNull { it.first.containsMatchIn(trimmed) }
         when {
-            moduleName != null -> add(45, "name \"$trimmed\" is the ${moduleName.second}, as found in documented skimmers")
+            moduleName != null -> {
+                independentSignals++
+                add(45, "name \"$trimmed\" is the ${moduleName.second}, as found in documented skimmers")
+            }
             trimmed.isEmpty() -> add(10, "no advertised name (many skimmers hide or blank it)")
-            GENERIC_SERIAL.containsMatchIn(trimmed) -> add(25, "name \"$trimmed\" suggests a generic serial Bluetooth module")
+            GENERIC_SERIAL.containsMatchIn(trimmed) -> {
+                independentSignals++
+                add(25, "name \"$trimmed\" suggests a generic serial Bluetooth module")
+            }
         }
         if (trimmed.isNotEmpty() && BENIGN_NAMES.containsMatchIn(trimmed) && moduleName == null) {
-            add(-30, "name \"$trimmed\" looks like an ordinary product (OBD dongle, printer, audio, phone…)")
+            add(-30, "name \"$trimmed\" looks like an ordinary product (OBD dongle, EFTPOS terminal, printer, audio, phone…)")
         }
 
         if (deviceClass != null) {
             val major = (deviceClass shr 8) and 0x1F
             when {
-                major == MAJOR_UNCATEGORIZED || (major == MAJOR_MISC && deviceClass and 0x1FFC == 0) ->
+                major == MAJOR_UNCATEGORIZED || (major == MAJOR_MISC && deviceClass and 0x1FFC == 0) -> {
+                    independentSignals++
                     add(20, "device class is uncategorised (0x%06X) — typical of bare serial modules".format(deviceClass))
+                }
                 major in EXCULPATORY_MAJORS -> add(-40, "device class says it is a ${EXCULPATORY_MAJORS[major]} (0x%06X)".format(deviceClass))
             }
         }
 
         val oui = address.filter { it.isLetterOrDigit() }.lowercase().take(6)
         val vendor = VendorDb.ouiVendor(address)
-        MODULE_MAKER_OUIS[oui]?.let { add(20, "address prefix ${address.take(8)} is registered to $it") }
-            ?: if (CLONE_PREFIXES.any { it.containsMatchIn(oui) }) {
-                add(15, "address prefix ${address.take(8)} is a block commonly used by HC-05/06 clone modules (not registered to the module maker)")
-            } else Unit
+        MODULE_MAKER_OUIS[oui]?.let {
+            independentSignals++
+            add(20, "address prefix ${address.take(8)} is registered to $it")
+        } ?: if (CLONE_PREFIXES.any { it.containsMatchIn(oui) }) {
+            independentSignals++
+            add(15, "address prefix ${address.take(8)} is a block commonly used by HC-05/06 clone modules (not registered to the module maker)")
+        } else Unit
         if (vendor != null && oui !in MODULE_MAKER_OUIS) reasons += "±0 address registered to $vendor"
 
         if (classicOnly) add(5, "Classic-only Bluetooth (serial modules don't use BLE)")
@@ -88,7 +111,7 @@ object SkimmerScorer {
         else if (rssi >= -72) add(5, "strong signal ($rssi dBm) — close by")
 
         val level = when {
-            score >= 70 -> SkimmerLevel.HIGH
+            score >= 70 && independentSignals >= 2 -> SkimmerLevel.HIGH
             score >= 45 -> SkimmerLevel.MEDIUM
             else -> SkimmerLevel.LOW
         }

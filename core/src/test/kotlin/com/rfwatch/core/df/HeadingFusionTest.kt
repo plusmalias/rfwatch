@@ -4,13 +4,14 @@ import com.rfwatch.core.model.GpsFix
 import com.rfwatch.core.model.HeadingSource
 import com.rfwatch.core.model.SensorAccuracy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HeadingFusionTest {
 
-    private fun fix(bearing: Double? = null, speed: Double? = null) = GpsFix(
-        lat = -37.81, lon = 144.96, accuracyM = 5.0, timestampMs = 0,
+    private fun fix(bearing: Double? = null, speed: Double? = null, accM: Double = 5.0) = GpsFix(
+        lat = -37.81, lon = 144.96, accuracyM = accM, timestampMs = 0,
         bearingDeg = bearing, speedMps = speed,
     )
 
@@ -66,5 +67,39 @@ class HeadingFusionTest {
             gps = null,
         )
         assertEquals(5.0, h.deg!!, 1e-6) // 355 + 10 = 365 → 5
+    }
+
+    @Test
+    fun stationaryOrPoorGpsNeverClaimsHighGpsBearingAccuracy() {
+        val stationaryFallback = HeadingFusion.fuse(
+            magneticHeadingDeg = 10.0, declinationDeg = 0.0,
+            accuracy = SensorAccuracy.HIGH, fieldMagnitudeUT = 120.0,
+            gps = fix(bearing = 95.0, speed = 0.5, accM = 5.0),
+        )
+        assertEquals(HeadingSource.GPS_BEARING, stationaryFallback.source)
+        assertNotEquals(SensorAccuracy.HIGH, stationaryFallback.accuracy)
+
+        val poorGpsMoving = HeadingFusion.fuse(
+            magneticHeadingDeg = 10.0, declinationDeg = 0.0,
+            accuracy = SensorAccuracy.HIGH, fieldMagnitudeUT = 48.0,
+            gps = fix(bearing = 200.0, speed = 15.0, accM = 40.0),
+        )
+        assertEquals(HeadingSource.COMPASS, poorGpsMoving.source)
+
+        val poorGpsDisturbed = HeadingFusion.fuse(
+            magneticHeadingDeg = null, declinationDeg = 0.0,
+            accuracy = SensorAccuracy.LOW, fieldMagnitudeUT = 120.0,
+            gps = fix(bearing = 200.0, speed = 15.0, accM = 40.0),
+        )
+        assertEquals(HeadingSource.GPS_BEARING, poorGpsDisturbed.source)
+        assertEquals(SensorAccuracy.LOW, poorGpsDisturbed.accuracy)
+
+        val missingCompassStationary = HeadingFusion.fuse(
+            magneticHeadingDeg = null, declinationDeg = 0.0,
+            accuracy = SensorAccuracy.HIGH, fieldMagnitudeUT = 48.0,
+            gps = fix(bearing = 180.0, speed = 0.0, accM = 5.0),
+        )
+        assertEquals(HeadingSource.GPS_BEARING, missingCompassStationary.source)
+        assertNotEquals(SensorAccuracy.HIGH, missingCompassStationary.accuracy)
     }
 }

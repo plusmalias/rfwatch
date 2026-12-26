@@ -14,6 +14,7 @@ import android.hardware.camera2.CaptureRequest
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,9 +54,19 @@ import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.WarnAmber
 
 /** A small saturated bright spot in the frame, in display-normalised coordinates (0..1). */
-private data class Spot(val x: Float, val y: Float, val sizePx: Int, val frames: Int, val contrast: Int = 0)
+private data class Spot(
+    val x: Float,
+    val y: Float,
+    val sizePx: Int,
+    val firstSeenMs: Long,
+    val lastSeenMs: Long,
+    val contrast: Int = 0,
+) {
+    val elapsedMs: Long get() = (lastSeenMs - firstSeenMs).coerceAtLeast(0L)
+}
 
-private const val STEADY_FRAMES = 8
+private const val STEADY_MS = 700L
+private const val MIN_SPOT_CELLS = 2
 
 private enum class FinderMode(val label: String) { IR("IR finder (front camera)"), LENS("Lens finder (back camera + torch)") }
 
@@ -75,6 +86,7 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
     var mode by remember { mutableStateOf(FinderMode.IR) }
     var spots by remember { mutableStateOf<List<Spot>>(emptyList()) }
     var brightness by remember { mutableStateOf(0) }
+    var busyScene by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("CAMERA FINDER", fontSize = 10.sp, color = DangerRed, letterSpacing = 1.2.sp)
@@ -91,31 +103,40 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
             fontSize = 12.sp, color = ConsoleMuted,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FinderMode.entries.forEach { m -> FilterChip(selected = mode == m, onClick = { mode = m; spots = emptyList() }, label = { Text(m.label, fontSize = 12.sp) }) }
+            FinderMode.entries.forEach { m -> FilterChip(selected = mode == m, onClick = { mode = m; spots = emptyList(); busyScene = false }, label = { Text(m.label, fontSize = 12.sp) }) }
         }
         if (!granted) {
             Text("Camera access is needed for this tool only. Frames are analysed live and never saved.", fontSize = 12.sp)
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
         } else {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
-                CameraPreview(mode) { found, mean -> spots = found; brightness = mean }
+                CameraPreview(mode) { found, mean, busy ->
+                    spots = found
+                    brightness = mean
+                    busyScene = busy
+                }
                 Canvas(Modifier.fillMaxSize()) {
                     spots.forEach { s ->
-                        val c = if (s.frames >= STEADY_FRAMES) DangerRed else WarnAmber
+                        val c = if (s.elapsedMs >= STEADY_MS && !busyScene) DangerRed else WarnAmber
                         drawCircle(c, radius = 28f + s.sizePx, center = Offset(s.x * size.width, s.y * size.height), style = Stroke(4f))
                     }
                 }
             }
-            val steady = spots.count { it.frames >= STEADY_FRAMES }
+            val steady = spots.count { it.elapsedMs >= STEADY_MS }
             Text(
                 when {
                     mode == FinderMode.IR && brightness > 90 -> "Room is too bright (${brightness}/255) — turn the lights off for the IR finder."
-                    spots.size >= 4 && steady == 0 -> "Busy scene — screens, TVs and small lights create bright points. Dim or avoid them and sweep again."
-                    steady > 0 -> "$steady steady bright spot(s) circled red — look closely at what's there. Amber = brief / flickering."
-                    spots.isNotEmpty() -> "${spots.size} brief bright spot(s) — keep the phone still on them to see if they persist."
+                    busyScene -> "Busy scene — multiple bright points detected (screens or lights). Findings downgraded to info; dim them and sweep again."
+                    steady > 0 -> "$steady steady bright spot(s) (≥700 ms) circled red — look closely at what's there. Amber = brief / flickering."
+                    spots.isNotEmpty() -> "${spots.size} brief bright spot(s) — hold steady to see if they persist for 700 ms."
                     else -> "No candidate spots right now. Sweep slowly."
                 },
-                fontSize = 13.sp, color = if (steady > 0) DangerRed else ConsoleMuted,
+                fontSize = 13.sp,
+                color = when {
+                    busyScene -> WarnAmber
+                    steady > 0 -> DangerRed
+                    else -> ConsoleMuted
+                },
             )
             Text("False alarms: power LEDs, reflections off glass/metal, street lights. A real camera lens glint stays a pin-point as you move; IR LEDs often show as a small cluster.", fontSize = 11.sp, color = ConsoleMuted)
         }
@@ -124,7 +145,7 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
 
 @SuppressLint("MissingPermission")
 @Composable
-private fun CameraPreview(mode: FinderMode, onAnalysis: (List<Spot>, Int) -> Unit) {
+private fun CameraPreview(mode: FinderMode, onAnalysis: (List<Spot>, Int, Boolean) -> Unit) {
     val context = LocalContext.current
     val textureView = remember { TextureView(context) }
     DisposableEffect(mode) {
@@ -141,8 +162,8 @@ private fun CameraPreview(mode: FinderMode, onAnalysis: (List<Spot>, Int) -> Uni
         reader.setOnImageAvailableListener({ r ->
             r.acquireLatestImage()?.use { img ->
                 val plane = img.planes[0]
-                val (found, mean) = tracker.analyse(plane.buffer, img.width, img.height, plane.rowStride)
-                main.post { onAnalysis(found, mean) }
+                val analysis = tracker.analyse(plane.buffer, img.width, img.height, plane.rowStride)
+                main.post { onAnalysis(analysis.spots, analysis.meanBrightness, analysis.busy) }
             }
         }, handler)
         var device: CameraDevice? = null
@@ -208,7 +229,15 @@ private class SpotTracker(private val sensorOrientation: Int, private val mirror
         const val BUSY_SCENE_SPOTS = 6
     }
 
-    fun analyse(buf: java.nio.ByteBuffer, w: Int, h: Int, rowStride: Int): Pair<List<Spot>, Int> {
+    data class Analysis(val spots: List<Spot>, val meanBrightness: Int, val busy: Boolean)
+
+    fun analyse(
+        buf: java.nio.ByteBuffer,
+        w: Int,
+        h: Int,
+        rowStride: Int,
+        nowMs: Long = SystemClock.elapsedRealtime(),
+    ): Analysis {
         val step = 4
         val gw = w / step; val gh = h / step
         val lum = IntArray(gw * gh)
@@ -238,8 +267,8 @@ private class SpotTracker(private val sensorOrientation: Int, private val mirror
                     if (!seen[q] && lum[q] >= threshold) { seen[q] = true; stack.add(q) }
                 }
             }
-            // Pin-points only (1–3 cells): text on a lit screen, lamps and windows are bigger.
-            if (count > MAX_SPOT_CELLS) continue
+            // Pin-points of 2–3 cells only: rejects single hot sensor pixels as well as screens/lamps.
+            if (count < MIN_SPOT_CELLS || count > MAX_SPOT_CELLS) continue
             val cx = sx / count; val cy = sy / count
             // Local contrast: a lens glint / IR LED is far brighter than a ring around it; bright
             // text on a screen is not, because its surroundings are bright too.
@@ -253,17 +282,21 @@ private class SpotTracker(private val sensorOrientation: Int, private val mirror
             val contrast = peak - (if (ringN > 0) ringSum / ringN else mean)
             if (contrast < MIN_CONTRAST) continue
             val (dx, dy) = toDisplay((cx + 0.5f) / gw, (cy + 0.5f) / gh)
-            blobs += Spot(dx, dy, count, 1, contrast)
+            blobs += Spot(dx, dy, count, nowMs, nowMs, contrast)
         }
         busy = blobs.size > BUSY_SCENE_SPOTS
         blobs.sortByDescending { it.contrast }
-        // Persistence: a blob near one from the previous frame inherits its frame count + 1.
+        // Persistence by elapsed time: a blob near one from the previous frame keeps its firstSeenMs.
         val tracked = blobs.take(if (busy) 4 else 8).map { b ->
             val prev = previous.minByOrNull { (it.x - b.x) * (it.x - b.x) + (it.y - b.y) * (it.y - b.y) }
-            if (prev != null && kotlin.math.hypot((prev.x - b.x).toDouble(), (prev.y - b.y).toDouble()) < 0.06) b.copy(frames = prev.frames + 1) else b
+            if (prev != null && kotlin.math.hypot((prev.x - b.x).toDouble(), (prev.y - b.y).toDouble()) < 0.06) {
+                b.copy(firstSeenMs = prev.firstSeenMs, lastSeenMs = nowMs)
+            } else {
+                b
+            }
         }
         previous = tracked
-        return tracked to mean
+        return Analysis(tracked, mean, busy)
     }
 
     /** Rotate sensor-normalised coordinates into the portrait preview. */

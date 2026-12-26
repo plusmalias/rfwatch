@@ -70,9 +70,14 @@ private const val LISTEN_MS = 20_000L
 fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val supportsUnprocessed = remember(context) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+    }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var result by remember { mutableStateOf<UltrasonicResult?>(null) }
+    var usedVoiceFallback by remember { mutableStateOf(!supportsUnprocessed) }
     var message by remember { mutableStateOf<String?>(null) }
     val running = job?.isActive == true
 
@@ -80,9 +85,13 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         result = null; message = null; progress = 0f
         job = scope.launch {
             val r = runCatching { listen(context) { progress = it } }
-            r.onSuccess { res ->
-                if (res == null) message = "Check interrupted — keep this screen open for the full 20 s."
-                else { result = res; vm.logUltrasonicCheck(res) }
+            r.onSuccess { outcome ->
+                if (outcome == null) message = "Check interrupted — keep this screen open for the full 20 s."
+                else {
+                    result = outcome.result
+                    usedVoiceFallback = outcome.voiceFallback
+                    vm.logUltrasonicCheck(outcome.result)
+                }
             }.onFailure {
                 message = if (it is kotlinx.coroutines.CancellationException) "Check stopped — no result (keep this screen open for the full 20 s)."
                 else "Couldn't use the microphone: ${it.message ?: it.javaClass.simpleName}"
@@ -127,6 +136,23 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Text("Tip: when Android asks, choose \"Only this time\" — the app never needs the mic otherwise.", fontSize = 10.sp, color = ConsoleMuted)
             }
             message?.let { Text(it, fontSize = 12.sp, color = WarnAmber, modifier = Modifier.padding(top = 6.dp)) }
+        }
+        if (usedVoiceFallback) {
+            item {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = ConsolePanel),
+                    border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.55f)),
+                ) {
+                    Text(
+                        "Mic fallback active (voice recognition source): this device doesn't expose raw unprocessed audio. " +
+                            "Automatic gain control (AGC) may chop or suppress steady tones.",
+                        fontSize = 11.5.sp,
+                        color = WarnAmber,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
         }
         result?.let { r -> item { ResultCard(r) } }
         item {
@@ -185,9 +211,11 @@ private fun ResultCard(r: UltrasonicResult) {
     }
 }
 
+private data class ListenOutcome(val result: UltrasonicResult, val voiceFallback: Boolean)
+
 /** Records [LISTEN_MS] of audio and analyses it; null when cancelled (e.g. app left the screen). */
 @SuppressLint("MissingPermission") // caller checks RECORD_AUDIO
-private suspend fun listen(context: Context, onProgress: (Float) -> Unit): UltrasonicResult? = withContext(Dispatchers.Default) {
+private suspend fun listen(context: Context, onProgress: (Float) -> Unit): ListenOutcome? = withContext(Dispatchers.Default) {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val unprocessed = am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
     val source = if (unprocessed) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.VOICE_RECOGNITION
@@ -211,10 +239,11 @@ private suspend fun listen(context: Context, onProgress: (Float) -> Unit): Ultra
             withContext(Dispatchers.Main) { onProgress(((System.currentTimeMillis() - start).toFloat() / LISTEN_MS).coerceAtMost(1f)) }
         }
         if (!isActive) return@withContext null
-        detector.result().also {
+        val res = detector.result().also {
             android.util.Log.i("RFWatchUltra", "source=${if (unprocessed) "UNPROCESSED" else "VOICE_RECOGNITION"} " + it.summary() +
                 " | floors band ${it.bandFloorDb.toInt()} dB speech ${it.speechFloorDb.toInt()} dB")
         }
+        ListenOutcome(res, voiceFallback = !unprocessed)
     } finally {
         runCatching { recorder.stop() }
         recorder.release()

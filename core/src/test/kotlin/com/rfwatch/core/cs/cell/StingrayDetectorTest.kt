@@ -72,4 +72,41 @@ class StingrayDetectorTest {
         assertEquals(CellThreatLevel.NONE, a.level)
         assertTrue(a.learning)
     }
+
+    @Test
+    fun ignoresUnavailableSignalGsmClampNullIdsAndDifferentRadioAreaKeys() {
+        val d = StingrayDetector(learningScans = 1)
+        // Learn normal LTE cell 100 (mcc=505, mnc=1, area=5) with neighbours.
+        d.analyze(normalLteScan(), 0L)
+
+        // Int.MAX_VALUE signal and GSM clamped -51 must not trigger SIGNAL_ANOMALY.
+        val unavailable = cell(RadioType.LTE, 100, 5, Int.MAX_VALUE, true)
+        assertTrue(d.analyze(listOf(unavailable, cell(RadioType.LTE, 101, 5, -95, false)), 1_000L).findings.none {
+            it.type == CellFindingType.SIGNAL_ANOMALY
+        })
+        val gsmClamped = cell(RadioType.LTE, 100, 5, -51, true)
+        assertTrue(d.analyze(listOf(gsmClamped, cell(RadioType.LTE, 101, 5, -95, false)), 2_000L).findings.none {
+            it.type == CellFindingType.SIGNAL_ANOMALY
+        })
+
+        // Null cellId/areaCode must not trigger UNKNOWN_CELL or RAPID_RESELECTION.
+        val nullId = CellObservation(RadioType.LTE, 505, 1, null, null, null, null, -85, true, true, 0)
+        repeat(6) { i ->
+            val res = d.analyze(listOf(nullId, cell(RadioType.LTE, 101, 5, -95, false)), 3_000L + i * 1_000L)
+            assertTrue(res.findings.none { it.type == CellFindingType.UNKNOWN_CELL || it.type == CellFindingType.RAPID_RESELECTION })
+        }
+
+        // Same numeric cellId on a different radio/MNC must not trigger AREA_INCONSISTENT.
+        val otherMnc = CellObservation(RadioType.LTE, 505, 2, 99, 100, null, null, -85, true, true, 0)
+        assertTrue(d.analyze(listOf(otherMnc, cell(RadioType.LTE, 101, 99, -95, false)), 10_000L).findings.none {
+            it.type == CellFindingType.AREA_INCONSISTENT
+        })
+
+        // LONE_CELL must be decoupled from SIGNAL_ANOMALY when there is no neighbour history.
+        val fresh = StingrayDetector(learningScans = 0)
+        val loneStrong = fresh.analyze(listOf(cell(RadioType.LTE, 200, 5, -40, true)), 0L)
+        val types = loneStrong.findings.map { it.type }.toSet()
+        assertTrue(CellFindingType.SIGNAL_ANOMALY in types)
+        assertTrue(CellFindingType.LONE_CELL !in types)
+    }
 }

@@ -100,16 +100,22 @@ class WifiScanner(private val context: Context) {
         return remoteId to dji
     }
 
-    /** Pwnagotchi announces itself with a custom information element 222 carrying JSON ("name": …). */
+    /** Pwnagotchi announces itself with IE 222 carrying JSON with pwnd_tot or pwnagotchi + epoch/version. */
     private fun ScanResult.pwnagotchiName(): String? {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
         return runCatching {
-            informationElements.firstOrNull { it.id == 222 }?.let { ie ->
+            informationElements.filter { it.id == 222 }.firstNotNullOfOrNull { ie ->
                 val buf = ie.bytes.duplicate()
                 val text = String(ByteArray(buf.remaining()).also { buf.get(it) }, Charsets.UTF_8)
-                if ("pwnd_tot" in text || "pwnagotchi" in text || "\"name\"" in text)
+                val trimmed = text.trimStart()
+                val lower = trimmed.lowercase()
+                val isPwnagotchiJson = trimmed.startsWith("{") && (
+                    "\"pwnd_tot\"" in lower ||
+                        ("pwnagotchi" in lower && ("\"epoch\"" in lower || "\"version\"" in lower))
+                    )
+                if (isPwnagotchiJson) {
                     Regex("\"name\"\\s*:\\s*\"([^\"]{1,40})\"").find(text)?.groupValues?.get(1) ?: "pwnagotchi"
-                else null
+                } else null
             }
         }.getOrNull()
     }

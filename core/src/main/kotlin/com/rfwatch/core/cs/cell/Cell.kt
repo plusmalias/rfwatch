@@ -30,6 +30,12 @@ data class CellObservation(
 ) {
     /** Identity used for "have I seen this cell before" comparisons. */
     fun key(): String = "${radio.name}:$mcc:$mnc:$areaCode:$cellId"
+
+    /** True when [signalDbm] is a plausible cellular measurement (excludes Android UNAVAILABLE / Int.MAX_VALUE). */
+    fun hasValidSignal(): Boolean = signalDbm in -140..-25
+
+    /** True when both global cell ID and area code (LAC/TAC) were reported. */
+    fun hasValidIdentity(): Boolean = cellId != null && areaCode != null
 }
 
 /** A single reason the current serving cell looks suspicious. */

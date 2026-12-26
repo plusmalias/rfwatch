@@ -61,12 +61,21 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         val text = if (discreet) NEUTRAL_TEXT else if (deviceLabel != null) "$phrase ($deviceLabel)" else phrase
 
         val channel = channelId(type)
+        val priority = when {
+            type == AlertType.TRACKER_FOLLOWING -> NotificationCompat.PRIORITY_LOW
+            type in STATUS_TYPES -> NotificationCompat.PRIORITY_DEFAULT
+            else -> NotificationCompat.PRIORITY_HIGH
+        }
+        val category = when {
+            type == AlertType.TRACKER_FOLLOWING || type in STATUS_TYPES -> NotificationCompat.CATEGORY_STATUS
+            else -> NotificationCompat.CATEGORY_ALARM
+        }
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle(if (discreet) NEUTRAL_TITLE else title)
             .setContentText(text)
-            .setPriority(if (type == AlertType.TRACKER_FOLLOWING) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(priority)
+            .setCategory(category)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .apply {
@@ -177,7 +186,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .build()
         nm.notify(LAW_NOTIFICATION_ID, n)
         if (loud) {
-            flash(AlertType.LAW_ENFORCEMENT_SIGNATURE, if (discreet) "" else "POLICE EQUIPMENT · ${strongest.label.substringBefore(" (")}")
+            flash(AlertType.LAW_ENFORCEMENT_SIGNATURE, if (discreet) "" else "POSSIBLE POLICE EQUIPMENT · ${strongest.label.substringBefore(" (")}")
             vibrate(if (encounter.hasPriority) AlertType.AXON_SIGNATURE else AlertType.LAW_ENFORCEMENT_SIGNATURE)
             if (ttsReady && prefs.getBoolean(PREF_LAW_SPEAK, true) && !discreet) {
                 tts.speak(
@@ -191,19 +200,24 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     /** Turns the live notification into a dismissible "last detected" summary. */
     fun lawEncounterEnded(encounter: LawEncounter) {
         if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) return
+        val discreet = com.rfwatch.app.discreet.Discreet.neutralNotifications(context)
         val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(encounter.lastSeenMs))
         val n = NotificationCompat.Builder(context, LAW_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Police equipment last detected $time")
-            .setContentText(encounter.signatures.joinToString { it.label.substringBefore(" (") })
+            .setContentTitle(if (discreet) NEUTRAL_TITLE else "Possible police equipment last detected $time")
+            .setContentText(if (discreet) NEUTRAL_TEXT else encounter.signatures.joinToString { it.label.substringBefore(" (") })
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                encounter.signatures.joinToString("\n") { "• ${it.label}: strongest ${it.maxRssi} dBm" },
+                if (discreet) NEUTRAL_TEXT else encounter.signatures.joinToString("\n") { "• ${it.label}: strongest ${it.maxRssi} dBm" },
             ))
             .setOngoing(false).setAutoCancel(true).setOnlyAlertOnce(true)
             .setContentIntent(openAppIntent())
             .build()
         nm.notify(LAW_NOTIFICATION_ID, n)
     }
+
+    fun lawAlertsEnabled(): Boolean = prefs.getBoolean(PREF_LAW_ALERTS, true)
+
+    fun lawSpeakEnabled(): Boolean = prefs.getBoolean(PREF_LAW_SPEAK, true)
 
     fun emergencyAlertsEnabled(): Boolean = prefs.getBoolean(PREF_EMERGENCY_ALERTS, true)
 
@@ -249,13 +263,12 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
-    private fun channelId(type: AlertType) = if (type == AlertType.TRACKER_FOLLOWING) "ch_tracker_candidate_v2" else "ch_" + type.name.lowercase()
+    private fun channelId(type: AlertType) = if (type == AlertType.TRACKER_FOLLOWING) TRACKER_CHANNEL else "ch_" + type.name.lowercase()
 
     private fun createChannels() {
         val channels = listOf(
             AlertType.PRIORITY_NEARBY to "Priority device nearby",
             AlertType.PRIORITY_APPROACHING to "Priority device approaching",
-            AlertType.TRACKER_FOLLOWING to "Tracker following",
             AlertType.NEW_AT_HOME to "New device at home",
             AlertType.SWEEP_HIT to "Room sweep hit",
             AlertType.IMSI_CATCHER to "IMSI catcher / fake tower",
@@ -264,23 +277,25 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             AlertType.CAMERA_IOT_SIGNATURE to "Possible camera / IoT radio signature",
             AlertType.DRONE_NEARBY to "Drone nearby (Remote ID / DroneID)",
             AlertType.POSSIBLE_FOLLOWER to "Device travelling with you",
-            AlertType.LAW_VEHICLE_FOLLOWING to "Police equipment travelling with you",
-            AlertType.EMERGENCY_VEHICLE to "Ambulance / fire equipment nearby",
+            AlertType.LAW_VEHICLE_FOLLOWING to "Possible police equipment travelling with you",
+            AlertType.EMERGENCY_VEHICLE to "Possible ambulance / fire equipment nearby",
             AlertType.ATTACK_TOOL to "Hacking tool nearby",
             AlertType.BLE_SPAM to "Bluetooth spam attack",
-            AlertType.EVIL_TWIN to "Fake / evil-twin Wi-Fi",
+            AlertType.EVIL_TWIN to "Possible fake / evil-twin Wi-Fi",
             AlertType.SKIMMER_SUSPECTED to "Possible card skimmer",
             AlertType.STALKERWARE to "Stalkerware check result",
         ).map { (type, name) ->
-            NotificationChannel(channelId(type), name, NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(true)
+            val importance = if (type in STATUS_TYPES) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
+            NotificationChannel(channelId(type), name, importance).apply {
+                enableVibration(type !in STATUS_TYPES)
             }
-        } + NotificationChannel(LAW_CHANNEL, "Police equipment (live)", NotificationManager.IMPORTANCE_HIGH).apply {
+        } + NotificationChannel(LAW_CHANNEL, "Possible police equipment (live)", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Live alert while possible law-enforcement radio signatures are nearby"
             enableVibration(true)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-        } + NotificationChannel("ch_tracker_candidate_v2", "Persistent item-tracker-like signal", NotificationManager.IMPORTANCE_LOW) +
-            NotificationChannel(MONITOR_CHANNEL, "Monitoring active", NotificationManager.IMPORTANCE_LOW)
+        } + NotificationChannel(TRACKER_CHANNEL, "Persistent item-tracker-like signal", NotificationManager.IMPORTANCE_LOW).apply {
+            enableVibration(false)
+        } + NotificationChannel(MONITOR_CHANNEL, "Monitoring active", NotificationManager.IMPORTANCE_LOW)
         channels.forEach { nm.createNotificationChannel(it) }
     }
 
@@ -291,11 +306,18 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     companion object {
         const val MONITOR_CHANNEL = "ch_monitor"
         const val LAW_CHANNEL = "ch_law_live"
+        const val TRACKER_CHANNEL = "ch_tracker_candidate_v3"
         const val PREF_LAW_ALERTS = "law_alerts"
         const val PREF_LAW_SPEAK = "law_speak"
         const val PREF_FLASH_SCREEN = "flash_screen"
         const val PREF_FLASH_TORCH = "flash_torch"
         const val PREF_EMERGENCY_ALERTS = "emergency_alerts"
+        private val STATUS_TYPES = setOf(
+            AlertType.CAMERA_IOT_SIGNATURE,
+            AlertType.NEW_AT_HOME,
+            AlertType.EMERGENCY_VEHICLE,
+            AlertType.SWEEP_HIT,
+        )
         private val MARK_MINE_TYPES = setOf(
             AlertType.ATTACK_TOOL, AlertType.CAMERA_IOT_SIGNATURE, AlertType.TRACKER_FOLLOWING, AlertType.POSSIBLE_FOLLOWER,
             AlertType.NEW_AT_HOME, AlertType.EMERGENCY_VEHICLE, AlertType.PRIORITY_NEARBY,

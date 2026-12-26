@@ -3,76 +3,251 @@ package com.rfwatch.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rfwatch.app.data.AlertEntity
+import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.ui.RfWatchViewModel
-import com.rfwatch.app.ui.theme.DangerRed
-import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
+import com.rfwatch.app.ui.theme.DangerRed
+import com.rfwatch.app.ui.theme.RadarCyan
+import com.rfwatch.app.ui.theme.RadarPink
+import com.rfwatch.app.ui.theme.SignalBlue
+import com.rfwatch.app.ui.theme.WarnAmber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Event log + alerts timeline, filterable and exportable as JSON (step 10). */
+private enum class LogFilter(val label: String) {
+    ALL("All"),
+    ALERTS("Alerts"),
+    CHECKS("Checks"),
+    SCANS("Scans"),
+}
+
+private data class TimelineEntry(
+    val key: String,
+    val timestampMs: Long,
+    val filter: LogFilter,
+    val title: String,
+    val detail: String,
+    val accent: Color,
+    val badge: String,
+)
+
+private fun humanizeCode(raw: String): String =
+    raw.lowercase(Locale.ROOT).replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+
+private fun alertTitle(type: String): String = when (type) {
+    "AXON_SIGNATURE" -> "Axon body-camera / equipment signature"
+    "LAW_ENFORCEMENT_SIGNATURE" -> "Law-enforcement radio signature"
+    "PRIORITY_NEARBY" -> "Priority device nearby"
+    "PRIORITY_APPROACHING" -> "Priority device approaching"
+    "LAW_VEHICLE_FOLLOWING" -> "Law-enforcement vehicle travelling with you"
+    "POSSIBLE_FOLLOWER" -> "Device travelling with you"
+    "TRACKER_FOLLOWING" -> "Tracker signal travelling with you"
+    "DRONE_NEARBY" -> "Drone detected nearby"
+    "IMSI_CATCHER" -> "Possible fake cell tower"
+    "CAMERA_IOT_SIGNATURE" -> "Camera / IoT signature"
+    "NEW_AT_HOME" -> "New device at home"
+    "EMERGENCY_VEHICLE" -> "Ambulance / fire equipment nearby"
+    "ATTACK_TOOL" -> "Hacking tool signature"
+    "BLE_SPAM" -> "Bluetooth spam burst"
+    "EVIL_TWIN" -> "Possible fake Wi-Fi network"
+    "SKIMMER_SUSPECTED" -> "Possible card skimmer"
+    "STALKERWARE" -> "Possible stalkerware detected"
+    "SWEEP_HIT" -> "Room sweep hit"
+    else -> humanizeCode(type)
+}
+
+private fun alertCategory(type: String): Pair<LogFilter, Color> = when (type) {
+    "AXON_SIGNATURE", "LAW_ENFORCEMENT_SIGNATURE", "PRIORITY_NEARBY", "PRIORITY_APPROACHING",
+    "LAW_VEHICLE_FOLLOWING", "DRONE_NEARBY", "IMSI_CATCHER", "ATTACK_TOOL", "BLE_SPAM",
+    "EVIL_TWIN", "SKIMMER_SUSPECTED", "STALKERWARE", "SWEEP_HIT" -> LogFilter.ALERTS to DangerRed
+    "TRACKER_FOLLOWING", "POSSIBLE_FOLLOWER" -> LogFilter.ALERTS to RadarPink
+    "CAMERA_IOT_SIGNATURE", "NEW_AT_HOME" -> LogFilter.CHECKS to WarnAmber
+    "EMERGENCY_VEHICLE" -> LogFilter.CHECKS to SignalBlue
+    else -> LogFilter.CHECKS to ConsoleMuted
+}
+
+private fun eventTitle(kind: String): String = when (kind) {
+    "STALKERWARE_SCAN" -> "Stalkerware check"
+    "SKIMMER_CHECK" -> "Card skimmer check"
+    "ULTRASONIC_CHECK" -> "Ultrasonic beacon check"
+    "CAR_SWEEP" -> "Car check"
+    "SESSION_SAVED" -> "Scan session saved"
+    "RETENTION_PURGE" -> "Old records cleaned up"
+    "NEW_AT_HOME" -> "New device at home"
+    "FOLLOWER" -> "Co-movement pattern"
+    "DRONE" -> "Drone sighting"
+    "IMSI_CATCHER" -> "Possible fake cell tower"
+    "BLE_SPAM" -> "Bluetooth spam burst"
+    "SURVEILLANCE_KIT" -> "Surveillance kit signature"
+    "EVIL_TWIN" -> "Possible fake Wi-Fi network"
+    "ATTACK_TOOL" -> "Hacking tool signature"
+    "EMERGENCY" -> "Emergency services equipment"
+    "LAW_ENCOUNTER" -> "Law-enforcement radio encounter"
+    "LOCATE" -> "Position estimate updated"
+    else -> humanizeCode(kind)
+}
+
+private fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
+    "FOLLOWER", "DRONE", "IMSI_CATCHER", "BLE_SPAM", "SURVEILLANCE_KIT", "EVIL_TWIN",
+    "ATTACK_TOOL", "LAW_ENCOUNTER" -> LogFilter.ALERTS to DangerRed
+    "NEW_AT_HOME", "EMERGENCY" -> LogFilter.CHECKS to WarnAmber
+    "STALKERWARE_SCAN", "SKIMMER_CHECK", "ULTRASONIC_CHECK", "CAR_SWEEP",
+    "SESSION_SAVED", "RETENTION_PURGE", "LOCATE" -> LogFilter.SCANS to RadarCyan
+    else -> LogFilter.SCANS to ConsoleMuted
+}
+
+/** Unified chronological event log merging alerts and events with calm tier filtering. */
 @Composable
 fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val events by vm.events.collectAsState()
     val alerts by vm.alerts.collectAsState()
     val context = LocalContext.current
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
+    var activeFilter by remember { mutableStateOf(LogFilter.ALL) }
 
-    Column(modifier.fillMaxSize().padding(12.dp)) {
+    val timeline = remember(alerts, events) {
+        buildList(alerts.size + events.size) {
+            for (a in alerts) {
+                val (filter, color) = alertCategory(a.type)
+                add(
+                    TimelineEntry(
+                        key = "a-${a.rowId}",
+                        timestampMs = a.timestampMs,
+                        filter = filter,
+                        title = alertTitle(a.type),
+                        detail = a.message,
+                        accent = color,
+                        badge = if (filter == LogFilter.ALERTS) "Alert" else "Check",
+                    ),
+                )
+            }
+            for (e in events) {
+                val (filter, color) = eventCategory(e.kind)
+                add(
+                    TimelineEntry(
+                        key = "e-${e.rowId}",
+                        timestampMs = e.timestampMs,
+                        filter = filter,
+                        title = eventTitle(e.kind),
+                        detail = e.detail,
+                        accent = color,
+                        badge = when (filter) {
+                            LogFilter.ALERTS -> "Alert"
+                            LogFilter.CHECKS -> "Check"
+                            else -> "Scan"
+                        },
+                    ),
+                )
+            }
+        }.sortedByDescending { it.timestampMs }
+    }
+
+    val counts = remember(timeline) {
+        timeline.groupingBy { it.filter }.eachCount()
+    }
+    val visible = remember(timeline, activeFilter) {
+        if (activeFilter == LogFilter.ALL) timeline else timeline.filter { it.filter == activeFilter }
+    }
+
+    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("ACTIVITY / ALERTS", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.2.sp)
-                Text("Event log", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("ACTIVITY / TIMELINE", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.2.sp)
+                Text("Event log", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { vm.exportEvidence(context, null) { context.startActivity(it) } }) { Text("Report") }
-                androidx.compose.material3.OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("JSON") }
+                OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("JSON") }
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(alerts, key = { "a${it.rowId}" }) { a ->
-                Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = ConsolePanel), border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline)) {
-                    Column(Modifier.padding(8.dp)) {
-                        val color = when (a.type) {
-                            "AXON_SIGNATURE", "LAW_ENFORCEMENT_SIGNATURE", "PRIORITY_NEARBY" -> DangerRed
-                            "TRACKER_FOLLOWING" -> com.rfwatch.app.ui.theme.RadarPink
-                            "IMSI_CATCHER", "CAMERA_IOT_SIGNATURE" -> WarnAmber
-                            else -> Color(0xFF9CA3AF)
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LogFilter.entries.forEach { f ->
+                val count = if (f == LogFilter.ALL) timeline.size else counts[f] ?: 0
+                FilterChip(
+                    selected = activeFilter == f,
+                    onClick = { activeFilter = f },
+                    label = { Text("${f.label} ($count)", fontSize = 12.sp) },
+                )
+            }
+        }
+
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(visible, key = { it.key }) { item ->
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = ConsolePanel),
+                    border = BorderStroke(1.dp, ConsoleOutline),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Box(
+                            Modifier.padding(top = 5.dp).size(8.dp).background(item.accent, CircleShape),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = item.accent, modifier = Modifier.weight(1f))
+                                Text(item.badge.uppercase(), fontSize = 9.sp, color = ConsoleMuted, letterSpacing = 0.8.sp, modifier = Modifier.padding(start = 6.dp))
+                            }
+                            Text(item.detail, fontSize = 11.5.sp, color = Color(0xFFB7C6CD))
+                            Text(fmt.format(Date(item.timestampMs)), fontSize = 10.sp, color = ConsoleMuted)
                         }
-                        Text("⚠ ${a.type}", fontSize = 13.sp, color = color)
-                        Text("${fmt.format(Date(a.timestampMs))} · ${a.message}", fontSize = 11.sp, color = Color(0xFF9CA3AF))
                     }
                 }
             }
-            items(events, key = { "e${it.rowId}" }) { e ->
-                Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = ConsolePanel), border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline)) {
-                    Column(Modifier.padding(8.dp)) {
-                        Text(e.kind, fontSize = 13.sp)
-                        Text("${fmt.format(Date(e.timestampMs))} · ${e.detail}", fontSize = 11.sp, color = Color(0xFF9CA3AF))
-                    }
+            if (visible.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        if (timeline.isEmpty()) "No alerts or checks recorded yet." else "No ${activeFilter.label.lowercase()} in the log.",
+                        fontSize = 12.5.sp,
+                        color = ConsoleMuted,
+                        modifier = Modifier.padding(top = 18.dp),
+                    )
                 }
             }
         }
@@ -81,8 +256,8 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
 private fun exportJson(
     context: Context,
-    events: List<com.rfwatch.app.data.EventEntity>,
-    alerts: List<com.rfwatch.app.data.AlertEntity>,
+    events: List<EventEntity>,
+    alerts: List<AlertEntity>,
 ) {
     val sb = StringBuilder("{\n  \"alerts\": [\n")
     alerts.forEachIndexed { i, a ->

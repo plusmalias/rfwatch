@@ -44,6 +44,7 @@ object DriveByEstimator {
     const val MIN_SAMPLES = 8
     const val MIN_SPREAD_M = 100.0
     const val MIN_DISTINCT_HEADINGS = 2
+    const val MAX_FIX_ACCURACY_M = 25.0
     private const val HEADING_BUCKET_DEG = 45.0
 
     /** Semi-major axis (m) at which positional confidence falls to 1/e. */
@@ -55,43 +56,61 @@ object DriveByEstimator {
         nowMs: Long,
         previousEstimate: EmitterEstimate? = null,
     ): EmitterEstimate {
-        val withFix = observations.filter { it.fix != null }
+        val withFix = observations.filter { it.fix != null && it.fix.accuracyM <= MAX_FIX_ACCURACY_M }
         if (withFix.size < MIN_SAMPLES) {
             return EmitterEstimate(
                 EstimateStatus.INSUFFICIENT,
                 sampleCount = withFix.size,
-                reason = "need $MIN_SAMPLES GPS-tagged samples, have ${withFix.size}",
+                reason = "need $MIN_SAMPLES accurate GPS-tagged samples (≤${MAX_FIX_ACCURACY_M.toInt()} m), have ${withFix.size}",
             )
         }
 
-        // Spatial spread: diagonal of the bounding box of fix positions.
-        val lats = withFix.map { it.fix!!.lat }
-        val lons = withFix.map { it.fix!!.lon }
-        val spread = haversineM(lats.min(), lons.min(), lats.max(), lons.max())
+        // Reject isolated spatial outlier spikes before measuring spread and fitting.
+        val cluster = rejectIsolatedOutliers(withFix)
+        if (cluster.size < MIN_SAMPLES) {
+            return EmitterEstimate(
+                EstimateStatus.INSUFFICIENT,
+                sampleCount = cluster.size,
+                reason = "need $MIN_SAMPLES clustered GPS-tagged samples, have ${cluster.size}",
+            )
+        }
+
+        // Robust trimmed spatial spread (drops the outermost 10% from median so a single outlier spike cannot pass gating).
+        val spread = robustSpreadM(cluster)
         if (spread < MIN_SPREAD_M) {
             return EmitterEstimate(
                 EstimateStatus.INSUFFICIENT,
-                sampleCount = withFix.size,
+                sampleCount = cluster.size,
                 reason = "spatial spread ${spread.toInt()} m < ${MIN_SPREAD_M.toInt()} m",
             )
         }
 
-        if (distinctHeadings(withFix) < MIN_DISTINCT_HEADINGS) {
+        if (distinctHeadings(cluster) < MIN_DISTINCT_HEADINGS) {
             return EmitterEstimate(
                 EstimateStatus.INSUFFICIENT,
-                sampleCount = withFix.size,
+                sampleCount = cluster.size,
                 reason = "need $MIN_DISTINCT_HEADINGS distinct headings",
             )
         }
 
-        // Frame anchored at the mean fix.
+        // Frame anchored at the mean fix of the coherent cluster.
+        val lats = cluster.map { it.fix!!.lat }
+        val lons = cluster.map { it.fix!!.lon }
         val frame = LocalFrame(lats.average(), lons.average())
-        val samples = withFix.map {
+        val samples = cluster.map {
             val e = frame.toEnu(it.fix!!.lat, it.fix.lon)
             EnuSample(e.east, e.north, it.rssi.toDouble(), it.rttDistanceM, it.rttStdDevM)
         }
 
         val fit = PathLossLocalizer.locate(samples)
+        if (fit.usedFallback || !fit.converged) {
+            return EmitterEstimate(
+                status = EstimateStatus.INSUFFICIENT,
+                rmsResidualDb = fit.rmsResidualDb,
+                sampleCount = cluster.size,
+                reason = if (fit.usedFallback) "path-loss fit fell back to centroid" else "path-loss fit did not converge",
+            )
+        }
 
         // Drift versus the previous estimate, if any, for the mobility decision.
         val drift = previousEstimate?.let { prev ->
@@ -108,7 +127,7 @@ object DriveByEstimator {
                 trend = Mobility.trend(observations, nowMs),
                 confidence = trendConfidence(fit.rmsResidualDb),
                 rmsResidualDb = fit.rmsResidualDb,
-                sampleCount = withFix.size,
+                sampleCount = cluster.size,
                 reason = "high residual/drift → emitter is moving; position suppressed",
             )
         }
@@ -131,8 +150,47 @@ object DriveByEstimator {
             confidence = confidence,
             trend = RssiTrend.UNKNOWN,
             rmsResidualDb = fit.rmsResidualDb,
-            sampleCount = withFix.size,
+            sampleCount = cluster.size,
         )
+    }
+
+    /** Drops isolated fixes whose nearest neighbor is far beyond the track's typical spacing. */
+    private fun rejectIsolatedOutliers(obs: List<RadioObservation>): List<RadioObservation> {
+        if (obs.size < 4) return obs
+        val medLat = obs.map { it.fix!!.lat }.sorted()[obs.size / 2]
+        val medLon = obs.map { it.fix!!.lon }.sorted()[obs.size / 2]
+        val frame = LocalFrame(medLat, medLon)
+        val pts = obs.map { frame.toEnu(it.fix!!.lat, it.fix.lon) }
+        val nn = DoubleArray(pts.size) { i ->
+            var best = Double.POSITIVE_INFINITY
+            for (j in pts.indices) {
+                if (i == j) continue
+                val d = distanceM(pts[i].east - pts[j].east, pts[i].north - pts[j].north)
+                if (d < best) best = d
+            }
+            best
+        }
+        val medNn = nn.sorted()[nn.size / 2]
+        val limit = maxOf(MIN_SPREAD_M, 4.0 * medNn)
+        return obs.filterIndexed { i, _ -> nn[i] <= limit }
+    }
+
+    /** Pairwise diameter after trimming the outermost 10% (at least 1) farthest from the median fix. */
+    private fun robustSpreadM(obs: List<RadioObservation>): Double {
+        if (obs.size < 2) return 0.0
+        val medLat = obs.map { it.fix!!.lat }.sorted()[obs.size / 2]
+        val medLon = obs.map { it.fix!!.lon }.sorted()[obs.size / 2]
+        val frame = LocalFrame(medLat, medLon)
+        val pts = obs.map { frame.toEnu(it.fix!!.lat, it.fix.lon) }
+            .sortedBy { distanceM(it.east, it.north) }
+        val trim = if (pts.size >= MIN_SAMPLES) (pts.size / 10).coerceAtLeast(1) else 0
+        val kept = pts.subList(0, (pts.size - trim).coerceAtLeast(2))
+        var maxD = 0.0
+        for (i in kept.indices) for (j in i + 1 until kept.size) {
+            val d = distanceM(kept[i].east - kept[j].east, kept[i].north - kept[j].north)
+            if (d > maxD) maxD = d
+        }
+        return maxD
     }
 
     /** Count of distinct 45°-bucketed travel headings across the samples. */

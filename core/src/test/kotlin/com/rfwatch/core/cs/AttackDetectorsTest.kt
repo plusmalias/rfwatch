@@ -30,8 +30,38 @@ class AttackDetectorsTest {
     @Test fun popupTypeRecognisesPayloads() {
         val apple = AdvParser.fromRawAdvBytes(AdvParser.hex("1BFF4C00 0719 010E20 000000000000000000000000000000000000000000"), "x", -50, 0)
         assertEquals("Apple proximity pairing", BleSpamDetector.popupType(apple))
+        // TLV walk finds 0x0F after preceding 0x10 Nearby Info frame.
+        val nested = BleAdvertisement(mapOf(0x004C to byteArrayOf(0x10, 0x02, 0x01, 0x07, 0x0F, 0x03, 0xC0.toByte(), 0x09, 0x00)), emptyMap(), emptySet(), "x", -50, 0)
+        assertEquals("Apple nearby action", BleSpamDetector.popupType(nested))
         val fp = AdvParser.fromRawAdvBytes(AdvParser.hex("06162CFE123456"), "x", -50, 0)
         assertEquals("Google Fast Pair", BleSpamDetector.popupType(fp))
+        // Non-discoverable Fast Pair frame (length != 3) must be ignored.
+        val fpNonDisc = BleAdvertisement(emptyMap(), mapOf(0xFE2C to byteArrayOf(0x00, 0x01, 0x02, 0x03)), setOf(0xFE2C), "x", -50, 0)
+        assertNull(BleSpamDetector.popupType(fpNonDisc))
+    }
+
+    @Test fun bleSpamRequiresTwelveAddressesInTightRssiClusterAndClearsHits() {
+        val d = BleSpamDetector()
+        // 11 addresses is below the new threshold of 12.
+        for (i in 0 until 11) {
+            assertNull(d.onPopupAdvert("C0:00:00:00:00:%02X".format(i), "Google Fast Pair", -55, i * 200L))
+        }
+        // Spread across two distant RSSI clusters (6 at -45, 6 at -75) -> no single 12-address cluster.
+        val dSpread = BleSpamDetector()
+        for (i in 0 until 12) {
+            val rssi = if (i < 6) -45 else -75
+            assertNull(dSpread.onPopupAdvert("C1:00:00:00:00:%02X".format(i), "Google Fast Pair", rssi, i * 200L))
+        }
+        // Omitting RSSI still works (backward compat) and fires at 12, then clears hits.
+        val dNoRssi = BleSpamDetector()
+        var hit: BleSpamDetection? = null
+        for (i in 0 until 12) {
+            hit = dNoRssi.onPopupAdvert("C2:00:00:00:00:%02X".format(i), "Google Fast Pair", ts = i * 200L)
+        }
+        assertNotNull(hit)
+        assertEquals(12, hit!!.distinctAddresses)
+        // After cooldown, a single new packet must not re-fire from stale hits.
+        assertNull(dNoRssi.onPopupAdvert("C2:00:00:00:00:FF", "Google Fast Pair", ts = 10 * 60_000L))
     }
 
     @Test fun evilTwinWithOpenSecurityIsFlagged() {
@@ -76,9 +106,32 @@ class AttackDetectorsTest {
     @Test fun derivedBssidMatching() {
         assertTrue(EvilTwinDetector.derivedFrom("d6:35:1d:00:10:c1", "d4:35:1d:00:10:b9"))
         assertTrue(EvilTwinDetector.derivedFrom("3e:2e:f9:00:11:20", "3C:2E:F9:00:11:22"))
+        assertTrue(EvilTwinDetector.derivedFrom("d6:35:1d:00:11:b9", "d4:35:1d:00:10:b9")) // exact 0x100 offset
         assertEquals(false, EvilTwinDetector.derivedFrom("d6:35:1d:00:11:c1", "d4:35:1d:00:10:b9")) // tail 0x100+ apart
         assertEquals(false, EvilTwinDetector.derivedFrom("d6:99:1d:00:10:c1", "d4:35:1d:00:10:b9")) // octet 2 differs
         assertEquals(false, EvilTwinDetector.derivedFrom("d5:35:1d:00:10:c1", "d4:35:1d:00:10:b9")) // multicast bit
+    }
+
+    @Test fun evilTwinIgnoresUnknownSecurityTransitionsGenericSsidsAndDistantAps() {
+        val t = EvilTwinDetector()
+        t.learn("CafeNet", "3C:2E:F9:00:11:22", "Unknown", 0)
+        assertNull(t.observe("CafeNet", "3C:2E:F9:00:11:33", "Open", 20 * 60_000L))
+
+        t.learn("OfficeNet", "3C:2E:F9:00:22:01", "WPA2", 0)
+        assertNull(t.observe("OfficeNet", "3C:2E:F9:00:22:02", "WPA2/WPA3", 20 * 60_000L))
+        assertNull(t.observe("OfficeNet", "3C:2E:F9:00:22:03", "OWE", 20 * 60_000L))
+
+        val genericSsids = listOf("Guest", "iPhone", "Alice's iPhone", "AndroidAP_99", "eduroam", "Free WiFi", "Telstra Air", "Optus", "xfinitywifi", "HP-Print-42", "DIRECT-AB-Printer")
+        for (ssid in genericSsids) {
+            t.learn(ssid, "3C:2E:F9:00:33:01", "WPA2", 0)
+            assertNull("expected generic SSID '$ssid' ignored", t.observe(ssid, "02:13:37:AA:BB:CC", "Open", 20 * 60_000L))
+        }
+
+        // Same SSID seen 2 km away must not trigger evil twin.
+        val geo = EvilTwinDetector(maxScopeMeters = 500.0)
+        geo.learn("LocalCoffee", "3C:2E:F9:00:44:01", "WPA2", 0, lat = -37.810, lon = 144.960)
+        assertNull(geo.observe("LocalCoffee", "02:13:37:AA:BB:CC", "Open", 20 * 60_000L, lat = -37.830, lon = 144.960))
+        assertNotNull(geo.observe("LocalCoffee", "02:13:37:AA:BB:CD", "Open", 20 * 60_000L, lat = -37.8105, lon = 144.9605))
     }
 
     @Test fun attackToolRules() {

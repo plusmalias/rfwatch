@@ -51,4 +51,26 @@ class CategoryTest {
         assertEquals(Category.entries.size, Category.entries.map { it.title }.toSet().size)
         assertTrue(Tile.tiles.all { it.short.length <= 8 })
     }
+
+    @Test fun signalTierSeparatesPassiveHintsFromAlerts() {
+        val nonAlertNeighborCategories = listOf(
+            Category.CAMERAS, Category.GLASSES, Category.FLEET,
+            Category.AMBULANCE, Category.FIRE_RESCUE, Category.EMERGENCY,
+            Category.VHF, Category.UHF_CB, Category.NEW_CELLS, Category.UPLINKS,
+        )
+        for (c in nonAlertNeighborCategories) {
+            assertNotEquals("${c.name} should not be SignalTier.ALERT", SignalTier.ALERT, c.tier)
+            assertTrue("${c.name} preserves legacy threat=true", c.threat)
+        }
+        val activeAlerts = listOf(
+            Category.TRACKERS, Category.FOLLOWERS, Category.DRONES,
+            Category.POLICE, Category.HACKING, Category.FAKE_CELLS, Category.JAMMING,
+        )
+        for (c in activeAlerts) {
+            assertEquals("${c.name} should be SignalTier.ALERT", SignalTier.ALERT, c.tier)
+        }
+        for (c in Category.entries.filter { !it.threat }) {
+            assertEquals("${c.name} should default to SignalTier.HINT", SignalTier.HINT, c.tier)
+        }
+    }
 }

@@ -33,14 +33,17 @@ class MobilityTest {
 
     @Test
     fun movingEmitterRaisesResidual() {
-        // Emitter slides 8 m per sample; no single position can explain the RSSI, so the
-        // fit residual is large and the classifier should call it MOBILE.
+        // User walks two passes across the same corridor; the emitter relocates from the west end
+        // on pass 1 to the east end on pass 2. No single fixed (x, y, P0, n) can explain both
+        // passes (theoretical noiseless best RMS > 12 dB), so the classifier calls it MOBILE.
         val rng = Random(2)
         val samples = (0 until 20).map {
-            val userE = -150.0 + it * 15.0
-            val emitterE = it * 8.0
-            val d = hypot(userE - emitterE, 70.0).coerceAtLeast(1.0)
-            EnuSample(userE, -70.0, -40.0 - 10 * 2.7 * log10(d) + rng.nextGaussian() * 2.0)
+            val userE = -150.0 + (it % 10) * 33.0
+            val userN = if (it < 10) -60.0 else 60.0
+            val emitterE = if (it < 10) -140.0 else 140.0
+            val emitterN = if (it < 10) -55.0 else 55.0
+            val d = hypot(userE - emitterE, userN - emitterN).coerceAtLeast(1.0)
+            EnuSample(userE, userN, -40.0 - 10 * 2.7 * log10(d) + rng.nextGaussian() * 2.0)
         }
         val fit = PathLossLocalizer.locate(samples)
         assertEquals(MobilityClass.MOBILE, Mobility.classify(fit.rmsResidualDb, null))
@@ -69,5 +72,13 @@ class MobilityTest {
             RadioObservation("x", Band.BLE, rssi = -70 + rng.nextInt(3) - 1, timestampMs = it * 2000L)
         }
         assertEquals(RssiTrend.STEADY, Mobility.trend(obs, nowMs = 58_000L))
+    }
+
+    @Test
+    fun shortSpanReturnsUnknown() {
+        val obs = (0 until 10).map {
+            RadioObservation("x", Band.BLE, rssi = -90 + it * 3, timestampMs = it * 1000L)
+        }
+        assertEquals(RssiTrend.UNKNOWN, Mobility.trend(obs, nowMs = 9_000L))
     }
 }

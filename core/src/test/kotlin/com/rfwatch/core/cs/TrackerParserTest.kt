@@ -72,6 +72,87 @@ class TrackerParserTest {
     }
 
     @Test
+    fun appleFindMyWalksTlvsAndCapsNonTrackerOrNearbyBelowThreshold() {
+        // Preceded by Nearby Info (0x10 len 0x05), followed by Find My separated (0x12 len 0x19) AirTag (status 0x50 -> devType 1).
+        val airtagTlv = byteArrayOf(
+            0x10, 0x05, 0x01, 0x02, 0x03, 0x04, 0x05,
+            0x12, 0x19, 0x50, 0x11, 0x22, 0x33,
+        )
+        val airtagMatch = TrackerParser.parse(
+            BleAdvertisement(mapOf(TrackerParser.APPLE_COMPANY_ID to airtagTlv), emptyMap(), emptySet(), "AA:BB:CC:DD:EE:01", -60, 0),
+        )
+        assertNotNull(airtagMatch)
+        assertEquals(TrackerState.SEPARATED, airtagMatch!!.state)
+        assertTrue(airtagMatch.confidence >= 0.8)
+
+        // Separated payload with devType=0 (iPhone/Mac) and devType=3 (AirPods) must stay below 0.8.
+        for (status in listOf(0x40, 0x70)) {
+            val nonTracker = byteArrayOf(0x12, 0x19, status.toByte(), 0x11, 0x22)
+            val m = TrackerParser.parse(
+                BleAdvertisement(mapOf(TrackerParser.APPLE_COMPANY_ID to nonTracker), emptyMap(), emptySet(), "AA:BB:CC:DD:EE:02", -60, 0),
+            )
+            assertNotNull(m)
+            assertTrue("expected confidence < 0.8 for status=0x${status.toString(16)}, got ${m!!.confidence}", m.confidence < 0.8)
+        }
+
+        // Nearby (short length != 0x19) AirTag must stay below 0.8.
+        val nearby = byteArrayOf(0x12, 0x02, 0x50, 0x01)
+        val nearbyMatch = TrackerParser.parse(
+            BleAdvertisement(mapOf(TrackerParser.APPLE_COMPANY_ID to nearby), emptyMap(), emptySet(), "AA:BB:CC:DD:EE:03", -60, 0),
+        )
+        assertNotNull(nearbyMatch)
+        assertEquals(TrackerState.NEARBY, nearbyMatch!!.state)
+        assertTrue(nearbyMatch.confidence < 0.8)
+    }
+
+    @Test
+    fun samsungSmartTagNearOwnerAndNoStatusStayBelowThreshold() {
+        val separated = TrackerParser.parse(
+            BleAdvertisement(emptyMap(), mapOf(0xFD5A to byteArrayOf(0x13, 0x01)), setOf(0xFD5A), "AA:BB:CC:DD:EE:01", -60, 0),
+        )
+        assertNotNull(separated)
+        assertEquals(TrackerState.SEPARATED, separated!!.state)
+        assertTrue(separated.confidence >= 0.8)
+
+        val nearOwner = TrackerParser.parse(
+            BleAdvertisement(emptyMap(), mapOf(0xFD5A to byteArrayOf(0x11, 0x01)), setOf(0xFD5A), "AA:BB:CC:DD:EE:02", -60, 0),
+        )
+        assertNotNull(nearOwner)
+        assertEquals(TrackerState.NEARBY, nearOwner!!.state)
+        assertTrue(nearOwner.confidence < 0.8)
+
+        val noStatus = TrackerParser.parse(load("samsung_smarttag_registered.hex"))
+        assertNotNull(noStatus)
+        assertTrue(noStatus!!.confidence < 0.8)
+    }
+
+    @Test
+    fun googleFmdnNormalFrameAndTileChipoloWithoutSeparatedBitStayBelowThreshold() {
+        val fmdnNormal = TrackerParser.parse(
+            BleAdvertisement(emptyMap(), mapOf(0xFEAA to byteArrayOf(0x40, 0x01, 0x02)), setOf(0xFEAA), "AA:BB:CC:DD:EE:01", -60, 0),
+        )
+        assertNotNull(fmdnNormal)
+        assertTrue(fmdnNormal!!.confidence < 0.8)
+
+        val tile = TrackerParser.parse(load("tile.hex"))
+        assertNotNull(tile)
+        assertTrue(tile!!.confidence < 0.8)
+
+        val chipoloNearby = TrackerParser.parse(
+            BleAdvertisement(emptyMap(), mapOf(0xFE33 to byteArrayOf(0x00, 0x00)), setOf(0xFE33), "AA:BB:CC:DD:EE:02", -60, 0),
+        )
+        assertNotNull(chipoloNearby)
+        assertTrue(chipoloNearby!!.confidence < 0.8)
+
+        val chipoloSeparated = TrackerParser.parse(
+            BleAdvertisement(emptyMap(), mapOf(0xFE33 to byteArrayOf(0x00, 0x01)), setOf(0xFE33), "C0:BB:CC:DD:EE:03", -60, 0),
+        )
+        assertNotNull(chipoloSeparated)
+        assertEquals(TrackerState.SEPARATED, chipoloSeparated!!.state)
+        assertTrue(chipoloSeparated.confidence >= 0.8)
+    }
+
+    @Test
     fun linksAcrossAddressRotation() {
         val match = TrackerMatch(TrackerType.APPLE_FIND_MY, TrackerState.SEPARATED, BatteryHint.LOW, null, 0.95, "x")
         // Same tracker, three different MACs, steady RSSI, 2 min apart → one identity.

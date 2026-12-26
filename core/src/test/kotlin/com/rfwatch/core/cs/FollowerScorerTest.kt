@@ -55,4 +55,21 @@ class FollowerScorerTest {
         assertFalse(r.isFollower)
         assertEquals(1, r.distinctLocations)
     }
+
+    @Test
+    fun weakSightingsAreIgnored() {
+        val weak = stops.map { Sighting(it.first, it.second, it.third, -90) }
+        val r = FollowerScorer.score("weak-commute", weak, userTrack())
+        assertFalse(r.isFollower)
+        assertEquals(0, r.distinctLocations)
+    }
+
+    @Test
+    fun unalignedTimestampsDoNotFlagFollower() {
+        // Same three coordinates as the user track, but visited 30 minutes after the user left.
+        val late = stops.map { Sighting(it.first, it.second, it.third + 30 * 60_000L, -70) }
+        val r = FollowerScorer.score("unaligned", late, userTrack())
+        assertFalse(r.isFollower)
+        assertEquals(0.0, r.coMovementRatio, 1e-9)
+    }
 }

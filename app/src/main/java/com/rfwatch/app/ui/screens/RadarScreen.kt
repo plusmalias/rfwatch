@@ -36,6 +36,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -74,11 +78,13 @@ import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.ui.DeviceDest
 import com.rfwatch.app.ui.DeviceFilter
+import com.rfwatch.app.ui.DeviceTier
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.StatusFilter
 import com.rfwatch.app.ui.TimeWindow
+import com.rfwatch.app.ui.categoryTier
+import com.rfwatch.app.ui.deviceTier
 import com.rfwatch.app.ui.friendlyName
-import com.rfwatch.app.ui.isThreat
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
@@ -93,7 +99,9 @@ import com.rfwatch.core.df.EstimateStatus
 import com.rfwatch.core.df.RadarTracker
 import com.rfwatch.core.id.DeviceKind
 import com.rfwatch.core.id.RemoteIdInfo
+import com.rfwatch.core.map.Layer
 import com.rfwatch.core.map.MapAgg
+import com.rfwatch.core.map.PlaceMethod
 import com.rfwatch.core.model.Band
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -131,6 +139,7 @@ private data class HuntRadarTarget(
     val id: String,
     val label: String,
     val category: Category,
+    val tier: DeviceTier,
     val rssi: Int,
     val distM: Double,
     val distQuality: DistQuality,
@@ -149,18 +158,17 @@ private data class HuntRadarTarget(
     val stored: DeviceEntity?,
 ) {
     val color: Color get() = categoryColor(category)
-    val threat: Boolean get() = category.threat
+    val alert: Boolean get() = tier == DeviceTier.ALERT
+    val flagged: Boolean get() = tier != DeviceTier.HINT
 }
 
 /**
- * Hunt-grade Tactical Radar HUD for RFWatch:
- *  - Compact RFWatch scan-health console + REC session control + live Law/Followers banners.
- *  - High-contrast dark phosphor scope with animated sweep cone, pulsing threat diamonds, and top-2 threat tags.
- *  - Compass phones: true Heading-Up / North-Up bearings with live 30°-arc turn-coverage bezel.
- *  - No-compass phones: Hunt's 8-sector updated-DB layout (dedicated `WI-FI / NETS` at 135° separate from
- *    `PHONES / PC` at 180°, and 8 Threat sectors in Threats mode) with anti-collision spreading.
- *  - Full updated-DB Category Picker sheet + one-tap BLE Advert / Drone Telemetry / GATT / Ring Inspector.
- *  - Dark-glass Proximity Strip + collapsible category-grouped target list (threats first, closest-first).
+ * Calm Tactical Radar HUD for RFWatch:
+ *  - Scan-health console sourced from the same live targets as the scope (no status contradiction).
+ *  - High-contrast dark phosphor scope with pulsing markers reserved strictly for ALERT tier.
+ *  - Compass phones: Heading-Up / North-Up bearings with 30°-arc turn-coverage bezel.
+ *  - No-compass phones: 8-sector layout with anti-collision spreading.
+ *  - Bluetooth & Wi-Fi category picker + one-tap BLE Advert / Drone Telemetry / GATT / Ring Inspector.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -225,6 +233,13 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 val stored = storedById[c.id]
                 if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) continue
                 val cat = categoryOf(c, stored)
+                val catTier = categoryTier(cat)
+                val devTier = deviceTier(c, stored)
+                val tier = if (catTier == DeviceTier.ALERT || devTier == DeviceTier.ALERT) {
+                    DeviceTier.ALERT
+                } else {
+                    maxOf(catTier, devTier)
+                }
                 val kindNow = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
                 val label = friendlyName(stored?.nickname, c.label.takeIf { it != c.id }, c.brand ?: stored?.brand, kindNow, c.id, c.model ?: stored?.model)
                 val rid = c.remoteId ?: drones[c.id]?.info
@@ -254,9 +269,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
                 // Priority 3: GPS-trilaterated bearing from LocateTracker or RFWatch DriveBy/Centroid
                 if (bearingDeg == null && userLocation != null) {
-                    val locView = vm.locateTracker.view(c.id)
+                    val locView = vm.locateTracker.view(c.id, layer = if (isWifi) Layer.WIFI else Layer.BLE)
                     val place = locView?.place
-                    if (place != null && place.lat != 0.0 && place.lon != 0.0 && locView.spots.size >= 3) {
+                    if (place != null && place.lat != 0.0 && place.lon != 0.0 && place.method == PlaceMethod.TRILATERATED) {
                         val (dm, brg) = MapAgg.distanceBearing(userLocation!!.lat, userLocation!!.lon, place.lat, place.lon)
                         distM = dm.coerceIn(RADAR_MIN_M, 250.0)
                         bearingDeg = brg
@@ -282,6 +297,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         id = c.id,
                         label = label,
                         category = cat,
+                        tier = tier,
                         rssi = c.lastRssi,
                         distM = distM,
                         distQuality = distQ,
@@ -305,26 +321,28 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
 
     val countsByCat = remember(allTargets) { allTargets.groupingBy { it.category }.eachCount() }
-    val totalThreats = remember(allTargets) { allTargets.count { it.threat } }
-    val threatsMode = filter == 0 && catFilter == null
+    val alertTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.ALERT } }
+    val checkTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.CHECK } }
+    val flaggedTotal = alertTotal + checkTotal
+    val flaggedMode = filter == 0 && catFilter == null
 
     val visible = remember(allTargets, filter, catFilter) {
         allTargets.filter { t ->
             when {
                 catFilter != null -> t.category == catFilter
-                filter == 0 -> t.threat
+                filter == 0 -> t.flagged
                 filter == 1 -> t.category != Category.UNNAMED && t.category != Category.HIDDEN_NETS
                 else -> true
             }
-        }.sortedWith(compareByDescending<HuntRadarTarget> { it.threat }.thenBy { it.distM })
+        }.sortedWith(compareByDescending<HuntRadarTarget> { it.tier.ordinal }.thenBy { it.distM })
     }
 
     val useCompassScope = heading != null && vm.hasCompass
-    val sectorAngles = remember(visible, useCompassScope, threatsMode) {
+    val sectorAngles = remember(visible, useCompassScope, flaggedMode) {
         if (useCompassScope) emptyMap()
         else {
             val out = HashMap<String, Double>(visible.size)
-            val bySector = visible.groupBy { RadarTracker.sectorCenterDeg(it.category, threatsOnly = threatsMode) }
+            val bySector = visible.groupBy { RadarTracker.sectorCenterDeg(it.category, threatsOnly = flaggedMode) }
             for ((center, group) in bySector) {
                 out.putAll(RadarTracker.spreadSectorAngles(center, group.map { it.id }))
             }
@@ -374,18 +392,18 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        // 0. Compact RFWatch Console Health + REC header
+        // 0. Compact RFWatch Console Health + REC header (unified with live scope targets)
         item(key = "radar-header") {
-            val toCheck = devices.count { nowMs - it.lastSeenMs < 2 * 60_000L && isThreat(it, it.effectiveKind()) }
             val liveFilter = DeviceFilter(window = TimeWindow.LIVE, status = setOf(StatusFilter.THREATS))
-            val located = liveNow.count { positions[it.id]?.directional == true || it.estimate?.status == EstimateStatus.LOCATED }
-            val trackersNow = liveNow.count { it.kind == DeviceKind.TRACKER || it.trackerType != null }
+            val located = allTargets.count { positions[it.id]?.directional == true || it.contact.estimate?.status == EstimateStatus.LOCATED }
             RadarConsole(
-                toCheck = toCheck, nearby = liveNow.size, located = located, trackers = trackersNow,
+                alerts = alertTotal,
+                checks = checkTotal,
+                nearby = allTargets.size,
+                located = located,
                 health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
                 session = session, onRec = { sessionDialog = true },
-                onToCheck = { vm.openDevicesWith(liveFilter) },
-                onTrackers = { vm.openDevicesWith(DeviceFilter(kinds = setOf(DeviceKind.TRACKER), window = TimeWindow.LIVE)) },
+                onFlagged = { vm.openDevicesWith(liveFilter) },
             )
         }
 
@@ -417,17 +435,17 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // 1. Clean 3-way filter bar (Threats / Named / All)
+        // 1. Clean 3-way filter bar (Flagged / Named / All)
         item(key = "seg") {
-            val threatTab = if (totalThreats > 0) "Threats ($totalThreats)" else "Threats"
-            HuntSeg(listOf(threatTab, "Named", "All"), filter) {
+            val flaggedTab = if (flaggedTotal > 0) "Flagged ($flaggedTotal)" else "Flagged"
+            HuntSeg(listOf(flaggedTab, "Named", "All"), filter) {
                 filter = it
                 catFilterName = null
                 selected = null
             }
         }
 
-        // 2. Updated-DB Category Picker pill + BLE+Wi-Fi toggle + Compass mode chip
+        // 2. Category Picker pill + BLE+Wi-Fi toggle + Compass mode chip
         item(key = "controls") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val catCol = catFilter?.let { categoryColor(it) } ?: RadarCyan
@@ -440,7 +458,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (catFilter != null) {
-                        Text(categoryIcon(catFilter), fontSize = 13.sp)
+                        Icon(categoryIcon(catFilter), contentDescription = null, tint = catCol, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             "${catFilter.short} (${countsByCat[catFilter] ?: 0})",
@@ -499,13 +517,19 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         // 3. Clean Tactical Radar Scope
         item(key = "scope") {
             val scopeShape = RoundedCornerShape(16.dp)
-            val threatInView = visible.count { it.threat }
-            val sectorDefs = if (threatsMode) RadarTracker.THREAT_SECTORS else RadarTracker.ALL_SECTORS
-            val hotSectors = remember(visible, threatsMode) {
-                visible.filter { it.threat }.mapTo(HashSet()) { RadarTracker.sectorCenterDeg(it.category, threatsOnly = threatsMode) }
+            val alertsInView = visible.count { it.alert }
+            val checksInView = visible.count { it.tier == DeviceTier.CHECK }
+            val scopeBorder = when {
+                alertsInView > 0 -> DangerRed.copy(alpha = 0.50f)
+                checksInView > 0 -> WarnAmber.copy(alpha = 0.35f)
+                else -> Color(0xFF16323C)
+            }
+            val sectorDefs = if (flaggedMode) RadarTracker.THREAT_SECTORS else RadarTracker.ALL_SECTORS
+            val hotSectors = remember(visible, flaggedMode) {
+                visible.filter { it.alert }.mapTo(HashSet()) { RadarTracker.sectorCenterDeg(it.category, threatsOnly = flaggedMode) }
             }
             val autoTaggedIds = remember(placed, selected) {
-                placed.filter { (t, _) -> t.threat && t.id != selected }
+                placed.filter { (t, _) -> t.alert && t.id != selected }
                     .sortedBy { (t, _) -> t.distM }
                     .take(2)
                     .mapTo(HashSet()) { it.first.id }
@@ -516,7 +540,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .background(Color(0xFF050B0F), scopeShape)
-                    .border(1.dp, if (threatInView > 0) DangerRed.copy(alpha = 0.45f) else Color(0xFF16323C), scopeShape),
+                    .border(1.dp, scopeBorder, scopeShape),
             ) {
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(placed, rangeM) {
@@ -675,21 +699,30 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         drawLine(t.color.copy(alpha = 0.55f), c, pt, 1.8f)
                     }
 
-                    val dimEveryday = threatInView > 0 && selected == null
+                    val dimEveryday = alertsInView > 0 && selected == null
                     for ((t, deg) in placed) {
-                        if (t.threat) continue
+                        if (t.alert) continue
                         val rad = Math.toRadians(deg - 90.0)
                         val rr = r * radarRadiusOf(t.distM, rangeM)
                         val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
                         val sel = t.id == selected
                         val alpha = if (sel) 1f else if (dimEveryday) 0.45f else 0.90f
-                        drawCircle(t.color.copy(alpha = 0.20f * alpha), if (sel) 18f else 11f, pt)
-                        drawCircle(t.color.copy(alpha = alpha), if (sel) 8.5f else 5.5f, pt)
+                        if (t.tier == DeviceTier.CHECK) {
+                            val sz = if (sel) 9.5f else 7f
+                            val diamond = Path().apply {
+                                moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
+                            }
+                            drawPath(diamond, WarnAmber.copy(alpha = alpha))
+                            drawPath(diamond, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.2f))
+                        } else {
+                            drawCircle(t.color.copy(alpha = 0.20f * alpha), if (sel) 18f else 11f, pt)
+                            drawCircle(t.color.copy(alpha = alpha), if (sel) 8.5f else 5.5f, pt)
+                        }
                         if (sel) drawTargetReticle(pt, t.color)
                     }
 
                     for ((t, deg) in placed) {
-                        if (!t.threat) continue
+                        if (!t.alert) continue
                         val rad = Math.toRadians(deg - 90.0)
                         val rr = r * radarRadiusOf(t.distM, rangeM)
                         val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
@@ -725,15 +758,24 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Text(
                     when {
                         useCompassScope -> "${if (northUp) "N-UP" else "HDG"} %03d° %s".format(heading!!.toInt(), compassOf(heading))
-                        threatsMode -> "THREAT SECTORS"
+                        flaggedMode -> "FLAGGED SECTORS"
                         else -> "8-SECTOR SCOPE"
                     },
                     color = Color(0xFF7CA5B2), fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 )
                 Text(
-                    if (threatInView > 0) "⚠ $threatInView THREAT${if (threatInView == 1) "" else "S"}" else "${visible.size} LIVE",
-                    color = if (threatInView > 0) DangerRed else RadarCyan, fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+                    when {
+                        alertsInView > 0 -> "$alertsInView ALERT${if (alertsInView == 1) "" else "S"}"
+                        checksInView > 0 -> "$checksInView CHECK"
+                        else -> "${visible.size} LIVE"
+                    },
+                    color = when {
+                        alertsInView > 0 -> DangerRed
+                        checksInView > 0 -> WarnAmber
+                        else -> RadarCyan
+                    },
+                    fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                 )
                 Text(
@@ -773,7 +815,12 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             item(key = "selected-card") {
                 HuntCard(accent = selTarget.color) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(categoryIcon(selTarget.category), fontSize = 20.sp)
+                        Box(
+                            Modifier.size(34.dp).background(selTarget.color.copy(alpha = 0.16f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(categoryIcon(selTarget.category), contentDescription = null, tint = selTarget.color, modifier = Modifier.size(19.dp))
+                        }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(selTarget.label, color = ConsoleText, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
@@ -797,7 +844,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         val src = when (selTarget.bearingSource) {
                             BearingSource.EXACT_GPS -> "Exact GPS"
                             BearingSource.TRILATERATED -> "Map fix"
-                            BearingSource.COMPASS_SHADOW -> "Shadow ±${selTarget.spreadDb ?: 0} dB"
+                            BearingSource.COMPASS_SHADOW -> "Shadow Δ${selTarget.spreadDb ?: 0} dB"
                             else -> ""
                         }
                         "Bearing %03d° %s%s (%s)".format(brg.toInt(), compassOf(brg), cue, src)
@@ -817,16 +864,20 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        HuntPillButton("⌖ Hunt", RadarCyan) { vm.openDevice(selTarget.id, DeviceDest.HUNT) }
+                        HuntPillButton("Hunt", RadarCyan, Icons.Filled.GpsFixed) { vm.openDevice(selTarget.id, DeviceDest.HUNT) }
                         if (!selTarget.isWifi) {
-                            HuntPillButton("🔍 Inspect", RadarCyan) { inspectedId = selTarget.id }
+                            HuntPillButton("Inspect", RadarCyan, Icons.Filled.Search) { inspectedId = selTarget.id }
                         }
                         HuntPillButton(if (chartContactId == selTarget.id) "Hide chart" else "Signal chart", ConsoleMuted) {
                             chartContactId = if (chartContactId == selTarget.id) null else selTarget.id
                         }
                         HuntPillButton("Map", SignalBlue) { vm.openDevice(selTarget.id, DeviceDest.MAP) }
                         HuntPillButton("Details", ConsoleMuted) { vm.openDevice(selTarget.id, DeviceDest.DETAILS) }
-                        HuntPillButton(if (selTarget.isMine) "★ Mine" else "☆ Mine", if (selTarget.isMine) OkGreen else ConsoleMuted) {
+                        HuntPillButton(
+                            if (selTarget.isMine) "Mine" else "Mark mine",
+                            if (selTarget.isMine) OkGreen else ConsoleMuted,
+                            if (selTarget.isMine) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        ) {
                             vm.setDeviceFlags(selTarget.id, own = !selTarget.isMine)
                         }
                     }
@@ -858,10 +909,11 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 val isOpen = openCats[cat.name] ?: (catFilter == cat || cat !in RadarClosedByDefault)
                 val catCol = categoryColor(cat)
                 item(key = "rcat-hdr-${cat.name}") {
+                    val catIsAlert = categoryTier(cat) == DeviceTier.ALERT
                     Row(
                         Modifier.fillMaxWidth()
                             .defaultMinSize(minHeight = 38.dp)
-                            .background(if (cat.threat) catCol.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(8.dp))
+                            .background(if (catIsAlert) catCol.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(8.dp))
                             .clickable { openCats[cat.name] = !isOpen }
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -869,11 +921,11 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         Text(if (isOpen) "▾" else "▸", color = ConsoleMuted, fontSize = 13.sp, modifier = Modifier.width(16.dp))
                         Box(Modifier.size(8.dp).background(catCol, CircleShape))
                         Spacer(Modifier.width(7.dp))
-                        Text(categoryIcon(cat), fontSize = 13.sp)
+                        Icon(categoryIcon(cat), contentDescription = null, tint = catCol, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             cat.title.uppercase(),
-                            color = if (cat.threat) catCol else ConsoleText,
+                            color = if (catIsAlert) catCol else ConsoleText,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.sp,
@@ -885,7 +937,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "${targets.size}",
-                            color = if (cat.threat) catCol else RadarCyan,
+                            color = if (catIsAlert) catCol else RadarCyan,
                             fontSize = 11.5.sp,
                             fontFamily = HuntMono,
                             fontWeight = FontWeight.Bold,
@@ -903,7 +955,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Text(
                     when {
                         catFilter != null -> "No ${catFilter.title.lowercase()} heard right now."
-                        filter == 0 -> "No active threat transmitters detected."
+                        filter == 0 -> "No flagged transmitters detected."
                         else -> "Scanning nearby Bluetooth & Wi-Fi radios…"
                     },
                     color = ConsoleMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
@@ -923,11 +975,11 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         HuntCategoryPickerSheet(
             counts = countsByCat,
             selected = catFilter,
-            threatsOnly = filter == 0 && catFilter == null,
+            flaggedOnly = filter == 0 && catFilter == null,
             totalAll = allTargets.size,
-            totalThreats = totalThreats,
+            totalFlagged = flaggedTotal,
             onSelectAll = { catFilterName = null; filter = 2; selected = null; pickerOpen = false },
-            onSelectThreats = { catFilterName = null; filter = 0; selected = null; pickerOpen = false },
+            onSelectFlagged = { catFilterName = null; filter = 0; selected = null; pickerOpen = false },
             onSelectCategory = { cat -> catFilterName = cat.name; selected = null; pickerOpen = false },
             onDismiss = { pickerOpen = false },
         )
@@ -1055,7 +1107,7 @@ private fun DistanceSwarm(items: List<HuntRadarTarget>, selected: String?, onSel
                 drawContext.canvas.nativeCanvas.drawText("${m.toInt()}m", x, size.height - 2f, paint)
             }
             val columns = HashMap<Int, Int>()
-            val sortedForStack = items.sortedBy { it.threat }
+            val sortedForStack = items.sortedBy { it.tier.ordinal }
             val raw = sortedForStack.map { d ->
                 val col = ((left + swarmX(d.distM) * usable) / dotPx).toInt()
                 val stack = columns[col] ?: 0; columns[col] = stack + 1
@@ -1067,13 +1119,13 @@ private fun DistanceSwarm(items: List<HuntRadarTarget>, selected: String?, onSel
             }
             spots[0] = placed
             for ((d, o) in placed) {
-                if (d.threat) {
+                if (d.flagged) {
                     val sz = step * 0.56f
                     val dia = Path().apply {
                         moveTo(o.x, o.y - sz); lineTo(o.x + sz, o.y); lineTo(o.x, o.y + sz); lineTo(o.x - sz, o.y); close()
                     }
                     drawPath(dia, d.color)
-                    drawPath(dia, Color.White.copy(alpha = 0.85f), style = Stroke(1.3f))
+                    drawPath(dia, Color.White.copy(alpha = if (d.alert) 0.85f else 0.6f), style = Stroke(1.3f))
                 } else {
                     drawCircle(d.color, step * 0.42f, o)
                 }
@@ -1087,26 +1139,26 @@ private fun DistanceSwarm(items: List<HuntRadarTarget>, selected: String?, onSel
 private fun TargetProximityRow(t: HuntRadarTarget, selected: Boolean, onClick: () -> Unit) {
     val bg = when {
         selected -> t.color.copy(alpha = 0.16f)
-        t.threat -> t.color.copy(alpha = 0.08f)
+        t.alert -> t.color.copy(alpha = 0.08f)
         else -> ConsolePanel
     }
     Row(
         Modifier.fillMaxWidth()
             .background(bg, RoundedCornerShape(10.dp))
-            .border(1.dp, if (selected) t.color else if (t.threat) t.color.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .border(1.dp, if (selected) t.color else if (t.alert) t.color.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.width(3.dp).height(26.dp).background(t.color, RoundedCornerShape(2.dp)))
-        Text(categoryIcon(t.category), fontSize = 14.sp)
+        Icon(categoryIcon(t.category), contentDescription = null, tint = t.color, modifier = Modifier.size(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 t.label,
                 color = if (selected) RadarCyan else ConsoleText,
                 fontSize = 12.sp,
-                fontWeight = if (t.threat || selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (t.flagged || selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1122,7 +1174,7 @@ private fun TargetProximityRow(t: HuntRadarTarget, selected: Boolean, onClick: (
             }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(fmtBar(t.distM), color = if (t.threat) t.color else ConsoleText, fontSize = 11.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold)
+            Text(fmtBar(t.distM), color = if (t.alert) t.color else ConsoleText, fontSize = 11.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold)
             Text("${t.rssi} dBm", color = ConsoleMuted, fontSize = 10.sp, fontFamily = HuntMono)
         }
     }

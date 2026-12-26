@@ -26,26 +26,29 @@ class LocateTracker(private val maxDevices: Int = 1500, private val maxSpots: In
         t.lastMs = tMs
         t.recent.addLast(rssi)
         while (t.recent.size > RECENT) t.recent.removeFirst()
-        if (accM > MapAgg.MAX_FIX_M) return
+        if (accM > MAX_FIX_M) return
         t.hearings++
-        val key = Math.round(lat / CELL_DEG) * 4_000_000L + Math.round(lon / CELL_DEG)   // one spot per ~5 m square
+        val gy = Math.round(lat / CELL_DEG)
+        val gx = Math.round(lon / CELL_DEG)
+        val key = (gy shl 32) xor (gx and 0xFFFFFFFFL)   // one spot per ~5 m square, collision-free
         val old = t.spots.remove(key)
         t.spots[key] = if (old == null) Spot(lat, lon, rssi, 1, tMs, accM)
             else if (rssi > old.rssi) Spot(lat, lon, rssi, old.count + 1, tMs, accM) else old.copy(count = old.count + 1, lastMs = tMs)
         if (t.spots.size > maxSpots) t.spots.remove(t.spots.keys.first())
     }
 
-    @Synchronized fun view(id: String): View? {
+    @Synchronized fun view(id: String, layer: Layer = Layer.BLE): View? {
         val t = tracks[id.lowercase()] ?: return null
         val spots = t.spots.values.toList()
         var m: com.rfwatch.core.map.MapItem? = null
         for (s in spots.sortedBy { it.lastMs })
-            m = MapAgg.merge(m, Layer.BLE, id, "", "other", null, "", s.rssi, s.lat, s.lon, s.lastMs / 1000.0, accM = s.accM)
+            m = MapAgg.merge(m, layer, id, "", "other", null, "", s.rssi, s.lat, s.lon, s.lastMs / 1000.0, accM = s.accM)
         return View(spots, t.hearings, t.recent.toList(), m?.place)
     }
 
-    private companion object {
-        const val RECENT = 60
-        const val CELL_DEG = 0.00005
+    companion object {
+        const val MAX_FIX_M = 25.0
+        private const val RECENT = 60
+        private const val CELL_DEG = 0.00005
     }
 }

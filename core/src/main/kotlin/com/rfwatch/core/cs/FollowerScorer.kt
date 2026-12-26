@@ -1,6 +1,7 @@
 package com.rfwatch.core.cs
 
 import com.rfwatch.core.geo.haversineM
+import kotlin.math.abs
 
 /** One time-and-place a candidate device was heard. */
 data class Sighting(
@@ -52,7 +53,11 @@ object FollowerScorer {
     const val MIN_SEPARATION_M = 500.0
     const val MIN_SPAN_MS = 10 * 60 * 1000L
     const val MIN_USER_TRAVEL_M = 1000.0
+    const val MIN_RSSI_DBM = -85
+    const val CO_MOVEMENT_TIME_WINDOW_MS = 5 * 60 * 1000L
     const val SCORE_THRESHOLD = 0.6
+
+    private data class TimedCluster(val lat: Double, val lon: Double, val timestamps: MutableList<Long>)
 
     fun score(
         deviceId: String,
@@ -60,17 +65,32 @@ object FollowerScorer {
         userTrack: List<UserPoint>,
         exclusion: FollowerExclusion = FollowerExclusion.NONE,
     ): FollowerScore {
-        val sorted = sightings.sortedBy { it.timestampMs }
-        val deviceClusters = separate(sorted.map { it.lat to it.lon })
+        // Ignore very weak/distant sightings (e.g. roadside APs/phones briefly heard across a street).
+        val sorted = sightings.filter { it.rssi >= MIN_RSSI_DBM }.sortedBy { it.timestampMs }
+        val deviceClusters = separateTimed(sorted.map { Triple(it.lat, it.lon, it.timestampMs) })
         val distinct = deviceClusters.size
-        val maxSep = maxPairwiseSeparation(deviceClusters)
+        val maxSep = maxPairwiseSeparation(deviceClusters.map { it.lat to it.lon })
         val span = if (sorted.size >= 2) sorted.last().timestampMs - sorted.first().timestampMs else 0L
         val userTravel = pathLength(userTrack.map { it.lat to it.lon })
-        val userClusters = separate(userTrack.map { it.lat to it.lon })
+        val userClusters = separateTimed(userTrack.map { Triple(it.lat, it.lon, it.timestampMs) })
+
+        val alignedUserClusters = userClusters.count { uc ->
+            sorted.any { s ->
+                haversineM(uc.lat, uc.lon, s.lat, s.lon) < MIN_SEPARATION_M &&
+                    uc.timestamps.any { ut -> abs(ut - s.timestampMs) <= CO_MOVEMENT_TIME_WINDOW_MS }
+            }
+        }
+        val alignedDeviceClusters = deviceClusters.count { dc ->
+            userTrack.any { u ->
+                haversineM(dc.lat, dc.lon, u.lat, u.lon) < MIN_SEPARATION_M &&
+                    dc.timestamps.any { dt -> abs(dt - u.timestampMs) <= CO_MOVEMENT_TIME_WINDOW_MS }
+            }
+        }
         val coMovement = if (userClusters.isEmpty()) 0.0
-            else (distinct.toDouble() / userClusters.size).coerceAtMost(1.0)
+            else (alignedUserClusters.toDouble() / userClusters.size).coerceIn(0.0, 1.0)
 
         val gatesMet = distinct >= MIN_DISTINCT_LOCATIONS &&
+            alignedDeviceClusters >= MIN_DISTINCT_LOCATIONS &&
             maxSep >= MIN_SEPARATION_M &&
             span >= MIN_SPAN_MS &&
             userTravel > MIN_USER_TRAVEL_M
@@ -98,13 +118,13 @@ object FollowerScorer {
         )
     }
 
-    /** Greedily reduce points to a set of representatives ≥ [MIN_SEPARATION_M] apart. */
-    private fun separate(points: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
-        val reps = ArrayList<Pair<Double, Double>>()
-        for (p in points) {
-            if (reps.none { haversineM(it.first, it.second, p.first, p.second) < MIN_SEPARATION_M }) {
-                reps.add(p)
-            }
+    /** Greedily reduce timed points to clusters ≥ [MIN_SEPARATION_M] apart, retaining member timestamps. */
+    private fun separateTimed(points: List<Triple<Double, Double, Long>>): List<TimedCluster> {
+        val reps = ArrayList<TimedCluster>()
+        for ((lat, lon, ts) in points) {
+            val match = reps.firstOrNull { haversineM(it.lat, it.lon, lat, lon) < MIN_SEPARATION_M }
+            if (match == null) reps.add(TimedCluster(lat, lon, mutableListOf(ts)))
+            else match.timestamps.add(ts)
         }
         return reps
     }

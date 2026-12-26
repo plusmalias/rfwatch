@@ -74,6 +74,7 @@ class RuleEngine(private val packs: List<RulePack>) {
     private val ssidRegexes: Map<String, Regex> = packs.asSequence()
         .flatMap { it.rules.asSequence() }
         .flatMap { it.ssidPatterns.asSequence() }
+        .filter { it.isNotBlank() }
         .distinct()
         .mapNotNull { p -> runCatching { p to Regex(p, RegexOption.IGNORE_CASE) }.getOrNull() }
         .toMap()
@@ -94,15 +95,17 @@ class RuleEngine(private val packs: List<RulePack>) {
 
     private fun matchReason(rule: Rule, facts: DeviceFacts, macNorm: String?): String? {
         if (macNorm != null) {
-            rule.ouiPrefixes.firstOrNull { macNorm.startsWith(norm(it)) }
-                ?.let { return "OUI $it" }
+            rule.ouiPrefixes.firstOrNull { prefix ->
+                val p = norm(prefix)
+                p.isNotEmpty() && macNorm.startsWith(p)
+            }?.let { return "OUI $it" }
         }
         facts.ssid?.let { ssid ->
-            rule.ssidPatterns.firstOrNull { ssidRegexes[it]?.containsMatchIn(ssid) == true }
+            rule.ssidPatterns.firstOrNull { it.isNotBlank() && ssidRegexes[it]?.containsMatchIn(ssid) == true }
                 ?.let { return "SSID ~ /$it/" }
         }
         facts.name?.let { name ->
-            rule.nameSubstrings.firstOrNull { name.contains(it, ignoreCase = true) }
+            rule.nameSubstrings.firstOrNull { it.isNotBlank() && name.contains(it, ignoreCase = true) }
                 ?.let { return "name contains \"$it\"" }
         }
         rule.companyIds.firstOrNull { it in facts.companyIds }?.let { return "company 0x${it.toString(16)}" }

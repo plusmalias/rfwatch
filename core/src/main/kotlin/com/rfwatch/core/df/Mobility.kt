@@ -27,6 +27,7 @@ object Mobility {
     private const val TREND_DEADBAND_DB = 3.0
     private const val TREND_EWMA_TAU_MS = 10_000.0
     const val TREND_WINDOW_MS = 60_000L
+    const val MIN_TREND_SPAN_S = 15.0
 
     fun classify(rmsResidualDb: Double, driftM: Double?): MobilityClass {
         if (rmsResidualDb > residualMobileDb) return MobilityClass.MOBILE
@@ -43,6 +44,8 @@ object Mobility {
             .filter { nowMs - it.timestampMs <= TREND_WINDOW_MS }
             .sortedBy { it.timestampMs }
         if (window.size < 4) return RssiTrend.UNKNOWN
+        val spanS = (window.last().timestampMs - window.first().timestampMs) / 1000.0
+        if (spanS < MIN_TREND_SPAN_S) return RssiTrend.UNKNOWN
 
         val ewma = TimeEwma(TREND_EWMA_TAU_MS)
         val xs = DoubleArray(window.size)
@@ -54,7 +57,6 @@ object Mobility {
             xs[i] = (o.timestampMs - t0) / 1000.0
         }
         val fit = fitLine(xs, ys) ?: return RssiTrend.UNKNOWN
-        val spanS = xs.last() - xs.first()
         val totalChange = fit.slope * spanS // dB across the whole window
         return when {
             totalChange > TREND_DEADBAND_DB -> RssiTrend.APPROACHING

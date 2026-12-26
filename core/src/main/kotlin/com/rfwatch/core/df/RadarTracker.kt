@@ -1,6 +1,7 @@
 package com.rfwatch.core.df
 
 import com.rfwatch.core.detect.Category
+import com.rfwatch.core.math.median
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -60,25 +61,33 @@ class RadarTracker(private val windowMs: Long = 40_000) {
         var maxGap = 360 - hs.last() + hs.first()
         for (i in 1 until hs.size) maxGap = maxOf(maxGap, hs[i] - hs[i - 1])
         if (maxGap > MAX_GAP_DEG) return null                      // haven't turned round far enough
-        val top = q.maxOf { it.rssi }
-        val spread = top - q.minOf { it.rssi }
-        if (spread < MIN_SPREAD_DB) return null                    // no body shadow: can't tell direction
+        // Bin into 30° sectors and take per-bin median RSSI so single multipath spikes cannot create fake spread or peaks.
+        val buckets = HashMap<Int, MutableList<Double>>()
+        for (s in q) {
+            val bin = (s.heading / 30.0).toInt().coerceIn(0, 11)
+            buckets.getOrPut(bin) { mutableListOf() }.add(s.rssi.toDouble())
+        }
+        if (buckets.size < 3) return null
+        val binCenters = buckets.entries.map { (idx, vals) -> (idx + 0.5) * 30.0 to median(vals) }
+        val top = binCenters.maxOf { it.second }
+        val spreadDb = top - binCenters.minOf { it.second }
+        if (spreadDb < MIN_SPREAD_DB) return null                    // no body shadow: can't tell direction
         var x = 0.0; var y = 0.0; var wSum = 0.0
-        for (s in q) if (s.rssi >= top - NEAR_TOP_DB) {
-            val w = 10.0.pow((s.rssi - top) / 10.0)
+        for ((centerDeg, medRssi) in binCenters) if (medRssi >= top - NEAR_TOP_DB) {
+            val w = 10.0.pow((medRssi - top) / 10.0)
             wSum += w
-            x += w * cos(Math.toRadians(s.heading)); y += w * sin(Math.toRadians(s.heading))
+            x += w * cos(Math.toRadians(centerDeg)); y += w * sin(Math.toRadians(centerDeg))
         }
         // Reject ambiguous / bimodal peaks (e.g. multipath reflections 180 deg apart) instead of returning bogus North.
         if (wSum <= 0.0 || hypot(x, y) / wSum < 0.35) return null
         val deg = (Math.toDegrees(atan2(y, x)) + 360) % 360
-        return Bearing(deg, spread, q.size)
+        return Bearing(deg, spreadDb.roundToInt(), q.size)
     }
 
     companion object {
         const val MIN_SAMPLES = 8
-        const val MAX_GAP_DEG = 150.0
-        const val MIN_SPREAD_DB = 5
+        const val MAX_GAP_DEG = 120.0
+        const val MIN_SPREAD_DB = 7
         const val NEAR_TOP_DB = 4
 
         /** 8 dedicated 45° threat sectors (used in Threats filter mode on no-compass Sector Scope). */

@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.repo.ScanSessionStatus
+import com.rfwatch.app.ui.DeviceTier
+import com.rfwatch.app.ui.deviceTier
 import com.rfwatch.app.ui.toRowInfo
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsolePanelRaised
@@ -73,6 +75,7 @@ import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.RadarPink
+import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.df.Mobility
 import com.rfwatch.core.df.RssiTrend
 import com.rfwatch.core.id.DeviceKind
@@ -98,8 +101,7 @@ internal fun LiveContact.shortName(): String = when {
 }
 
 internal fun LiveContact.isThreatNow(stored: DeviceEntity?): Boolean =
-    stored?.let { com.rfwatch.app.ui.isThreat(it, it.effectiveKind()) }
-        ?: (classification == "PRIORITY" || classification == "TRACKER")
+    deviceTier(this, stored) != DeviceTier.HINT
 
 internal fun kindIcon(kind: DeviceKind): ImageVector = when (kind) {
     DeviceKind.TRACKER -> Icons.Filled.Sell
@@ -236,8 +238,12 @@ internal fun SelectedDeviceCard(
     onClose: () -> Unit,
 ) {
     val info = contact.toRowInfoSafe(stored)
-    val threat = contact.isThreatNow(stored)
-    val accent = if (threat) DangerRed else deviceCategoryColor(contact.category, contact.classification)
+    val tier = deviceTier(contact, stored)
+    val accent = when (tier) {
+        DeviceTier.ALERT -> DangerRed
+        DeviceTier.CHECK -> WarnAmber
+        DeviceTier.HINT -> deviceCategoryColor(contact.category, contact.classification)
+    }
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -279,10 +285,10 @@ private fun LiveContact.toRowInfoSafe(stored: DeviceEntity?): Pair<String, Strin
     return row.title to row.subtitle
 }
 
-/** "Nearby now": threats first, then strongest (5 dB buckets so rows don't jump on every packet). */
+/** "Nearby now": alerts first, then checks, then strongest (5 dB buckets so rows don't jump on every packet). */
 internal fun sortNearby(list: List<LiveContact>, stored: Map<String, DeviceEntity>): List<LiveContact> =
     list.sortedWith(
-        compareByDescending<LiveContact> { it.isThreatNow(stored[it.id]) }
+        compareByDescending<LiveContact> { deviceTier(it, stored[it.id]).ordinal }
             .thenByDescending { Math.floorDiv(it.lastRssi, 5) }
             .thenBy { it.id },
     )
@@ -357,46 +363,62 @@ private fun StatTile(value: String, label: String, color: Color, modifier: Modif
 }
 
 /**
- * Radar console header: verdict, four stat tiles and a live scanner-health line, so it is obvious
- * at a glance whether anything needs attention and whether the radios are actually working.
+ * Radar console header: single calm verdict sourced from the exact same live targets shown on the
+ * scope, four stat tiles, and a live scanner-health line.
  */
 @Composable
 internal fun RadarConsole(
-    toCheck: Int,
+    alerts: Int,
+    checks: Int,
     nearby: Int,
     located: Int,
-    trackers: Int,
     health: com.rfwatch.app.repo.ScanHealth,
     bleState: com.rfwatch.app.scan.BleScanState,
     gpsAccuracyM: Double?,
     nowMs: Long,
     session: ScanSessionStatus,
     onRec: () -> Unit,
-    onToCheck: () -> Unit,
-    onTrackers: () -> Unit,
+    onFlagged: () -> Unit,
 ) {
+    val borderColor = when {
+        alerts > 0 -> DangerRed
+        checks > 0 -> WarnAmber
+        else -> RadarCyan
+    }
+    val statusText = when {
+        alerts > 0 -> "● $alerts ALERT${if (alerts == 1) "" else "S"}"
+        checks > 0 -> "● $checks TO CHECK"
+        else -> "● ALL CLEAR"
+    }
+    val statusColor = when {
+        alerts > 0 -> DangerRed
+        checks > 0 -> WarnAmber
+        else -> OkGreen
+    }
+    val headline = when {
+        alerts > 0 -> "Review active alert${if (alerts == 1) "" else "s"}"
+        checks > 0 -> "Nothing urgent — calm checks"
+        else -> "Nothing flagged right now"
+    }
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = ConsolePanelRaised),
-        border = BorderStroke(1.dp, (if (toCheck > 0) com.rfwatch.app.ui.theme.WarnAmber else RadarCyan).copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.38f)),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        if (toCheck == 0) "● ALL CLEAR" else "● $toCheck WORTH A LOOK",
-                        fontSize = 10.sp, letterSpacing = 1.5.sp, color = if (toCheck == 0) OkGreen else com.rfwatch.app.ui.theme.WarnAmber,
-                    )
-                    Text(if (toCheck == 0) "Nothing flagged right now" else "Check the flagged devices", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(statusText, fontSize = 10.sp, letterSpacing = 1.5.sp, color = statusColor)
+                    Text(headline, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 RecPill(session, onRec)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatTile("$nearby", "Nearby", RadarCyan, Modifier.weight(1f))
                 StatTile("$located", "Located", com.rfwatch.app.ui.theme.SignalBlue, Modifier.weight(1f))
-                StatTile("$trackers", "Trackers", if (trackers > 0) RadarPink else ConsoleMuted, Modifier.weight(1f), onTrackers)
-                StatTile("$toCheck", "To check", if (toCheck > 0) com.rfwatch.app.ui.theme.WarnAmber else ConsoleMuted, Modifier.weight(1f), if (toCheck > 0) onToCheck else null)
+                StatTile("$checks", "Checks", if (checks > 0) WarnAmber else ConsoleMuted, Modifier.weight(1f), if (checks > 0) onFlagged else null)
+                StatTile("$alerts", "Alerts", if (alerts > 0) DangerRed else ConsoleMuted, Modifier.weight(1f), if (alerts > 0) onFlagged else null)
             }
             // Scanner health — the BLE stall bug was invisible; now it isn't.
             val bleOk = bleState == com.rfwatch.app.scan.BleScanState.SCANNING && (health.updatedMs == 0L || health.blePerMin > 0)
@@ -425,12 +447,21 @@ private fun HealthItem(ok: Boolean, text: String) {
     }
 }
 
-/** "Nearby now" row: kind icon, name, signal bars, distance and trend; red edge for threats. */
+/** "Nearby now" row: kind icon, name, signal bars, distance and trend; red edge only for ALERT tier. */
 @Composable
 internal fun NearbyRow(contact: LiveContact, stored: DeviceEntity?, trend: RssiTrend, selected: Boolean, onClick: () -> Unit) {
     val info = contact.toRowInfo(stored)
-    val threat = contact.isThreatNow(stored)
-    val accent = if (threat) DangerRed else info.color
+    val tier = deviceTier(contact, stored)
+    val edgeColor = when (tier) {
+        DeviceTier.ALERT -> DangerRed
+        DeviceTier.CHECK -> WarnAmber
+        DeviceTier.HINT -> Color.Transparent
+    }
+    val accent = when (tier) {
+        DeviceTier.ALERT -> DangerRed
+        DeviceTier.CHECK -> WarnAmber
+        DeviceTier.HINT -> info.color
+    }
     Surface(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
         color = if (selected) Color(0xFF102A2A) else com.rfwatch.app.ui.theme.ConsolePanel,
@@ -439,7 +470,7 @@ internal fun NearbyRow(contact: LiveContact, stored: DeviceEntity?, trend: RssiT
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(
-                Modifier.size(width = 3.dp, height = 46.dp).androidxBackground(if (threat) DangerRed else Color.Transparent),
+                Modifier.size(width = 3.dp, height = 46.dp).androidxBackground(edgeColor),
             )
             Surface(Modifier.padding(start = 8.dp).size(30.dp), shape = CircleShape, color = accent.copy(alpha = 0.16f)) {
                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {

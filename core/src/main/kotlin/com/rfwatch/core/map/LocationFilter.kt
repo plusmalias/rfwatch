@@ -65,10 +65,12 @@ class LocationFilter {
         val poorSkyView = (gnssUsedSats != null && gnssUsedSats < 5) ||
             (gnssMeanCn0DbHz != null && gnssMeanCn0DbHz < 22.0)
         if (cur == null) {
-            val first = FixState(tS, lat, lon, accM)
-            anchor = first
-            anchorHighAcc = highAccuracy
-            if (accM <= 15.0 && wifiBssids.size >= 3) anchorWifi = wifiBssids
+            // Don't pin the anchor permanently to a coarse (>50 m) initial fix; wait for a usable fix to anchor on.
+            if (accM <= 50.0) {
+                anchor = FixState(tS, lat, lon, accM)
+                anchorHighAcc = highAccuracy
+                if (accM <= 15.0 && wifiBssids.size >= 3) anchorWifi = wifiBssids
+            }
             return Output(GeoLocation(lat, lon, accM), stationaryHeld = false)
         }
 
@@ -77,9 +79,20 @@ class LocationFilter {
         if (!highAccuracy && anchorHighAcc && accM > 35.0) return null
 
         val dt = tS - cur.tS
-        if (dt <= 0.0) return null
-        if (cur.accM <= 35.0 && accM > 25.0 && (dt < 120.0 || accM > 50.0)) return null
+        if (dt < 0.0) return null
         val d = MapAgg.distanceBearing(cur.lat, cur.lon, lat, lon).first
+        if (dt == 0.0) {
+            // Allow an equal-timestamp fix from an interleaved provider when it has strictly better accuracy.
+            if (accM < cur.accM && ((!anchorHighAcc && highAccuracy) || d <= maxOf(cur.accM * 2.0, 25.0))) {
+                anchor = FixState(tS, lat, lon, accM)
+                anchorHighAcc = highAccuracy
+                if (accM <= 15.0 && wifiBssids.size >= 3) anchorWifi = wifiBssids
+                pending.clear()
+                return Output(GeoLocation(lat, lon, accM), stationaryHeld = false)
+            }
+            return null
+        }
+        if (cur.accM <= 35.0 && accM > 25.0 && (dt < 120.0 || accM > 50.0)) return null
         val impliedSpd = d / dt
 
         // 0. Coarse-anchor snap: if our initial anchor was coarse (>12 m) and a crisp fix arrives inside its

@@ -27,4 +27,16 @@ class SkimmerScorerTest {
         val a = SkimmerScorer.score("00:1D:A5:11:22:33", "OBDII", 0x001F00, -60, true)
         assertTrue(a.level != SkimmerLevel.HIGH)
     }
+
+    @Test fun eftposPrintersAndImagingClassAreLowAndWordBoundariesHold() {
+        for (brand in listOf("Tyro CounterTop", "Ingenico iCMP", "Verifone V400m", "Square Reader", "SumUp", "PAX A920", "EFTPOS", "Zebra ZQ520", "Epson TM-T88", "Clover Flex", "Stripe M2", "Bambora", "Star TSP100")) {
+            val a = SkimmerScorer.score("AA:BB:CC:11:22:33", brand, 0x001F00, -55, true)
+            assertEquals("expected LOW for $brand", SkimmerLevel.LOW, a.level)
+        }
+        val imaging = SkimmerScorer.score("AA:BB:CC:11:22:33", "Device", 0x000680, -55, true)
+        assertEquals(SkimmerLevel.LOW, imaging.level)
+        // Word boundaries prevent "car" matching "CARD" or "star" matching "START".
+        val cardReader = SkimmerScorer.score("AA:BB:CC:11:22:33", "CARD-SERIAL", 0x001F00, -55, true)
+        assertTrue(cardReader.reasons.none { it.contains("looks like an ordinary product") })
+    }
 }

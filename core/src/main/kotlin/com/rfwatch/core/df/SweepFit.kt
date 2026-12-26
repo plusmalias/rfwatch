@@ -53,6 +53,10 @@ object SweepFit {
     /** Below this confidence the bearing is suppressed ("no clear direction"). */
     const val MIN_CONFIDENCE = 0.30
 
+    /** Minimum populated 10° sectors and maximum angular gap before a sweep bearing is trusted. */
+    const val MIN_BINS = 6
+    const val MAX_GAP_DEG = 120.0
+
     /**
      * @param headingsDeg user heading (deg, true north) at each sample.
      * @param rssi corresponding RSSI (dBm).
@@ -77,8 +81,13 @@ object SweepFit {
             }
             .sortedBy { it.centerDeg }
 
-        // Need at least 3 distinct sectors to fit 3 parameters.
-        if (bins.size < 3) {
+        // Enforce sufficient angular coverage before fitting or returning a bearing.
+        if (bins.size < MIN_BINS) {
+            return SweepResult(null, 0.0, rssi.toList().averageOrNaN(), 0.0, 0.0, bins)
+        }
+        var maxGap = 360.0 - bins.last().centerDeg + bins.first().centerDeg
+        for (i in 1 until bins.size) maxGap = maxOf(maxGap, bins[i].centerDeg - bins[i - 1].centerDeg)
+        if (maxGap > MAX_GAP_DEG) {
             return SweepResult(null, 0.0, rssi.toList().averageOrNaN(), 0.0, 0.0, bins)
         }
 

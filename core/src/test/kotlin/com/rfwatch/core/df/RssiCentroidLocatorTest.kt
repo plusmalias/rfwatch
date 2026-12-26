@@ -64,12 +64,20 @@ class RssiCentroidLocatorTest {
         assertFalse(RssiCentroidLocator.estimate(home + glitch)!!.directional)
     }
 
-    @Test fun onlyPoorFixesGiveANonDirectionalEstimate() {
+    @Test fun onlyPoorFixesReturnNull() {
         val poor = (0..9).map { i ->
             val (lat, lon) = frame.toLatLon(i * 10.0, 0.0)
             RadioObservation("d", Band.BLE, -60 - i, 0, fix = GpsFix(lat, lon, 60.0, 0))
         }
-        assertFalse(RssiCentroidLocator.estimate(poor)!!.directional)
+        assertNull(RssiCentroidLocator.estimate(poor))
+    }
+
+    @Test fun fewerThanMinGoodFixesReturnsNullEvenWithManyPoorFixes() {
+        val mixed = listOf(obs(0.0, 0.0, -60), obs(10.0, 0.0, -65)) + (0..5).map { i ->
+            val (lat, lon) = frame.toLatLon(i * 10.0, 0.0)
+            RadioObservation("d", Band.BLE, -70 - i, 0, fix = GpsFix(lat, lon, 40.0, 0))
+        }
+        assertNull(RssiCentroidLocator.estimate(mixed))
     }
 
     private fun loop(target: Pair<Double, Double>, noise: (Int) -> Int = { 0 }) =

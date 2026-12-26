@@ -79,4 +79,19 @@ class LawEncounterTrackerTest {
         assertEquals("fire_apparatus", ems(DeviceFacts("80:84:A9:11:22:33", null, null))) // Oshkosh / Pierce
         assertEquals(null, ems(DeviceFacts("00:08:BE:11:22:33", null, null))) // 'MSA Group' optics, not MSA Safety
     }
+
+    @Test fun outOfOrderHitDoesNotEndEncounterEarly() {
+        val t = LawEncounterTracker(quietEndMs = 120_000)
+        assertEquals(LawAction.ALERT, t.onHit("cam", "Axon", Threat.PRIORITY, -60, 100_000))
+        // Delayed packet arriving with an older timestamp must not roll lastHitMs / lastSeenMs / lastRssi backward.
+        t.onHit("cam", "Axon", Threat.PRIORITY, -85, 10_000)
+        val snap = t.snapshot()!!
+        assertEquals(100_000L, snap.lastSeenMs)
+        assertEquals(100_000L, snap.strongest!!.lastSeenMs)
+        assertEquals(-60, snap.strongest!!.lastRssi)
+        assertEquals(10_000L, snap.strongest!!.firstSeenMs)
+        // 150_000 is only 50 s after the newest hit (100_000), not 140 s after the delayed one (10_000).
+        assertTrue(t.tick(150_000) != LawAction.ENDED)
+        assertTrue(t.snapshot()!!.active)
+    }
 }

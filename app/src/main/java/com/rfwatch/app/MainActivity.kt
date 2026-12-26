@@ -213,30 +213,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding)) {
-                        Surface(
-                            color = ConsoleBackground,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline.copy(alpha = 0.7f)),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                        if (tab.primary && tab != Tab.MAP) {
+                            Surface(
+                                color = ConsoleBackground,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline.copy(alpha = 0.7f)),
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("RF//WATCH", style = MaterialTheme.typography.labelSmall, color = OkGreen)
-                                    Text("FIELD CONSOLE", style = MaterialTheme.typography.labelSmall, color = ConsoleMuted)
-                                }
-                                Surface(
-                                    color = OkGreen.copy(alpha = 0.1f),
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, OkGreen.copy(alpha = 0.35f)),
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(
-                                        "●  PASSIVE RX",
-                                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = OkGreen,
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("RF//WATCH", style = MaterialTheme.typography.labelSmall, color = OkGreen)
+                                        Text("FIELD CONSOLE", style = MaterialTheme.typography.labelSmall, color = ConsoleMuted)
+                                    }
+                                    Surface(
+                                        color = OkGreen.copy(alpha = 0.1f),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, OkGreen.copy(alpha = 0.35f)),
+                                    ) {
+                                        Text(
+                                            "●  PASSIVE RX",
+                                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OkGreen,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -401,7 +403,7 @@ private fun LocationOffNotice(onEnable: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Location is off", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Android may withhold fresh Wi-Fi scan results. Turn on Location to wardrive.",
+                    "Turn on Location to refresh nearby Wi-Fi and map positions.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

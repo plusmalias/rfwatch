@@ -69,25 +69,30 @@ class LawEncounterTracker(
         if (isNewEncounter) {
             signatures.clear()
             startedMs = nowMs
+            lastHitMs = nowMs
             active = true
             hasEncounter = true
+        } else {
+            lastHitMs = maxOf(lastHitMs, nowMs)
         }
-        lastHitMs = nowMs
         val previous = signatures[deviceId]
         val newlyHeard = previous == null
+        val sigFirstSeen = if (previous == null) nowMs else minOf(previous.firstSeenMs, nowMs)
+        val sigLastSeen = if (previous == null) nowMs else maxOf(previous.lastSeenMs, nowMs)
+        val sigLastRssi = if (previous == null || nowMs >= previous.lastSeenMs) rssi else previous.lastRssi
         signatures[deviceId] = LawSignature(
             deviceId, label, threat,
-            firstSeenMs = previous?.firstSeenMs ?: nowMs,
-            lastSeenMs = nowMs,
-            lastRssi = rssi,
+            firstSeenMs = sigFirstSeen,
+            lastSeenMs = sigLastSeen,
+            lastRssi = sigLastRssi,
             maxRssi = maxOf(previous?.maxRssi ?: rssi, rssi),
         )
         val escalation = newlyHeard && threat == Threat.PRIORITY &&
             signatures.values.none { it.deviceId != deviceId && it.threat == Threat.PRIORITY }
         return when {
             isNewEncounter -> { lastAlertMs = nowMs; lastUpdateMs = nowMs; LawAction.ALERT }
-            escalation && nowMs - lastAlertMs >= realertCooldownMs -> { lastAlertMs = nowMs; lastUpdateMs = nowMs; LawAction.ALERT }
-            newlyHeard || nowMs - lastUpdateMs >= updateIntervalMs -> { lastUpdateMs = nowMs; LawAction.UPDATE }
+            escalation && nowMs - lastAlertMs >= realertCooldownMs -> { lastAlertMs = maxOf(lastAlertMs, nowMs); lastUpdateMs = maxOf(lastUpdateMs, nowMs); LawAction.ALERT }
+            newlyHeard || nowMs - lastUpdateMs >= updateIntervalMs -> { lastUpdateMs = maxOf(lastUpdateMs, nowMs); LawAction.UPDATE }
             else -> LawAction.NONE
         }
     }

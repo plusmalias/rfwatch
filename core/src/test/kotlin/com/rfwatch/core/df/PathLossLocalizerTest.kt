@@ -70,4 +70,47 @@ class PathLossLocalizerTest {
         assertTrue("RTT fit ($eRanged m) should be at least as good as RSSI-only ($ePlain m)",
             eRanged <= ePlain + 1.0)
     }
+
+    @Test
+    fun requiresSixRssiOnlyOrFourWithRtt() {
+        val fiveRssi = simulateDrive(0.0, 0.0, p0 = -40.0, n = 2.7, sigma = 1.0, seed = 1).take(5)
+        var threw = false
+        try { PathLossLocalizer.locate(fiveRssi) } catch (_: IllegalArgumentException) { threw = true }
+        assertTrue("5 RSSI-only samples must be rejected", threw)
+
+        val fourRtt = listOf(
+            EnuSample(-50.0, -50.0, -86.0, rttDistanceM = hypot(50.0, 50.0), rttStdM = 1.5),
+            EnuSample(50.0, -50.0, -86.0, rttDistanceM = hypot(50.0, 50.0), rttStdM = 1.5),
+            EnuSample(50.0, 50.0, -86.0, rttDistanceM = hypot(50.0, 50.0), rttStdM = 1.5),
+            EnuSample(-50.0, 50.0, -86.0, rttDistanceM = hypot(50.0, 50.0), rttStdM = 1.5),
+        )
+        val fit = PathLossLocalizer.locate(fourRtt)
+        assertTrue("4 samples with RTT should be accepted", fit.east.isFinite() && fit.north.isFinite())
+
+        threw = false
+        try { PathLossLocalizer.locate(fourRtt.take(3)) } catch (_: IllegalArgumentException) { threw = true }
+        assertTrue("3 samples even with RTT must be rejected", threw)
+    }
+
+    @Test
+    fun cauchyWeightsResistMultipathSpike() {
+        val ex = 0.0; val en = 0.0
+        val clean = simulateDrive(ex, en, p0 = -40.0, n = 2.7, sigma = 2.0, seed = 17).toMutableList()
+        // Inject an extreme +30 dB multipath spike at the corner (-150, -70).
+        clean[0] = clean[0].copy(rssi = clean[0].rssi + 30.0)
+        val fit = PathLossLocalizer.locate(clean)
+        val err = hypot(fit.east - ex, fit.north - en)
+        assertTrue("Cauchy IRLS should keep error < 50 m despite +30 dB spike (got $err m, fallback=${fit.usedFallback})", err < 50.0)
+    }
+
+    @Test
+    fun dampingFloorHandlesSingularGeometrySafely() {
+        val ring = (0 until 8).map { i ->
+            val a = i * Math.PI / 4.0
+            EnuSample(100.0 * kotlin.math.cos(a), 100.0 * kotlin.math.sin(a), -70.0)
+        }
+        val fit = PathLossLocalizer.locate(ring)
+        assertTrue(fit.usedFallback)
+        assertTrue(fit.east.isFinite() && fit.north.isFinite())
+    }
 }

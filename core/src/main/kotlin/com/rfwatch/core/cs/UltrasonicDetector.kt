@@ -123,15 +123,27 @@ class UltrasonicDetector(
         val floor = band[band.size / 2]
         bandFloors += floor
         speechFloors += (speechLow..speechHigh).map { mag[it] }.sorted().let { it[it.size / 2] }
+        val localHalfBins = max(6, (LOCAL_FLOOR_HZ / binHz).toInt())
         val peaks = ArrayList<Pair<Int, Double>>()
         for (b in (lowBin + 2)..(highBin - 2)) {
             val v = mag[b]
-            if (v - floor < MIN_SNR_DB) continue
             if (v < mag[b - 1] || v < mag[b + 1]) continue
+            // Local rolling noise floor (±LOCAL_FLOOR_HZ) so sloped/shaped spectra don't cause false peaks.
+            val lo = max(lowBin, b - localHalfBins)
+            val hi = min(highBin, b + localHalfBins)
+            val localSamples = ArrayList<Double>(hi - lo + 1)
+            for (k in lo..hi) {
+                if (k < b - 1 || k > b + 1) localSamples += mag[k]
+            }
+            val localFloor = if (localSamples.isEmpty()) floor else {
+                localSamples.sort()
+                localSamples[localSamples.size / 2]
+            }
+            if (v - localFloor < MIN_SNR_DB) continue
             // Narrow: a tone, not broadband noise / a click (which lifts everything nearby).
             val side = max(mag.getOrElse(b - 6) { v }, mag.getOrElse(b + 6) { v })
             if (v - side < NARROW_DB) continue
-            peaks += b to (v - floor)
+            peaks += b to (v - localFloor)
         }
         framePeaks += peaks
     }
@@ -151,6 +163,24 @@ class UltrasonicDetector(
                 }
             }
         }
+        // Merge slowly drifting tracks within ±MERGE_HZ so a steady TV/charger whine that wanders
+        // in pitch stays one track instead of splitting into two alternating-looking halves.
+        while (tracks.size >= 2) {
+            var bestI = -1; var bestJ = -1; var bestDist = Double.MAX_VALUE
+            for (i in tracks.indices) for (j in i + 1 until tracks.size) {
+                val distHz = abs(tracks[i].centre - tracks[j].centre) * binHz
+                if (distHz <= MERGE_HZ && distHz < bestDist) {
+                    bestDist = distHz; bestI = i; bestJ = j
+                }
+            }
+            if (bestI < 0) break
+            val a = tracks[bestI]; val b = tracks[bestJ]
+            val mergedHits = (a.hits + b.hits).distinct().sorted().toMutableList()
+            val totalN = a.n + b.n
+            val mergedSum = a.sum + b.sum
+            tracks[bestI] = Track(mergedSum / totalN, mergedHits, max(a.maxSnr, b.maxSnr), mergedSum, totalN)
+            tracks.removeAt(bestJ)
+        }
         val minFrames = max(3, (frames * MIN_PRESENCE).toInt())
         val present = tracks.filter { it.hits.size >= minFrames }
         // A loud tone drags faint flickering side tones along (speaker / amplifier distortion, AGC);
@@ -159,39 +189,65 @@ class UltrasonicDetector(
         val real = present.filter { t ->
             present.none { o -> o !== t && abs(o.centre - t.centre) * binHz <= SIDEBAND_HZ && o.maxSnr - t.maxSnr >= SIDEBAND_DB }
         }
+        // FSK-style: two or more non-steady tones that mostly don't sound in the same frames and
+        // genuinely switch back and forth at least MIN_ALT_TRANSITIONS times.
+        val nonSteady = real.filter { it.hits.size.toDouble() / max(1, frames) < STEADY_PRESENCE }
+        val alternatingTracks = HashSet<Track>()
+        for (i in nonSteady.indices) for (j in i + 1 until nonSteady.size) {
+            val a = nonSteady[i].hits.toSet(); val b = nonSteady[j].hits.toSet()
+            val overlap = a.intersect(b).size.toDouble() / min(a.size, b.size)
+            if (overlap < 0.3 && countTransitions(a, b) >= MIN_ALT_TRANSITIONS) {
+                alternatingTracks += nonSteady[i]
+                alternatingTracks += nonSteady[j]
+            }
+        }
+        val alternating = alternatingTracks.isNotEmpty()
         val tones = real.map { t ->
             val presence = t.hits.size.toDouble() / max(1, frames)
             var bursts = 1
             for (i in 1 until t.hits.size) if (t.hits[i] - t.hits[i - 1] > GAP_FRAMES) bursts++
-            val kind = when {
+            val baseKind = when {
                 presence >= STEADY_PRESENCE && bursts <= 2 -> ToneKind.STEADY
                 bursts >= MIN_BURSTS -> ToneKind.BEACON_LIKE
                 else -> ToneKind.BRIEF
             }
+            val kind = if (t in alternatingTracks && baseKind == ToneKind.BRIEF) ToneKind.BEACON_LIKE else baseKind
             UltrasonicTone(t.centre * binHz, t.maxSnr, presence, bursts, kind)
         }.sortedByDescending { it.snrDb }
 
-        // FSK-style: two or more non-steady tones that mostly don't sound in the same frames.
-        val nonSteady = real.filter { it.hits.size.toDouble() / max(1, frames) < STEADY_PRESENCE }
-        var alternating = false
-        for (i in nonSteady.indices) for (j in i + 1 until nonSteady.size) {
-            val a = nonSteady[i].hits.toSet(); val b = nonSteady[j].hits.toSet()
-            val overlap = a.intersect(b).size.toDouble() / min(a.size, b.size)
-            if (overlap < 0.3) alternating = true
-        }
-        val finalTones = if (alternating) tones.map { if (it.kind == ToneKind.BRIEF || it.kind == ToneKind.BEACON_LIKE) it.copy(kind = ToneKind.BEACON_LIKE) else it } else tones
         return UltrasonicResult(
-            finalTones, frames, sampleRate, bandLow, bandHigh,
+            tones, frames, sampleRate, bandLow, bandHigh,
             bandFloors.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] },
             speechFloors.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] },
             alternating,
         )
     }
 
+    private fun countTransitions(aFrames: Set<Int>, bFrames: Set<Int>): Int {
+        val timeline = (aFrames union bFrames).sorted()
+        var last = 0
+        var transitions = 0
+        for (f in timeline) {
+            val inA = f in aFrames
+            val inB = f in bFrames
+            val cur = when {
+                inA && !inB -> 1
+                inB && !inA -> 2
+                else -> continue
+            }
+            if (last != 0 && cur != last) transitions++
+            last = cur
+        }
+        return transitions
+    }
+
     companion object {
         const val MIN_SNR_DB = 15.0
         const val NARROW_DB = 8.0
+        const val LOCAL_FLOOR_HZ = 500.0
         const val TRACK_BINS = 3
+        const val MERGE_HZ = 100.0
+        const val MIN_ALT_TRANSITIONS = 4
         /** A tone must be in at least this share of frames (or 3 frames) to count at all. */
         const val MIN_PRESENCE = 0.04
         const val STEADY_PRESENCE = 0.9

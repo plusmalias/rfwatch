@@ -31,16 +31,65 @@ class BleCadenceAnalyzerTest {
     fun detectsAppleProximityPairingFloodFromRotatingMacs() {
         val a = BleCadenceAnalyzer()
         val applePairing = mapOf(0x004C to byteArrayOf(0x07, 0x19, 0x01, 0x02, 0x20))
-        val findings = ArrayList<Finding>()
-        for (i in 0 until 6) {
+        // Routine 12 AirPods 0x07 adverts are dropped unless flooded hard (18+).
+        val belowHard = ArrayList<Finding>()
+        for (i in 0 until 12) {
             val mac = "42:11:22:33:44:%02X".format(i)
-            findings += a.observe(mac, 1000L + i * 400L, -58 - (i % 4), adv(mac, -58 - (i % 4), 1000L + i * 400L, mfr = applePairing))
+            belowHard += a.observe(mac, 1000L + i * 200L, -58 - (i % 4), adv(mac, -58 - (i % 4), 1000L + i * 200L, mfr = applePairing))
+        }
+        assertTrue(belowHard.isEmpty())
+
+        val findings = ArrayList<Finding>()
+        for (i in 12 until 18) {
+            val mac = "42:11:22:33:44:%02X".format(i)
+            findings += a.observe(mac, 1000L + i * 200L, -58 - (i % 4), adv(mac, -58 - (i % 4), 1000L + i * 200L, mfr = applePairing))
         }
         assertEquals(1, findings.size)
         val f = findings.first()
         assertEquals("ble_spam", f.kind)
         assertEquals(Tier.LOUD, f.tier)
         assertTrue(f.detail.contains("Apple Proximity Pairing"))
+    }
+
+    @Test
+    fun ignoresRoutineAppleActionsAndEnforcesFiveMinuteCooldownAndTightRssi() {
+        val a = BleCadenceAnalyzer()
+        // 0x08 (Wi-Fi password share) is routine ambient noise and must not trigger a flood.
+        val wifiShare = mapOf(0x004C to byteArrayOf(0x0F, 0x05, 0xC0.toByte(), 0x08, 0x00, 0x00, 0x00))
+        for (i in 0 until 15) {
+            val mac = "42:AA:00:00:00:%02X".format(i)
+            assertTrue(a.observe(mac, 1000L + i * 200L, -55, adv(mac, -55, 1000L + i * 200L, mfr = wifiShare)).isEmpty())
+        }
+
+        // Fast Pair flood requires 12 addresses within 12 dB and respects the 5-minute cooldown.
+        val fastPair = mapOf(0xFE2C to byteArrayOf(0x11, 0x22, 0x33))
+        val spread = (0 until 12).flatMap { i ->
+            val rssi = if (i < 6) -45 else -65 // 20 dB split -> only 6 per cluster
+            val mac = "52:AA:00:00:00:%02X".format(i)
+            a.observe(mac, 5_000L + i * 200L, rssi, adv(mac, rssi, 5_000L + i * 200L, sd16 = fastPair))
+        }
+        assertTrue(spread.isEmpty())
+
+        a.clear()
+        val first = (0 until 12).flatMap { i ->
+            val mac = "52:BB:00:00:00:%02X".format(i)
+            a.observe(mac, 10_000L + i * 200L, -55 - (i % 6), adv(mac, -55 - (i % 6), 10_000L + i * 200L, sd16 = fastPair))
+        }
+        assertEquals(1, first.size)
+
+        // 60 s later: suppressed by 300_000 ms cooldown.
+        val tooSoon = (0 until 12).flatMap { i ->
+            val mac = "52:CC:00:00:00:%02X".format(i)
+            a.observe(mac, 70_000L + i * 200L, -55, adv(mac, -55, 70_000L + i * 200L, sd16 = fastPair))
+        }
+        assertTrue(tooSoon.isEmpty())
+
+        // 305 s after first alert: fires again.
+        val afterCooldown = (0 until 12).flatMap { i ->
+            val mac = "52:DD:00:00:00:%02X".format(i)
+            a.observe(mac, 320_000L + i * 200L, -55, adv(mac, -55, 320_000L + i * 200L, sd16 = fastPair))
+        }
+        assertEquals(1, afterCooldown.size)
     }
 
     @Test

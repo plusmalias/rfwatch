@@ -55,4 +55,21 @@ class SweepFitTest {
         assertTrue("confidence should be low, was ${r.confidence}", r.confidence < SweepFit.MIN_CONFIDENCE)
         assertNull("no clear direction", r.bearingDeg)
     }
+
+    @Test
+    fun tooFewBinsReturnsNullBearing() {
+        val headings = doubleArrayOf(0.0, 72.0, 144.0, 216.0, 288.0)
+        val rssi = DoubleArray(headings.size) { -60.0 + 10.0 * cos((headings[it] - 72.0) * DEG2RAD) }
+        val r = SweepFit.fit(headings, rssi)
+        assertNull(r.bearingDeg)
+    }
+
+    @Test
+    fun largeAngularGapReturnsNullBearing() {
+        // 20 bins covering 0..200°, leaving a 160° uncovered gap (> MAX_GAP_DEG = 120°).
+        val headings = DoubleArray(20) { it * 10.0 + 5.0 }
+        val rssi = DoubleArray(20) { -60.0 + 10.0 * cos((headings[it] - 100.0) * DEG2RAD) }
+        val r = SweepFit.fit(headings, rssi)
+        assertNull(r.bearingDeg)
+    }
 }

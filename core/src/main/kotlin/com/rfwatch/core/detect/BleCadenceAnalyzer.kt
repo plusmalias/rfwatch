@@ -19,10 +19,11 @@ import kotlin.math.sqrt
  */
 class BleCadenceAnalyzer(
     private val floodWindowMs: Long = 10_000L,
-    private val floodMinAddrs: Int = 6,
-    private val floodMaxRssiSpreadDb: Int = 18,
+    private val floodMinAddrs: Int = 12,
+    private val floodMaxRssiSpreadDb: Int = 12,
     private val axonWindowMs: Long = 2_000L,
     private val axonBurstPps: Double = 15.0,
+    private val floodCooldownMs: Long = 300_000L,
 ) {
     data class CadenceStats(
         val packets: Int,
@@ -37,19 +38,19 @@ class BleCadenceAnalyzer(
     private val lock = Any()
     private val pairingHits = ArrayDeque<PairingHit>()
     private val recentByAddr = LinkedHashMap<String, ArrayDeque<Long>>(64, 0.75f, true)
-    private var lastFloodAlertMs = -60_000L
+    private var lastFloodAlertMs = Long.MIN_VALUE / 2
     private val lastAxonAlertMs = HashMap<String, Long>()
 
     companion object {
+        private const val APPLE_PROX_PAIRING_PROTO = "Apple Proximity Pairing"
         private val AXON_AB_RE = Regex("^ab[234][ _-]")
         private val AXON_SIGNAL_RE = Regex("^signal[ _-]?(sidearm|vehicle|performance)")
         private val AXON_BWC_TAG = "BWCDEVICE".toByteArray(Charsets.US_ASCII)
         private val AXON_METRO_TAG = "METROPOLISDEVICE".toByteArray(Charsets.US_ASCII)
-        // Apple Continuity 0x0F Nearby Action types that trigger unsolicited pairing/setup modals (BLE spam tools),
-        // excluding routine ambient phone actions (e.g. Wi-Fi password share / handoff background noise).
+        // Narrow set of Apple Continuity 0x0F Nearby Action types tied to unsolicited setup/pairing modals
+        // (BLE spam tools), excluding routine ambient actions (backup, Wi-Fi password share, handoff, relay, calls).
         private val APPLE_SPAM_ACTIONS = setOf(
-            0x01, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C,
-            0x0D, 0x0E, 0x0F, 0x13, 0x14, 0x15, 0x17, 0x19, 0x1B, 0x20, 0x21, 0x27, 0x2B,
+            0x01, 0x05, 0x06, 0x09, 0x0A, 0x0B, 0x0D, 0x20, 0x21, 0x27,
         )
     }
 
@@ -149,7 +150,7 @@ class BleCadenceAnalyzer(
     fun clear() = synchronized(lock) {
         pairingHits.clear()
         recentByAddr.clear()
-        lastFloodAlertMs = -60_000L
+        lastFloodAlertMs = Long.MIN_VALUE / 2
         lastAxonAlertMs.clear()
     }
 
@@ -159,22 +160,23 @@ class BleCadenceAnalyzer(
     }
 
     private fun checkFloodLocked(nowMs: Long): Finding? {
-        if (nowMs - lastFloodAlertMs < 15_000L) return null
+        if (nowMs - lastFloodAlertMs < floodCooldownMs) return null
         val byAddr = HashMap<String, PairingHit>()
         for (h in pairingHits) byAddr[h.addr] = h
         if (byAddr.size < floodMinAddrs) return null
-        // Sliding RSSI window: find the largest cluster of distinct addresses within floodMaxRssiSpreadDb,
-        // so one distant legitimate iPhone at -92 dBm cannot mask a nearby Flipper spamming at -55 dBm.
-        val sorted = byAddr.values.sortedBy { it.rssi }
-        var bestLo = 0; var bestHi = -1; var lo = 0
-        for (hi in sorted.indices) {
-            while (sorted[hi].rssi - sorted[lo].rssi > floodMaxRssiSpreadDb) lo++
-            if (hi - lo > bestHi - bestLo) { bestLo = lo; bestHi = hi }
+        // Drop routine AirPods 0x07 adverts unless 0x07 itself is being flooded hard (>= 1.5x floodMinAddrs).
+        val apple07HardMin = maxOf(floodMinAddrs, (floodMinAddrs * 3) / 2)
+        val apple07ClusterSize = largestRssiCluster(byAddr.values.filter { it.proto == APPLE_PROX_PAIRING_PROTO }).size
+        val eligible = if (apple07ClusterSize >= apple07HardMin) {
+            byAddr.values
+        } else {
+            byAddr.values.filter { it.proto != APPLE_PROX_PAIRING_PROTO }
         }
-        val cluster = if (bestHi >= bestLo) sorted.subList(bestLo, bestHi + 1) else emptyList()
+        val cluster = largestRssiCluster(eligible)
         if (cluster.size < floodMinAddrs) return null
         val spread = cluster.last().rssi - cluster.first().rssi
         lastFloodAlertMs = nowMs
+        pairingHits.clear()
         val protos = cluster.map { it.proto }.distinct().joinToString(" / ")
         val strongest = cluster.last().rssi
         val avg = cluster.map { it.rssi }.average().toInt()
@@ -197,6 +199,18 @@ class BleCadenceAnalyzer(
                 "+Pairing protocols: $protos",
             ),
         )
+    }
+
+    /** Sliding RSSI window: largest cluster of distinct addresses within [floodMaxRssiSpreadDb]. */
+    private fun largestRssiCluster(hits: Collection<PairingHit>): List<PairingHit> {
+        if (hits.isEmpty()) return emptyList()
+        val sorted = hits.sortedBy { it.rssi }
+        var bestLo = 0; var bestHi = -1; var lo = 0
+        for (hi in sorted.indices) {
+            while (sorted[hi].rssi - sorted[lo].rssi > floodMaxRssiSpreadDb) lo++
+            if (hi - lo > bestHi - bestLo) { bestLo = lo; bestHi = hi }
+        }
+        return if (bestHi >= bestLo) sorted.subList(bestLo, bestHi + 1) else emptyList()
     }
 
     private fun pairingProtocol(adv: BleAdvertisement): String? {

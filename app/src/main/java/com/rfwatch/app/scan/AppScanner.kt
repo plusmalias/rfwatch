@@ -38,8 +38,16 @@ class AppScanner(private val context: Context) {
                 (p.requestedPermissionsFlags?.getOrNull(i) ?: 0) and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
             }.toSet()
             val installer = runCatching {
-                if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(p.packageName).installingPackageName
-                else @Suppress("DEPRECATION") pm.getInstallerPackageName(p.packageName)
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val info = pm.getInstallSourceInfo(p.packageName)
+                    val candidates = listOfNotNull(
+                        info.originatingPackageName?.takeIf { it.isNotBlank() },
+                        info.initiatingPackageName?.takeIf { it.isNotBlank() },
+                        info.installingPackageName?.takeIf { it.isNotBlank() },
+                    )
+                    // Prefer a non-store originating/initiating package so sideload proxies or spoofed installers don't hide the source.
+                    candidates.firstOrNull { it !in KNOWN_STORES } ?: candidates.firstOrNull()
+                } else @Suppress("DEPRECATION") pm.getInstallerPackageName(p.packageName)
             }.getOrNull()
             AppFacts(
                 packageName = p.packageName,
@@ -73,4 +81,15 @@ class AppScanner(private val context: Context) {
         val signers = p.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }.orEmpty()
         signers.map { sig -> MessageDigest.getInstance("SHA-1").digest(sig.toByteArray()).joinToString("") { "%02X".format(it) } }
     }.getOrDefault(emptyList())
+
+    private companion object {
+        val KNOWN_STORES = setOf(
+            "com.android.vending",
+            "com.amazon.venezia",
+            "com.huawei.appmarket",
+            "com.sec.android.app.samsungapps",
+            "com.xiaomi.market",
+            "org.fdroid.fdroid",
+        )
+    }
 }

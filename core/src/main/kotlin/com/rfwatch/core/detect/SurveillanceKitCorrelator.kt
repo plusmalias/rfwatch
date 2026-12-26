@@ -1,5 +1,7 @@
 package com.rfwatch.core.detect
 
+import com.rfwatch.core.geo.haversineM
+
 /**
  * Cross-domain surveillance-kit correlator (Hunt research guide §2.6 & §4 #1; inspired by Flock-You CrossDomainCorrelator).
  *
@@ -10,9 +12,20 @@ package com.rfwatch.core.detect
  *  - Roadside sensor site: ALPR camera + acoustic gunshot sensor, or >= 2 distinct ALPR devices at once.
  *  - Tail + cell anomaly: co-travelling follower + active cell-site simulator / downgrade anomaly.
  */
-class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
+class SurveillanceKitCorrelator(
+    private val windowS: Double = 90.0,
+    private val maxDistanceM: Double = 200.0,
+) {
 
-    private class Signal(val identity: String, val domain: String, val label: String, val t: Double, val strengthDb: Double)
+    private class Signal(
+        val identity: String,
+        val domain: String,
+        val label: String,
+        val t: Double,
+        val strengthDb: Double,
+        val lat: Double?,
+        val lon: Double?,
+    )
 
     private val recent = LinkedHashMap<String, Signal>()
     private val lastEmit = HashMap<String, Double>()
@@ -28,7 +41,14 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
         val slotKey = "$domain|$identity"
         val prev = recent[slotKey]
         val bestStrength = if (prev != null && now - prev.t <= windowS) maxOf(prev.strengthDb, f.strengthDb) else f.strengthDb
-        recent[slotKey] = Signal(identity, domain, f.title, now, bestStrength)
+        val (lat, lon) = if (f.lat != null && f.lon != null) {
+            f.lat to f.lon
+        } else if (prev != null && now - prev.t <= windowS) {
+            prev.lat to prev.lon
+        } else {
+            null to null
+        }
+        recent[slotKey] = Signal(identity, domain, f.title, now, bestStrength, lat, lon)
         recent.values.removeAll { now - it.t > windowS }
         return evaluate(now)
     }
@@ -38,6 +58,28 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
         val norm = id.trim().lowercase().substringAfter(':')
         if (norm.isEmpty()) return
         recent.values.removeAll { it.identity == norm }
+    }
+
+    private fun coLocated(a: Signal, b: Signal): Boolean {
+        val lat1 = a.lat; val lon1 = a.lon
+        val lat2 = b.lat; val lon2 = b.lon
+        if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return true
+        return haversineM(lat1, lon1, lat2, lon2) <= maxDistanceM
+    }
+
+    private fun findCoLocatedCluster(pool: List<Signal>, distinctDomains: Boolean): List<Signal> {
+        var best: List<Signal> = emptyList()
+        for (anchor in pool) {
+            val cluster = mutableListOf(anchor)
+            for (cand in pool) {
+                if (cand === anchor) continue
+                if (cluster.any { it.identity == cand.identity }) continue
+                if (distinctDomains && cluster.any { it.domain == cand.domain }) continue
+                if (cluster.all { coLocated(it, cand) }) cluster.add(cand)
+            }
+            if (cluster.size > best.size) best = cluster
+        }
+        return best
     }
 
     private fun domainOf(kind: String): String? = when (kind) {
@@ -59,12 +101,13 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
         val out = ArrayList<Finding>(2)
         val byDomain = recent.values.groupBy { it.domain }
 
-        // 1. Patrol / stakeout vehicle kit: >= 2 distinct agency domains firing together
-        val vehicleDomains = listOfNotNull(
-            byDomain["gov_radio"]?.firstOrNull(),
-            byDomain["police_ble"]?.firstOrNull(),
-            byDomain["alpr"]?.firstOrNull(),
-        )
+        // 1. Patrol / stakeout vehicle kit: >= 2 distinct agency domains & distinct units co-located together
+        val vehiclePool = listOfNotNull(
+            byDomain["gov_radio"],
+            byDomain["police_ble"],
+            byDomain["alpr"],
+        ).flatten()
+        val vehicleDomains = findCoLocatedCluster(vehiclePool, distinctDomains = true)
         if (vehicleDomains.size >= 2 && canEmit("kit-vehicle", now)) {
             val parts = vehicleDomains.map { it.label }
             out += Finding(
@@ -86,8 +129,8 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
             )
         }
 
-        // 1b. Multi-unit police / emergency convergence: >= 2 distinct agency BLE/vehicle emitters together
-        val policeUnits = byDomain["police_ble"].orEmpty()
+        // 1b. Multi-unit police / emergency convergence: >= 2 distinct co-located agency BLE/vehicle emitters
+        val policeUnits = findCoLocatedCluster(byDomain["police_ble"].orEmpty(), distinctDomains = false)
         if (policeUnits.size >= 2 && canEmit("kit-police-multi", now)) {
             val members = policeUnits.take(4)
             val parts = members.map { it.label }
@@ -110,11 +153,22 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
             )
         }
 
-        // 2. Roadside sensor pole / intersection cluster: ALPR + gunshot, or >= 2 distinct ALPR emitters
+        // 2. Roadside sensor pole / intersection cluster: co-located ALPR + gunshot, or >= 2 distinct ALPR emitters
         val alprs = byDomain["alpr"].orEmpty()
         val gunshots = byDomain["gunshot"].orEmpty()
-        if (((alprs.isNotEmpty() && gunshots.isNotEmpty()) || alprs.size >= 2) && canEmit("kit-roadside", now)) {
-            val members = (alprs + gunshots).take(4)
+        val alprCluster = findCoLocatedCluster(alprs, distinctDomains = false)
+        val alprGunshotPair = alprs.firstNotNullOfOrNull { a ->
+            gunshots.firstOrNull { g -> g.identity != a.identity && coLocated(a, g) }?.let { g ->
+                (listOf(a, g) + alprs.filter { it.identity != a.identity && it.identity != g.identity && coLocated(a, it) && coLocated(g, it) })
+            }
+        }
+        val roadsideMembers = when {
+            alprGunshotPair != null -> alprGunshotPair
+            alprCluster.size >= 2 -> alprCluster
+            else -> emptyList()
+        }
+        if (roadsideMembers.isNotEmpty() && canEmit("kit-roadside", now)) {
+            val members = roadsideMembers.take(4)
             val parts = members.map { it.label }
             out += Finding(
                 key = "kit-roadside",
@@ -133,35 +187,45 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
             )
         }
 
-        // 2b. Police station / surveillance hub cluster: >= 2 hub emitters, or hub + ALPR/police gear
+        // 2b. Police station / surveillance hub cluster: hub + co-located distinct ALPR or police gear
+        // (hubPartners intentionally excludes hubs itself so two hub beacons alone don't self-correlate).
         val hubs = byDomain["surveillance_hub"].orEmpty()
-        val hubPartners = hubs + alprs + policeUnits
-        if (hubs.isNotEmpty() && hubPartners.size >= 2 && canEmit("kit-surv-hub", now)) {
-            val members = hubPartners.take(4)
+        val hubPartners = alprs + byDomain["police_ble"].orEmpty()
+        val hubMembers = hubs.firstNotNullOfOrNull { hub ->
+            val nearby = hubPartners.filter { it.identity != hub.identity && coLocated(hub, it) }
+                .distinctBy { it.identity }
+            if (nearby.isNotEmpty()) listOf(hub) + nearby else null
+        }.orEmpty()
+        if (hubMembers.size >= 2 && canEmit("kit-surv-hub", now)) {
+            val members = hubMembers.take(4)
             val parts = members.map { it.label }
             out += Finding(
                 key = "kit-surv-hub",
                 kind = "surveillance_kit",
-                title = "Possible police station / surveillance hub (${hubPartners.size})",
+                title = "Possible police station / surveillance hub (${hubMembers.size})",
                 detail = "Co-located surveillance-hub / station signals within ${windowS.toInt()}s: ${parts.joinToString(" + ")}.",
-                tier = if (hubPartners.size >= 3) Tier.LOUD else Tier.NOTIFY,
+                tier = if (hubMembers.size >= 3) Tier.LOUD else Tier.NOTIFY,
                 confidence = 0.88,
                 freqMHz = 2440.0,
                 strengthDb = members.maxOf { it.strengthDb },
                 t = now,
                 fingerprintId = "kit:surv-hub",
                 protocol = "Multi-signal hub correlation",
-                deviceId = "${hubPartners.size} hub signals",
+                deviceId = "${hubMembers.size} hub signals",
                 threatFactors = parts.map { "+Hub signal: $it" }.toMutableList().apply {
-                    add("+${hubPartners.size} co-located station / surveillance-hub systems")
+                    add("+${hubMembers.size} co-located station / surveillance-hub systems")
                 },
             )
         }
 
         // 3. Co-travel follower + cellular anomaly
-        val follower = byDomain["follower"]?.firstOrNull()
-        val cell = byDomain["cell_anomaly"]?.firstOrNull()
-        if (follower != null && cell != null && canEmit("kit-tail-cell", now)) {
+        val followers = byDomain["follower"].orEmpty()
+        val cells = byDomain["cell_anomaly"].orEmpty()
+        val tailCellPair = followers.firstNotNullOfOrNull { fol ->
+            cells.firstOrNull { c -> c.identity != fol.identity && coLocated(fol, c) }?.let { fol to it }
+        }
+        if (tailCellPair != null && canEmit("kit-tail-cell", now)) {
+            val (follower, cell) = tailCellPair
             out += Finding(
                 key = "kit-tail-cell",
                 kind = "surveillance_kit",
@@ -182,11 +246,13 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
             )
         }
         // 4. Directed-energy / C-UAS kill-chain: pulsed HPM / tracking radar / RF shock paired with tactical/defense radio or gear
-        val dewRf = byDomain["dew_rf"]?.firstOrNull()
-        val tacticalSupport = byDomain["military"]?.firstOrNull()
-            ?: byDomain["police_ble"]?.firstOrNull()
-            ?: byDomain["gov_radio"]?.firstOrNull()
-        if (dewRf != null && tacticalSupport != null && canEmit("kit-dew", now)) {
+        val dewRfs = byDomain["dew_rf"].orEmpty()
+        val tacticalPool = byDomain["military"].orEmpty() + byDomain["police_ble"].orEmpty() + byDomain["gov_radio"].orEmpty()
+        val dewPair = dewRfs.firstNotNullOfOrNull { dew ->
+            tacticalPool.firstOrNull { tac -> tac.identity != dew.identity && coLocated(dew, tac) }?.let { dew to it }
+        }
+        if (dewPair != null && canEmit("kit-dew", now)) {
+            val (dewRf, tacticalSupport) = dewPair
             out += Finding(
                 key = "kit-dew",
                 kind = "surveillance_kit",

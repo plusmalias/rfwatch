@@ -99,4 +99,24 @@ class RuleEngineTest {
         assertTrue("not a toy FPV drone, got $hits", hits.none { it.ruleId == "generic_wifi_fpv" })
         assertTrue(engine.evaluate(DeviceFacts(mac = "02:11:22:33:44:55", ssid = "DRONE-1A2B3C", name = null)).any { it.ruleId == "generic_wifi_fpv" })
     }
+
+    @Test
+    fun blankRulePredicatesDoNotMatchEverything() {
+        val pack = RulePack(
+            id = "test_blank",
+            name = "Blank predicates",
+            category = RuleCategory.CAMERA_IOT,
+            rules = listOf(
+                Rule(
+                    id = "blank",
+                    label = "Should never match",
+                    ouiPrefixes = listOf("", "  ", "::"),
+                    ssidPatterns = listOf("", "  "),
+                    nameSubstrings = listOf("", "  "),
+                ),
+            ),
+        )
+        val hits = RuleEngine(listOf(pack)).evaluate(DeviceFacts(mac = "AA:BB:CC:11:22:33", ssid = "HomeNet", name = "Pixel"))
+        assertTrue("blank predicates must be ignored, got $hits", hits.isEmpty())
+    }
 }
