@@ -1227,7 +1227,7 @@ class RfWatchRepository(
         scope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
-                val cells = runCatching { cellScanner.scanOnce(now) }.getOrDefault(emptyList())
+                val cells = runCatching { cellScanner.scanFresh(now) }.getOrDefault(emptyList())
                 if (cells.isNotEmpty()) {
                     val assessment = stingray.analyze(cells, now)
                     _cell.value = assessment

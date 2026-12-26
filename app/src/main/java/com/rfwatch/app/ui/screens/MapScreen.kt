@@ -411,7 +411,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val walkTrack by vm.walkTrack.collectAsState()
     val nav by vm.deviceNav.collectAsState()
 
-    val isOfflineFlavor = BuildConfig.FLAVOR == "offline"
+    val isOfflineFlavor = BuildConfig.FLAVOR == "offline" || BuildConfig.IS_PLAY_BUILD
     var offlineTiles by rememberSaveable { mutableStateOf(isOfflineFlavor) }
     var period by rememberSaveable { mutableStateOf(MapPeriod.TODAY) }
     var mode by rememberSaveable { mutableStateOf(MapMode.ALL) }
@@ -524,9 +524,11 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     isTilesScaledToDpi = true
                     minZoomLevel = 4.0
                     maxZoomLevel = 20.5
-                    overlayManager.tilesOverlay.setColorFilter(darkTileColorFilter())
+                    val showOnlineTiles = !isOfflineFlavor && !offlineTiles
+                    overlayManager.tilesOverlay.setColorFilter(if (showOnlineTiles) darkTileColorFilter() else null)
                     overlayManager.tilesOverlay.loadingBackgroundColor = 0xFF070D14.toInt()
-                    overlayManager.tilesOverlay.loadingLineColor = 0xFF10222E.toInt()
+                    overlayManager.tilesOverlay.loadingLineColor = 0xFF152430.toInt()
+                    setBackgroundColor(0xFF060B10.toInt())
                     controller.setZoom(16.0)
                     userLocation?.let {
                         controller.setCenter(GeoPoint(it.lat, it.lon))
@@ -540,7 +542,9 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
             },
             update = { mv ->
-                mv.setUseDataConnection(!isOfflineFlavor && !offlineTiles)
+                val showOnlineTiles = !isOfflineFlavor && !offlineTiles
+                mv.setUseDataConnection(showOnlineTiles)
+                mv.overlayManager.tilesOverlay.setColorFilter(if (showOnlineTiles) darkTileColorFilter() else null)
                 if (followUser && userLocation != null) {
                     val gp = GeoPoint(userLocation!!.lat, userLocation!!.lon)
                     if (!centeredOnce[0]) {
@@ -1092,7 +1096,7 @@ private fun MapCapturesDrawer(
                     color = ConsoleText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (isOfflineFlavor) "Offline map mode (cached tiles / dark grid)" else "Tap any pin or expand to browse by category",
+                    if (isOfflineFlavor) "Offline grid (no internet in this build)" else "Tap any pin or expand to browse by category",
                     color = ConsoleMuted, fontSize = 10.5.sp,
                 )
             }

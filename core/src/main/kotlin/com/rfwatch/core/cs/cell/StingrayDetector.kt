@@ -42,7 +42,7 @@ class StingrayDetector(
         scanCount++
         val learning = scanCount <= learningScans
         val serving = scan.firstOrNull { it.isServing }
-            ?: return CellAssessment(CellThreatLevel.NONE, 0.0, emptyList(), "no serving cell", learning)
+            ?: return CellAssessment(CellThreatLevel.NONE, 0.0, emptyList(), "no serving cell", learning, scanCount, learningScans, null, emptyList(), nowMs)
         val neighbors = scan.filter { !it.isServing }
         val findings = ArrayList<CellFinding>()
         val hasId = serving.hasValidIdentity()
@@ -128,6 +128,11 @@ class StingrayDetector(
             findings = findings,
             servingSummary = "${serving.radio.name} cell ${serving.cellId} / area ${serving.areaCode} @ $sigText, ${neighbors.size} neighbours",
             learning = learning,
+            scanCount = scanCount,
+            learningScans = learningScans,
+            serving = serving,
+            neighbors = neighbors,
+            updatedAtMs = nowMs,
         )
     }
 

@@ -58,4 +58,9 @@ data class CellAssessment(
     val findings: List<CellFinding>,
     val servingSummary: String,
     val learning: Boolean,
+    val scanCount: Int = 0,
+    val learningScans: Int = 20,
+    val serving: CellObservation? = null,
+    val neighbors: List<CellObservation> = emptyList(),
+    val updatedAtMs: Long = 0L,
 )

@@ -109,4 +109,16 @@ class StingrayDetectorTest {
         assertTrue(CellFindingType.SIGNAL_ANOMALY in types)
         assertTrue(CellFindingType.LONE_CELL !in types)
     }
+
+    @Test
+    fun reportsScanProgressServingCellAndNeighbors() {
+        val d = StingrayDetector(learningScans = 5)
+        val a1 = d.analyze(normalLteScan(), 1_000L)
+        assertEquals(1, a1.scanCount)
+        assertEquals(5, a1.learningScans)
+        assertEquals(100L, a1.serving?.cellId)
+        assertEquals(3, a1.neighbors.size)
+        assertEquals(1_000L, a1.updatedAtMs)
+        assertTrue(a1.learning)
+    }
 }

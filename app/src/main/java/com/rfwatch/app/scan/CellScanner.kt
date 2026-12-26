@@ -13,6 +13,9 @@ import android.telephony.CellSignalStrengthNr
 import android.telephony.TelephonyManager
 import com.rfwatch.core.cs.cell.CellObservation
 import com.rfwatch.core.cs.cell.RadioType
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
  * Reads the serving and neighbouring cells from [TelephonyManager] and maps them to the
@@ -27,8 +30,38 @@ class CellScanner(context: Context) {
     @Volatile private var lastPreferredKey: String? = null
 
     @SuppressLint("MissingPermission") // caller gates on READ_PHONE_STATE + ACCESS_FINE_LOCATION
+    suspend fun scanFresh(nowMs: Long = System.currentTimeMillis()): List<CellObservation> {
+        val fresh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            withTimeoutOrNull(3_000L) {
+                suspendCancellableCoroutine<List<CellInfo>?> { cont ->
+                    runCatching {
+                        tm.requestCellInfoUpdate(
+                            { it.run() },
+                            object : TelephonyManager.CellInfoCallback() {
+                                override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                                    if (cont.isActive) cont.resume(cellInfo)
+                                }
+
+                                override fun onError(errorCode: Int, detail: Throwable?) {
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            },
+                        )
+                    }.onFailure { if (cont.isActive) cont.resume(null) }
+                }
+            }
+        } else null
+        val infos = fresh?.takeIf { it.isNotEmpty() } ?: runCatching { tm.allCellInfo }.getOrNull() ?: return emptyList()
+        return parseInfos(infos, nowMs)
+    }
+
+    @SuppressLint("MissingPermission") // caller gates on READ_PHONE_STATE + ACCESS_FINE_LOCATION
     fun scanOnce(nowMs: Long = System.currentTimeMillis()): List<CellObservation> {
         val infos = runCatching { tm.allCellInfo }.getOrNull() ?: return emptyList()
+        return parseInfos(infos, nowMs)
+    }
+
+    private fun parseInfos(infos: List<CellInfo>, nowMs: Long): List<CellObservation> {
         val parsed = infos.mapNotNull { it.toObservation(nowMs) }
         if (parsed.isEmpty()) return emptyList()
         val registered = parsed.withIndex().filter { it.value.isRegistered }
@@ -47,7 +80,7 @@ class CellScanner(context: Context) {
         is CellInfoLte -> {
             val id = cellIdentity
             val ss = cellSignalStrength
-            val dbm = ss.dbm.validDbm() ?: return null
+            val dbm = ss.rsrp.validDbm() ?: ss.dbm.validDbm() ?: return null
             CellObservation(
                 radio = RadioType.LTE,
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
@@ -100,7 +133,7 @@ class CellScanner(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && this is CellInfoNr) {
                 val id = cellIdentity as? CellIdentityNr ?: return null
                 val ss = cellSignalStrength as? CellSignalStrengthNr
-                val dbm = (ss?.dbm ?: cellSignalStrength.dbm).validDbm() ?: return null
+                val dbm = ss?.ssRsrp?.validDbm() ?: ss?.csiRsrp?.validDbm() ?: (ss?.dbm ?: cellSignalStrength.dbm).validDbm() ?: return null
                 CellObservation(
                     radio = RadioType.NR,
                     mcc = id.mccString?.toIntOrNull(),
