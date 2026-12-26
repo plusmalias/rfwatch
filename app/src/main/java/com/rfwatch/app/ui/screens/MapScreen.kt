@@ -97,6 +97,7 @@ import com.rfwatch.core.map.Reading
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
@@ -431,6 +432,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     val mapRef = remember { arrayOfNulls<MapView>(1) }
     val centeredOnce = remember { booleanArrayOf(false) }
+    val lastFollowed = remember { arrayOfNulls<GeoPoint>(1) }
     val storedById = remember(devices) { devices.associateBy { it.id } }
 
     // Periodic refresh of Hunt MapAgg trilaterated captures from Room (every 6 s or on period/device change)
@@ -484,6 +486,19 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         if (groupRotating && mode != MapMode.FLAGGED) MapAgg.collapseMapClutter(base) else base
     }
     val countsByCat = remember(rawItems) { rawItems.groupingBy { it.category }.eachCount() }
+    val allTotal = remember(rawItems, query, hiddenCats, groupRotating, storedById) {
+        val q = query.trim().lowercase()
+        val base = rawItems.filter { m ->
+            val stored = storedById[m.id]
+            if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) return@filter false
+            if (q.isNotEmpty()) {
+                val hay = "${m.label} ${m.id} ${m.vendor.orEmpty()} ${m.detail} ${m.category.title}".lowercase()
+                if (q !in hay) return@filter false
+            }
+            categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats
+        }
+        if (groupRotating) MapAgg.collapseMapClutter(base).size else base.size
+    }
     val flaggedTotal = remember(rawItems) { rawItems.count { categoryTier(it.category) != DeviceTier.HINT } }
     val alertTotal = remember(rawItems) { rawItems.count { categoryTier(it.category) == DeviceTier.ALERT } }
 
@@ -520,6 +535,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 MapView(c).apply {
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
+                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     setUseDataConnection(!isOfflineFlavor && !offlineTiles)
                     isTilesScaledToDpi = true
                     minZoomLevel = 4.0
@@ -550,8 +566,10 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     if (!centeredOnce[0]) {
                         mv.controller.setCenter(gp)
                         centeredOnce[0] = true
-                    } else {
+                        lastFollowed[0] = gp
+                    } else if (lastFollowed[0] == null || lastFollowed[0]!!.distanceToAsDouble(gp) >= 2.0) {
                         mv.controller.animateTo(gp)
+                        lastFollowed[0] = gp
                     }
                 } else if (!centeredOnce[0] && rawItems.isNotEmpty()) {
                     val first = rawItems.first()
@@ -688,7 +706,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1.2f),
                 ) { mode = MapMode.FLAGGED }
                 MapModePill("Live", OkGreen, mode == MapMode.LIVE, Modifier.weight(0.9f)) { mode = MapMode.LIVE }
-                MapModePill("All (${displayItems.size})", RadarCyan, mode == MapMode.ALL, Modifier.weight(1.1f)) { mode = MapMode.ALL }
+                MapModePill("All ($allTotal)", RadarCyan, mode == MapMode.ALL, Modifier.weight(1.1f)) { mode = MapMode.ALL }
                 MapModePill("Track", SignalBlue, mode == MapMode.TRACK, Modifier.weight(0.9f)) { mode = MapMode.TRACK; showTrack = true }
             }
         }
