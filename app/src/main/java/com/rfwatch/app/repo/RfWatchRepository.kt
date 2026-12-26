@@ -7,9 +7,20 @@ import com.rfwatch.app.data.RfWatchDatabase
 import com.rfwatch.app.scan.BleScanner
 import com.rfwatch.app.scan.CellScanner
 import com.rfwatch.app.scan.LocationFixHolder
+import com.rfwatch.app.scan.MagFieldScanner
 import com.rfwatch.app.scan.RttRanger
 import com.rfwatch.app.scan.WifiScanner
+import com.rfwatch.core.cs.GnssAssessment
+import com.rfwatch.core.cs.GnssIntegrityMonitor
+import com.rfwatch.core.cs.MagReading
+import com.rfwatch.core.cs.RfEnvSnapshot
+import com.rfwatch.core.cs.RfEnvironmentScorer
+import com.rfwatch.core.cs.WifiApSample
+import com.rfwatch.core.cs.WifiPostureAnalyzer
+import com.rfwatch.core.cs.WifiPostureSummary
 import com.rfwatch.core.cs.cell.CellAssessment
+import com.rfwatch.core.cs.cell.CellHandover
+import com.rfwatch.core.cs.cell.CellHistoryEntry
 import com.rfwatch.core.cs.cell.CellThreatLevel
 import com.rfwatch.core.cs.cell.StingrayDetector
 import kotlinx.coroutines.delay
@@ -172,6 +183,7 @@ class RfWatchRepository(
     private val onStatus: (com.rfwatch.app.widget.StatusSummary) -> Unit = {},
     /** User's retention window in days (Settings); read each time the purge runs. */
     private val retentionDays: () -> Int = { com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS },
+    private val magFieldScanner: MagFieldScanner = MagFieldScanner(locationProvider.appContext),
 ) {
     // All scan ingestion runs on one background thread: the caches below are plain maps
     // touched only from this dispatcher, and the main thread never parses adverts.
@@ -384,6 +396,42 @@ class RfWatchRepository(
 
     private val _cell = MutableStateFlow<CellAssessment?>(null)
     val cellAssessment: StateFlow<CellAssessment?> = _cell.asStateFlow()
+
+    private val _cellHistory = MutableStateFlow<List<CellHistoryEntry>>(emptyList())
+    val cellHistory: StateFlow<List<CellHistoryEntry>> = _cellHistory.asStateFlow()
+
+    private val _cellHandovers = MutableStateFlow<List<CellHandover>>(emptyList())
+    val cellHandovers: StateFlow<List<CellHandover>> = _cellHandovers.asStateFlow()
+    private var lastServingEntry: CellHistoryEntry? = null
+
+    private val gnssMonitor = GnssIntegrityMonitor()
+    private val _gnssIntegrity = MutableStateFlow<GnssAssessment?>(null)
+    val gnssIntegrity: StateFlow<GnssAssessment?> = _gnssIntegrity.asStateFlow()
+
+    private val rfEnvScorer = RfEnvironmentScorer()
+    private val _rfEnv = MutableStateFlow<RfEnvSnapshot?>(null)
+    val rfEnv: StateFlow<RfEnvSnapshot?> = _rfEnv.asStateFlow()
+    @Volatile private var latestWifiApCount = 0
+    @Volatile private var latestCellDbm: Int? = null
+
+    private val _wifiPosture = MutableStateFlow<WifiPostureSummary?>(null)
+    val wifiPosture: StateFlow<WifiPostureSummary?> = _wifiPosture.asStateFlow()
+
+    val magReading: StateFlow<MagReading?> = magFieldScanner.reading
+    val hasMagnetometer: Boolean get() = magFieldScanner.hasSensor
+    fun startMagSweep() = magFieldScanner.start()
+    fun stopMagSweep() = magFieldScanner.stop()
+    fun resetMagBaseline() = magFieldScanner.resetBaseline()
+
+    private fun updateRfEnv(nowMs: Long) {
+        val bleCount = liveContacts.values.count { it.band == Band.BLE && nowMs - it.lastSeenMs <= RF_ENV_BLE_WINDOW_MS }
+        _rfEnv.value = rfEnvScorer.update(
+            bleCount = bleCount,
+            wifiCount = latestWifiApCount,
+            cellSignalDbm = latestCellDbm,
+            nowMs = nowMs,
+        )
+    }
 
     @Volatile private var sweepTargetId: String? = null
     // Guided sweeps (no compass) supply the heading: degrees clockwise from the start direction.
@@ -1056,7 +1104,15 @@ class RfWatchRepository(
             }
         }
         scope.launch {
-            locationProvider.fixes().collect { fix ->
+            locationProvider.fixes(
+                onGnssStatus = { snap ->
+                    gnssMonitor.updateStatus(snap)
+                    _gnssIntegrity.value = gnssMonitor.snapshot(snap.timestampMs)
+                },
+                onRawFix = { sample ->
+                    _gnssIntegrity.value = gnssMonitor.updateFix(sample)
+                },
+            ).collect { fix ->
                 fixHolder.update(fix)
                 _userLocation.value = fix
                 headingProvider.updateFix(fix)
@@ -1173,6 +1229,17 @@ class RfWatchRepository(
         scope.launch {
             wifiScanner.scans().collect { list ->
                 val nowMs = System.currentTimeMillis()
+                latestWifiApCount = list.size
+                val apSamples = list.map { s ->
+                    WifiApSample(
+                        bssid = s.bssid,
+                        ssid = s.facts.ssid,
+                        capabilities = s.capabilities,
+                        freqMhz = s.frequencyMhz,
+                        rssiDbm = s.facts.rssi,
+                    )
+                }
+                _wifiPosture.value = WifiPostureAnalyzer.analyze(apSamples, nowMs)
                 if (list.isNotEmpty()) {
                     _scanHealth.value = _scanHealth.value.copy(lastWifiScanMs = nowMs)
                     val anchor = HashMap<String, Int>()
@@ -1181,6 +1248,7 @@ class RfWatchRepository(
                     }
                     locationProvider.updateWifiAnchor(anchor, nowMs)
                 }
+                updateRfEnv(nowMs)
                 list.forEach { s ->
                     _heading.value.deg?.let { deg -> radarTracker.observe(s.bssid, s.facts.rssi, deg, s.timestampMs) }
                     val secLabel = com.rfwatch.core.id.WifiFingerprinter.security(s.capabilities).label
@@ -1231,6 +1299,33 @@ class RfWatchRepository(
                 if (cells.isNotEmpty()) {
                     val assessment = stingray.analyze(cells, now)
                     _cell.value = assessment
+                    val serving = assessment.serving ?: cells.firstOrNull { it.isServing }
+                    if (serving != null) {
+                        latestCellDbm = serving.signalDbm.takeIf { serving.hasValidSignal() }
+                        if (serving.hasValidSignal()) {
+                            val entry = CellHistoryEntry(
+                                radio = serving.radio,
+                                cellId = serving.cellId,
+                                areaCode = serving.areaCode,
+                                pci = serving.pci,
+                                channel = serving.channel,
+                                signalDbm = serving.signalDbm,
+                                timestampMs = now,
+                            )
+                            _cellHistory.value = (_cellHistory.value + entry).takeLast(CELL_HISTORY_CAP)
+                            val prev = lastServingEntry
+                            val bothValidId = prev != null && prev.cellId != null && prev.areaCode != null &&
+                                entry.cellId != null && entry.areaCode != null
+                            if (bothValidId && (prev!!.cellId != entry.cellId || prev.areaCode != entry.areaCode || prev.radio != entry.radio)) {
+                                val handover = CellHandover(from = prev, to = entry, timestampMs = now)
+                                _cellHandovers.value = (listOf(handover) + _cellHandovers.value).take(CELL_HANDOVER_CAP)
+                            }
+                            if (entry.cellId != null && entry.areaCode != null) {
+                                lastServingEntry = entry
+                            }
+                        }
+                    }
+                    updateRfEnv(now)
                     maybeCellAlert(assessment, now)
                 }
                 delay(CELL_SCAN_INTERVAL_MS)
@@ -1878,6 +1973,9 @@ class RfWatchRepository(
             _room.value = emptyList()
             _lawEncounter.value = null
             _home.value = HomeStatus(); _followers.value = emptyMap(); _drones.value = emptyMap()
+            _cellHistory.value = emptyList(); _cellHandovers.value = emptyList(); lastServingEntry = null
+            _wifiPosture.value = null; _rfEnv.value = null; _gnssIntegrity.value = null
+            latestWifiApCount = 0; latestCellDbm = null
         }
     }
 
@@ -2070,6 +2168,9 @@ class RfWatchRepository(
         private const val POSITION_SAMPLE_LIMIT = 120
         private const val LOCATE_SAMPLE_LIMIT = 400
         private const val CELL_SCAN_INTERVAL_MS = 6_000L
+        private const val CELL_HISTORY_CAP = 60
+        private const val CELL_HANDOVER_CAP = 20
+        private const val RF_ENV_BLE_WINDOW_MS = 30_000L
         private const val CELL_ALERT_MIN_CONSECUTIVE_SCANS = 3
         private const val CELL_ALERT_MIN_SPAN_MS = 18_000L
         private const val MAX_FIX_AGE_MS = 120_000L

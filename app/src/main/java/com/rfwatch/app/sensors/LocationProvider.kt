@@ -14,6 +14,8 @@ import android.location.LocationRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.rfwatch.core.cs.GnssConstellationSnapshot
+import com.rfwatch.core.cs.GnssFixSample
 import com.rfwatch.core.map.LocationFilter
 import com.rfwatch.core.model.GpsFix
 import kotlinx.coroutines.channels.awaitClose
@@ -32,6 +34,8 @@ import kotlin.math.sqrt
  */
 class LocationProvider(private val context: Context) {
 
+    internal val appContext: Context get() = context.applicationContext
+
     private val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     @Volatile private var lastWifiBssids: Map<String, Int> = emptyMap()
@@ -46,7 +50,12 @@ class LocationProvider(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission") // caller gates on ACCESS_FINE_LOCATION
-    fun fixes(minIntervalMs: Long = 1000L, minDistanceM: Float = 0f): Flow<GpsFix> = callbackFlow {
+    fun fixes(
+        minIntervalMs: Long = 1000L,
+        minDistanceM: Float = 0f,
+        onGnssStatus: ((GnssConstellationSnapshot) -> Unit)? = null,
+        onRawFix: ((GnssFixSample) -> Unit)? = null,
+    ): Flow<GpsFix> = callbackFlow {
         val locFilter = LocationFilter()
         var accelGravity = 0.0
         var accelStartMs = 0L
@@ -75,22 +84,64 @@ class LocationProvider(private val context: Context) {
 
         val gnssCb = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
+                val total = status.satelliteCount
                 var used = 0
                 var cn0Sum = 0.0
-                for (i in 0 until status.satelliteCount) {
+                val usedCn0 = if (onGnssStatus != null) ArrayList<Double>(total) else null
+                val constellations = if (onGnssStatus != null) HashSet<String>() else null
+                for (i in 0 until total) {
+                    if (constellations != null) {
+                        constellationName(status.getConstellationType(i))?.let { constellations += it }
+                    }
                     if (status.usedInFix(i)) {
+                        val cn0 = status.getCn0DbHz(i).toDouble()
                         used++
-                        cn0Sum += status.getCn0DbHz(i).toDouble()
+                        cn0Sum += cn0
+                        usedCn0?.add(cn0)
                     }
                 }
+                val meanCn0 = if (used > 0) cn0Sum / used else 0.0
+                val nowMs = System.currentTimeMillis()
                 gnssUsedSats = used
-                gnssMeanCn0DbHz = if (used > 0) cn0Sum / used else 0.0
-                lastGnssStatusMs = System.currentTimeMillis()
+                gnssMeanCn0DbHz = meanCn0
+                lastGnssStatusMs = nowMs
+                if (onGnssStatus != null && usedCn0 != null && constellations != null) {
+                    val variance = if (usedCn0.isNotEmpty()) {
+                        usedCn0.sumOf { (it - meanCn0) * (it - meanCn0) } / usedCn0.size
+                    } else 0.0
+                    val sortedNames = constellations.sorted()
+                    onGnssStatus(
+                        GnssConstellationSnapshot(
+                            totalSats = total,
+                            usedSats = used,
+                            constellationCount = sortedNames.size,
+                            constellationNames = sortedNames,
+                            meanCn0DbHz = meanCn0,
+                            cn0StdDevDb = sqrt(variance),
+                            timestampMs = nowMs,
+                        ),
+                    )
+                }
             }
         }
 
         val listener = LocationListener { loc ->
             val nowMs = System.currentTimeMillis()
+            if (onRawFix != null) {
+                val isMock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) loc.isMock
+                else @Suppress("DEPRECATION") loc.isFromMockProvider
+                onRawFix(
+                    GnssFixSample(
+                        lat = loc.latitude,
+                        lon = loc.longitude,
+                        altitudeM = if (loc.hasAltitude()) loc.altitude else null,
+                        speedMps = if (loc.hasSpeed()) loc.speed else null,
+                        accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
+                        isMock = isMock,
+                        timestampMs = loc.time,
+                    ),
+                )
+            }
             val isFused = Build.VERSION.SDK_INT >= 31 && loc.provider == LocationManager.FUSED_PROVIDER
             val isGps = loc.provider == LocationManager.GPS_PROVIDER
             val isHighAcc = isFused || isGps
@@ -154,5 +205,15 @@ class LocationProvider(private val context: Context) {
             runCatching { lm.unregisterGnssStatusCallback(gnssCb) }
             runCatching { sm?.unregisterListener(accelListener) }
         }
+    }
+
+    private fun constellationName(type: Int): String? = when (type) {
+        GnssStatus.CONSTELLATION_GPS -> "GPS"
+        GnssStatus.CONSTELLATION_GLONASS -> "GLONASS"
+        GnssStatus.CONSTELLATION_GALILEO -> "Galileo"
+        GnssStatus.CONSTELLATION_BEIDOU -> "BeiDou"
+        GnssStatus.CONSTELLATION_QZSS -> "QZSS"
+        GnssStatus.CONSTELLATION_SBAS -> "SBAS"
+        else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == GnssStatus.CONSTELLATION_IRNSS) "NavIC" else null
     }
 }

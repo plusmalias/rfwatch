@@ -85,6 +85,12 @@ object StalkerwareScorer {
         "27196E386B875E76ADF700E7EA84E4C6EEE33DFA" to "AOSP 'platform' test key",
     )
 
+    /** Official Play-delivered Google system components that intentionally have no launcher icon. */
+    private val VERIFIED_PLAY_GOOGLE_COMPONENTS = setOf(
+        "com.google.android.contactkeys",
+        "com.google.android.safetycore",
+    )
+
     private val STORES = setOf(
         "com.android.vending",
         "com.amazon.venezia",
@@ -143,21 +149,27 @@ object StalkerwareScorer {
         if (f.accessibilityEnabled) add(30, "Accessibility service is ON — it can read everything on screen and what you type")
         if (f.deviceAdminActive) add(25, "is an active device administrator — harder to uninstall, can lock/wipe the phone")
         if (f.notificationListenerEnabled) add(20, "reads all your notifications (messages, 2FA codes)")
+        val verifiedPlayGoogleComponent = !f.isSystem &&
+            f.packageName in VERIFIED_PLAY_GOOGLE_COMPONENTS &&
+            f.installer == "com.android.vending"
+        if (verifiedPlayGoogleComponent) {
+            reasons += "±0 verified Google Play component (${f.packageName}) installed via Play Store — hidden-icon and system-name heuristics not counted"
+        }
         if (f.isSystem) {
             // System apps hold sensitive permissions by design; only user-granted powers above count.
             if (reasons.isEmpty()) reasons += "±0 preinstalled system app — normal system permissions are not counted"
         } else {
-            if (!f.hasLauncherIcon) add(20, "has no app-drawer icon (hidden from you)")
+            if (!f.hasLauncherIcon && !verifiedPlayGoogleComponent) add(20, "has no app-drawer icon (hidden from you)")
             val sideloaded = f.installer == null || f.installer !in STORES
             if (sideloaded) {
                 add(10, "installed outside an app store (installer: ${f.installer ?: "unknown / sideloaded"})")
             }
             val hiddenAndSideloaded = !f.hasLauncherIcon && sideloaded
-            if (SYSTEM_SOUNDING.containsMatchIn(f.label) || (hiddenAndSideloaded && BROAD_SYSTEM_WORDS.containsMatchIn(f.label))) {
+            if (!verifiedPlayGoogleComponent && (SYSTEM_SOUNDING.containsMatchIn(f.label) || (hiddenAndSideloaded && BROAD_SYSTEM_WORDS.containsMatchIn(f.label)))) {
                 add(15, "name \"${f.label}\" imitates a system component")
             }
             PERMISSION_POINTS.forEach { (perm, pr) -> if (perm in f.grantedPermissions && pr.first > 0) add(pr.first, pr.second) }
-            if (f.firstInstallMs > 0 && nowMs - f.firstInstallMs < 30L * 24 * 3600_000) add(5, "installed in the last 30 days")
+            if (!verifiedPlayGoogleComponent && f.firstInstallMs > 0 && nowMs - f.firstInstallMs < 30L * 24 * 3600_000) add(5, "installed in the last 30 days")
         }
 
         val risk = when {

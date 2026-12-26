@@ -313,11 +313,41 @@ private class TacticalClusterOverlay(
     }
 }
 
-/** Draws the user GPS dot + accuracy halo + selected item's hearing spots & triangulation rays. */
-private class TacticalHighlightOverlay(
+/** Draws the user GPS location dot + accuracy halo (drawn BELOW capture pins so pins at the user stay tappable). */
+private class UserLocationOverlay(
     private val userLat: Double?,
     private val userLon: Double?,
     private val userAccM: Double?,
+    private val density: Float,
+) : Overlay() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    override fun draw(canvas: android.graphics.Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow || userLat == null || userLon == null) return
+        val pj = mapView.projection
+        val pt = android.graphics.Point()
+        pj.toPixels(GeoPoint(userLat, userLon), pt)
+        val mPerPx = pj.metersToEquatorPixels(1f)
+        val accPx = ((userAccM ?: 12.0).toFloat() * mPerPx).coerceIn(10f * density, 90f * density)
+        fill.color = RadarCyan.toArgb()
+        fill.alpha = 36
+        canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), accPx, fill)
+        stroke.color = RadarCyan.toArgb()
+        stroke.alpha = 110
+        stroke.strokeWidth = 1.2f * density
+        canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), accPx, stroke)
+        fill.color = RadarCyan.toArgb()
+        fill.alpha = 255
+        canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 6.5f * density, fill)
+        stroke.color = android.graphics.Color.WHITE
+        stroke.strokeWidth = 2.0f * density
+        canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 6.5f * density, stroke)
+    }
+}
+
+/** Draws the selected item's hearing spots, triangulation rays, and crosshair reticle. */
+private class TacticalHighlightOverlay(
     private val selected: MapItem?,
     private val density: Float,
 ) : Overlay() {
@@ -331,65 +361,43 @@ private class TacticalHighlightOverlay(
 
     override fun draw(canvas: android.graphics.Canvas, mapView: MapView, shadow: Boolean) {
         if (shadow) return
+        val sel = selected ?: return
         val pj = mapView.projection
         val pt = android.graphics.Point()
         val estPt = android.graphics.Point()
 
-        // Selected capture hearing spots + triangulation rays + crosshair
-        selected?.let { sel ->
-            val p = sel.place
-            val col = categoryColor(sel.category).toArgb()
-            pj.toPixels(GeoPoint(p.lat, p.lon), estPt)
-            val readings = sel.readings
-            if (readings.size >= 2) {
-                val lo = readings.minOf { it.rssi }
-                val span = (readings.maxOf { it.rssi } - lo).coerceAtLeast(1)
-                rayPaint.color = (col and 0x00FFFFFF) or 0x70000000
-                for (r in readings) {
-                    pj.toPixels(GeoPoint(r.lat, r.lon), pt)
-                    canvas.drawLine(pt.x.toFloat(), pt.y.toFloat(), estPt.x.toFloat(), estPt.y.toFloat(), rayPaint)
-                    val frac = ((r.rssi - lo).toFloat() / span).coerceIn(0f, 1f)
-                    val spotCol = android.graphics.Color.rgb(
-                        (60 + 195 * frac).toInt(),
-                        (180 - 90 * frac).toInt(),
-                        (255 - 200 * frac).toInt(),
-                    )
-                    fill.color = spotCol
-                    fill.alpha = 220
-                    canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 4.2f * density, fill)
-                    stroke.color = 0xCC060A0E.toInt()
-                    stroke.strokeWidth = 1.2f * density
-                    canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 4.2f * density, stroke)
-                }
+        val p = sel.place
+        val col = categoryColor(sel.category).toArgb()
+        pj.toPixels(GeoPoint(p.lat, p.lon), estPt)
+        val readings = sel.readings
+        if (readings.size >= 2) {
+            val lo = readings.minOf { it.rssi }
+            val span = (readings.maxOf { it.rssi } - lo).coerceAtLeast(1)
+            rayPaint.color = (col and 0x00FFFFFF) or 0x70000000
+            for (r in readings) {
+                pj.toPixels(GeoPoint(r.lat, r.lon), pt)
+                canvas.drawLine(pt.x.toFloat(), pt.y.toFloat(), estPt.x.toFloat(), estPt.y.toFloat(), rayPaint)
+                val frac = ((r.rssi - lo).toFloat() / span).coerceIn(0f, 1f)
+                val spotCol = android.graphics.Color.rgb(
+                    (60 + 195 * frac).toInt(),
+                    (180 - 90 * frac).toInt(),
+                    (255 - 200 * frac).toInt(),
+                )
+                fill.color = spotCol
+                fill.alpha = 220
+                canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 4.2f * density, fill)
+                stroke.color = 0xCC060A0E.toInt()
+                stroke.strokeWidth = 1.2f * density
+                canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 4.2f * density, stroke)
             }
-            // Reticle around selected pin
-            stroke.color = android.graphics.Color.WHITE
-            stroke.strokeWidth = 2.2f * density
-            canvas.drawCircle(estPt.x.toFloat(), estPt.y.toFloat(), 13f * density, stroke)
-            stroke.color = col
-            stroke.strokeWidth = 1.6f * density
-            canvas.drawCircle(estPt.x.toFloat(), estPt.y.toFloat(), 17f * density, stroke)
         }
-
-        // User GPS location dot + accuracy halo
-        if (userLat != null && userLon != null) {
-            pj.toPixels(GeoPoint(userLat, userLon), pt)
-            val mPerPx = pj.metersToEquatorPixels(1f)
-            val accPx = ((userAccM ?: 12.0).toFloat() * mPerPx).coerceIn(10f * density, 90f * density)
-            fill.color = RadarCyan.toArgb()
-            fill.alpha = 36
-            canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), accPx, fill)
-            stroke.color = RadarCyan.toArgb()
-            stroke.alpha = 110
-            stroke.strokeWidth = 1.2f * density
-            canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), accPx, stroke)
-            fill.color = RadarCyan.toArgb()
-            fill.alpha = 255
-            canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 6.5f * density, fill)
-            stroke.color = android.graphics.Color.WHITE
-            stroke.strokeWidth = 2.0f * density
-            canvas.drawCircle(pt.x.toFloat(), pt.y.toFloat(), 6.5f * density, stroke)
-        }
+        // Reticle around selected pin
+        stroke.color = android.graphics.Color.WHITE
+        stroke.strokeWidth = 2.2f * density
+        canvas.drawCircle(estPt.x.toFloat(), estPt.y.toFloat(), 13f * density, stroke)
+        stroke.color = col
+        stroke.strokeWidth = 1.6f * density
+        canvas.drawCircle(estPt.x.toFloat(), estPt.y.toFloat(), 17f * density, stroke)
     }
 }
 
@@ -610,6 +618,14 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     }
                 }
 
+                // User GPS dot BELOW capture pins so clusters right at the user stay visible and tappable
+                newOverlays += UserLocationOverlay(
+                    userLat = userLocation?.lat,
+                    userLon = userLocation?.lon,
+                    userAccM = userLocation?.accuracyM,
+                    density = density,
+                )
+
                 // Earth-locked tactical clustering overlay
                 newOverlays += TacticalClusterOverlay(
                     items = displayItems,
@@ -631,11 +647,8 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     },
                 )
 
-                // User GPS + selected hearing spots/rays on top
+                // Selected hearing spots/rays/reticle on top
                 newOverlays += TacticalHighlightOverlay(
-                    userLat = userLocation?.lat,
-                    userLon = userLocation?.lon,
-                    userAccM = userLocation?.accuracyM,
                     selected = selectedItem,
                     density = density,
                 )

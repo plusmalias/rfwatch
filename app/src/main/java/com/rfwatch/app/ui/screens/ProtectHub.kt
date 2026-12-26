@@ -17,9 +17,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
@@ -55,7 +57,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Destinations the hub can open (routed to tabs by MainActivity). */
-enum class HubDest { STALKERWARE, CAMERA_FINDER, ROOM, SKIMMER, CAR, CELL, LOG, SETTINGS, ULTRASONIC }
+enum class HubDest { STALKERWARE, CAMERA_FINDER, ROOM, SKIMMER, CAR, CELL, LOG, SETTINGS, ULTRASONIC, MAG_SWEEP, RF_ENV }
 
 private data class HubTool(val dest: HubDest, val title: String, val icon: ImageVector, val status: String, val tone: Color)
 
@@ -70,6 +72,9 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     val events by vm.events.collectAsState()
     val home by vm.homeStatus.collectAsState()
     val cell by vm.cell.collectAsState()
+    val mag by vm.magReading.collectAsState()
+    val rfEnv by vm.rfEnv.collectAsState()
+    val gnss by vm.gnssIntegrity.collectAsState()
     val fmt = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
     fun last(kind: String): EventEntity? = events.filter { it.kind == kind }.maxByOrNull { it.timestampMs }
     fun ago(e: EventEntity) = fmt.format(Date(e.timestampMs))
@@ -126,6 +131,22 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
                 when { ultra == null -> RadarCyan; ultraBeacon -> DangerRed; ultraSteady -> WarnAmber; else -> OkGreen },
             ),
             HubTool(
+                HubDest.MAG_SWEEP, "Magnetic field sweep", Icons.Filled.Explore,
+                when {
+                    !vm.hasMagnetometer -> "Unavailable — no magnetometer on this phone"
+                    mag != null -> mag!!.let { "Last reading: ${it.level.name} · ${"%+.1f".format(it.deltaUt)} µT vs base" }
+                    else -> "Tap to sweep for hidden magnets/coils"
+                },
+                when {
+                    !vm.hasMagnetometer -> ConsoleMuted
+                    mag == null -> RadarCyan
+                    mag!!.level.name == "SPIKE" -> DangerRed
+                    mag!!.level.name == "ELEVATED" -> WarnAmber
+                    mag!!.level.name == "NORMAL" -> OkGreen
+                    else -> RadarCyan
+                },
+            ),
+            HubTool(
                 HubDest.SETTINGS, "Home watch", Icons.Filled.Home,
                 when { !home.isSet -> "Not set — Set Home in Settings"; !home.mature -> "Learning ${home.visitsLearned}/${com.rfwatch.core.cs.Baseline.MIN_SESSIONS} visits" + if (home.inside) " · you're home" else ""; else -> "Watching" + if (home.inside) " · you're home" else "" },
                 when { !home.isSet -> WarnAmber; home.mature -> OkGreen; else -> RadarCyan },
@@ -143,6 +164,19 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
                 HubDest.CELL, "Cellular / fake tower checks", Icons.Filled.CellTower,
                 cell?.let { "Now: ${it.level} · ${it.servingSummary}" } ?: "Waiting for cell info",
                 when (cell?.level?.name) { "HIGH" -> DangerRed; "MEDIUM" -> WarnAmber; null -> ConsoleMuted; else -> OkGreen },
+            ),
+            HubTool(
+                HubDest.RF_ENV, "Radio environment & GPS", Icons.Filled.NetworkCheck,
+                buildList {
+                    rfEnv?.let { add("RF: ${it.state.name.replace('_', ' ')}") }
+                    gnss?.let { add("GPS: ${it.level.name.replace('_', ' ')}") }
+                }.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Passive signal drop-off, Wi-Fi posture & GNSS check",
+                when {
+                    rfEnv?.state?.name == "SUDDEN_DROP" || gnss?.level?.name == "ALERT" -> DangerRed
+                    gnss?.level?.name == "CHECK" || rfEnv?.state?.name == "CROWDED" -> WarnAmber
+                    rfEnv != null || gnss != null -> OkGreen
+                    else -> RadarCyan
+                },
             ),
             HubTool(HubDest.LOG, "Event log & evidence report", Icons.Filled.History, "$historyCount mapped events · export a report for police / support services", RadarCyan),
         ),

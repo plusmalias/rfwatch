@@ -36,6 +36,16 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
     val hasCompass: Boolean get() = repo.hasCompass
     val room = repo.roomFindings
     val cell = repo.cellAssessment
+    val cellHistory = repo.cellHistory
+    val cellHandovers = repo.cellHandovers
+    val rfEnv = repo.rfEnv
+    val wifiPosture = repo.wifiPosture
+    val gnssIntegrity = repo.gnssIntegrity
+    val magReading = repo.magReading
+    val hasMagnetometer: Boolean get() = repo.hasMagnetometer
+    fun startMagSweep() = repo.startMagSweep()
+    fun stopMagSweep() = repo.stopMagSweep()
+    fun resetMagBaseline() = repo.resetMagBaseline()
     val lawEncounter = repo.lawEncounter
     val positions = repo.positions
     val drones = repo.drones

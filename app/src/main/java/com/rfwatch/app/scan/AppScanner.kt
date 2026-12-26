@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -45,8 +46,17 @@ class AppScanner(private val context: Context) {
                         info.initiatingPackageName?.takeIf { it.isNotBlank() },
                         info.installingPackageName?.takeIf { it.isNotBlank() },
                     )
-                    // Prefer a non-store originating/initiating package so sideload proxies or spoofed installers don't hide the source.
-                    candidates.firstOrNull { it !in KNOWN_STORES } ?: candidates.firstOrNull()
+                    // Reject APKs explicitly recorded as local or downloaded files even if an installer name looks like a store.
+                    val nonStore = candidates.firstOrNull { it !in KNOWN_STORES }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        (info.packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
+                            info.packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+                    ) {
+                        nonStore ?: "local-file"
+                    } else {
+                        // Prefer a non-store originating/initiating package so sideload proxies or spoofed installers don't hide the source.
+                        nonStore ?: candidates.firstOrNull()
+                    }
                 } else @Suppress("DEPRECATION") pm.getInstallerPackageName(p.packageName)
             }.getOrNull()
             AppFacts(

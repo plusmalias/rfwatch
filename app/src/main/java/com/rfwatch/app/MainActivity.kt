@@ -72,7 +72,8 @@ import com.rfwatch.app.ui.theme.OkGreen
 private enum class Tab(val label: String, val primary: Boolean = false) {
     RADAR("Radar", true), DEVICES("Devices", true), SWEEP("Find", true), MAP("Map", true), MORE("Protect", true),
     CELL("Cell tower check"), ROOM("Room sweep"), LOG("Event log"), SETTINGS("Settings"), SKIMMER("Skimmer check"),
-    STALKERWARE("Stalkerware check"), CAR("Car check"), CAMERA_FINDER("Hidden camera finder"), ULTRASONIC("Ultrasonic beacon check")
+    STALKERWARE("Stalkerware check"), CAR("Car check"), CAMERA_FINDER("Hidden camera finder"), ULTRASONIC("Ultrasonic beacon check"),
+    MAG_SWEEP("Magnetic field sweep"), RF_ENV("Radio env & GPS")
 }
 
 /**
@@ -263,6 +264,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 Tab.STALKERWARE -> com.rfwatch.app.ui.screens.StalkerwareScreen(contentModifier)
                                 Tab.CAMERA_FINDER -> com.rfwatch.app.ui.screens.CameraFinderScreen(contentModifier)
                                 Tab.ULTRASONIC -> com.rfwatch.app.ui.screens.UltrasonicScreen(vm, contentModifier)
+                                Tab.MAG_SWEEP -> com.rfwatch.app.ui.screens.MagSweepScreen(vm, contentModifier)
+                                Tab.RF_ENV -> com.rfwatch.app.ui.screens.RfEnvScreen(vm, contentModifier)
                                 Tab.CAR -> com.rfwatch.app.ui.screens.CarSweepScreen(vm, contentModifier) { id -> vm.huntRequest.value = id; tab = Tab.SWEEP }
                                 Tab.MORE -> com.rfwatch.app.ui.screens.ProtectHub(vm, contentModifier) { dest ->
                                     tab = when (dest) {
@@ -275,6 +278,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                         com.rfwatch.app.ui.screens.HubDest.LOG -> Tab.LOG
                                         com.rfwatch.app.ui.screens.HubDest.SETTINGS -> Tab.SETTINGS
                                         com.rfwatch.app.ui.screens.HubDest.ULTRASONIC -> Tab.ULTRASONIC
+                                        com.rfwatch.app.ui.screens.HubDest.MAG_SWEEP -> Tab.MAG_SWEEP
+                                        com.rfwatch.app.ui.screens.HubDest.RF_ENV -> Tab.RF_ENV
                                     }
                                 }
                             }

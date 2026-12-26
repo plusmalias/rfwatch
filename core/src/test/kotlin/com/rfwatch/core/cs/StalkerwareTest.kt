@@ -95,4 +95,82 @@ class StalkerwareTest {
         )
         assertEquals(AppRisk.HIGH, a.risk)
     }
+
+    @Test fun verifiedPlayGoogleSystemComponentsAreNotFlaggedMedium() {
+        val keyVerifier = StalkerwareScorer.assess(
+            AppFacts(
+                packageName = "com.google.android.contactkeys",
+                label = "Android System Key Verifier",
+                isSystem = false,
+                installer = "com.android.vending",
+                hasLauncherIcon = false,
+                firstInstallMs = now - 3_600_000L,
+            ),
+            now,
+        )
+        assertEquals(AppRisk.LOW, keyVerifier.risk)
+        assertEquals(0, keyVerifier.score)
+
+        val safetyCore = StalkerwareScorer.assess(
+            AppFacts(
+                packageName = "com.google.android.safetycore",
+                label = "Android System SafetyCore",
+                isSystem = false,
+                installer = "com.android.vending",
+                hasLauncherIcon = false,
+                firstInstallMs = now - 3_600_000L,
+            ),
+            now,
+        )
+        assertEquals(AppRisk.LOW, safetyCore.risk)
+        assertEquals(0, safetyCore.score)
+    }
+
+    @Test fun sideloadedSpoofsOfGoogleComponentsAreStillFlagged() {
+        // Same package name & label, but sideloaded / non-Play installer (including adb/shell).
+        for (spoofInstaller in listOf(null, "com.android.shell", "com.google.android.packageinstaller")) {
+            val spoof = StalkerwareScorer.assess(
+                AppFacts(
+                    packageName = "com.google.android.contactkeys",
+                    label = "Android System Key Verifier",
+                    isSystem = false,
+                    installer = spoofInstaller,
+                    hasLauncherIcon = false,
+                    firstInstallMs = now - 3_600_000L,
+                ),
+                now,
+            )
+            assertTrue("expected spoof with installer=$spoofInstaller to be >= MEDIUM, got ${spoof.risk} (${spoof.score})", spoof.risk != AppRisk.LOW && spoof.score >= 40)
+        }
+
+        // Different package imitating Android System SafetyCore even with a store installer.
+        val fakePkg = StalkerwareScorer.assess(
+            AppFacts(
+                packageName = "com.evil.safetycore",
+                label = "Android System SafetyCore",
+                isSystem = false,
+                installer = "com.android.vending",
+                hasLauncherIcon = false,
+                firstInstallMs = now - 3_600_000L,
+            ),
+            now,
+        )
+        assertEquals(AppRisk.MEDIUM, fakePkg.risk)
+        assertEquals(40, fakePkg.score)
+
+        // Known stalkerware cert or accessibility on contactkeys package is still caught.
+        val dangerous = StalkerwareScorer.assess(
+            AppFacts(
+                packageName = "com.google.android.safetycore",
+                label = "Android System SafetyCore",
+                installer = "com.android.vending",
+                hasLauncherIcon = false,
+                accessibilityEnabled = true,
+                deviceAdminActive = true,
+            ),
+            now,
+        )
+        assertEquals(AppRisk.MEDIUM, dangerous.risk)
+        assertEquals(55, dangerous.score)
+    }
 }
