@@ -7,8 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.rfwatch.app.data.crypto.KeystoreKeyManager
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
     entities = [
@@ -67,12 +66,12 @@ abstract class RfWatchDatabase : RoomDatabase() {
         }
         /**
          * Opens the encrypted database. The passphrase comes from the Android Keystore via
-         * [KeystoreKeyManager]; SQLCipher's [SupportFactory] encrypts the whole file at rest.
+         * [KeystoreKeyManager]; SQLCipher's [SupportOpenHelperFactory] encrypts the whole file at rest.
          */
         fun create(context: Context): RfWatchDatabase {
-            SQLiteDatabase.loadLibs(context)
+            System.loadLibrary("sqlcipher")
             val passphrase = KeystoreKeyManager(context).getOrCreatePassphrase()
-            val factory = SupportFactory(passphrase, null, /* clearPassphrase = */ true)
+            val factory = SupportOpenHelperFactory(passphrase, null, /* clearPassphrase = */ true)
             return Room.databaseBuilder(context, RfWatchDatabase::class.java, "rfwatch.db")
                 .openHelperFactory(factory)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

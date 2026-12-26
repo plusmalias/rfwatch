@@ -110,8 +110,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    // SQLCipher — database encryption. Key is wrapped by Android Keystore.
-    implementation("net.zetetic:android-database-sqlcipher:4.5.4")
+    // SQLCipher — database encryption (16 KB page-size compatible). Key is wrapped by Android Keystore.
+    implementation("net.zetetic:sqlcipher-android:4.12.0")
     implementation("androidx.sqlite:sqlite-ktx:2.4.0")
 
     // Preferences.

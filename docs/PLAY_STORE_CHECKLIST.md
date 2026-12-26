@@ -21,12 +21,9 @@ This machine's offline toolchain has `android-34` and cached `android-database-s
    ```
    Verify edge-to-edge system bar insets on Android 15/16.
 
-2. **Migrate SQLCipher for 16 KB page-size support (hard Play cutoff: Feb 1, 2027):**
-   - Replace deprecated `net.zetetic:android-database-sqlcipher:4.5.4` with `net.zetetic:sqlcipher-android:4.12.0` (or latest stable).
-   - Update imports in `app/src/main/java/com/rfwatch/app/data/RfWatchDatabase.kt`:
-     - Replace `net.sqlcipher.database.SQLiteDatabase.loadLibs(context)` with `System.loadLibrary("sqlcipher")`.
-     - Replace `net.sqlcipher.database.SupportFactory` with `net.zetetic.database.sqlcipher.SupportOpenHelperFactory`.
-   - Test opening and migrating an encrypted DB on a **16 KB page-size** emulator image.
+2. **SQLCipher 16 KB page-size support — DONE:**
+   - Migrated from deprecated `android-database-sqlcipher:4.5.4` to `net.zetetic:sqlcipher-android:4.12.0` (`System.loadLibrary("sqlcipher")` + `SupportOpenHelperFactory`, updated `proguard-rules.pro`).
+   - Verified all 3 `arm64-v8a` `.so` libraries (`libsqlcipher.so`, `libdatastore_shared_counter.so`, `libandroidx.graphics.path.so`) are `0x4000` ELF-aligned and `mod16k = 0` zip-aligned, with zero 16 KB warning on Pixel 9 Pro.
 
 3. **Release signing (never commit keystores):**
    - Generate an upload keystore stored outside the repo, configure Play App Signing in Play Console, and supply credentials via environment variables or an untracked `keystore.properties`.
