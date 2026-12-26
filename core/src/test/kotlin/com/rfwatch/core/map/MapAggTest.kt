@@ -599,6 +599,42 @@ class MapAggTest {
         assertTrue(collapsed.any { it.id == wifi.id })
     }
 
+    @org.junit.Test fun collapseMapClutterMergesAcrossGridSeamsAndUncertaintyRadius() {
+        // Two rotating Apple MACs only ~20 m apart straddling a 75 m latitude seam, plus one 500 m away.
+        val cellDeg = 75.0 / 111_132.0
+        val seam = kotlin.math.floor(-27.47000 / cellDeg) * cellDeg
+        val a = MapAgg.merge(null, Layer.BLE, "52:AA:00:00:00:01", "Apple iPhone / iPad / Mac", "other", "Apple", "", -40,
+            seam - 0.00008, 153.02000, 100.0, accM = 5.0, group = "Phones & tablets")
+        val b = MapAgg.merge(null, Layer.BLE, "52:AA:00:00:00:02", "Apple iPhone / iPad / Mac", "other", "Apple", "", -42,
+            seam + 0.00008, 153.02000, 200.0, accM = 100.0, group = "Phones & tablets")
+        val far = MapAgg.merge(null, Layer.BLE, "52:AA:00:00:00:03", "Apple iPhone / iPad / Mac", "other", "Apple", "", -80,
+            seam + 0.00450, 153.02000, 300.0, accM = 10.0, group = "Phones & tablets")
+        val collapsed = MapAgg.collapseMapClutter(listOf(a, b, far))
+        assertEquals(2, collapsed.size)
+        assertTrue(collapsed.any { it.detail.contains("2 rotating BLE addresses grouped here") })
+        assertTrue(collapsed.any { it.id == far.id })
+    }
+
+    @org.junit.Test fun collapseTrackerRotationsMergesSequentialButKeepsConcurrentSeparate() {
+        val baseLat = -27.47000; val baseLon = 153.02000
+        // Same pair of Beats/AirPods rotating its BLE static/random MAC sequentially every 15 min.
+        val r1 = MapAgg.merge(null, Layer.BLE, "E2:11:22:33:44:01", "Apple/Beats audio", "tracker", "Apple", "", -93,
+            baseLat, baseLon, 1_000.0, accM = 20.0, group = "Trackers")
+        val r2 = MapAgg.merge(null, Layer.BLE, "E6:11:22:33:44:02", "Apple/Beats audio", "tracker", "Apple", "", -94,
+            baseLat + 0.00010, baseLon, 1_900.0, accM = 25.0, group = "Trackers")
+        val r3 = MapAgg.merge(null, Layer.BLE, "EA:11:22:33:44:03", "Apple/Beats audio", "tracker", "Apple", "", -98,
+            baseLat - 0.00010, baseLon, 2_800.0, accM = 30.0, group = "Trackers")
+        // A second genuinely concurrent tracker with the same label active at the SAME time must stay separate.
+        val concurrent = MapAgg.merge(null, Layer.BLE, "EE:11:22:33:44:04", "Apple/Beats audio", "tracker", "Apple", "", -70,
+            baseLat, baseLon, 1_000.0, accM = 15.0, group = "Trackers")
+        val concurrent2 = MapAgg.merge(concurrent, Layer.BLE, "EE:11:22:33:44:04", "Apple/Beats audio", "tracker", "Apple", "", -72,
+            baseLat, baseLon, 2_900.0, accM = 15.0, group = "Trackers")
+        val collapsed = MapAgg.collapseTrackerRotations(listOf(r1, r2, r3, concurrent2))
+        assertEquals(2, collapsed.size)
+        assertTrue(collapsed.any { it.detail.contains("3 rotating BLE addresses grouped here") })
+        assertTrue(collapsed.any { it.id == concurrent2.id })
+    }
+
     @org.junit.Test fun noPayloadBleRebucketsToUnnamedCategory() {
         val legacyOther = MapAgg.merge(null, Layer.BLE, "52:00:00:00:00:01", "BLE device (no payload)", "other", null, "", -80, 1.0, 2.0, 10.0, group = "Other named devices")
         val legacyPhone = MapAgg.merge(null, Layer.BLE, "52:00:00:00:00:02", "BLE device (no payload)", "other", null, "", -80, 1.0, 2.0, 10.0, group = "Phones & tablets")

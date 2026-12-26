@@ -475,11 +475,15 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
 
     val liveCutoffS = remember(refreshTick) { System.currentTimeMillis() / 1000.0 - 120.0 }
-    val displayItems = remember(rawItems, mode, query, hiddenCats, groupRotating, liveCutoffS) {
-        val q = query.trim().lowercase()
-        val base = rawItems.filter { m ->
+    val activeItems = remember(rawItems, storedById) {
+        rawItems.filter { m ->
             val stored = storedById[m.id]
-            if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) return@filter false
+            stored?.isOwnDevice != true && stored?.isAllowlisted != true
+        }
+    }
+    val displayItems = remember(activeItems, mode, query, hiddenCats, groupRotating, liveCutoffS) {
+        val q = query.trim().lowercase()
+        val base = activeItems.filter { m ->
             if (q.isNotEmpty()) {
                 val hay = "${m.label} ${m.id} ${m.vendor.orEmpty()} ${m.detail} ${m.category.title}".lowercase()
                 if (q !in hay) return@filter false
@@ -491,24 +495,26 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 MapMode.TRACK -> false
             }
         }
-        if (groupRotating && mode != MapMode.FLAGGED) MapAgg.collapseMapClutter(base) else base
+        if (groupRotating) MapAgg.collapseTrackerRotations(MapAgg.collapseMapClutter(base)) else base
     }
-    val countsByCat = remember(rawItems) { rawItems.groupingBy { it.category }.eachCount() }
-    val allTotal = remember(rawItems, query, hiddenCats, groupRotating, storedById) {
+    val countsByCat = remember(activeItems) { activeItems.groupingBy { it.category }.eachCount() }
+    val allTotal = remember(activeItems, query, hiddenCats, groupRotating) {
         val q = query.trim().lowercase()
-        val base = rawItems.filter { m ->
-            val stored = storedById[m.id]
-            if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) return@filter false
+        val base = activeItems.filter { m ->
             if (q.isNotEmpty()) {
                 val hay = "${m.label} ${m.id} ${m.vendor.orEmpty()} ${m.detail} ${m.category.title}".lowercase()
                 if (q !in hay) return@filter false
             }
             categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats
         }
-        if (groupRotating) MapAgg.collapseMapClutter(base).size else base.size
+        if (groupRotating) MapAgg.collapseTrackerRotations(MapAgg.collapseMapClutter(base)).size else base.size
     }
-    val flaggedTotal = remember(rawItems) { rawItems.count { categoryTier(it.category) != DeviceTier.HINT } }
-    val alertTotal = remember(rawItems) { rawItems.count { categoryTier(it.category) == DeviceTier.ALERT } }
+    val flaggedItems = remember(activeItems, groupRotating) {
+        val flagged = activeItems.filter { categoryTier(it.category) != DeviceTier.HINT }
+        if (groupRotating) MapAgg.collapseTrackerRotations(flagged) else flagged
+    }
+    val flaggedTotal = flaggedItems.size
+    val alertTotal = remember(flaggedItems) { flaggedItems.count { categoryTier(it.category) == DeviceTier.ALERT } }
 
     fun fitAll() {
         val mv = mapRef[0] ?: return
@@ -1153,6 +1159,8 @@ private fun MapCapturesDrawer(
                     }
                     items(list.take(25), key = { "mrow-" + MapAgg.key(it.layer, it.id) }) { m ->
                         val (badge, badgeCol) = placeBadgeOf(m.place)
+                        val addrCount = MapAgg.groupedAddressCount(m)
+                        val addrText = if (addrCount > 1) " · $addrCount MACs" else ""
                         Row(
                             Modifier.fillMaxWidth()
                                 .background(ConsolePanel, RoundedCornerShape(8.dp))
@@ -1162,7 +1170,7 @@ private fun MapCapturesDrawer(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(m.label, color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("$badge · seen ${m.n}×", color = badgeCol.copy(alpha = 0.85f), fontSize = 10.sp)
+                                Text("$badge$addrText · seen ${m.n}×", color = badgeCol.copy(alpha = 0.85f), fontSize = 10.sp)
                             }
                             Text("${m.bestRssi} dBm", color = ConsoleMuted, fontSize = 11.sp, fontFamily = HuntMono)
                         }

@@ -1502,13 +1502,17 @@ class RfWatchRepository(
         )
         contactsDirty = true
 
-        // Feed Hunt's 3,297-rule FingerprintDb ALERT matches into LawEncounterTracker & SurveillanceKitCorrelator!
+        // Feed Hunt's 3,359-rule FingerprintDb ALERT matches into LawEncounterTracker & SurveillanceKitCorrelator.
+        // Guard per-advert so FingerprintDb + RuleEngine matching the same device don't double-fire.
+        var lawHitHandled = false
+        var droneHitHandled = false
         if (!updated.isOwnDevice && !updated.isAllowlisted && huntAlertKind != null) {
             val hLabel = huntBle?.label ?: huntWifi?.label ?: liveLabel
             when (huntAlertKind) {
                 "police", "gunshot" -> {
                     val ruleId = if (hLabel.contains("axon", true) || hLabel.contains("taser", true)) "axon" else "hunt_police"
                     handleLawAction(lawTracker.onHit(id, hLabel, Threat.PRIORITY, rssi, ts), ruleId)
+                    lawHitHandled = true
                     observeKitFinding(
                         com.rfwatch.core.detect.Finding(
                             "ble-$huntAlertKind-$id",
@@ -1536,6 +1540,7 @@ class RfWatchRepository(
                 "drone_ble", "drone_wifi" -> {
                     onDrone(id, remoteId ?: com.rfwatch.core.id.RemoteIdInfo(description = listOfNotNull(hLabel, name).joinToString(" · ")),
                         rssi, ts, "${if (band == Band.WIFI) "Wi-Fi" else "Bluetooth"} DB signature: $hLabel", loud = false)
+                    droneHitHandled = true
                 }
             }
         }
@@ -1545,12 +1550,14 @@ class RfWatchRepository(
 
         // Drone / controller signature (maker OUI, default SSID, DJI SIG company): joins the
         // Remote ID drones in the Drones list and event log. Own / trusted gear is skipped.
-        hits.firstOrNull { it.category == com.rfwatch.core.rules.RuleCategory.DRONE }
-            ?.takeIf { !updated.isOwnDevice && !updated.isAllowlisted }
-            ?.let { hit ->
-                onDrone(id, com.rfwatch.core.id.RemoteIdInfo(description = listOfNotNull(hit.label, name).joinToString(" · ")),
-                    rssi, ts, "${if (band == Band.WIFI) "Wi-Fi" else "Bluetooth"} signature: ${hit.matchedOn}", loud = false)
-            }
+        if (!droneHitHandled) {
+            hits.firstOrNull { it.category == com.rfwatch.core.rules.RuleCategory.DRONE }
+                ?.takeIf { !updated.isOwnDevice && !updated.isAllowlisted }
+                ?.let { hit ->
+                    onDrone(id, com.rfwatch.core.id.RemoteIdInfo(description = listOfNotNull(hit.label, name).joinToString(" · ")),
+                        rssi, ts, "${if (band == Band.WIFI) "Wi-Fi" else "Bluetooth"} signature: ${hit.matchedOn}", loud = false)
+                }
+        }
 
         // Possible ambulance / fire equipment: gentle alert, once per device per cooldown.
         hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.EMERGENCY_SERVICES }
@@ -1558,7 +1565,7 @@ class RfWatchRepository(
             ?.let { hit -> onEmergencyHit(id, hit, rssi, ts, updated) }
 
         // Possible law-enforcement equipment: grouped into encounters with a live notification.
-        if (!updated.isOwnDevice && !updated.isAllowlisted) {
+        if (!lawHitHandled && !updated.isOwnDevice && !updated.isAllowlisted) {
             hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT }
                 .maxByOrNull { it.threat.ordinal }
                 ?.let { hit -> handleLawAction(lawTracker.onHit(id, hit.label, hit.threat, rssi, ts), hit.ruleId) }

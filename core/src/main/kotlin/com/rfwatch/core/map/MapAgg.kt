@@ -936,40 +936,94 @@ object MapAgg {
 
     /**
      * Collapses rotating-MAC generic everyday BLE clutter (e.g. hundreds of "Google / Android device" or "Apple iPhone"
-     * RPAs around one street/house) into one Earth-locked summary pin per `(category, label, cellM)` area.
+     * RPAs around one street/house) into one Earth-locked summary pin per `(category, label)` cluster using
+     * distance-based matching (no hard grid-seam splits; respects each pin's uncertainty radius up to 150 m).
      * Threats, Wi-Fi, cells, aircraft, public-MAC BLE, and specifically-named BLE devices always stay 1:1 untouched.
      */
     fun collapseMapClutter(items: List<MapItem>, cellM: Double = 75.0): List<MapItem> {
         if (items.size <= 1) return items
         val out = ArrayList<MapItem>(items.size)
-        val grouped = LinkedHashMap<String, MutableList<MapItem>>()
+        val byKey = LinkedHashMap<String, MutableList<MutableList<MapItem>>>()
         for (m in items) {
             if (!isGenericRotatingBle(m)) {
                 out += m
                 continue
             }
-            val lat = m.drawLat; val lon = m.drawLon
-            val kx = maxOf(1.0, M_PER_DEG * cos(Math.toRadians(lat)))
-            val gy = kotlin.math.floor(lat * M_PER_DEG / cellM).toLong()
-            val gx = kotlin.math.floor(lon * kx / cellM).toLong()
-            val k = "${m.category.name}|${m.label.lowercase()}|$gy|$gx"
-            grouped.getOrPut(k) { ArrayList(4) }.add(m)
-        }
-        for (g in grouped.values) {
-            if (g.size == 1) {
-                out += g[0]
-            } else {
-                val rep = g.maxWith(compareBy<MapItem> { it.bestRssi }.thenBy { it.n }.thenBy { it.lastT })
-                val note = "${g.size} rotating BLE addresses grouped here"
-                out += rep.copy(
-                    n = g.sumOf { it.n },
-                    firstT = g.minOf { it.firstT },
-                    lastT = g.maxOf { it.lastT },
-                    detail = if (rep.detail.isNotEmpty()) "$note\n${rep.detail}" else note,
-                )
+            val k = "${m.category.name}|${m.label.lowercase()}"
+            val clusters = byKey.getOrPut(k) { ArrayList() }
+            val match = clusters.firstOrNull { cluster ->
+                cluster.any { rep ->
+                    val maxDist = maxOf(cellM, minOf(maxOf(rep.place.radiusM, m.place.radiusM), 150.0))
+                    distanceBearing(rep.drawLat, rep.drawLon, m.drawLat, m.drawLon).first <= maxDist
+                }
             }
+            if (match != null) match += m else clusters += mutableListOf(m)
+        }
+        for (clusters in byKey.values) {
+            for (g in clusters) out += summarizeGroup(g)
         }
         return out
+    }
+
+    /**
+     * Groups sequential rotating-MAC sightings of the SAME nearby tracker (same label, non-public BLE address,
+     * close location, non-overlapping active lifetimes) into one row so a single rotating AirPods/Beats/tracker
+     * broadcasting 0xFCB2 overnight doesn't appear as 8 duplicates. Distinct trackers active at the same time
+     * (overlapping lifetimes) ALWAYS stay separate.
+     */
+    fun collapseTrackerRotations(
+        items: List<MapItem>,
+        radiusM: Double = 100.0,
+        overlapSlackS: Double = 90.0,
+    ): List<MapItem> {
+        if (items.size <= 1) return items
+        val out = ArrayList<MapItem>(items.size)
+        val byLabel = LinkedHashMap<String, MutableList<MapItem>>()
+        for (m in items) {
+            val isRotatingTracker = m.layer == Layer.BLE &&
+                m.category == com.rfwatch.core.detect.Category.TRACKERS &&
+                !com.rfwatch.core.id.Vendors.maybePublic(m.id)
+            if (!isRotatingTracker) {
+                out += m
+                continue
+            }
+            byLabel.getOrPut(m.label.lowercase().trim()) { ArrayList() }.add(m)
+        }
+        for (list in byLabel.values) {
+            val sorted = list.sortedWith(compareBy<MapItem> { it.firstT }.thenBy { it.lastT })
+            val chains = ArrayList<MutableList<MapItem>>()
+            for (m in sorted) {
+                val chain = chains.firstOrNull { c ->
+                    val tail = c.last()
+                    val sequential = m.firstT >= tail.lastT - overlapSlackS && m.firstT >= tail.firstT + overlapSlackS
+                    val maxDist = maxOf(radiusM, minOf(maxOf(tail.place.radiusM, m.place.radiusM), 150.0))
+                    val close = distanceBearing(tail.drawLat, tail.drawLon, m.drawLat, m.drawLon).first <= maxDist
+                    sequential && close
+                }
+                if (chain != null) chain += m else chains += mutableListOf(m)
+            }
+            for (g in chains) out += summarizeGroup(g)
+        }
+        return out
+    }
+
+    private fun summarizeGroup(g: List<MapItem>): MapItem {
+        if (g.size == 1) return g[0]
+        val rep = g.maxWith(compareBy<MapItem> { it.bestRssi }.thenBy { it.n }.thenBy { it.lastT })
+        val note = "${g.size} rotating BLE addresses grouped here"
+        return rep.copy(
+            n = g.sumOf { it.n },
+            firstT = g.minOf { it.firstT },
+            lastT = g.maxOf { it.lastT },
+            detail = if (rep.detail.isNotEmpty()) "$note\n${rep.detail}" else note,
+        )
+    }
+
+    /** Returns the grouped rotating-address count encoded by [summarizeGroup], or 1 when ungrouped. */
+    fun groupedAddressCount(m: MapItem): Int {
+        val firstLine = m.detail.lineSequence().firstOrNull() ?: return 1
+        val idx = firstLine.indexOf(" rotating BLE addresses grouped here")
+        return if (idx > 0) firstLine.substring(0, idx).toIntOrNull() ?: 1 else 1
     }
 
     /** One row of the saved-items list: a device, or every address of one anonymous kind of device. */
