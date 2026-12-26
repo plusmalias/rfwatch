@@ -19,14 +19,11 @@
       "nameSubstrings": [
         "taser",
         "x26p",
-        "x2 ",
         "taser 7",
-        "taser 10",
-        "t7 ",
-        "t10 "
+        "taser 10"
       ],
       "ssidPatterns": [
-        "taser"
+        "^taser"
       ],
       "note": "Bluetooth SIG company 0x034D and member UUIDs 0xFE6B / 0xFE6C are registered to TASER International (now Axon). TASER 7 / TASER 10 use Bluetooth LE to sync with Axon Evidence and with Signal Sidearm; they are most likely to advertise when docked/syncing or when drawn — a holstered idle TASER may be silent."
     },
@@ -44,16 +41,19 @@
         64641
       ],
       "ssidPatterns": [
-        "axon"
+        "^axon[ _-]?(body|fleet|signal|dock|cam|flex)"
       ],
       "nameSubstrings": [
-        "axon",
+        "axon body",
+        "axon fleet",
+        "axon dock",
+        "axon cam",
+        "axon-body",
+        "axon-dock",
+        "axon-fleet",
         "signal sidearm",
         "signal vehicle",
-        "body 3",
-        "body 4",
-        "axon flex",
-        "fleet 3"
+        "axon flex"
       ],
       "note": "OUI 00:25:DF (Axon Enterprise) and Axon member UUID 0xFC81 (also accepted in the company-ID field as seen live). Body 3/4, Flex, Fleet in-car video and Signal Sidearm/Vehicle triggers. TASER weapons are a separate rule."
     },
@@ -69,7 +69,11 @@
         "4re",
         "vista wifi"
       ],
-      "note": "OUI 00:1D:96 is WatchGuard Video (police in-car and body cameras, now Motorola Solutions). Not WatchGuard Technologies (firewalls, 00:01:21 / 00:90:7F), which is deliberately excluded."
+      "note": "OUI 00:1D:96 is WatchGuard Video (police in-car and body cameras, now Motorola Solutions). Not WatchGuard Technologies (firewalls, 00:01:21 / 00:90:7F), which is deliberately excluded.",
+      "ssidPatterns": [
+        "^(4re|watchguard[ _-]?(4re|vista|v300|video))",
+        "vista wifi"
+      ]
     },
     {
       "id": "digital_ally",
@@ -95,7 +99,8 @@
       "nameSubstrings": [
         "bodyworn",
         "rocketiot",
-        "avail"
+        "avail 360",
+        "avail360"
       ],
       "note": "OUIs 00:09:BC, 00:16:ED (Utility, Inc) — BodyWorn cameras and in-vehicle video/routers for police."
     },
@@ -174,7 +179,6 @@
       "threat": "PRIORITY",
       "ouiPrefixes": [
         "0000a5",
-        "000ab1",
         "00173d",
         "002031",
         "0020b3",
@@ -268,10 +272,19 @@
         "6c1811"
       ],
       "nameSubstrings": [
-        "decatur",
+        "decatur genesis",
+        "decatur electronics",
         "genesis ii",
-        "stalker",
-        "kustom",
+        "stalker radar",
+        "stalker dsr",
+        "stalker ii",
+        "stalker dual",
+        "stalker lidar",
+        "stalker xlr",
+        "kustom signals",
+        "kustom eagle",
+        "kustom raptor",
+        "kustom talon",
         "prolaser",
         "laser technology",
         "lti 20",
@@ -308,7 +321,8 @@
         "whelen",
         "cencom",
         "federal signal",
-        "pathfinder",
+        "pathfinder siren",
+        "federal pathfinder",
         "code 3",
         "code3",
         "soundoff",
@@ -338,14 +352,12 @@
       "threat": "NOTABLE",
       "ouiPrefixes": [
         "00044c",
-        "000d7b",
         "001829",
         "00229f",
         "0024ae",
         "00307e",
         "00e06a",
-        "48e3c3",
-        "6ca401"
+        "48e3c3"
       ],
       "companyIds": [
         904
@@ -357,7 +369,8 @@
         "sensys",
         "gatso",
         "acusensus",
-        "heads up",
+        "acusensus heads",
+        "heads-up camera",
         "kapsch",
         "idemia",
         "mesta",

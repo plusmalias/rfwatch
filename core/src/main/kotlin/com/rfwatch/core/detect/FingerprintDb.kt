@@ -11,8 +11,14 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
 
     enum class Grade { ALERT, NOTICE, SUPPORT, INFO }
 
+    /**
+     * [region]: where the rule is distinctive — "GLOBAL", an ISO country ("AU", "GB", "US", …) or "EU". Name / Wi-Fi
+     * rules tagged with a country only ALERT while the phone is in that country ([inRegion]); elsewhere (or while the
+     * country is unknown) they are capped to NOTICE: shown, never flashed. Register rules (SIG / IEEE IDs) identify the
+     * maker anywhere and are never capped.
+     */
     data class Fp(val type: String, val value: String, val category: String, val label: String,
-                  val grade: Grade, val source: String, val note: String)
+                  val grade: Grade, val source: String, val note: String, val region: String = "GLOBAL")
 
     data class Match(val fp: Fp, val evidence: String)
 
@@ -62,7 +68,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
         val out = ArrayList<Match>()
         collectBle(mac, publicAddress, companyIds, services16, name, services128, out)
         overlay?.invoke()?.collectBle(mac, publicAddress, companyIds, services16, name, services128, out)
-        return out.sortedBy { it.fp.grade.ordinal }
+        return regionCapped(out).sortedBy { it.fp.grade.ordinal }
     }
 
     private fun collectBle(
@@ -91,7 +97,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
         val out = ArrayList<Match>()
         collectWifi(bssid, ssid, out)
         overlay?.invoke()?.collectWifi(bssid, ssid, out)
-        return out.sortedBy { it.fp.grade.ordinal }
+        return regionCapped(out).sortedBy { it.fp.grade.ordinal }
     }
 
     private fun collectWifi(bssid: String?, ssid: String?, out: MutableList<Match>) {
@@ -102,14 +108,39 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
     /** Strongest non-identity match (ALERT > NOTICE > SUPPORT), or null. */
     fun best(matches: List<Match>): Match? = matches.firstOrNull { it.fp.category != "identity" }
 
+    private fun regionCapped(out: List<Match>): List<Match> = out.map { m ->
+        val f = m.fp
+        if (f.grade == Grade.ALERT && f.type in NAME_TYPES && !inRegion(f.region, country?.invoke())) {
+            m.copy(fp = f.copy(grade = Grade.NOTICE), evidence = m.evidence + " (${f.region} rule, outside ${f.region})")
+        } else m
+    }
+
     companion object {
         @Volatile private var userOverlay: FingerprintDb? = null
+
+        private val NAME_TYPES = setOf("ble_name", "wifi_ssid")
+        /** EU / EEA countries for rules tagged "EU". */
+        val EU = setOf("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT",
+            "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "NO", "IS", "LI", "CH")
+
+        /**
+         * Current ISO country of the phone (serving network, else SIM, else locale), set by the app. Null = unknown:
+         * country-tagged name rules then stay at NOTICE.
+         */
+        @Volatile var country: (() -> String?)? = null
+
+        fun inRegion(region: String, country: String?): Boolean {
+            if (region.isEmpty() || region == "GLOBAL") return true
+            val c = country?.uppercase()?.takeIf { it.length == 2 } ?: return false
+            val cc = if (c == "UK") "GB" else c
+            return region == cc || (region == "EU" && cc in EU)
+        }
 
         fun parse(text: String): FingerprintDb {
             val rows = text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
                 val f = line.split('\t')
                 if (f.size < 5) null else runCatching {
-                    Fp(f[0], f[1], f[2], f[3], Grade.valueOf(f[4]), f.getOrElse(5) { "" }, f.getOrElse(6) { "" })
+                    Fp(f[0], f[1], f[2], f[3], Grade.valueOf(f[4]), f.getOrElse(5) { "" }, f.getOrElse(6) { "" }, f.getOrElse(7) { "" }.ifBlank { "GLOBAL" })
                 }.getOrNull()
             }.toList()
             return FingerprintDb(rows)
@@ -132,7 +163,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
                 ?: error("hunt/fingerprints.tsv missing — run tools/fingerprints/build_db.py")
             val rows = s.bufferedReader().readText().lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
                 val f = line.split('\t')
-                if (f.size < 5) null else Fp(f[0], f[1], f[2], f[3], Grade.valueOf(f[4]), f.getOrElse(5) { "" }, f.getOrElse(6) { "" })
+                if (f.size < 5) null else Fp(f[0], f[1], f[2], f[3], Grade.valueOf(f[4]), f.getOrElse(5) { "" }, f.getOrElse(6) { "" }, f.getOrElse(7) { "" }.ifBlank { "GLOBAL" })
             }.toList()
             FingerprintDb(rows) { userOverlay }
         }

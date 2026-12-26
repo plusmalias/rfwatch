@@ -372,7 +372,7 @@ object AdvDecoder {
             0x04CA -> " — Steiner-Optik tactical scope / laser optic"
             0x0308 -> " — SureFire tactical weapon light / switch"
             0x0761 -> " — MantisX rail-mounted firearm sensor"
-            0x0B47 -> " — Gentex / Ops-Core tactical helmet comms"
+            0x0B47 -> " — Gentex device (HomeLink car mirror or Ops-Core helmet comms — same register name)"
             0x0ACF -> " — CACI Technologies military / intel RF gear"
             0x0D46 -> " — Thales military simulation & training gear"
             0x0BC1 -> " — Miele smart home appliance"

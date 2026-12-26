@@ -1,11 +1,14 @@
 package com.rfwatch.app
 
 import android.app.Application
+import android.telephony.TelephonyManager
 import com.rfwatch.app.di.AppContainer
+import com.rfwatch.core.detect.FingerprintDb
 import com.rfwatch.core.id.VendorDb
 import com.rfwatch.core.id.Vendors
 import org.osmdroid.config.Configuration
 import java.io.File
+import java.util.Locale
 
 /** Application entry point; owns the single [AppContainer] (manual dependency graph). */
 class RfWatchApp : Application() {
@@ -15,6 +18,15 @@ class RfWatchApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Configure region-aware fingerprint gating (serving network -> SIM -> locale; zero extra permissions).
+        FingerprintDb.country = {
+            val tm = getSystemService(TELEPHONY_SERVICE) as? TelephonyManager
+            listOfNotNull(
+                runCatching { tm?.networkCountryIso }.getOrNull(),
+                runCatching { tm?.simCountryIso }.getOrNull(),
+                Locale.getDefault().country,
+            ).firstOrNull { it.length == 2 }?.uppercase(Locale.US)
+        }
         // Configure osmdroid cleanly (offline flavor never uses network; mapsOnline sets identifying User-Agent).
         runCatching {
             val cfg = Configuration.getInstance()

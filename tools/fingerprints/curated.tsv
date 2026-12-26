@@ -27,7 +27,8 @@ ble_svc16	0xFE6B	police	Axon (TASER) device	ALERT	SIG,SQ	member UUID registered 
 ble_svc16	0xFE6C	police	Axon (TASER) device	ALERT	SIG,SQ	member UUID registered to TASER International
 mac_vendor	^Axon Enterprise, Inc\.$	police	Axon equipment	ALERT	IEEE
 mac_oui	00:25:DF	police	Axon (TASER) equipment	ALERT	IEEE,HUNT	TASER International block
-ble_name	^(axon(?![ _-]?dock)|taser)([ _-]|$)	police	Axon / TASER device	ALERT	FYA,SQ
+ble_name	^axon(?![ _-]?(dock|[0-9]|m([ _-]|$)))([ _-]|$)	police	Axon / TASER device	ALERT	FYA,SQ	AUDIT 2026-12-17: ZTE phones are named "Axon 40 Ultra" / "Axon 30 5G" / "Axon M" -> a digit or M after Axon is a phone
+ble_name	^taser([ _-]|$)	police	Axon / TASER device	ALERT	FYA,SQ
 ble_name	^(axon[ _-]?)?(body|flex)[ _-]?[234]([ _-]|$)	police	Axon body camera	ALERT	FYA	requires a model digit (Body 2/3/4, Flex 2)
 ble_name	^ab[234][ _-]	police	Axon body camera	ALERT	FYA,SQ
 wifi_ssid	^ab[234]-	police	Axon body camera Wi-Fi	ALERT	SQ
@@ -123,7 +124,7 @@ mac_vendor	^Klas Ltd$	military	Klas Voyager deployable tactical comms	ALERT	IEEE
 mac_vendor	^PacStar Corp\.$	military	PacStar tactical battlefield network	ALERT	IEEE,HUNT
 mac_vendor	^Reutech Radar Systems	military	Reutech military / perimeter radar	ALERT	IEEE,HUNT
 mac_vendor	^INVISIO Communications$	military	INVISIO military / SOF tactical comms headset	ALERT	IEEE,HUNT
-ble_cid	0x0B47	military	Gentex / Ops-Core tactical helmet comms	ALERT	SIG,HUNT
+ble_cid	0x0B47	identity	Gentex device (HomeLink car mirror or Ops-Core helmet comms — same register name)	INFO	SIG,HUNT	AUDIT 2026-12-17: SIG name "Gentex Corporation" is shared by the Zeeland MI auto-mirror maker (Bluetooth HomeLink mirrors, ~110M HomeLink units) and the Simpson PA Ops-Core helmet maker; register cannot tell them apart and the car mirror is far more common -> identity, never alert (was ALERT military)
 mac_vendor	^Gentex Corporation/Electro-Acoustic Products$	military	Gentex / Ops-Core tactical helmet comms	ALERT	IEEE,HUNT
 mac_vendor	^Peltor Ab$	public_safety	Peltor ComTac tactical headset	NOTICE	IEEE,HUNT
 mac_vendor	^Us Army Electronic$	military	US Army Electronics military gear	ALERT	IEEE,HUNT
@@ -187,16 +188,16 @@ mac_vendor	^Stryker Corporation$	ambulance	Stryker ambulance / medical equipment
 mac_vendor	^Physio-Control	ambulance	Physio-Control LIFEPAK defibrillator	ALERT	IEEE
 ble_svc16	0xFE22	ambulance	ZOLL defibrillator / patient monitor	ALERT	SIG	X Series / AED (also clinics)
 ble_svc16	0xFE23	ambulance	ZOLL defibrillator / patient monitor	ALERT	SIG
-mac_vendor	^ZOLL Lifecor Corporation$	ambulance	ZOLL cardiac / EMS equipment	ALERT	IEEE,HUNT
-ble_cid	0x01CA	ambulance	Laerdal Medical EMS equipment	ALERT	SIG,HUNT	ambulance / paramedic training & resuscitation
-ble_svc16	0xFCD0	ambulance	Laerdal Medical EMS equipment	ALERT	SIG,HUNT
-mac_vendor	^Laerdal Medical$	ambulance	Laerdal Medical EMS equipment	ALERT	IEEE,HUNT
+mac_vendor	^ZOLL Lifecor Corporation$	identity	ZOLL LifeVest wearable defibrillator (worn by heart patients)	INFO	IEEE,HUNT	AUDIT 2026-12-17: ZOLL Lifecor makes the LifeVest, a patient-worn medical device, not ambulance gear
+ble_cid	0x01CA	ambulance	Laerdal EMS gear or CPR-training manikin	NOTICE	SIG,HUNT	ambulance / paramedic training & resuscitation; AUDIT 2026-12-17: most Laerdal BLE is QCPR training manikins -> NOTICE
+ble_svc16	0xFCD0	ambulance	Laerdal EMS gear or CPR-training manikin	NOTICE	SIG,HUNT	AUDIT 2026-12-17: most Laerdal BLE is QCPR training manikins -> NOTICE
+mac_vendor	^Laerdal Medical$	ambulance	Laerdal EMS gear or CPR-training manikin	NOTICE	IEEE,HUNT	AUDIT 2026-12-17: most Laerdal BLE is QCPR training manikins -> NOTICE
 ble_cid	0x01A4	fire_rescue	MSA firefighter SCBA / gas detector	ALERT	SIG	G1 SCBA, LUNAR, ALTAIR
 mac_vendor	^MSA Auer$	fire_rescue	MSA firefighter SCBA / gas detector	ALERT	IEEE,HUNT
 mac_vendor	^MSA Innovation$	fire_rescue	MSA firefighter SCBA / gas detector	ALERT	IEEE,HUNT
 ble_cid	0x04BC	fire_rescue	Dräger firefighter SCBA / gas detector	ALERT	SIG	PSS SCBA, X-am (also hospital gear)
 ble_svc16	0xFCDA	fire_rescue	Dräger SCBA / gas detector	ALERT	SIG
-mac_vendor	^Draeger	fire_rescue	Dräger equipment	ALERT	IEEE
+mac_vendor	^Draeger Medical	ambulance	Dräger Medical ventilator / patient monitor (hospital or ambulance)	NOTICE	IEEE	AUDIT 2026-12-17: IEEE "Draeger Medical" blocks are hospital/ICU gear, not fire-ground SCBA
 mac_vendor	^Drägerwerk AG & Co\. KG aA$	fire_rescue	Dräger equipment	ALERT	IEEE,HUNT
 ble_cid	0x0AE9	public_safety	FLIR thermal imaging camera	NOTICE	SIG	firefighting K-series & trades
 mac_vendor	^FLIR	public_safety	FLIR thermal imaging camera	NOTICE	IEEE
@@ -216,7 +217,7 @@ mac_vendor	^TrellisWare Technologies, Inc\.$	two_way_radio	TrellisWare military 
 mac_vendor	^Vertex Standard LMR, Inc\.$	two_way_radio	Vertex Standard LMR two-way radio	NOTICE	IEEE,HUNT
 ble_name	^(l3harris|xg[ _-]?[0-9]{2,}|xl[ _-]?200|xl[ _-]?185)	two_way_radio	L3Harris radio	NOTICE	FYA,HUNT
 ble_name	^(simoco|sepura|hytera|codan|barrett)([ _-]|$)	two_way_radio	Professional two-way radio	NOTICE	HUNT
-ble_name	^(gme[ _-]|xrs-)	two_way_radio	GME XRS Connect UHF CB radio	NOTICE	HUNT	AU Bluetooth UHF CB
+ble_name	^(gme[ _-]|xrs-)	two_way_radio	GME XRS Connect UHF CB radio	NOTICE	HUNT	AU Bluetooth UHF CB	AU
 ble_svc128	6ba1b218-15a8-461f-9fa8-5dcae273eafd	two_way_radio	Meshtastic LoRa mesh radio	NOTICE	FW	off-grid LoRa mesh transceiver
 ble_svc128	1276aaee-df5e-11e6-bf01-fe55135034f3	two_way_radio	goTenna mesh radio	NOTICE	FW
 ble_svc128	f0abaaee-ebfa-f96f-28da-076c35a521db	two_way_radio	goTenna mesh radio	NOTICE	FW
@@ -243,8 +244,8 @@ ble_name	^(prolaser|truspeed|genesis[ _-]?ii)	police	Police speed radar / lidar	
 mac_vendor	^Redflex	alpr_camera	Redflex traffic-enforcement camera	ALERT	IEEE,HUNT	AU speed / red-light / ANPR camera
 mac_vendor	^Gatsometer$	alpr_camera	Sensys Gatso speed / ALPR camera	ALERT	IEEE,HUNT	AU & global speed / red-light / ANPR camera
 mac_vendor	^Sensys Traffic AB$	alpr_camera	Sensys Gatso speed / ALPR camera	ALERT	IEEE,HUNT	AU & global speed / red-light / ANPR camera
-ble_name	^acusensus	alpr_camera	Acusensus AI enforcement camera	ALERT	HUNT	AU mobile-phone / seatbelt / speed / ANPR trailer
-wifi_ssid	^acusensus	alpr_camera	Acusensus AI enforcement camera Wi-Fi	ALERT	HUNT	AU mobile-phone / seatbelt / speed / ANPR trailer
+ble_name	^acusensus	alpr_camera	Acusensus AI enforcement camera	ALERT	HUNT	AU mobile-phone / seatbelt / speed / ANPR trailer	AU
+wifi_ssid	^acusensus	alpr_camera	Acusensus AI enforcement camera Wi-Fi	ALERT	HUNT	AU mobile-phone / seatbelt / speed / ANPR trailer	AU
 wifi_ssid	^(redflex|gatso|sensys[ _-]?gatso)	alpr_camera	Road-enforcement camera Wi-Fi	ALERT	HUNT	AU speed / red-light / ANPR camera
 mac_vendor	^Jenoptik	alpr_camera	Jenoptik traffic-enforcement camera	NOTICE	IEEE,HUNT
 mac_vendor	^Kapsch	alpr_camera	Kapsch TrafficCom camera / tolling	NOTICE	IEEE,HUNT
@@ -335,8 +336,8 @@ ble_cid	0x09C8	alpr_camera	XUNTONG BLE radio (used in Flock gear)	SUPPORT	FY,SIG
 ble_name	^(falcon|sparrow|condor)[ _-]	alpr_camera	Flock ALPR model name	SUPPORT	FYA	common words
 wifi_ssid	^(alpr|lpr[ _-]?cam)	alpr_camera	License-plate reader Wi-Fi	NOTICE	FYA
 wifi_ssid	^(autovu|genetec)	alpr_camera	Genetec AutoVu ALPR	NOTICE	FYA
-mac_vendor	^GENETEC	alpr_camera	Genetec AutoVu ALPR	ALERT	IEEE,FW
-mac_vendor	^Elsag	alpr_camera	Elsag / Leonardo ALPR	ALERT	IEEE,HUNT
+mac_vendor	^Genetec Inc\.$	alpr_camera	Genetec AutoVu ALPR	ALERT	IEEE,FW	AUDIT 2026-12-17: was ^GENETEC, which also hit "GENETEC Corporation" (Japanese embedded-software firm, not Genetec Inc.)
+mac_vendor	^Elsag Datamat spa$	alpr_camera	Elsag / Leonardo ALPR	NOTICE	IEEE,HUNT	AUDIT 2026-12-17: was ^Elsag (also hit "Elsag Bailey Process", industrial automation); Elsag Datamat is a broad IT/defence firm -> NOTICE
 mac_vendor	^Neology$	alpr_camera	Neology ALPR / tolling	ALERT	IEEE,HUNT
 mac_vendor	^Tattile SRL$	alpr_camera	Tattile ALPR camera	ALERT	IEEE,FW
 mac_vendor	^Miovision Technologies Incorporated$	alpr_camera	Miovision traffic / ALPR camera	ALERT	IEEE,HUNT
@@ -616,8 +617,8 @@ ble_name	^flipper[ _-]	hacking_tool	Flipper Zero	NOTICE	FYA
 ble_name	^(marauder|esp32[ _-]?marauder|ghostesp|brucenet|bruce-|m5porkchop|m5nemo|evilcardputer|cardputer|pwnagotchi|chameleonultra|chameleonlite|proxmark|pm3_rdv|hackrf|portapack|ubertooth|deauther|wardriver)	hacking_tool	Wireless / RFID security tool	NOTICE	FW,HUNT
 wifi_ssid	^pineapple[ _-]	hacking_tool	Wi-Fi Pineapple (rogue access point tool)	NOTICE	FYA,SQ
 wifi_ssid	^(pwned|brucenet|ghostnet|marauderap|esp32marauder|m5porkchop|m5nemo|pwnagotchi|o\.?mg|deauther|evilportal|hak5|bashbunny|sharkjack|lanturtle|wardriver)	hacking_tool	Wireless security / attack-lab AP	NOTICE	SQ,FW,HUNT
-mac_vendor	^CelleBrite	forensics	Cellebrite phone-forensics device	NOTICE	IEEE
-ble_name	^(cellebrite|ufed|graykey|grayshift|msab|xry|magnet[ _-]?axiom|oxygen[ _-]?forensic)	forensics	Phone-forensics device	NOTICE	FYA,HUNT
+mac_vendor	^CelleBrite	forensics	Cellebrite device (phone-forensics kit — or an older phone-shop transfer machine)	NOTICE	IEEE	IEEE block registered as "CelleBrite Mobile Synchronization" (its carrier-store phone-transfer era): NOTICE only
+ble_name	^(cellebrite|ufed|graykey|grayshift|msab|xry|magnet[ _-]?axiom|oxygen[ _-]?forensic)(?![a-z])(?!.*kiosk)	forensics	Phone-forensics device	NOTICE	FYA,HUNT
 # ----------------------------------------------------------------- skimmers (classic-BT / bare UART module names & OUIs; RFWatch SkimmerScorer / Bluetana USENIX 2019; context only)
 ble_name	^(hc-0[3-8]\b|linvor|rn42|rnbt-[0-9a-f]{4}|bt0[4-6](-a)?|mlt-bt05|jdy-(08|10|18|23|3[0-4])|hmsoft|hm-1[01]|cc41-a|cc2541|spp-ca|ble-spp|bolutek|zs-040|at-09|fsc-bt[0-9a-z]*|dsd[ _-]?tech)$	skimmer	Bare Bluetooth serial module (card-skimmer favourite)	SUPPORT	SQ,FW,RFW,HUNT	also hobby electronics
 ble_cid	0x0A2D	skimmer	Feasycom Bluetooth serial module (skimmer / implant class)	SUPPORT	SIG,HUNT	also hobby/industrial UART
@@ -1219,13 +1220,13 @@ mac_vendor	^Hisense Home Appliances Group	identity	Hisense smart TV / fridge / a
 mac_vendor	^Tempo Australia Pty Ltd$	identity	Tempo AU (Aldi Bauhn / Stirling) appliance	INFO	IEEE,HUNT
 mac_vendor	^TEAC Australia Pty Ltd\.$	identity	TEAC Australia TV / audio	INFO	IEEE,HUNT
 # --- QLD / Australian Police & Roadside Enforcement (passive receive-only) ---
-ble_name	^(alcolizer|le5[ _-]?[0-9a-z])	police	Alcolizer LE5 police breathalyser	ALERT	HUNT	AU police BLE roadside breathalyser
+ble_name	^(alcolizer|le5[ _-]?[0-9a-z])	police	Alcolizer LE5 police breathalyser	ALERT	HUNT	AU police BLE roadside breathalyser	AU
 ble_name	^(kustom[ _-]?sig|stalker[ _-]?radar|prolaser)	police	Kustom / Stalker police traffic radar	ALERT	HUNT	Police speed radar / lidar BLE link
 ble_name	^(poliscan|vitronic)	alpr_camera	Vitronic Poliscan speed / ANPR camera	ALERT	HUNT	AU roadside laser speed & ANPR enforcement trailer
 wifi_ssid	^(poliscan|vitronic)	alpr_camera	Vitronic Poliscan enforcement camera Wi-Fi	ALERT	HUNT
 ble_name	^(sensys[ _-]?gatso|gatso[ _-])	alpr_camera	Sensys Gatso traffic enforcement camera	ALERT	HUNT
 ble_name	^(redflex|verra[ _-]?mob)	alpr_camera	Redflex / Verra Mobility enforcement camera	ALERT	HUNT
-ble_name	^hazard[ _-]sys	emergency_vehicle	Hazard Systems AU lightbar / siren	ALERT	HUNT	Australian emergency vehicle lighting controller
+ble_name	^hazard[ _-]sys	emergency_vehicle	Hazard Systems AU lightbar / siren	ALERT	HUNT	Australian emergency vehicle lighting controller	AU
 # --- Expanded Bluetooth Fingerprinting DB (SIG-validated everyday identity across all categories) ---
 # Phones & tablets
 ble_cid	0x0CCB	identity	Nothing phone / Ear audio	INFO	SIG,HUNT
@@ -1848,8 +1849,8 @@ wifi_ssid	^rosenbauer	fire_rescue	Rosenbauer fire truck EMEREC Wi-Fi	ALERT	HUNT
 ble_name	^bullard[ _-]?(txs|qxt|nxt|t[34]|ec|eclipse)	fire_rescue	Bullard firefighting thermal camera	ALERT	HUNT
 ble_name	^flir[ _-]?k[0-9]{2}	fire_rescue	FLIR K-series firefighting thermal camera	ALERT	HUNT
 ble_name	^(holmatro|pentheon|lukas[ _-]?e3|edraulic)	fire_rescue	Fire & rescue hydraulic extrication tool	ALERT	HUNT
-ble_name	^(qfd|qfes|rfsq)[ _-]	fire_rescue	Queensland Fire Department equipment	ALERT	HUNT
-wifi_ssid	^(qfd|qfes|rfsq)[ _-]	fire_rescue	Queensland Fire Department vehicle Wi-Fi	ALERT	HUNT
+ble_name	^(qfd|qfes|rfsq)[ _-]	fire_rescue	Queensland Fire Department equipment	ALERT	HUNT		AU
+wifi_ssid	^(qfd|qfes|rfsq)[ _-]	fire_rescue	Queensland Fire Department vehicle Wi-Fi	ALERT	HUNT		AU
 mac_vendor	^Firepro Wireless$	fire_rescue	Firepro fire-ground wireless gear	NOTICE	IEEE,HUNT
 mac_vendor	^Weinmann Geräte	ambulance	Weinmann MEDUMAT / MEDUCORE ambulance EMS	ALERT	IEEE,HUNT
 ble_name	^(zoll[ _-]?(x|propaq|aed|autopulse|emv|r[ _-]?series)|xseries[ _-]?[0-9])	ambulance	ZOLL X Series / EMS defibrillator	ALERT	HUNT
@@ -1859,8 +1860,10 @@ wifi_ssid	^(lifepak[ _-]?|power-?pro[ _-]?|stryker[ _-]?ems)	ambulance	Stryker a
 ble_name	^(corpuls[ _-]?(1|3|aed|cpr|mission)|gs[ _-]?elektro)	ambulance	Corpuls ambulance monitor / defibrillator	ALERT	HUNT
 wifi_ssid	^corpuls	ambulance	Corpuls ambulance monitor Wi-Fi	ALERT	HUNT
 ble_name	^(weinmann[ _-]?|medumat|meducore|hamilton[ _-]?t1|ferno[ _-]?(inx|power))	ambulance	Ambulance ventilator / powered stretcher	ALERT	HUNT
-ble_name	^(qas[ _-]|ambulance[ _-]?[0-9]|ambo[ _-]?[0-9]|paramedic[ _-])	ambulance	Queensland Ambulance Service equipment	ALERT	HUNT
-wifi_ssid	^(qas[ _-]|ambulance[ _-]?[0-9]|ambo[ _-]?[0-9])	ambulance	Queensland Ambulance Service vehicle Wi-Fi	ALERT	HUNT
+ble_name	^(qas[ _-]|ambo[ _-]?[0-9])	ambulance	Queensland Ambulance Service equipment	ALERT	HUNT		AU
+ble_name	^(ambulance[ _-]?[0-9]|paramedic[ _-])	ambulance	Ambulance / paramedic equipment	ALERT	HUNT	generic English ambulance unit names (split from the QAS rule, same grade)
+wifi_ssid	^(qas[ _-]|ambo[ _-]?[0-9])	ambulance	Queensland Ambulance Service vehicle Wi-Fi	ALERT	HUNT		AU
+wifi_ssid	^ambulance[ _-]?[0-9]	ambulance	Ambulance vehicle Wi-Fi	ALERT	HUNT	generic English ambulance unit names (split from the QAS rule, same grade)
 ble_cid	0x08F9	identity	Spacelabs patient monitor	INFO	SIG,HUNT
 ble_cid	0x08FC	identity	Hill-Rom / Welch Allyn clinical monitor	INFO	SIG,HUNT
 ble_cid	0x02FB	identity	Clarius handheld ultrasound	INFO	SIG,HUNT
@@ -1874,8 +1877,8 @@ mac_vendor	^Nihon Kohden America$	identity	Nihon Kohden patient monitor	INFO	IEE
 mac_vendor	^Mindray	identity	Mindray clinical patient monitor	INFO	IEEE,HUNT
 mac_vendor	^Philips Medical Systems	identity	Philips Medical cardiac monitor	INFO	IEEE,HUNT
 mac_vendor	^GE Healthcare$	identity	GE Healthcare clinical monitor	INFO	IEEE,HUNT
-ble_name	^(qps[ _-]|polair[ _-]|pollink|qlite[ _-])	police	Queensland Police Service equipment	ALERT	HUNT
-wifi_ssid	^(qps[ _-]|polair[ _-]|pollink|qlite[ _-])	police	Queensland Police Service Wi-Fi	ALERT	HUNT
+ble_name	^(qps[ _-]|polair[ _-]|pollink|qlite[ _-])	police	Queensland Police Service equipment	ALERT	HUNT		AU
+wifi_ssid	^(qps[ _-]|polair[ _-]|pollink|qlite[ _-])	police	Queensland Police Service Wi-Fi	ALERT	HUNT		AU
 ble_name	^(axon[ _-]?(air|interview|auto-?tagger))	police	Axon police system	ALERT	HUNT
 ble_name	^(kustom[ _-]?(raptor|golden|prolaser|falcon)|stalker[ _-]?(dsr|patrol|lidar|dual|radar)|decatur[ _-]?genesis|mph[ _-]?(bee|python|enforcer))	police	Police speed radar / lidar	ALERT	HUNT
 ble_name	^(alcolizer[ _-]?(le[45]|hh[34]|centurion)|draeger[ _-]?alcotest|alcotest[ _-]?[579]|intoximeter|lifeloc[ _-]?fc)	police	Police roadside breathalyser	ALERT	HUNT
@@ -1892,7 +1895,7 @@ wifi_ssid	^(addinsight|bliptrack|blip[ _-]?sensor|tmr[ _-]?wts)	surveillance_hub
 ble_name	^(wcctv[ _-]|bauwatch|skywatch[ _-]?tower|solar[ _-]?cctv[ _-]?tower)	surveillance_hub	Mobile surveillance tower	ALERT	HUNT
 wifi_ssid	^(wcctv[ _-]|bauwatch|skywatch[ _-]?tower|solar[ _-]?cctv[ _-]?tower)	surveillance_hub	Mobile surveillance tower Wi-Fi	ALERT	HUNT
 mac_vendor	^Genetec Inc\.$	surveillance_hub	Genetec Security Center / AutoVu hub	ALERT	IEEE,HUNT
-mac_vendor	^CelleBrite Mobile Synchronization$	surveillance_hub	Cellebrite station forensics terminal	ALERT	IEEE,HUNT
+mac_vendor	^CelleBrite Mobile Synchronization$	surveillance_hub	Cellebrite station forensics terminal	NOTICE	IEEE,HUNT
 mac_vendor	^Inner Range Pty\. Ltd\.$	surveillance_hub	Inner Range Integriti high-security access hub	NOTICE	IEEE,HUNT	Australian Class 5 station & government security
 mac_vendor	^Gallagher Group Limited$	surveillance_hub	Gallagher security / access controller	NOTICE	IEEE,HUNT	AU/NZ police & gov security (also smart fencing)
 mac_vendor	^S2 Security Corporation$	surveillance_hub	LenelS2 enterprise access control hub	NOTICE	IEEE,HUNT
@@ -1979,3 +1982,79 @@ mac_vendor	^Daktronics, Inc\.$	identity	Daktronics highway VMS / electronic sign
 mac_vendor	^Econolite Control Products, Inc\.$	identity	Econolite traffic-signal controller	INFO	IEEE,HUNT
 mac_vendor	^MTData Developments Pty\. Ltd\.$	identity	MTData AU heavy-transport fleet telemetry	INFO	IEEE,HUNT
 mac_vendor	^Navman New Zealand$	identity	Teletrac Navman AU/NZ fleet telematics	INFO	IEEE,HUNT
+
+# ----------------------------------------------------------------- International expansion (UK / IE / US / CA / EU / JP / IN / BR …), 2026-12-17
+# Register-verified makers (IEEE MA-L / Bluetooth SIG): identify the maker anywhere -> region GLOBAL.
+mac_vendor	^Zepcam B\.V\.$	police	Zepcam police body camera (NL / DE / EU forces)	ALERT	IEEE,HUNT	Dutch national police + Niedersachsen bodycam supplier	GLOBAL
+mac_vendor	^Frequentis$	public_safety	Frequentis emergency dispatch / control-room gear	NOTICE	IEEE,HUNT	EU/UK police & ambulance control rooms, ATC	GLOBAL
+mac_vendor	^Teltronic S\.A\.U\.$	public_safety	Teltronic TETRA radio (EU / LatAm emergency services)	NOTICE	IEEE,HUNT		GLOBAL
+mac_vendor	^Damm Cellular Systems A/S$	public_safety	Damm TETRA radio base station	NOTICE	IEEE,HUNT		GLOBAL
+mac_vendor	^JENOPTIK Advanced Systems GmbH$	military	Jenoptik defence electronics	NOTICE	IEEE,HUNT		GLOBAL
+mac_vendor	^Leonardo UK Ltd$	military	Leonardo UK defence electronics	NOTICE	IEEE,HUNT		GLOBAL
+mac_vendor	^Siemens Mobility Limited$	surveillance_hub	Siemens Mobility UK traffic / enforcement controller	NOTICE	IEEE,HUNT	UK ANPR, speed & traffic systems	GLOBAL
+mac_vendor	^Swarco LEA d\.o\.o\.$	identity	Swarco traffic-signal controller	INFO	IEEE,HUNT		GLOBAL
+mac_vendor	^Patlite Corporation$	identity	Patlite signal tower / warning light (JP)	INFO	IEEE,HUNT		GLOBAL
+ble_cid	0x0487	identity	Hive (Centrica) smart home — UK	INFO	SIG,HUNT	Centrica Connected Home = British Gas Hive	GLOBAL
+ble_cid	0x079C	identity	Sky UK remote / Sky Glass / Stream	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0180	identity	Gigaset phone (DE / EU)	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0E04	identity	Doro senior phone / alarm (EU / UK)	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0942	identity	Tecno / Infinix / itel phone (Transsion)	INFO	SIG,HUNT	top phone maker in Africa, big in India / S-E Asia	GLOBAL
+ble_cid	0x0CC3	identity	Nokia phone (HMD Global)	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x03AB	identity	Meizu phone / earbuds	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0CD1	identity	boAt earbuds / smartwatch (India)	INFO	SIG,HUNT	Imagine Marketing Ltd = boAt	GLOBAL
+ble_cid	0x0E66	identity	Baseus charger / earbuds / tracker	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0B18	identity	Decathlon sports device	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0DBE	identity	HELLA vehicle lighting / lightbar base	INFO	SIG,HUNT	HELLA makes Bluetooth-controlled beacon/lightbar bases	GLOBAL
+# Police / emergency equipment brands by name (product names; makers sell to forces in many countries -> GLOBAL).
+ble_name	^zepcam	police	Zepcam police body camera	ALERT	HUNT	single-purpose bodycam maker	GLOBAL
+wifi_ssid	^zepcam	police	Zepcam body camera Wi-Fi	ALERT	HUNT		GLOBAL
+ble_name	^(videobadge|edesix)	police	Motorola VideoBadge (Edesix) body camera — UK	ALERT	HUNT	UK police / retail bodycam line	GLOBAL
+ble_name	^vb[ _-]?[1-4]00([ _-]|$)	police	Motorola VB-series body camera (by model)	NOTICE	HUNT	model number only	GLOBAL
+ble_name	^feniex	emergency_vehicle	Feniex emergency lighting controller (US)	ALERT	HUNT	single-purpose law-enforcement lighting	GLOBAL
+ble_name	^(premier[ _-]?hazard|ecco[ _-]?safety|haensch|hänsch|standby[ _-]?group|sirena[ _-])	emergency_vehicle	Emergency lightbar / siren (Premier Hazard, ECCO, Hänsch, Standby, Sirena)	NOTICE	HUNT	UK / EU emergency-vehicle lighting makers (also tow / works vehicles)	GLOBAL
+ble_name	^(truvelo|d[ _-]?cam[ _-]?(p|[0-9]))	alpr_camera	Truvelo / D-cam speed camera (UK / ZA)	NOTICE	HUNT		GLOBAL
+ble_name	^redspeed	alpr_camera	Redspeed speed / red-light camera (UK)	NOTICE	HUNT		GLOBAL
+ble_name	^(jenoptik|traffistar|specs3)	alpr_camera	Jenoptik SPECS / TraffiStar enforcement camera	NOTICE	HUNT	UK average-speed (SPECS) + EU speed cameras	GLOBAL
+wifi_ssid	^(jenoptik|traffistar|specs3)	alpr_camera	Jenoptik enforcement camera Wi-Fi	NOTICE	HUNT		GLOBAL
+ble_name	^(yunex|sicore)	alpr_camera	Yunex / Siemens Sicore ANPR camera	NOTICE	HUNT		GLOBAL
+ble_name	^(parifex|mesta[ _-]?(fusion|[0-9]))	alpr_camera	Parifex / Mesta speed camera (FR)	NOTICE	HUNT		GLOBAL
+ble_name	^(rekor|vigilant[ _-]?(lpr|alpr|reaper))	alpr_camera	Rekor / Motorola Vigilant ALPR camera (US)	NOTICE	HUNT		GLOBAL
+ble_name	^mph[ _-]?(bee|python|z25|ranger)	police	MPH police traffic radar (US)	NOTICE	HUNT		GLOBAL
+ble_name	^sepura	public_safety	Sepura TETRA radio (UK Airwave / EU)	NOTICE	HUNT		GLOBAL
+# In-car routers & rugged laptops (police fleets use them, so do tradies / buses): NOTICE only.
+wifi_ssid	^(ibr|r)(600|900|920|1100|1700|1900)[a-z]?-[0-9a-f]{3}$	fleet_modem	Cradlepoint vehicle router (default network name)	NOTICE	HUNT	police / ambulance / bus fleets	GLOBAL
+wifi_ssid	^(mg90|xr80|xr90|rv50x?|rv55|mp70)[ _-]	fleet_modem	Sierra AirLink vehicle router	NOTICE	HUNT	police / ambulance / utility fleets	GLOBAL
+# Country words for police / fire / ambulance in device & network names. Anyone can name a phone "Polizei", so NOTICE.
+ble_name	^(polizei|politie|policia|polícia|polizia|gendarmerie|police[ _-]?nationale|carabinieri|guardia[ _-]?civil|garda)([ _-]|[0-9]|$)	police	Police-named device (EU)	NOTICE	HUNT		GLOBAL
+wifi_ssid	^(polizei|politie|policia|polícia|polizia|gendarmerie|police[ _-]?nationale|carabinieri|guardia[ _-]?civil|garda)([ _-]|[0-9]|$)	police	Police-named Wi-Fi (EU)	NOTICE	HUNT		GLOBAL
+ble_name	^(feuerwehr|pompiers|bomberos|vigili[ _-]?del[ _-]?fuoco|brandweer|brandvæsen|fire[ _-]?rescue)([ _-]|[0-9]|$)	fire_rescue	Fire-service-named device	NOTICE	HUNT		GLOBAL
+ble_name	^(rettungsdienst|ambulanz|samu|ambulancia|ambulanza|ambulance[ _-]?service)([ _-]|[0-9]|$)	ambulance	Ambulance-service-named device	NOTICE	HUNT		GLOBAL
+wifi_ssid	^firstnet	public_safety	FirstNet public-safety device / hotspot (US)	NOTICE	HUNT	AT&T FirstNet first-responder network	US
+ble_name	^(nypd|lapd|chp[ _-]|rcmp|grc[ _-]|opp[ _-]|met[ _-]?police|psni|nhs[ _-]?amb)	police	Police / emergency agency-named device	NOTICE	HUNT	short agency prefixes: shown, never alerted	GLOBAL
+# Big regional consumer brands without their own SIG ID (identity labels only).
+ble_name	^fire[ _-]?boltt	identity	Fire-Boltt smartwatch (India)	INFO	HUNT		GLOBAL
+ble_name	^mivi[ _-]	identity	Mivi earbuds (India)	INFO	HUNT		GLOBAL
+ble_name	^ptron[ _-]	identity	pTron earbuds (India)	INFO	HUNT		GLOBAL
+ble_name	^(tecno|infinix|itel)[ _-]	identity	Tecno / Infinix / itel phone	INFO	HUNT		GLOBAL
+ble_name	^(silvercrest|medion)[ _-]	identity	Lidl Silvercrest / Aldi Medion device (EU)	INFO	HUNT		GLOBAL
+ble_name	^(multilaser|positivo)[ _-]	identity	Multilaser / Positivo device (Brazil)	INFO	HUNT		GLOBAL
+# Neural / brain-computer-interface & neurostimulator implants (2026-12-17). Medical devices in people with paralysis,
+# epilepsy or chronic pain: identity labels only (INFO) — never a threat, never an alert, like hearing aids / CGMs.
+mac_vendor	^Neuralink Corp\.$	identity	Neuralink brain-computer interface (N1 implant / charger)	INFO	IEEE,HUNT	only visible if it uses its public address; the N1 links to its app over BLE	GLOBAL
+ble_name	^neuralink	identity	Neuralink brain-computer interface	INFO	HUNT	name not field-verified	GLOBAL
+ble_cid	0x0D31	identity	Synchron brain-computer interface (Stentrode)	INFO	SIG,HUNT	chest unit talks to Apple devices over Bluetooth (BCI HID)	GLOBAL
+ble_cid	0x0EC9	identity	NeuroPace RNS epilepsy implant	INFO	SIG,HUNT		GLOBAL
+ble_cid	0x0A31	identity	Nevro spinal-cord stimulator	INFO	SIG,HUNT		GLOBAL
+
+# Cellebrite phone-forensics hardware by name (2026-12-17). Cellebrite has no Bluetooth SIG ID; its one IEEE block is
+# the old "CelleBrite Mobile Synchronization" range (also phone-shop transfer machines). Product names: UFED Touch /
+# Touch2 / Touch3 tablets, UFED 4PC & Ruggedized laptops, Inseyets (2023+ suite incl. Inseyets Kiosk — self-service
+# extraction at police stations), Responder / Frontliner (field), Premium. Forensic kits are police/lab gear but also
+# sold to phone repairers & corporate investigators: shown (NOTICE), never flashed.
+ble_name	^(cellebrite|inseyets)(?!.*kiosk)	forensics	Cellebrite phone-forensics device	NOTICE	HUNT	distinctive maker / product word	GLOBAL
+wifi_ssid	^(cellebrite|inseyets)(?!.*kiosk)	forensics	Cellebrite phone-forensics Wi-Fi	NOTICE	HUNT		GLOBAL
+ble_name	^ufed(?!.*kiosk)[ _-]?(touch[ _-]?[23]?|4pc|ruggedi[sz]ed|ultimate|premium|camera|link)?([ _-]|[0-9]|$)	forensics	Cellebrite UFED extraction unit (Touch / 4PC / Ruggedized)	NOTICE	HUNT		GLOBAL
+wifi_ssid	^ufed(?!.*kiosk)[ _-]?(touch[ _-]?[23]?|4pc|ruggedi[sz]ed|ultimate|premium)?([ _-]|[0-9]|$)	forensics	Cellebrite UFED extraction unit Wi-Fi	NOTICE	HUNT		GLOBAL
+ble_name	^((cellebrite|inseyets|ufed)[ _.-]?(responder[ _.-]?)?|responder[ _.-]?)kiosk	surveillance_hub	Cellebrite Kiosk (police-station phone extraction)	NOTICE	HUNT	self-service extraction station for frontline officers	GLOBAL
+wifi_ssid	^((cellebrite|inseyets|ufed)[ _.-]?(responder[ _.-]?)?|responder[ _.-]?)kiosk	surveillance_hub	Cellebrite Kiosk Wi-Fi (police-station phone extraction)	NOTICE	HUNT		GLOBAL
+ble_name	^(cellebrite[ _-]?)?(responder|frontliner)[ _-]?(laptop|[0-9])	forensics	Cellebrite Responder / Frontliner field extraction	NOTICE	HUNT		GLOBAL

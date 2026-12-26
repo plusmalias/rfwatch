@@ -881,7 +881,7 @@ Nihon Kohden	HEALTH	Clinical patient monitor		nihon kohden		0E2E		3
 Safety Lighting Research	EMERGENCY	AU emergency vehicle lightbar		safety lighting research		104F		3
 Sensear	EMERGENCY	AU tactical comms headset	sensear;sm1p	sensear		0EFA		3
 Kord Defence	MILITARY	AU tactical comms controller	kord-	kord defence	^KORD[ _-]?DEF	0CCC		3
-Laerdal Medical	EMERGENCY	Ambulance / EMS resuscitation gear	laerdal;simman;little anne	laerdal		01CA	FCD0	3
+Laerdal Medical	EMERGENCY	Ambulance / EMS resuscitation gear	laerdal	laerdal		01CA	FCD0	3
 Tait Communications	EMERGENCY	AU/NZ P25 two-way radio	tp93;tp94;tp96;tm93;tm94	tait;tait communications;tait electronics		088F		3
 Simoco	EMERGENCY	AU P25 / DMR two-way radio	simoco;sdp6;sdm6;srp9	simoco;team simoco				3
 GME XRS	EMERGENCY	AU Bluetooth UHF CB radio	xrs-;gme 	gme xrs;gme standard				3
@@ -1103,13 +1103,13 @@ Devialet	AUDIO	Phantom / Mania wireless speaker	devialet;phantom i;phantom ii;de
 Tivoli Audio	AUDIO	Home smart radio / speaker	tivoli	tivoli audio		014A		3
 Yardarm	LAW_ENFORCEMENT	Police firearm holster draw / shot sensor	yardarm	yardarm technologies		025F		3
 SIG SAUER	EMERGENCY	BDX riflescope / KILO laser rangefinder	sig bdx;sig kilo;kilo1;kilo2;kilo3;kilo4;kilo5;kilo6;kilo8;kilo10;sierra3;sierra6;echo3	sig sauer		0B17		3
-Leupold	EMERGENCY	Ballistic riflescope / laser rangefinder	leupold;rx-	leupold & stevens		0AF0	FCF9;FCFA	3
+Leupold	EMERGENCY	Ballistic riflescope / laser rangefinder	leupold	leupold & stevens	^RX-(FULLDRAW|[0-9]{4}).*	0AF0	FCF9;FCFA	3
 Steiner-Optik	EMERGENCY	Tactical riflescope / laser optic	steiner	steiner-optik		04CA		3
 SureFire	EMERGENCY	Tactical weapon-mounted light / switch	surefire	surefire		0308		3
 MantisX	EMERGENCY	Rail-mounted firearm shot sensor	mantisx	mantis tech;mantisx		0761		3
 Tactica Defense	EMERGENCY	Tactical firearm holster / gear	tactica	tactica defense		0F45		3
 Kestrel Ballistics	EMERGENCY	Ballistic weather / shooting meter	kestrel	nielsen-kellerman;kestrel		00EA		3
-Gentex / Ops-Core	EMERGENCY	Tactical military helmet comms	ops-core;gentex	gentex corporation		0B47		3
+Ops-Core	EMERGENCY	Tactical military helmet comms	ops-core	ops-core				3
 INVISIO	EMERGENCY	Military / SOF tactical comms headset	invisio	invisio communications				3
 Thales Defence	MILITARY	Military tactical comms / optronics	thales-pr4g;squadnet	thales simulation;thales communications;thales elektronik	^THALES[ _-]?(PR4G|SQUADNET)	0D46		3
 CACI Technologies	EMERGENCY	Military / intelligence RF system	caci	caci technologies		0ACF		3
@@ -1130,7 +1130,7 @@ CRFS RFeye	EMERGENCY	SIGINT / tactical spectrum monitor	rfeye	crfs limited				3
 PLATH	EMERGENCY	Military COMINT / RF direction finder		plath signal				3
 Viasat	FLEET	Military / tactical satellite terminal	viasat	viasat		0591		3
 CSIRO	EMERGENCY	Australian federal research sensor	csiro	csiro;commonwealth scientific		0A51		3
-Epirus Leonidas	EMERGENCY	High-power microwave (HPM) C-UAS system	epirus;leonidas	epirus;leonidas				3
+Epirus Leonidas	EMERGENCY	High-power microwave (HPM) C-UAS system	epirus	epirus				3
 DroneShield	EMERGENCY	AU counter-drone RF / DroneGun system	droneshield;dronegun;rfpatrol	droneshield				3
 Echodyne	EMERGENCY	Metamaterial C-UAS / perimeter radar	echodyne;echoguard;echoshield	echodyne				3
 Weibel Radar	EMERGENCY	Doppler tracking radar (C-UAS / DEW)	weibel	weibel scientific				3
@@ -1374,12 +1374,12 @@ MSA Safety	EMERGENCY	Firefighter SCBA / LUNAR / ALTAIR	msa m1;msa g1;msa lunar;m
 Dräger Safety	EMERGENCY	Firefighter SCBA / gas detector	draeger;drager;pss 	draegerwerk;dräger	^DR(A|AE|Ä)GER[ _-]?(PSS|UCF|X-?AM)	04BC	FCDA	3
 3M Scott Safety	EMERGENCY	Firefighter SCBA / Scott Sight	scott sight;air-pak	scott safety	^SCOTT[ _-]?(SIGHT|AIR-?PAK)			3
 Rosenbauer	EMERGENCY	Fire truck EMEREC / RTE	rosenbauer;emerec	rosenbauer	^ROSENBAUER			3
-Bullard Thermal	EMERGENCY	Firefighting thermal camera	bullard 	bullard	^BULLARD[ _-]?(TXS|QXT|NXT|T[34])			3
+Bullard Thermal	EMERGENCY	Firefighting thermal camera			^BULLARD[ _-]?(TXS|QXT|NXT|T[34])			3
 Holmatro Rescue	EMERGENCY	Fire & rescue hydraulic cutter	holmatro;pentheon	holmatro	^(HOLMATRO|PENTHEON)			3
 ZOLL Medical	EMERGENCY	Ambulance X Series / defibrillator	zoll;xseries;propaq;autopulse	zoll medical;zoll lifecor	^(ZOLL|XSERIES|PROPAQ|AUTOPULSE)		FE22;FE23	3
 Stryker EMS	EMERGENCY	Ambulance Power-PRO / LIFEPAK	lifepak;power-pro;powerpro;power-load	stryker;physio-control	^(LIFEPAK|POWER-?PRO|POWER-?LOAD|LUCAS[ _-]?[23])	0A5F	FC6E	3
 Corpuls	EMERGENCY	Ambulance monitor / defibrillator	corpuls	corpuls;gs elektro	^CORPULS			3
-Weinmann Emergency	EMERGENCY	Ambulance ventilator / defibrillator	weinmann;medumat;meducore	weinmann	^(WEINMANN|MEDUMAT|MEDUCORE)			3
+Weinmann Emergency	EMERGENCY	Ambulance ventilator / defibrillator	medumat;meducore	weinmann emergency	^(WEINMANN[ _-]?(MEDUMAT|MEDUCORE|EMS)|MEDUMAT|MEDUCORE).*			3
 Ferno EMS	EMERGENCY	Powered ambulance stretcher	ferno 	ferno	^FERNO[ _-]?(INX|POWER)			3
 Hamilton Medical	EMERGENCY	Transport EMS ventilator	hamilton-t1	hamilton medical	^HAMILTON[ _-]?T1			3
 Genetec	SURVEILLANCE_HUB	Security Center / Streamvault VMS	genetec;streamvault;synergis;autovu	genetec	^(GENETEC|STREAMVAULT|SYNERGIS|AUTOVU)			3

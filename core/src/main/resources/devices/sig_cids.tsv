@@ -496,7 +496,7 @@
 0B38	AUDIO	WISYCOM S.R.L	Wisycom RF wireless bodypack mic
 0B39	SMART_HOME	Red 100 Lighting	Red 100 Lighting smart home / building device
 0B3E	LOCK	ISEO	ISEO smart cylinder / door lock
-0B47	MILITARY	Gentex	Gentex / Ops-Core tactical helmet comms
+0B47	UNKNOWN	Gentex	Gentex device (HomeLink car mirror or Ops-Core helmet comms — same register name)
 0B48	VEHICLE	NIO	NIO electric vehicle BLE
 0B54	WEARABLE	Emotion Fitness	Emotion Fitness wearable / sports device
 0B55	VEHICLE	H G M Automotive Electronics	H G M Automotive Electronics vehicle / mobility device

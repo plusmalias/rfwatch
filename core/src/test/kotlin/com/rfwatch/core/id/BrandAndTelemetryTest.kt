@@ -477,7 +477,7 @@ class BrandAndTelemetryTest {
         assertEquals("military", db.best(db.matchWifi("30:44:49:11:22:33", "x"))!!.fp.category) // PLATH COMINT/DF
         assertEquals("military", db.best(db.matchWifi("00:C0:ED:11:22:33", "x"))!!.fp.category) // US Army Electronic
         assertEquals("military", db.best(db.matchWifi("A0:41:A7:11:22:33", "x"))!!.fp.category) // NL Ministry of Defense
-        assertEquals("military", db.best(db.matchBle(null, false, listOf(0x0B47), emptyList(), null))!!.fp.category) // Gentex / Ops-Core
+        assertEquals("identity", db.matchBle(null, false, listOf(0x0B47), emptyList(), null).first().fp.category) // SIG Gentex = HomeLink car mirrors (audit 2026-12-17)
         assertEquals("military", db.best(db.matchWifi("00:14:CF:11:22:33", "x"))!!.fp.category) // INVISIO tactical headset
         assertEquals("public_safety", db.best(db.matchBle(null, false, listOf(0x0A51), emptyList(), null))!!.fp.category) // CSIRO AU
         assertEquals("public_safety", db.best(db.matchWifi("00:40:4A:11:22:33", "x"))!!.fp.category) // West Australian Dept

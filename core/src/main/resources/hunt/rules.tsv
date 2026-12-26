@@ -55,22 +55,22 @@ DRONE	drone_makers_other	NOTABLE	Drone maker radio (Teal / Zero Zero / PowerVisi
 DRONE	generic_wifi_fpv	NOTABLE	Cheap Wi-Fi FPV drone	ssid	^wifi[-_ ]?uav^wifi[-_ ]?fpv^fpv[-_]^rc[-_ ]?drone^drone[-_]?[0-9a-f]{4,}$^hd[-_ ]?fpv^ufo[-_]^wifi[-_ ]?(720|1080)p^4k[-_ ]?drone^wifi_camera_drone
 EMERGENCY_SERVICES	ems_defib_monitor	NOTABLE	Ambulance defibrillator / patient monitor	oui	40bd9e00095c000db8
 EMERGENCY_SERVICES	ems_defib_monitor	NOTABLE	Ambulance defibrillator / patient monitor	uuid	6505865059
-EMERGENCY_SERVICES	ems_defib_monitor	NOTABLE	Ambulance defibrillator / patient monitor	name	zollx seriesr serieslifepaklp15lp35heartstartmrxtempuscorpulsdefigard
+EMERGENCY_SERVICES	ems_defib_monitor	NOTABLE	Ambulance defibrillator / patient monitor	name	zolllifepaklp15lp35heartstarttempus protempus lscorpulsdefigard
 EMERGENCY_SERVICES	ems_stryker	NOTABLE	Stryker ambulance equipment (stretcher / LUCAS / LIFEPAK)	oui	000dd1
 EMERGENCY_SERVICES	ems_stryker	NOTABLE	Stryker ambulance equipment (stretcher / LUCAS / LIFEPAK)	cid	2655
 EMERGENCY_SERVICES	ems_stryker	NOTABLE	Stryker ambulance equipment (stretcher / LUCAS / LIFEPAK)	uuid	64622
 EMERGENCY_SERVICES	ems_stryker	NOTABLE	Stryker ambulance equipment (stretcher / LUCAS / LIFEPAK)	name	strykerpower-propower-loadlucas
-EMERGENCY_SERVICES	ems_ventilator	INFO	Transport ventilator	oui	489153
+EMERGENCY_SERVICES	ems_ventilator	INFO	Transport ventilator	oui	48915300105d0030e6
 EMERGENCY_SERVICES	ems_ventilator	INFO	Transport ventilator	name	weinmannmedumathamilton-t1oxylog
-EMERGENCY_SERVICES	fire_scba	NOTABLE	Firefighter breathing apparatus / gas detector	oui	00212bcc418e00105d0030e6f0e5c3
+EMERGENCY_SERVICES	fire_scba	NOTABLE	Firefighter breathing apparatus / gas detector	oui	00212bcc418ef0e5c3
 EMERGENCY_SERVICES	fire_scba	NOTABLE	Firefighter breathing apparatus / gas detector	cid	4201212
 EMERGENCY_SERVICES	fire_scba	NOTABLE	Firefighter breathing apparatus / gas detector	uuid	64730
-EMERGENCY_SERVICES	fire_scba	NOTABLE	Firefighter breathing apparatus / gas detector	name	msa g1msa lunarlunaraltairscott sightpak-trackerscott air-pakdraeger pssdräger pssx-amfps 7000drager
+EMERGENCY_SERVICES	fire_scba	NOTABLE	Firefighter breathing apparatus / gas detector	name	msa g1msa lunarmsa altairaltair 4xaltair 5xaltair ioscott sightpak-trackerscott air-pakdraeger pssdräger pssdräger x-amdrager x-amdraeger x-amx-am 2x-am 3x-am 5x-am 8fps 7000drager
 EMERGENCY_SERVICES	fire_apparatus	NOTABLE	Fire apparatus / specialty emergency vehicle	oui	8084a9
-EMERGENCY_SERVICES	fire_apparatus	NOTABLE	Fire apparatus / specialty emergency vehicle	name	piercerosenbauere-onespartan ermagirusvarleyisuzu firemills tui
+EMERGENCY_SERVICES	fire_apparatus	NOTABLE	Fire apparatus / specialty emergency vehicle	name	pierce mfgpierce enforcerpierce velocitypierce impelpierce saberrosenbauere-one firee-one emergencyspartan ermagirusvarley firevarley specialisedisuzu firemills tui
 EMERGENCY_SERVICES	thermal_camera	INFO	Thermal imaging camera	oui	001bd800407f
 EMERGENCY_SERVICES	thermal_camera	INFO	Thermal imaging camera	cid	2793
-EMERGENCY_SERVICES	thermal_camera	INFO	Thermal imaging camera	name	flirk55k65bullardseek thermalmsa evolution
+EMERGENCY_SERVICES	thermal_camera	INFO	Thermal imaging camera	name	flirflir k55flir k65bullard t3bullard t4bullard txsbullard qxtbullard nxtseek thermalmsa evolution
 FLEET	fleet_telematics_au	INFO	Fleet telematics unit	name	geotabsamsarateletracnavmaneroadcartrackverizon connectproconctracksmartrak
 FLEET	vehicle_gps_tracker	NOTABLE	GPS tracker / telematics unit	oui	000a99001b4e001e42388a216cafab7cd9f400254404db8a481a8464fc8c7805417ca236b4a82828ea5bfcdb2118b79ed858c6
 FLEET	vehicle_gps_tracker	NOTABLE	GPS tracker / telematics unit	cid	629220229233679368140354033
@@ -78,19 +78,20 @@ FLEET	vehicle_gps_tracker	NOTABLE	GPS tracker / telematics unit	uuid	6464664647
 FLEET	vehicle_gps_tracker	NOTABLE	GPS tracker / telematics unit	name	teltonikafmb0fmb1fmb9fmcqueclinkconcoxjimigt06tk905tk102invoxiatrackilandairseaspytecoptimus 2bouncievyncslojackiturancalampzonarruptelasuntechkatchgps tracker
 LAW_ENFORCEMENT	taser	PRIORITY	TASER (conducted energy weapon)	cid	845
 LAW_ENFORCEMENT	taser	PRIORITY	TASER (conducted energy weapon)	uuid	6513165132
-LAW_ENFORCEMENT	taser	PRIORITY	TASER (conducted energy weapon)	name	taserx26px2 taser 7taser 10t7 t10 
-LAW_ENFORCEMENT	taser	PRIORITY	TASER (conducted energy weapon)	ssid	taser
+LAW_ENFORCEMENT	taser	PRIORITY	TASER (conducted energy weapon)	name	taserx26ptaser 7taser 10
+LAW_ENFORCEMENT	taser	PRIORITY	TASER (conducted energy weapon)	ssid	^taser
 LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	oui	0025df
 LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	cid	64641
 LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	uuid	64641
-LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	name	axonsignal sidearmsignal vehiclebody 3body 4axon flexfleet 3
-LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	ssid	axon
+LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	name	axon bodyaxon fleetaxon dockaxon camaxon-bodyaxon-dockaxon-fleetsignal sidearmsignal vehicleaxon flex
+LAW_ENFORCEMENT	axon	PRIORITY	Axon body camera / Signal / Fleet	ssid	^axon[ _-]?(body|fleet|signal|dock|cam|flex)
 LAW_ENFORCEMENT	watchguard_video	PRIORITY	WatchGuard Video (in-car / body camera)	oui	001d96
 LAW_ENFORCEMENT	watchguard_video	PRIORITY	WatchGuard Video (in-car / body camera)	name	watchguard4revista wifi
+LAW_ENFORCEMENT	watchguard_video	PRIORITY	WatchGuard Video (in-car / body camera)	ssid	^(4re|watchguard[ _-]?(4re|vista|v300|video))vista wifi
 LAW_ENFORCEMENT	digital_ally	PRIORITY	Digital Ally (in-car / body camera)	oui	0023bd
 LAW_ENFORCEMENT	digital_ally	PRIORITY	Digital Ally (in-car / body camera)	name	digital allyfirstvu
 LAW_ENFORCEMENT	utility_inc	PRIORITY	Utility Inc (police body / in-car video)	oui	0009bc0016ed
-LAW_ENFORCEMENT	utility_inc	PRIORITY	Utility Inc (police body / in-car video)	name	bodywornrocketiotavail
+LAW_ENFORCEMENT	utility_inc	PRIORITY	Utility Inc (police body / in-car video)	name	bodywornrocketiotavail 360avail360
 LAW_ENFORCEMENT	motorola_solutions	NOTABLE	Motorola Solutions (radio / body camera)	oui	00047d001885001f924ccc3410746f9c862bb8e28c
 LAW_ENFORCEMENT	motorola_solutions	NOTABLE	Motorola Solutions (radio / body camera)	cid	1260
 LAW_ENFORCEMENT	motorola_solutions	NOTABLE	Motorola Solutions (radio / body camera)	uuid	6491065028
@@ -100,7 +101,7 @@ LAW_ENFORCEMENT	tait	NOTABLE	Tait radio	cid	2191
 LAW_ENFORCEMENT	tait	NOTABLE	Tait radio	name	tait
 LAW_ENFORCEMENT	public_safety_radio	NOTABLE	Public-safety radio / dispatch (Harris / Sepura / Hytera / Zetron)	oui	0000c30006ec0017f3001e966469bc9c066e000268000b13
 LAW_ENFORCEMENT	public_safety_radio	NOTABLE	Public-safety radio / dispatch (Harris / Sepura / Hytera / Zetron)	name	l3harrisxl-200xl-185sepuratetra
-LAW_ENFORCEMENT	alpr	PRIORITY	ALPR / plate-reader camera	oui	0000a5000ab100173d0020310020b300407500408e0040de00604f0080460080e700904300908b00a08000bf150cbf15b41e52
+LAW_ENFORCEMENT	alpr	PRIORITY	ALPR / plate-reader camera	oui	0000a500173d0020310020b300407500408e0040de00604f0080460080e700904300908b00a08000bf150cbf15b41e52
 LAW_ENFORCEMENT	alpr	PRIORITY	ALPR / plate-reader camera	name	flockpigvisionfs ext batteryautovuanpralpr
 LAW_ENFORCEMENT	alpr	PRIORITY	ALPR / plate-reader camera	ssid	^flockpigvisionfs ext battery
 LAW_ENFORCEMENT	vehicle_modem	NOTABLE	Agency vehicle router / modem	oui	00304400e01c00a0d528a33150139d64ce6e84db2fcc934a001f9c00116e001add1056ca6ca3d3a8c0ead413f8
@@ -108,16 +109,16 @@ LAW_ENFORCEMENT	vehicle_modem	NOTABLE	Agency vehicle router / modem	name	cradlep
 LAW_ENFORCEMENT	forensic_rugged	NOTABLE	Rugged / forensic agency equipment	oui	001600d42dc5
 LAW_ENFORCEMENT	forensic_rugged	NOTABLE	Rugged / forensic agency equipment	name	getaccellebritei-proarbitrator
 LAW_ENFORCEMENT	speed_radar	PRIORITY	Police speed radar / lidar	oui	6c1811
-LAW_ENFORCEMENT	speed_radar	PRIORITY	Police speed radar / lidar	name	decaturgenesis iistalkerkustomprolaserlaser technologylti 20truspeedmph industriesdragoneye
+LAW_ENFORCEMENT	speed_radar	PRIORITY	Police speed radar / lidar	name	decatur genesisdecatur electronicsgenesis iistalker radarstalker dsrstalker iistalker dualstalker lidarstalker xlrkustom signalskustom eaglekustom raptorkustom talonprolaserlaser technologylti 20truspeedmph industriesdragoneye
 LAW_ENFORCEMENT	mobile_data_terminal	NOTABLE	Rugged in-car computer (Toughbook / Getac)	oui	4c364eb8208ebc3e0b
 LAW_ENFORCEMENT	mobile_data_terminal	NOTABLE	Rugged in-car computer (Toughbook / Getac)	name	toughbookcf-33cf-54fz-55fz-g2getac
-LAW_ENFORCEMENT	emergency_lighting	NOTABLE	Emergency lighting / siren controller	name	whelencencomfederal signalpathfindercode 3code3soundofffeniexecco safety
+LAW_ENFORCEMENT	emergency_lighting	NOTABLE	Emergency lighting / siren controller	name	whelencencomfederal signalpathfinder sirenfederal pathfindercode 3code3soundofffeniexecco safety
 LAW_ENFORCEMENT	police_drone	PRIORITY	Public-safety drone (Skydio)	oui	381d14
 LAW_ENFORCEMENT	police_drone	PRIORITY	Public-safety drone (Skydio)	name	skydio
 LAW_ENFORCEMENT	police_drone	PRIORITY	Public-safety drone (Skydio)	ssid	^skydio
-LAW_ENFORCEMENT	traffic_enforcement	NOTABLE	Traffic-enforcement camera	oui	00044c000d7b00182900229f0024ae00307e00e06a48e3c36ca401
+LAW_ENFORCEMENT	traffic_enforcement	NOTABLE	Traffic-enforcement camera	oui	00044c00182900229f0024ae00307e00e06a48e3c3
 LAW_ENFORCEMENT	traffic_enforcement	NOTABLE	Traffic-enforcement camera	cid	904
-LAW_ENFORCEMENT	traffic_enforcement	NOTABLE	Traffic-enforcement camera	name	redflexjenoptikvector srsensysgatsoacusensusheads upkapschidemiamestatraffipax
+LAW_ENFORCEMENT	traffic_enforcement	NOTABLE	Traffic-enforcement camera	name	redflexjenoptikvector srsensysgatsoacusensusacusensus headsheads-up camerakapschidemiamestatraffipax
 TRACKER	apple_findmy	NOTABLE	Apple Find My	uuid	64836
 TRACKER	samsung_smarttag	NOTABLE	Samsung SmartTag	uuid	6485864857
 TRACKER	tile	NOTABLE	Tile	uuid	652616526064900

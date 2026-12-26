@@ -14,17 +14,19 @@ internal object NameHints {
             "xag-", "xag_", "drone",
         ),
         DeviceKind.MILITARY to listOf(
-            "codan", "barrett", "silvus", "trellisware", "l3harris", "anduril", "droneshield", "rfpatrol", "dronegun",
-            "kord defence", "thales", "invisio", "ops-core", "mildef",
+            // audit 2026-12-17: "barrett" alone hit people called Barrett -> radio model prefixes only
+            "codan", "barrett-4", "barrett-2", "barrett prc", "silvus", "trellisware", "l3harris", "anduril", "droneshield",
+            "rfpatrol", "dronegun", "kord defence", "thales", "invisio", "ops-core", "mildef",
         ),
         DeviceKind.SURVEILLANCE_HUB to listOf(
             "axon-dock", "axon dock", "genetec", "streamvault", "xprotect", "milestone", "gallagher-cmd", "integriti",
             "addinsight", "bliptrack", "cellebrite", "graykey", "liveview", "lvt-", "skywatch", "avigilon",
         ),
         DeviceKind.EMERGENCY to listOf(
-            "zoll", "xseries", "propaq", "lifepak", "power-pro", "powerpro", "corpuls", "laerdal", "weinmann",
-            "medumat", "meducore", "msa g1", "msa m1", "msa lunar", "altair", "draeger", "dräger", "scott sight",
-            "rosenbauer", "bullard", "holmatro", "whelen", "cencom", "hazard_sys", "federal signal",
+            // audit 2026-12-17: dropped surnames ("weinmann", "bullard") and plain "altair" -> product names only
+            "zoll", "xseries", "propaq", "lifepak", "power-pro", "powerpro", "corpuls", "laerdal",
+            "medumat", "meducore", "msa g1", "msa m1", "msa lunar", "msa altair", "draeger", "dräger", "scott sight",
+            "rosenbauer", "bullard txs", "bullard qxt", "bullard nxt", "holmatro", "whelen", "cencom", "hazard_sys", "federal signal",
         ),
         DeviceKind.CAMERA_IOT to listOf(
             "plaud", "notepin", "insta360", "gopro", "blackvue", "thinkware", "viofo", "70mai", "ddpai", "redtiger",
@@ -136,14 +138,16 @@ internal object NameHints {
             "cubepilot", "siyi", "brinc", "swellpro", "wingtra", "xag-", "xag_", "drone",
         ),
         DeviceKind.MILITARY to listOf(
-            "codan", "barrett", "silvus", "trellisware", "l3harris", "anduril", "droneshield", "rfpatrol", "dronegun",
+            "codan", "barrett-4", "barrett-2", "barrett prc", "silvus", "trellisware", "l3harris", "anduril", "droneshield",
+            "rfpatrol", "dronegun",
         ),
         DeviceKind.SURVEILLANCE_HUB to listOf(
             "genetec", "streamvault", "xprotect", "milestone", "gallagher", "integriti", "innerrange", "addinsight",
             "bliptrack", "axon-dock", "liveview", "lvt-", "skywatch", "avigilon", "cellebrite",
         ),
         DeviceKind.EMERGENCY to listOf(
-            "rosenbauer", "zoll", "xseries", "lifepak", "corpuls", "power-pro", "msa-", "draeger", "scott-sight",
+            "rosenbauer", "zoll", "xseries", "lifepak", "corpuls", "power-pro", "msa-g1", "msa-m1", "msa-lunar", "msa-safety",
+            "draeger", "scott-sight",
         ),
         DeviceKind.AGRICULTURE to listOf(
             "johndeere", "john deere", "starfire", "jdlink", "caseih", "newholland", "agco", "fendt", "claas",
@@ -241,23 +245,28 @@ internal object NameHints {
         DeviceKind.DRONE to listOf("skydio", "autel robotics", "yuneec", "zero zero", "freefly", "zipline", "uavionix", "holy stone", "powervision", "teal drones", "shield ai", "prox dynamics", "mobilicom", "xag", "cubepilot", "iflight", "futaba"),
         DeviceKind.MILITARY to listOf(
             "bae systems", "boeing defence", "boeing defense", "lockheed martin", "northrop grumman", "raytheon",
-            "general dynamics", "thales", "rafael", "rheinmetall", "hensoldt", "mbda", "diehl", "aselsan",
+            // audit 2026-12-17: registered company names, matched as substrings — "rafael" hit RafaelMicro (BLE chips),
+            // "thales" hit Thales in-flight entertainment, "diehl" hit Diehl Metering, "invisio" hit IQinVision,
+            // "codan" hit Codan Argus (medical) / Arcodan, "gentex" is the HomeLink car-mirror maker -> specific names.
+            "general dynamics", "thales communications", "thales elektronik", "thales avs", "thales simulation",
+            "thales canada", "thales nederland", "thales defence", "samsung thales", "rafael ltd", "rheinmetall",
+            "hensoldt", "mbda", "diehl bgt", "diehl defence", "aselsan",
             "kongsberg defence", "drs tactical", "ultra electronics", "trellisware", "crfs", "plath", "ticom geomatics",
-            "caci", "rinicom", "amesys", "cogent defence", "intracom defense", "klas", "pacstar", "invisio",
-            "gentex", "codan", "barrett communications", "qinetiq", "patria", "kratos", "cubic defense", "bittium",
+            "caci", "rinicom", "amesys", "cogent defence", "intracom defense", "klas", "pacstar", "invisio communications",
+            "codan limited", "codan radio", "barrett communications", "qinetiq", "patria", "kratos", "cubic defense", "bittium",
             "us army", "naval warfare", "ministry of defense", "rohde & schwarz", "domo tactical", "d-fend",
             "weibel scientific", "simrad optronics", "electro-optical imaging", "broadcast microwave",
             "ophir optronics", "southwest microwave", "tadiran microwave", "trak microwave",
             "droneshield", "echodyne", "kord defence", "sensear", "anduril",
         ),
         DeviceKind.SURVEILLANCE_HUB to listOf(
-            "genetec", "milestone", "gallagher group", "inner range", "s2 security", "lenel", "cellebrite",
+            "genetec inc", "genetec corporation", "milestone", "gallagher group", "inner range", "s2 security", "lenel", "cellebrite",
             "indigovision", "geovision", "integrated control technology", "i-pro co", "watchguard video",
             "redflex", "gatsometer", "sensys traffic", "jenoptik", "kapsch", "q-free", "transcore", "neology",
         ),
         DeviceKind.EMERGENCY to listOf(
-            "zoll", "stryker", "physio-control", "corpuls", "laerdal", "weinmann", "msa auer", "msa innovation",
-            "draeger", "dräger", "rosenbauer", "sig sauer", "leupold", "steiner-optik", "surefire", "mantis tech",
+            "zoll medical", "stryker", "physio-control", "corpuls", "laerdal", "weinmann", "msa auer", "msa innovation",
+            "draegerwerk", "drägerwerk", "rosenbauer", "sig sauer", "leupold", "steiner-optik", "surefire", "mantis tech",
             "yardarm", "tactica defense", "ipg laser", "epirus", "genasys", "lrad",
         ),
         DeviceKind.CAMERA_IOT to listOf(

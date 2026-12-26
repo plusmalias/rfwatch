@@ -11,7 +11,7 @@
       "threat": "NOTABLE",
       "ouiPrefixes": ["40bd9e", "00095c", "000db8"],
       "serviceUuids": [65058, 65059],
-      "nameSubstrings": ["zoll", "x series", "r series", "lifepak", "lp15", "lp35", "heartstart", "mrx", "tempus", "corpuls", "defigard"],
+      "nameSubstrings": ["zoll", "lifepak", "lp15", "lp35", "heartstart", "tempus pro", "tempus ls", "corpuls", "defigard"],
       "note": "ZOLL Medical member UUIDs 0xFE22 / 0xFE23 (X Series monitors, AEDs), Physio-Control OUI 40:BD:9E (LIFEPAK), Philips Medical Systems Cardiac & Monitoring 00:09:5C (HeartStart / MRx), Schiller 00:0D:B8. ZOLL LifeVest (patient-worn, 00:22:52) deliberately excluded."
     },
     {
@@ -28,7 +28,7 @@
       "id": "ems_ventilator",
       "label": "Transport ventilator",
       "threat": "INFO",
-      "ouiPrefixes": ["489153"],
+      "ouiPrefixes": ["489153", "00105d", "0030e6"],
       "nameSubstrings": ["weinmann", "medumat", "hamilton-t1", "oxylog"],
       "note": "Weinmann (MEDUMAT) OUI 48:91:53; Hamilton T1 and Dräger Oxylog by name. Common in ambulances and retrieval aircraft."
     },
@@ -36,10 +36,10 @@
       "id": "fire_scba",
       "label": "Firefighter breathing apparatus / gas detector",
       "threat": "NOTABLE",
-      "ouiPrefixes": ["00212b", "cc418e", "00105d", "0030e6", "f0e5c3"],
+      "ouiPrefixes": ["00212b", "cc418e", "f0e5c3"],
       "companyIds": [420, 1212],
       "serviceUuids": [64730],
-      "nameSubstrings": ["msa g1", "msa lunar", "lunar", "altair", "scott sight", "pak-tracker", "scott air-pak", "draeger pss", "dräger pss", "x-am", "fps 7000", "drager"],
+      "nameSubstrings": ["msa g1", "msa lunar", "msa altair", "altair 4x", "altair 5x", "altair io", "scott sight", "pak-tracker", "scott air-pak", "draeger pss", "dräger pss", "dräger x-am", "drager x-am", "draeger x-am", "x-am 2", "x-am 3", "x-am 5", "x-am 8", "fps 7000", "drager"],
       "note": "MSA (SIG company 0x01A4 MSA Innovation; OUIs 00:21:2B MSA Auer, CC:41:8E) — G1 SCBA, LUNAR, ALTAIR gas detectors; Dräger (company 0x04BC, member UUID 0xFCDA, OUIs 00:10:5D, 00:30:E6, F0:E5:C3) — PSS SCBA, X-am gas detectors (Dräger also makes hospital equipment); 3M Scott by name. 'MSA Group' optical-transceiver OUIs are a different organisation and excluded."
     },
     {
@@ -47,7 +47,7 @@
       "label": "Fire apparatus / specialty emergency vehicle",
       "threat": "NOTABLE",
       "ouiPrefixes": ["8084a9"],
-      "nameSubstrings": ["pierce", "rosenbauer", "e-one", "spartan er", "magirus", "varley", "isuzu fire", "mills tui"],
+      "nameSubstrings": ["pierce mfg", "pierce enforcer", "pierce velocity", "pierce impel", "pierce saber", "rosenbauer", "e-one fire", "e-one emergency", "spartan er", "magirus", "varley fire", "varley specialised", "isuzu fire", "mills tui"],
       "note": "Oshkosh Corporation OUI 80:84:A9 (owner of Pierce fire apparatus; also JLG and defence vehicles); Rosenbauer, E-ONE, Spartan, Magirus, Varley (AU) and Mills-Tui (AU) by name."
     },
     {
@@ -56,7 +56,7 @@
       "threat": "INFO",
       "ouiPrefixes": ["001bd8", "00407f"],
       "companyIds": [2793],
-      "nameSubstrings": ["flir", "k55", "k65", "bullard", "seek thermal", "msa evolution"],
+      "nameSubstrings": ["flir", "flir k55", "flir k65", "bullard t3", "bullard t4", "bullard txs", "bullard qxt", "bullard nxt", "seek thermal", "msa evolution"],
       "note": "FLIR Systems (SIG company 0x0AE9; OUIs 00:1B:D8, 00:40:7F) — K-series firefighting thermal cameras; also used by trades and hunters."
     }
   ]

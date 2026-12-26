@@ -1337,7 +1337,7 @@ object BleFingerprinter {
         0x00EA to (DeviceKind.EMERGENCY to "Kestrel ballistics weather meter"),
         0x0D46 to (DeviceKind.MILITARY to "Thales Simulation & Training defence gear"),
         0x0ACF to (DeviceKind.MILITARY to "CACI Technologies military / intel RF gear"),
-        0x0B47 to (DeviceKind.MILITARY to "Gentex / Ops-Core tactical helmet comms"),
+        0x0B47 to (DeviceKind.UNKNOWN to "Gentex device (HomeLink car mirror or Ops-Core helmet comms — same register name)"),   // audit: register name shared by auto-mirror + Ops-Core Gentex
         0x0A51 to (DeviceKind.EMERGENCY to "CSIRO Australian federal research sensor"),
         0x0591 to (DeviceKind.FLEET to "Viasat satellite / vehicle telematics"),
         0x064F to (DeviceKind.FLEET to "Digital Matter GPS / fleet tracker"),
