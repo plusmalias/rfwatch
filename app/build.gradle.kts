@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "com.rfwatch.app"
-    compileSdk = 34
+    val playTargetSdk = (findProperty("playTargetSdk") as String?)?.toIntOrNull() ?: 34
+    compileSdk = maxOf(34, playTargetSdk)
 
     defaultConfig {
         applicationId = "com.rfwatch.app"
@@ -17,10 +18,17 @@ android {
         versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+        buildConfigField("boolean", "IS_PLAY_BUILD", "false")
+        buildConfigField("boolean", "ALLOW_STALKERWARE_SCAN", "true")
+        buildConfigField("boolean", "ALLOW_DISGUISED_ICON", "true")
     }
 
-    // The default (offline) flavor ships with NO INTERNET permission. The mapsOnline
-    // flavor adds it purely for OSM tile fetching and is never the default build.
+    // Flavors:
+    // - offline (default): no INTERNET permission; full local feature set.
+    // - mapsOnline: adds INTERNET purely for OSM map tiles; full local feature set.
+    // - play: offline-first Google Play variant (strips INTERNET, QUERY_ALL_PACKAGES,
+    //   ACCESS_BACKGROUND_LOCATION, and LauncherCalculator alias). Pass -PplayTargetSdk=36
+    //   once android-36 is installed for Play uploads.
     flavorDimensions += "net"
     productFlavors {
         create("offline") {
@@ -30,6 +38,14 @@ android {
         create("mapsOnline") {
             dimension = "net"
             versionNameSuffix = "-online"
+        }
+        create("play") {
+            dimension = "net"
+            targetSdk = playTargetSdk
+            versionNameSuffix = "-play"
+            buildConfigField("boolean", "IS_PLAY_BUILD", "true")
+            buildConfigField("boolean", "ALLOW_STALKERWARE_SCAN", "false")
+            buildConfigField("boolean", "ALLOW_DISGUISED_ICON", "false")
         }
     }
 

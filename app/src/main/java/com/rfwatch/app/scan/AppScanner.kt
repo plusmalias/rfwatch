@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import com.rfwatch.app.BuildConfig
 import com.rfwatch.core.cs.AppFacts
 import java.security.MessageDigest
 
@@ -17,6 +18,7 @@ class AppScanner(private val context: Context) {
 
     @SuppressLint("QueryPermissionsNeeded")
     fun scan(): List<AppFacts> {
+        if (!BuildConfig.ALLOW_STALKERWARE_SCAN) return emptyList()
         val pm = context.packageManager
         val flags = PackageManager.GET_PERMISSIONS.toLong() or PackageManager.GET_SIGNING_CERTIFICATES.toLong()
         val packages: List<PackageInfo> = if (Build.VERSION.SDK_INT >= 33)

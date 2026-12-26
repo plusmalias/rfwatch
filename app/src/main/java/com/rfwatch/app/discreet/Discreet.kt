@@ -3,6 +3,7 @@ package com.rfwatch.app.discreet
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.rfwatch.app.BuildConfig
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -22,7 +23,7 @@ object Discreet {
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun isDisguised(c: Context) = prefs(c).getBoolean(PREF_DISGUISE, false)
+    fun isDisguised(c: Context) = BuildConfig.ALLOW_DISGUISED_ICON && prefs(c).getBoolean(PREF_DISGUISE, false)
     fun neutralNotifications(c: Context) = prefs(c).getBoolean(PREF_NEUTRAL_NOTIFICATIONS, false) || isDisguised(c)
     fun shakeToHide(c: Context) = prefs(c).getBoolean(PREF_SHAKE_HIDE, false)
     fun hasPin(c: Context) = prefs(c).contains(PREF_PIN_HASH)
@@ -37,6 +38,7 @@ object Discreet {
 
     /** Swap the launcher alias. The launcher may take a few seconds to refresh its icon. */
     fun setDisguised(c: Context, on: Boolean) {
+        if (!BuildConfig.ALLOW_DISGUISED_ICON) return
         val pm = c.packageManager
         fun set(alias: String, enabled: Boolean) = pm.setComponentEnabledSetting(
             ComponentName(c.packageName, "com.rfwatch.app.$alias"),

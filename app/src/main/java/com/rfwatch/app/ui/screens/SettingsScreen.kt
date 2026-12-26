@@ -112,8 +112,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         var pinInput by remember { mutableStateOf("") }
         SettingsSection("Discreet mode")
         Text(
-            "For when your phone may be checked by someone else. With a PIN set, opening the app shows a working calculator — " +
-                "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while any of these are on.",
+            if (BuildConfig.ALLOW_DISGUISED_ICON) {
+                "For when your phone may be checked by someone else. With a PIN set, opening the app shows a working calculator — " +
+                    "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while any of these are on."
+            } else {
+                "Optional privacy controls: lock the app with a PIN and keep notifications neutral. Screenshots and Recents previews are blocked while enabled."
+            },
             fontSize = 12.sp, color = Color(0xFF9CA3AF),
         )
         androidx.compose.material3.OutlinedTextField(
@@ -127,12 +131,14 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             Button(enabled = pinInput.length >= 4, onClick = { discreet.setPin(context, pinInput); pinInput = ""; hasPin = true }) { Text("Save PIN") }
             if (hasPin) TextButton(onClick = { discreet.setPin(context, null); hasPin = false; if (disguise) { discreet.setDisguised(context, false); disguise = false } }) { Text("Remove PIN") }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Disguise as \"Calculator\"", fontSize = 14.sp)
-                Text(if (hasPin) "App drawer shows a Calculator icon instead of RFWatch; locks every time you leave." else "Set a PIN first so you can get back in.", fontSize = 12.sp, color = Color(0xFF9CA3AF))
+        if (BuildConfig.ALLOW_DISGUISED_ICON) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Disguise as \"Calculator\"", fontSize = 14.sp)
+                    Text(if (hasPin) "App drawer shows a Calculator icon instead of RFWatch; locks every time you leave." else "Set a PIN first so you can get back in.", fontSize = 12.sp, color = Color(0xFF9CA3AF))
+                }
+                Switch(checked = disguise, enabled = hasPin || disguise, onCheckedChange = { discreet.setDisguised(context, it); disguise = it })
             }
-            Switch(checked = disguise, enabled = hasPin || disguise, onCheckedChange = { discreet.setDisguised(context, it); disguise = it })
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {

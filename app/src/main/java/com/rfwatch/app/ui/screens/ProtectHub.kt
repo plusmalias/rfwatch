@@ -88,18 +88,29 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     val locked = Discreet.lockEnabled(context)
 
     val groups = listOf(
-        "Check my phone" to listOf(
-            HubTool(
-                HubDest.STALKERWARE, "Stalkerware & spyware check", Icons.Filled.PhoneAndroid,
-                stalker?.let { if (stalkerFlagged > 0) "Last scan ${ago(it)}: $stalkerFlagged app(s) flagged — review" else "Last scan ${ago(it)}: clean" } ?: "Never scanned — tap to scan",
-                when { stalker == null -> WarnAmber; stalkerFlagged > 0 -> DangerRed; else -> OkGreen },
-            ),
-            HubTool(
-                HubDest.SETTINGS, "Discreet mode", Icons.Filled.VisibilityOff,
-                when { disguised -> "On — disguised as Calculator"; locked -> "PIN / phone lock on, not disguised"; else -> "Off — set a PIN and disguise in Settings" },
-                if (disguised || locked) OkGreen else ConsoleMuted,
-            ),
-        ),
+        "Check my phone" to buildList {
+            if (com.rfwatch.app.BuildConfig.ALLOW_STALKERWARE_SCAN) {
+                add(
+                    HubTool(
+                        HubDest.STALKERWARE, "Stalkerware & spyware check", Icons.Filled.PhoneAndroid,
+                        stalker?.let { if (stalkerFlagged > 0) "Last scan ${ago(it)}: $stalkerFlagged app(s) flagged — review" else "Last scan ${ago(it)}: clean" } ?: "Never scanned — tap to scan",
+                        when { stalker == null -> WarnAmber; stalkerFlagged > 0 -> DangerRed; else -> OkGreen },
+                    ),
+                )
+            }
+            add(
+                HubTool(
+                    HubDest.SETTINGS, "Discreet mode", Icons.Filled.VisibilityOff,
+                    when {
+                        disguised -> "On — disguised as Calculator"
+                        locked -> "PIN / phone lock on"
+                        com.rfwatch.app.BuildConfig.ALLOW_DISGUISED_ICON -> "Off — set a PIN and disguise in Settings"
+                        else -> "Off — set a PIN or screen lock in Settings"
+                    },
+                    if (disguised || locked) OkGreen else ConsoleMuted,
+                ),
+            )
+        },
         "Check a place" to listOf(
             HubTool(HubDest.CAMERA_FINDER, "Hidden camera finder", Icons.Filled.Videocam, "IR LEDs and lens glints with the phone camera", RadarCyan),
             HubTool(HubDest.ROOM, "Room sweep", Icons.Filled.Wifi, "Wi-Fi / Bluetooth camera and IoT signatures nearby", RadarCyan),

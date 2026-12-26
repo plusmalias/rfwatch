@@ -38,6 +38,7 @@ import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
+import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.AppAssessment
 import com.rfwatch.core.cs.AppRisk
@@ -65,6 +66,20 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
     var showAll by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
 
+    if (!com.rfwatch.app.BuildConfig.ALLOW_STALKERWARE_SCAN) {
+        LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("PHONE CHECK", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.2.sp)
+                Text("App check unavailable", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "To follow Google Play privacy rules, this edition does not request full installed-app access " +
+                        "(QUERY_ALL_PACKAGES). All passive Bluetooth, Wi-Fi, camera, ultrasonic, and cellular checks still run on-device.",
+                    fontSize = 13.sp, color = ConsoleMuted,
+                )
+            }
+        }
+        return
+    }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("PHONE CHECK", fontSize = 10.sp, color = DangerRed, letterSpacing = 1.2.sp)
