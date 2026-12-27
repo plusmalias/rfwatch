@@ -169,6 +169,10 @@ internal fun mergeSightings(rows: List<ObservationEntity>): List<DeviceSighting>
             )
         }
 
+/** True when a Home set at [lat], [lon] is still [old], so the devices learned there remain valid. */
+internal fun sameHome(old: com.rfwatch.app.data.GeofenceEntity?, lat: Double, lon: Double): Boolean =
+    old != null && haversineM(old.lat, old.lon, lat, lon) <= old.radiusM
+
 class RfWatchRepository(
     private val database: RfWatchDatabase,
     private val alertManager: AlertManager,
@@ -604,7 +608,15 @@ class RfWatchRepository(
         val fix = fixHolder.current ?: return@withContext false
         if (fix.accuracyM > MAX_FIX_ACCURACY_M) return@withContext false
         val fence = com.rfwatch.app.data.GeofenceEntity(HOME_ID, "Home", fix.lat, fix.lon, HOME_RADIUS_M)
-        database.geofenceDao().upsert(fence)
+        val old = homeFence ?: database.geofenceDao().all().firstOrNull { it.id == HOME_ID }
+        val keepBaseline = sameHome(old, fix.lat, fix.lon)
+        database.withTransaction {
+            // Devices learned at another address are not "normal" here, and its visit count would
+            // make this home look learned already.
+            if (!keepBaseline) database.baselineDao().deleteForGeofence(HOME_ID)
+            database.geofenceDao().upsert(fence)
+        }
+        if (!keepBaseline) { homeBaseline.clear(); homeVisits = 0; lastHomeAlertMs.clear(); _home.value = HomeStatus() }
         val now = System.currentTimeMillis()
         homeFence = fence; insideHome = true; visitStartMs = now; firstHomeVisitMs = now
         visitDevices.clear(); homeStableWifiVisits.clear()
@@ -613,7 +625,10 @@ class RfWatchRepository(
     }
 
     suspend fun clearHome() = withContext(ingestDispatcher) {
-        database.geofenceDao().delete(HOME_ID)
+        database.withTransaction {
+            database.geofenceDao().delete(HOME_ID)
+            database.baselineDao().deleteForGeofence(HOME_ID)
+        }
         homeFence = null; homeBaseline.clear(); homeVisits = 0; firstHomeVisitMs = 0L
         insideHome = false; visitDevices.clear(); homeStableWifiVisits.clear(); lastHomeAlertMs.clear()
         _home.value = HomeStatus()
