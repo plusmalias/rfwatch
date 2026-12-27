@@ -14,6 +14,10 @@ import com.rfwatch.app.BuildConfig
 import com.rfwatch.core.cs.AppFacts
 import java.security.MessageDigest
 
+/** Whether a "pkg/cls:pkg2/cls2" settings list names a component of exactly [packageName]. */
+internal fun hasEnabledComponent(setting: String, packageName: String): Boolean =
+    setting.split(':').any { it.substringBefore('/', "").trim() == packageName }
+
 /** Gathers [AppFacts] for every installed app (needs QUERY_ALL_PACKAGES) for the stalkerware check. */
 class AppScanner(private val context: Context) {
 
@@ -21,7 +25,10 @@ class AppScanner(private val context: Context) {
     fun scan(): List<AppFacts> {
         if (!BuildConfig.ALLOW_STALKERWARE_SCAN) return emptyList()
         val pm = context.packageManager
-        val flags = PackageManager.GET_PERMISSIONS.toLong() or PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+        // GET_SIGNING_CERTIFICATES needs API 28; older phones only know GET_SIGNATURES.
+        val signatureFlag = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+        else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+        val flags = PackageManager.GET_PERMISSIONS.toLong() or signatureFlag.toLong()
         val packages: List<PackageInfo> = if (Build.VERSION.SDK_INT >= 33)
             pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags))
         else @Suppress("DEPRECATION") pm.getInstalledPackages(flags.toInt())
@@ -67,9 +74,9 @@ class AppScanner(private val context: Context) {
                 isSystem = app != null && (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
                 installer = installer,
                 hasLauncherIcon = p.packageName in launchable,
-                accessibilityEnabled = accessibility.contains("${p.packageName}/"),
+                accessibilityEnabled = hasEnabledComponent(accessibility, p.packageName),
                 deviceAdminActive = p.packageName in admins,
-                notificationListenerEnabled = listeners.contains("${p.packageName}/"),
+                notificationListenerEnabled = hasEnabledComponent(listeners, p.packageName),
                 grantedPermissions = granted,
                 firstInstallMs = p.firstInstallTime,
                 lastUpdateMs = p.lastUpdateTime,
@@ -88,7 +95,9 @@ class AppScanner(private val context: Context) {
     }.getOrNull()
 
     private fun signerSha1(p: PackageInfo): List<String> = runCatching {
-        val signers = p.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }.orEmpty()
+        val signers = if (Build.VERSION.SDK_INT >= 28) {
+            p.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }.orEmpty()
+        } else @Suppress("DEPRECATION") p.signatures.orEmpty()
         signers.map { sig -> MessageDigest.getInstance("SHA-1").digest(sig.toByteArray()).joinToString("") { "%02X".format(it) } }
     }.getOrDefault(emptyList())
 
