@@ -661,4 +661,18 @@ class MapAggTest {
         item = MapAgg.merge(item, Layer.WIFI, "02:00:00:00:01:09", "MobileAP", "ap", null, "", -80, -27.47500, 153.02000, 200.0, accM = 5.0)
         assertTrue("Expected multi-area hint, got '${item.place.guidance}'", item.place.guidance.contains("multiple areas"))
     }
+
+    @org.junit.Test fun collapseMapClutterDoesNotChainAWholeStreetIntoOnePin() {
+        // One phone every ~60 m along 1.2 km: each neighbour is in range of the next, the ends are not.
+        val street = (0..20).map { i ->
+            MapAgg.merge(null, Layer.BLE, "52:AB:00:00:00:%02X".format(i), "Google / Android device", "other", null, "", -70,
+                -27.47000 + i * 60.0 / 111_132.0, 153.02000, 100.0 + i, accM = 5.0, group = "Phones & tablets")
+        }
+        val collapsed = MapAgg.collapseMapClutter(street)
+        assertTrue("got ${collapsed.size}", collapsed.size in 6..15)
+        assertEquals(21, collapsed.sumOf { MapAgg.groupedAddressCount(it) })
+        fun key(l: List<MapItem>) = l.map { it.id to MapAgg.groupedAddressCount(it) }.toSet()
+        assertEquals(key(collapsed), key(MapAgg.collapseMapClutter(street.reversed())))
+        assertEquals(key(collapsed), key(MapAgg.collapseMapClutter(street.shuffled(java.util.Random(7)))))
+    }
 }
