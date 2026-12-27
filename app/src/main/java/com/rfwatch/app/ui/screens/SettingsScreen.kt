@@ -135,7 +135,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             HorizontalDivider(color = ConsoleOutline.copy(alpha = 0.6f))
             SettingsToggleRow(
                 title = "Lock with phone PIN / pattern",
-                subtitle = "Ask for your phone's PIN / pattern (or fingerprint, if the phone has one) to open RFWatch.",
+                subtitle = "Ask for your phone's PIN / pattern (or fingerprint, if the phone has one) to open RFWatch. " +
+                    "The lock screen is a calculator: if you dismiss the prompt, tap the small dot below the keys to get it back.",
                 checked = appLock,
                 onCheckedChange = {
                     if (it && !discreet.canUseDeviceCredential(context)) {
@@ -210,7 +211,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     "For when your phone may be checked by someone else. With a PIN set, opening the app shows a working calculator — " +
                         "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while any of these are on."
                 } else {
-                    "Optional privacy controls: lock the app with a PIN and keep notifications neutral. Screenshots and Recents previews are blocked while enabled."
+                    "Optional privacy controls: lock the app with a PIN and keep notifications neutral. With a PIN set, the lock screen is a working calculator — " +
+                        "type the PIN and press = to get in. Screenshots and Recents previews are blocked while enabled."
                 },
                 fontSize = 12.sp,
                 color = ConsoleMuted,
