@@ -143,4 +143,15 @@ class LocationFilterTest {
         assertEquals(baseLat, better.loc.lat, 1e-7)
         assertEquals(4.0, better.loc.accM, 1e-7)
     }
+
+    @Test fun clockSetBackDoesNotBlockLaterFixes() {
+        val f = LocationFilter()
+        // The phone clock ran one hour fast, then was corrected while driving.
+        f.accept(3_600.0 + 100.0, baseLat, baseLon, accM = 5.0, speedMps = 15.0)
+        val next = f.accept(101.0, latAt(15.0), baseLon, accM = 5.0, speedMps = 15.0)
+        assertNotNull(next)
+        assertEquals(latAt(15.0), next!!.loc.lat, 1e-7)
+        // A fix that is merely delivered late by another provider is still ignored.
+        assertNull(f.accept(95.0, latAt(-60.0), baseLon, accM = 5.0))
+    }
 }
