@@ -72,6 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.rfwatch.app.BuildConfig
 import com.rfwatch.app.ui.DeviceDest
 import com.rfwatch.app.ui.DeviceTier
@@ -455,14 +458,17 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val storedById = remember(devices) { devices.associateBy { it.id } }
 
     // Reload captures every 6 s. A load always runs to its end: restarting it for each new device meant it never finished in busy places.
-    LaunchedEffect(period) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(period, lifecycle) {
         val loading = period
-        while (true) {
-            val sinceMs = loading.ms?.let { System.currentTimeMillis() - it } ?: 0L
-            rawItems = withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) }
-            loadedPeriod = loading
-            refreshTick++
-            delay(6_000)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val sinceMs = loading.ms?.let { System.currentTimeMillis() - it } ?: 0L
+                rawItems = withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) }
+                loadedPeriod = loading
+                refreshTick++
+                delay(6_000)
+            }
         }
     }
 
