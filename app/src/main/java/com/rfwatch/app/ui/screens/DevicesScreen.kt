@@ -1,5 +1,7 @@
 package com.rfwatch.app.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.rfwatch.app.ui.toRowInfo
 
 import androidx.compose.foundation.background
@@ -76,6 +78,8 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
     var showTypeFilters by remember { mutableStateOf(false) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val nav by vm.deviceNav.collectAsState()
+    val devicesRequest by vm.devicesRequest.collectAsState()
+    LaunchedEffect(devicesRequest) { if (devicesRequest != 0L) vm.consumeDevicesRequest() }
     LaunchedEffect(nav) {
         val n = nav ?: return@LaunchedEffect
         if (n.dest != com.rfwatch.app.ui.DeviceDest.DETAILS) return@LaunchedEffect
@@ -114,7 +118,7 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             placeholder = { Text("Search name, brand, model, ID") },
             trailingIcon = if (filter.query.isNotEmpty()) {
-                { TextButton(onClick = { vm.updateDeviceFilter { it.copy(query = "") } }) { Text("✕") } }
+                { TextButton(onClick = { vm.updateDeviceFilter { it.copy(query = "") } }) { Text("✕", Modifier.semantics { contentDescription = "Clear search" }) } }
             } else null,
         )
         // Row 1: time window + status filters (status chips combine with AND).

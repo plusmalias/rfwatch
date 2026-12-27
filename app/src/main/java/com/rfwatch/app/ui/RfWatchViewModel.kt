@@ -10,6 +10,7 @@ import com.rfwatch.app.data.ObservationEntity
 import com.rfwatch.core.cs.FollowerScore
 import com.rfwatch.core.df.EmitterEstimate
 import com.rfwatch.core.df.SweepResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +77,8 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
         _deviceFilter.value = filter.copy(sort = _deviceFilter.value.sort)
         _devicesRequest.value = System.nanoTime()
     }
+    /** Called by the Devices screen: an unconsumed request would reopen Devices after every rotation or unlock. */
+    fun consumeDevicesRequest() { _devicesRequest.value = 0L }
 
     /** Called by the screen that handled [nav]. */
     fun consumeNav(nav: DeviceNav) { _deviceNav.compareAndSet(nav, null) }
@@ -99,7 +102,16 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
 
     /** Build an evidence report and hand back the share-sheet intent. */
     fun exportEvidence(context: android.content.Context, deviceId: String?, onReady: (android.content.Intent) -> Unit) {
-        viewModelScope.launch { onReady(repo.evidenceIntent(context.applicationContext, deviceId)) }
+        viewModelScope.launch {
+            try {
+                onReady(repo.evidenceIntent(context.applicationContext, deviceId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // e.g. storage full
+                android.util.Log.e("RFWatchExport", "report failed", e)
+                android.widget.Toast.makeText(context.applicationContext, "Report failed — nothing was shared", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
     suspend fun refreshPositions(ids: Collection<String>) = repo.refreshPositions(ids)
     suspend fun locateData(deviceId: String) = repo.locateData(deviceId)
