@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.WarnAmber
@@ -83,6 +88,20 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var camera by remember { mutableStateOf(CameraState.STARTING) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var started by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START) {
+                granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                started = true
+            } else if (e == Lifecycle.Event.ON_STOP) started = false
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
     var mode by remember { mutableStateOf(FinderMode.IR) }
     var spots by remember { mutableStateOf<List<Spot>>(emptyList()) }
     var brightness by remember { mutableStateOf(0) }
@@ -110,10 +129,16 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
         } else {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
-                CameraPreview(mode) { found, mean, busy ->
-                    spots = found
-                    brightness = mean
-                    busyScene = busy
+                // Only while the screen is visible: the camera and torch are released when the app goes to the background.
+                if (started) key(attempt) {
+                    CameraPreview(
+                        mode,
+                        onState = { camera = it; if (it != CameraState.RUNNING) { spots = emptyList(); busyScene = false } },
+                    ) { found, mean, busy ->
+                        spots = found
+                        brightness = mean
+                        busyScene = busy
+                    }
                 }
                 Canvas(Modifier.fillMaxSize()) {
                     spots.forEach { s ->
@@ -125,6 +150,8 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
             val steady = spots.count { it.elapsedMs >= STEADY_MS }
             Text(
                 when {
+                    camera == CameraState.FAILED -> "The camera isn't running, so nothing is being checked. Another app may be using it, or camera access is turned off."
+                    camera == CameraState.STARTING -> "Starting the camera…"
                     mode == FinderMode.IR && brightness > 90 -> "Room is too bright (${brightness}/255) — turn the lights off for the IR finder."
                     busyScene -> "Busy scene — multiple bright points detected (screens or lights). Findings downgraded to info; dim them and sweep again."
                     steady > 0 -> "$steady steady bright spot(s) (≥700 ms) circled red — look closely at what's there. Amber = brief / flickering."
@@ -133,67 +160,86 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
                 },
                 fontSize = 13.sp,
                 color = when {
-                    busyScene -> WarnAmber
+                    camera == CameraState.FAILED || busyScene -> WarnAmber
                     steady > 0 -> DangerRed
                     else -> ConsoleMuted
                 },
             )
+            if (camera == CameraState.FAILED) Button(onClick = { attempt++ }) { Text("Try again") }
             Text("False alarms: power LEDs, reflections off glass/metal, street lights. A real camera lens glint stays a pin-point as you move; IR LEDs often show as a small cluster.", fontSize = 11.sp, color = ConsoleMuted)
         }
     }
 }
 
+private enum class CameraState { STARTING, RUNNING, FAILED }
+
 @SuppressLint("MissingPermission")
 @Composable
-private fun CameraPreview(mode: FinderMode, onAnalysis: (List<Spot>, Int, Boolean) -> Unit) {
+private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAnalysis: (List<Spot>, Int, Boolean) -> Unit) {
     val context = LocalContext.current
     val textureView = remember { TextureView(context) }
     DisposableEffect(mode) {
+        onState(CameraState.STARTING)
         val thread = HandlerThread("rfwatch-finder").apply { start() }
         val handler = Handler(thread.looper)
         val main = Handler(context.mainLooper)
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val facing = if (mode == FinderMode.IR) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
-        val cameraId = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing }
-            ?: cm.cameraIdList.firstOrNull()
-        val orientation = cameraId?.let { cm.getCameraCharacteristics(it).get(CameraCharacteristics.SENSOR_ORIENTATION) } ?: 90
+        // These throw when the camera service is unavailable or the camera is disabled by policy.
+        val cameraId = runCatching {
+            cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing } ?: cm.cameraIdList.firstOrNull()
+        }.getOrNull()
+        val orientation = cameraId?.let { runCatching { cm.getCameraCharacteristics(it).get(CameraCharacteristics.SENSOR_ORIENTATION) }.getOrNull() } ?: 90
         val reader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 2)
         val tracker = SpotTracker(orientation, mirrored = facing == CameraCharacteristics.LENS_FACING_FRONT)
+        // Camera callbacks and dispose all run on the main thread, so a camera that opens after dispose is always closed.
+        var disposed = false
+        var device: CameraDevice? = null
+        var session: CameraCaptureSession? = null
+        fun fail() { if (!disposed) onState(CameraState.FAILED) }
         reader.setOnImageAvailableListener({ r ->
             r.acquireLatestImage()?.use { img ->
                 val plane = img.planes[0]
                 val analysis = tracker.analyse(plane.buffer, img.width, img.height, plane.rowStride)
-                main.post { onAnalysis(analysis.spots, analysis.meanBrightness, analysis.busy) }
+                main.post {
+                    if (disposed) return@post // a late frame from the previous mode
+                    onState(CameraState.RUNNING)
+                    onAnalysis(analysis.spots, analysis.meanBrightness, analysis.busy)
+                }
             }
         }, handler)
-        var device: CameraDevice? = null
-        var session: CameraCaptureSession? = null
 
         fun start(texture: SurfaceTexture) {
-            val id = cameraId ?: return
+            val id = cameraId ?: return fail()
             texture.setDefaultBufferSize(640, 480)
             val preview = Surface(texture)
             runCatching {
                 cm.openCamera(id, object : CameraDevice.StateCallback() {
                     override fun onOpened(d: CameraDevice) {
+                        if (disposed) { d.close(); return }
                         device = d
-                        @Suppress("DEPRECATION")
-                        d.createCaptureSession(listOf(preview, reader.surface), object : CameraCaptureSession.StateCallback() {
-                            override fun onConfigured(s: CameraCaptureSession) {
-                                session = s
-                                val req = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                                    addTarget(preview); addTarget(reader.surface)
-                                    if (mode == FinderMode.LENS) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            d.createCaptureSession(listOf(preview, reader.surface), object : CameraCaptureSession.StateCallback() {
+                                override fun onConfigured(s: CameraCaptureSession) {
+                                    if (disposed) return
+                                    session = s
+                                    runCatching {
+                                        val req = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                                            addTarget(preview); addTarget(reader.surface)
+                                            if (mode == FinderMode.LENS) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                                        }
+                                        s.setRepeatingRequest(req.build(), null, handler)
+                                    }.onFailure { fail() }
                                 }
-                                runCatching { s.setRepeatingRequest(req.build(), null, handler) }
-                            }
-                            override fun onConfigureFailed(s: CameraCaptureSession) = Unit
-                        }, handler)
+                                override fun onConfigureFailed(s: CameraCaptureSession) = fail()
+                            }, main)
+                        }.onFailure { fail() }
                     }
-                    override fun onDisconnected(d: CameraDevice) { d.close() }
-                    override fun onError(d: CameraDevice, error: Int) { d.close() }
-                }, handler)
-            }
+                    override fun onDisconnected(d: CameraDevice) { d.close(); fail() }
+                    override fun onError(d: CameraDevice, error: Int) { d.close(); fail() }
+                }, main)
+            }.onFailure { fail() }
         }
 
         if (textureView.isAvailable) textureView.surfaceTexture?.let(::start)
@@ -204,9 +250,12 @@ private fun CameraPreview(mode: FinderMode, onAnalysis: (List<Spot>, Int, Boolea
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
         }
         onDispose {
+            disposed = true
+            textureView.surfaceTextureListener = null
             runCatching { session?.close() }
             runCatching { device?.close() }
-            runCatching { reader.close() }
+            // On its own thread, so it can't be closed under a frame that is still being analysed.
+            handler.post { reader.close() }
             thread.quitSafely()
         }
     }
