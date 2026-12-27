@@ -316,10 +316,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         SettingsCard("Data") {
             OutlinedButton(
                 onClick = {
-                    val db = (context.applicationContext as RfWatchApp).container.database
                     scope.launch {
                         try {
-                            context.startActivity(com.rfwatch.app.export.EvidenceExporter.export(context, db, null))
+                            context.startActivity(repo.evidenceIntent(context, null))
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
