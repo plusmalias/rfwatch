@@ -130,11 +130,35 @@ class EvilTwinDetector(
     private val maxSsids: Int = 10_000,
     private val maxApsPerSsid: Int = 256,
 ) {
-    // A beacon flooder invents names and addresses without end, so both maps are capped: the names heard longest ago
-    // go first, and a full name keeps its oldest access points (the real ones) instead of taking new ones.
-    private val bySsid = object : LinkedHashMap<String, MutableMap<String, ApRecord>>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableMap<String, ApRecord>>) = size > maxSsids
+    /**
+     * A capped map for things heard on air, where a beacon flooder (or a long drive) supplies new ones without end.
+     * Entries [keep] was called for are proven; the rest were only ever heard for a moment. When full, the unproven
+     * go first while they fill over a quarter, else the proven one heard longest ago makes room for something new.
+     */
+    private class HeardMap<V>(private val max: Int) {
+        private val unproven = LinkedHashMap<String, V>(16, 0.75f, true)
+        private val proven = LinkedHashMap<String, V>(16, 0.75f, true)
+
+        val size get() = unproven.size + proven.size
+        val keys get() = proven.keys.asSequence() + unproven.keys.asSequence()
+        val values get() = proven.values.asSequence() + unproven.values.asSequence()
+
+        /** Also marks [key] as just heard. */
+        operator fun get(key: String): V? = proven[key] ?: unproven[key]
+
+        /** Adds a [key] that is not in the map yet. */
+        fun add(key: String, value: V, isProven: Boolean) {
+            (if (isProven) proven else unproven)[key] = value
+            while (size > max) {
+                val from = if (proven.isEmpty() || unproven.size > max / 4) unproven else proven
+                from.remove(from.keys.first())
+            }
+        }
+
+        fun keep(key: String) { unproven.remove(key)?.let { proven[key] = it } }
     }
+
+    private val bySsid = HeardMap<HeardMap<ApRecord>>(maxSsids)
     private val alerted = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) = size > maxSsids
     }
@@ -147,7 +171,10 @@ class EvilTwinDetector(
     @Synchronized
     fun learn(ssid: String, bssid: String, security: String, ts: Long, lat: Double? = null, lon: Double? = null) {
         if (ssid.isBlank() || isIgnoredSsid(ssid)) return
-        bySsid.getOrPut(ssid) { LinkedHashMap() }.putIfAbsent(bssid.lowercase(), record(bssid, security, ts, lat, lon))
+        val aps = bySsid[ssid] ?: HeardMap<ApRecord>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = true) }
+        bySsid.keep(ssid)
+        val key = bssid.lowercase()
+        if (aps[key] == null) aps.add(key, record(bssid, security, ts, lat, lon), isProven = true)
     }
 
     @Synchronized
@@ -160,14 +187,17 @@ class EvilTwinDetector(
         lon: Double? = null,
     ): EvilTwinDetection? {
         if (ssid.isNullOrBlank() || isIgnoredSsid(ssid)) return null
-        val aps = bySsid.getOrPut(ssid) { LinkedHashMap() }
+        val aps = bySsid[ssid] ?: HeardMap<ApRecord>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = false) }
         val key = bssid.lowercase()
-        if (key in aps) return null
+        aps[key]?.let {
+            if (ts - it.firstSeenMs >= minKnownAgeMs) { aps.keep(key); bySsid.keep(ssid) }
+            return null
+        }
         val established = aps.values.filter { ap ->
             ts - ap.firstSeenMs >= minKnownAgeMs && inScope(ap, lat, lon)
-        }
+        }.toList()
         val rec = record(bssid, security, ts, lat, lon)
-        if (aps.size < maxApsPerSsid) aps[key] = rec
+        aps.add(key, rec, isProven = false)
         if (established.isEmpty() || alerted[ssid + key] != null) return null
         val reasons = ArrayList<String>()
         val knownSecure = established.all { rank(it.security) >= 2 }

@@ -161,4 +161,41 @@ class AttackDetectorsTest {
         assertNotNull(t.observe("HomeNet", "02:cc:bb:cc:dd:ee", "Open", 61 * 60_000L))
         assertEquals(null, t.observe("HomeNet", "02:cc:bb:cc:dd:ee", "Open", 62 * 60_000L))
     }
+
+    private val min = 60_000L
+
+    @Test
+    fun evilTwinLearnsANewSiteOfAChainThatIsAlreadyFull() {
+        val t = EvilTwinDetector()
+        for (i in 0 until 300) t.learn("ChainWiFi", "00:11:22:%02x:%02x:01".format(i shr 8, i and 0xFF), "WPA2", 0L, -30.0, 150.0)
+        // Twenty access points at another site, heard every minute.
+        fun site(i: Int) = "02:44:%02x:aa:bb:01".format(i)
+        for (m in 0L..15L) for (i in 0 until 20) assertEquals(null, t.observe("ChainWiFi", site(i), "WPA2", (100 + m) * min, -31.0, 151.0))
+        assertTrue(t.trackedAps() <= 256)
+        // Learned: a fake at that site is caught, and the site's own access points stay quiet when the position is lost.
+        assertNotNull(t.observe("ChainWiFi", "02:aa:bb:cc:dd:ee", "Open", 116 * min, -31.0, 151.0))
+        for (i in 0 until 20) assertEquals(null, t.observe("ChainWiFi", site(i), "WPA2", 117 * min))
+    }
+
+    @Test
+    fun evilTwinRemembersTheHomeNetworkAfterPassingThousandsOfOthers() {
+        val t = EvilTwinDetector()
+        for (m in 0L..15L) t.observe("HomeNet", "00:11:22:00:00:01", "WPA2", m * min)
+        // Away for days: 30,000 names, each heard for a moment.
+        for (i in 0 until 30_000) t.observe("passed-$i", "00:22:33:%02x:%02x:01".format(i shr 8, i and 0xFF), "WPA2", 20 * min + i * 10_000L)
+        val back = 20 * min + 30_000 * 10_000L
+        assertTrue(t.trackedAps() <= 10_000)
+        assertEquals(null, t.observe("HomeNet", "00:11:22:00:00:01", "WPA2", back))
+        assertNotNull(t.observe("HomeNet", "02:aa:bb:cc:dd:ee", "Open", back + min))
+    }
+
+    @Test
+    fun evilTwinSlowFloodOfOneNameDoesNotPushOutTheRealAccessPoint() {
+        val t = EvilTwinDetector()
+        t.learn("HomeNet", "00:11:22:00:00:01", "WPA2", 0L)
+        for (i in 0 until 2_000) t.observe("HomeNet", "02:bb:00:00:%02x:%02x".format(i shr 8, i and 0xFF), "WPA2", 20 * min + i * 5_000L)
+        assertTrue(t.trackedAps() <= 256)
+        val known = t.observe("HomeNet", "02:cc:bb:cc:dd:ee", "Open", 400 * min)!!.known
+        assertTrue(known.any { it.bssid == "00:11:22:00:00:01" })
+    }
 }
