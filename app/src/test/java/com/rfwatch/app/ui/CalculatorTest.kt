@@ -23,6 +23,15 @@ class CalculatorTest {
         assertTrue(needsCompactKeys(360f, 592f, 1.5f))
     }
 
+    @Test fun correctingTheLastDigitAfterEqualsKeepsTheRest() {
+        fun type(keys: String) = keys.fold(CalcState()) { s, k -> s.press(k.toString()) }
+        assertEquals("1235", type("1234=⌫5").raw)
+        assertEquals("5", type("1234=5").raw)
+        assertEquals("1234+5", type("1234=+5").raw)
+        assertEquals("Error", type("5÷0=").display)
+        assertEquals("7", type("5÷0=7").raw)
+    }
+
     @Test fun carryingOnFromANegativeResult() {
         val first = evaluate("3−8")!!
         assertEquals("−5", first)

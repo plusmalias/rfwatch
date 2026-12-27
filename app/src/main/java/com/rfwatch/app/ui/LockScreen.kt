@@ -39,29 +39,12 @@ import java.math.MathContext
  */
 @Composable
 fun CalculatorLockScreen(checkPin: (String) -> Boolean, onUnlocked: () -> Unit, onBiometric: (() -> Unit)?) {
-    var display by remember { mutableStateOf("0") }
-    var raw by remember { mutableStateOf("") } // exactly what was typed since the last clear / result
-    var justEvaluated by remember { mutableStateOf(false) }
+    var calc by remember { mutableStateOf(CalcState()) }
 
     fun press(k: String) {
-        when (k) {
-            "C" -> { display = "0"; raw = ""; justEvaluated = false }
-            "⌫" -> { raw = raw.dropLast(1); display = raw.ifEmpty { "0" } }
-            "=" -> {
-                if (raw.isNotEmpty() && raw.all { it.isDigit() } && checkPin(raw)) {
-                    display = "0"; raw = ""; onUnlocked(); return
-                }
-                display = evaluate(raw) ?: "Error"
-                raw = display.takeIf { it != "Error" }.orEmpty()
-                justEvaluated = true
-            }
-            else -> {
-                if (justEvaluated && k.first().isDigit()) raw = ""
-                justEvaluated = false
-                raw += k
-                display = raw
-            }
-        }
+        if (k == "=" && calc.raw.isNotEmpty() && calc.raw.all { it.isDigit() } && checkPin(calc.raw)) {
+            calc = CalcState(); onUnlocked()
+        } else calc = calc.press(k)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF1C1C1E))) {
@@ -71,7 +54,7 @@ fun CalculatorLockScreen(checkPin: (String) -> Boolean, onUnlocked: () -> Unit, 
             verticalArrangement = Arrangement.Bottom,
         ) {
             Text(
-                display, color = Color.White, fontSize = if (compact) 32.sp else 56.sp, textAlign = TextAlign.End, maxLines = if (compact) 1 else 2,
+                calc.display, color = Color.White, fontSize = if (compact) 32.sp else 56.sp, textAlign = TextAlign.End, maxLines = if (compact) 1 else 2,
                 modifier = Modifier.fillMaxWidth().padding(bottom = if (compact) 4.dp else 16.dp),
             )
             val rows = listOf(
@@ -116,6 +99,17 @@ internal fun needsCompactKeys(width: Float, height: Float, fontScale: Float): Bo
     val keyRows = (width - 32 - 30) / 4 / 1.15f * 5
     val display = 56 * 1.3f * 2 * fontScale + 16
     return keyRows + display + 48 + 32 > height
+}
+
+/** [raw] is exactly what was typed since the last clear / result; a digit right after "=" starts a new number. */
+internal data class CalcState(val display: String = "0", val raw: String = "", val justEvaluated: Boolean = false) {
+    fun press(k: String): CalcState = when (k) {
+        "C" -> CalcState()
+        // Editing the result makes it the current entry, so the next digit must not wipe it.
+        "⌫" -> raw.dropLast(1).let { CalcState(it.ifEmpty { "0" }, it) }
+        "=" -> (evaluate(raw) ?: "Error").let { CalcState(it, if (it == "Error") "" else it, justEvaluated = true) }
+        else -> ((if (justEvaluated && k.first().isDigit()) "" else raw) + k).let { CalcState(it, it) }
+    }
 }
 
 /** Left-to-right evaluation with × ÷ before + − ; returns a trimmed decimal string or null. */
