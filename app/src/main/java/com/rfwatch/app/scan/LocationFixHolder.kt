@@ -1,5 +1,6 @@
 package com.rfwatch.app.scan
 
+import com.rfwatch.core.geo.haversineM
 import com.rfwatch.core.model.GpsFix
 
 /**
@@ -24,6 +25,11 @@ class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock
     @Synchronized
     fun update(fix: GpsFix) {
         val now = clock()
+        // The provider repeats a fix that newer, rougher ones still agree with: keep it, but it is not a new GPS fix.
+        if (latest?.fix == fix) {
+            latest = Held(fix, now)
+            return
+        }
         if (fix.provider == GPS) {
             gpsArrivedAt = now
             latest = Held(fix, now)
@@ -46,5 +52,11 @@ class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock
         /** At 100 km/h a 5 s old GPS fix is ~140 m behind; GPS normally updates every second. */
         const val GPS_FRESH_MS = 5_000L
         const val EXPIRE_MS = 120_000L
+        /** A rougher fix than this agrees with almost any place, so it cannot confirm one. */
+        private const val CONFIRM_MAX_ACC_M = 250.0
+
+        /** Whether a fix the filter rejected still supports [held]: the two uncertainty circles meet. */
+        fun confirms(held: GpsFix, lat: Double, lon: Double, accuracyM: Double): Boolean =
+            accuracyM <= CONFIRM_MAX_ACC_M && haversineM(held.lat, held.lon, lat, lon) <= accuracyM + held.accuracyM
     }
 }

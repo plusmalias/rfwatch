@@ -48,4 +48,21 @@ class LocationFixHolderTest {
         holder.update(gps(1.0, acc = 30.0))
         assertEquals(1.0, holder.current!!.lat, 0.0)
     }
+
+    @Test fun repeatedFixStaysCurrentWithoutCountingAsFreshGps() {
+        val fix = gps(1.0)
+        holder.update(fix)
+        for (t in 100_000L..500_000L step 100_000L) { now = t; holder.update(fix) }
+        assertEquals(1.0, holder.current!!.lat, 0.0)
+        now = 501_000
+        holder.update(net(2.0, acc = 30.0))
+        assertEquals(2.0, holder.current!!.lat, 0.0)
+    }
+
+    @Test fun onlyAFixThatAgreesConfirmsTheHeldPlace() {
+        val held = gps(0.0, acc = 5.0)
+        assertEquals(true, LocationFixHolder.confirms(held, 0.0008, 0.0, 100.0)) // ~89 m away, +/-100 m
+        assertEquals(false, LocationFixHolder.confirms(held, 0.0020, 0.0, 100.0)) // ~222 m away
+        assertEquals(false, LocationFixHolder.confirms(held, 0.0, 0.0, 1_500.0)) // agrees with a whole suburb
+    }
 }

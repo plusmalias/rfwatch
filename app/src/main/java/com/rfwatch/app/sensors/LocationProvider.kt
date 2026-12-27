@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.rfwatch.app.scan.LocationFixHolder
 import com.rfwatch.core.cs.GnssConstellationSnapshot
 import com.rfwatch.core.cs.GnssFixSample
 import com.rfwatch.core.map.LocationFilter
@@ -67,6 +68,8 @@ class LocationProvider(private val context: Context) {
         var gnssMeanCn0DbHz = 0.0
         var lastGnssStatusMs = 0L
         var lastStationaryEmitMs = Long.MIN_VALUE / 2
+        var lastFix: GpsFix? = null
+        var lastFixSentMs = 0L
 
         fun isDeviceStill(nowMs: Long): Boolean {
             if (accelStartMs == 0L || nowMs - accelStartMs < 3_000L) return false
@@ -164,7 +167,17 @@ class LocationProvider(private val context: Context) {
                 wifiBssids = if (nowMs - lastWifiBssidsMs <= 25_000L) lastWifiBssids else emptyMap(),
                 gnssUsedSats = if (gnssFresh) gnssUsedSats else null,
                 gnssMeanCn0DbHz = if (gnssFresh) gnssMeanCn0DbHz else null,
-            ) ?: return
+            )
+            if (out == null) {
+                // Sitting still indoors, only rough fixes arrive and the filter rejects them. While they agree with
+                // the last place, repeat it unchanged (old timestamp too), so it does not expire as "no location".
+                val held = lastFix ?: return
+                if (nowMs - lastFixSentMs >= 8_000L && LocationFixHolder.confirms(held, loc.latitude, loc.longitude, accM)) {
+                    lastFixSentMs = nowMs
+                    trySend(held)
+                }
+                return
+            }
 
             if (out.stationaryHeld) {
                 if (nowMs - lastStationaryEmitMs < 8_000L) return
@@ -172,17 +185,18 @@ class LocationProvider(private val context: Context) {
             } else {
                 lastStationaryEmitMs = nowMs
             }
-            trySend(
-                GpsFix(
-                    lat = out.loc.lat,
-                    lon = out.loc.lon,
-                    accuracyM = out.loc.accM,
-                    timestampMs = fixWallMs,
-                    bearingDeg = if (!out.stationaryHeld && loc.hasBearing()) loc.bearing.toDouble() else null,
-                    speedMps = if (out.stationaryHeld) 0.0 else if (loc.hasSpeed()) loc.speed.toDouble() else null,
-                    provider = loc.provider,
-                )
+            val fix = GpsFix(
+                lat = out.loc.lat,
+                lon = out.loc.lon,
+                accuracyM = out.loc.accM,
+                timestampMs = fixWallMs,
+                bearingDeg = if (!out.stationaryHeld && loc.hasBearing()) loc.bearing.toDouble() else null,
+                speedMps = if (out.stationaryHeld) 0.0 else if (loc.hasSpeed()) loc.speed.toDouble() else null,
+                provider = loc.provider,
             )
+            lastFix = fix
+            lastFixSentMs = nowMs
+            trySend(fix)
         }
 
         // Not a lambda: before API 30 the framework calls these, and a lambda has no body for them
