@@ -25,6 +25,8 @@ class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
 
+    private val retentionPrefs by lazy { appContext.getSharedPreferences("rfwatch_retention", Context.MODE_PRIVATE) }
+
     val database: RfWatchDatabase by lazy { RfWatchDatabase.create(appContext) }
     val alertManager: AlertManager by lazy { AlertManager(appContext) }
     val headingProvider: HeadingProvider by lazy { HeadingProvider(appContext) }
@@ -55,6 +57,8 @@ class AppContainer(context: Context) {
                 appContext.getSharedPreferences("rfwatch_settings", Context.MODE_PRIVATE)
                     .getInt("retention_days", com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS)
             },
+            loadPurgeClock = { retentionPrefs.getString("purge_clock", null) },
+            savePurgeClock = { retentionPrefs.edit().putString("purge_clock", it).apply() },
             deleteOtherFiles = {
                 RfWatchDatabase.deleteUnopenedHistory(appContext)
                 EvidenceExporter.deleteExports(appContext)

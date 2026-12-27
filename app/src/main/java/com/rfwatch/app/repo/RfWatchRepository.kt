@@ -193,6 +193,9 @@ class RfWatchRepository(
     private val retentionDays: () -> Int = { com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS },
     /** "Wipe all data": deletes what lives outside the open database (set-aside history, shared reports). */
     private val deleteOtherFiles: suspend () -> Unit = {},
+    /** Storage for [PurgeClock]; saving null forgets it. */
+    private val loadPurgeClock: () -> String? = { null },
+    private val savePurgeClock: (String?) -> Unit = {},
     private val magFieldScanner: MagFieldScanner = MagFieldScanner(locationProvider.appContext),
 ) {
     // All scan ingestion runs on one background thread: the caches below are plain maps
@@ -1056,6 +1059,8 @@ class RfWatchRepository(
         }.sortedBy { it.lastSeenMs }.forEach {
             evilTwin.learn(it.displayName!!, it.id, it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon)
         }
+        // Taken before this run adds rows stamped with a clock that may be wrong.
+        newestAtStartMs = deviceCache.values.maxOfOrNull { it.lastSeenMs } ?: 0L
         runCatching { loadHome() }
         sessionMutex.withLock { loadActiveSession() }
         scope.launch {
@@ -1908,12 +1913,27 @@ class RfWatchRepository(
         }
     }
 
+    private var newestAtStartMs = 0L
+
+    /** Whether the phone clock can be trusted to decide what is too old (see [PurgeClock]). */
+    private fun purgeClockTrusted(nowMs: Long): Boolean {
+        val saved = PurgeClock.decode(loadPurgeClock())
+        // First run with this check: go by the newest device already stored.
+        val known = if (saved.trustedMs == 0L) saved.copy(trustedMs = newestAtStartMs) else saved
+        val gpsMs = fixHolder.current?.takeIf { it.provider == com.rfwatch.app.scan.LocationFixHolder.GPS }?.timestampMs
+        val decision = known.check(nowMs, gpsMs)
+        savePurgeClock(decision.next.encode())
+        return decision.purge
+    }
+
     /**
      * Deletes observations, alerts and log events older than the user's retention window
      * (Settings). Devices — and with them the mine / trusted marks — are kept. Returns rows removed.
+     * Skipped while the phone clock looks wrong.
      */
     suspend fun purgeExpired(nowMs: Long = System.currentTimeMillis()): Int = withContext(ingestDispatcher) {
         flushPending()
+        if (!purgeClockTrusted(nowMs)) return@withContext 0
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
         var removed = 0
@@ -2000,6 +2020,7 @@ class RfWatchRepository(
                     database.clearAllTables()
                 } finally {
                     deleteOtherFiles()
+                    newestAtStartMs = 0L; savePurgeClock(null)
                 }
                 _devices.value = emptyList()
             } } }
