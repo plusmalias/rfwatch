@@ -243,7 +243,7 @@ internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category 
         kind == DeviceKind.DRONE -> Category.DRONES
         kind == DeviceKind.LAW_ENFORCEMENT || "axon" in cat || "taser" in cat || "law-enforcement" in cat -> Category.POLICE
         "fire & rescue" in cat -> Category.FIRE_RESCUE
-        "ambulance" in cat || "ems" in cat -> Category.AMBULANCE
+        com.rfwatch.app.ui.isAmbulanceText(cat) -> Category.AMBULANCE
         kind == DeviceKind.EMERGENCY -> Category.EMERGENCY
         kind == DeviceKind.MILITARY -> Category.MILITARY
         kind == DeviceKind.SURVEILLANCE_HUB -> Category.SURVEILLANCE_HUB

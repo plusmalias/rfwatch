@@ -59,7 +59,7 @@ internal fun deviceCategoryColor(category: String?, classification: String = "UN
         "hacking tool" in label || "skimmer" in label -> CatColors.HackingCyan
         "licence-plate" in label || "alpr" in label || "camera glasses" in label -> CatColors.CheckAmber
         "fire & rescue" in label || "fire" in label -> CatColors.FireSlate
-        "ambulance" in label || "ems" in label -> CatColors.AmbulanceBlue
+        com.rfwatch.app.ui.isAmbulanceText(label) -> CatColors.AmbulanceBlue
         "emergency services" in label -> CatColors.EmergencyBlue
         "camera" in label || "iot" in label -> if (classification == "NOTABLE") CatColors.CheckAmber else CatColors.CameraSlate
         "fleet" in label || "vehicle" in label -> CatColors.FleetIndigo
