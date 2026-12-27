@@ -214,7 +214,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val deviceNav by vm.deviceNav.collectAsState()
                 val devicesRequest by vm.devicesRequest.collectAsState()
                 LaunchedEffect(devicesRequest) {
-                    if (devicesRequest != session.handledDevicesRequest) {
+                    // 0 means none, or already consumed by the Devices screen.
+                    if (devicesRequest != 0L && devicesRequest != session.handledDevicesRequest) {
                         session.handledDevicesRequest = devicesRequest
                         tab = Tab.DEVICES
                     }
