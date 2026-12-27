@@ -1,8 +1,30 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     kotlin("plugin.serialization") version "1.9.24"
     id("com.google.devtools.ksp") version "1.9.24-1.0.20"
+}
+
+// Release signing (optional). Values come from an untracked keystore.properties in the repo root, or
+// from the environment variables named here; the file wins. With none set, release builds are unsigned.
+val signingValues: Map<String, String> = run {
+    val file = rootProject.file("keystore.properties")
+    val props = Properties().apply { if (file.isFile) file.inputStream().use { load(it) } }
+    mapOf(
+        "storeFile" to "RFWATCH_KEYSTORE_FILE",
+        "storePassword" to "RFWATCH_KEYSTORE_PASSWORD",
+        "keyAlias" to "RFWATCH_KEY_ALIAS",
+        "keyPassword" to "RFWATCH_KEY_PASSWORD",
+    ).mapNotNull { (key, env) ->
+        (props.getProperty(key) ?: providers.environmentVariable(env).orNull)
+            ?.takeIf { it.isNotBlank() }?.let { key to it }
+    }.toMap()
+}
+val missingSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword") - signingValues.keys
+if (signingValues.isNotEmpty() && missingSigning.isNotEmpty()) {
+    throw GradleException("Release signing is only partly configured; missing: ${missingSigning.joinToString()}")
 }
 
 android {
@@ -14,8 +36,8 @@ android {
         applicationId = "com.rfwatch.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("boolean", "IS_PLAY_BUILD", "false")
@@ -28,7 +50,7 @@ android {
     // - mapsOnline: adds INTERNET purely for OSM map tiles; full local feature set.
     // - play: offline-first Google Play variant (strips INTERNET, QUERY_ALL_PACKAGES,
     //   ACCESS_BACKGROUND_LOCATION, and LauncherCalculator alias). Pass -PplayTargetSdk=36
-    //   once android-36 is installed for Play uploads.
+    //   for Play uploads (needs the android-36 platform).
     flavorDimensions += "net"
     productFlavors {
         create("offline") {
@@ -49,12 +71,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (signingValues.isNotEmpty()) {
+            create("release") {
+                storeFile = rootProject.file(signingValues.getValue("storeFile"))
+                storePassword = signingValues.getValue("storePassword")
+                keyAlias = signingValues.getValue("keyAlias")
+                keyPassword = signingValues.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
         }
         release {
             isMinifyEnabled = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

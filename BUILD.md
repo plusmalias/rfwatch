@@ -8,6 +8,7 @@ Android toolchain, then installed on the phone. Ready-made APKs are attached to 
 
 - **JDK 17** (Temurin/Corretto/any).
 - **Android SDK** with platform **android-34** and build-tools 34.x.
+  The Google Play build also needs platform **android-36**.
   Either install **Android Studio** (bundles both), or the command-line SDK tools.
 - A `local.properties` at the repo root pointing at the SDK (Android Studio writes this
   for you; otherwise `sdk.dir=/path/to/Android/sdk`). This file is gitignored.
@@ -44,6 +45,24 @@ manager / browser).
 - **offline** (default) — **no INTERNET permission**. The map shows signal points without a street basemap.
 - **mapsOnline** — adds INTERNET purely for live OSM tiles. Build with
   `assembleMapsOnlineDebug`. Not the default.
+- **play** — the Google Play edition: no internet, no background location, no full app list, no disguised icon.
+  Build the upload bundle with `./gradlew :app:bundlePlayRelease -PplayTargetSdk=36`. Without the flag it targets
+  API 34, which Play no longer accepts. See [docs/PLAY_STORE_CHECKLIST.md](docs/PLAY_STORE_CHECKLIST.md).
+
+## Release signing
+
+Release builds are unsigned unless you supply a key. Create `keystore.properties` in the repo root (git-ignored):
+
+```properties
+storeFile=/path/outside/the/repo/upload.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+or set `RFWATCH_KEYSTORE_FILE`, `RFWATCH_KEYSTORE_PASSWORD`, `RFWATCH_KEY_ALIAS` and `RFWATCH_KEY_PASSWORD`.
+The file wins over the environment. If only some values are set, the build stops and names the missing ones.
+Keep the keystore and passwords out of the repo.
 
 ## On first launch
 

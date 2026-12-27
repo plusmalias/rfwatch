@@ -8,5 +8,12 @@ captures/
 .externalNativeBuild/
 .cxx/
 
+# Release signing: never commit
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+
 # Internal agent work log (kept local, not published)
 HANDOFF.md
