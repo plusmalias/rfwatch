@@ -50,7 +50,8 @@ enum class LawAction {
  *  - The first hit with no active encounter starts one → [LawAction.ALERT].
  *  - Within an encounter, a newly heard PRIORITY-tier signature (e.g. an Axon camera after only a
  *    vehicle router) re-alerts once → [LawAction.ALERT]. If it is first heard within
- *    [realertCooldownMs] of the last alert, the re-alert waits for its next hit after that.
+ *    [realertCooldownMs] of the last alert, the re-alert waits until then: its next hit, or [tick] if it was heard in the last
+ *    [RECENT_MS].
  *  - Other hits refresh the live notification at most every [updateIntervalMs] → [LawAction.UPDATE].
  *  - After [quietEndMs] with no hits, [tick] ends the encounter once → [LawAction.ENDED]. If ticks
  *    did not run (phone asleep, monitoring stopped), the next hit starts a new encounter instead.
@@ -118,6 +119,14 @@ class LawEncounterTracker(
             active = false
             return LawAction.ENDED
         }
+        val unalertedPriority = !priorityAlerted &&
+            signatures.values.any { it.threat == Threat.PRIORITY && nowMs - it.lastSeenMs <= RECENT_MS }
+        if (unalertedPriority && nowMs - lastAlertMs >= realertCooldownMs) {
+            priorityAlerted = true
+            lastAlertMs = nowMs
+            lastUpdateMs = nowMs
+            return LawAction.ALERT
+        }
         return if (nowMs - lastUpdateMs >= updateIntervalMs) { lastUpdateMs = nowMs; LawAction.UPDATE } else LawAction.NONE
     }
 
@@ -134,6 +143,8 @@ class LawEncounterTracker(
     private companion object {
         /** Room for a periodic [tick] to end (and log) a quiet encounter before a hit replaces it. */
         const val TICK_GRACE_MS = 15_000L
+        /** A signature last heard longer ago than this is not worth a late alert. */
+        const val RECENT_MS = 30_000L
         const val CLOCK_TOLERANCE_MS = 5_000L
     }
 }

@@ -137,4 +137,21 @@ class LawEncounterTrackerTest {
         for (s in 1..40) t.onHit("router", "router", Threat.NOTABLE, -85, s * 30_000L)
         assertEquals("router", t.snapshot()!!.strongest!!.deviceId)
     }
+
+    @Test fun priorityHeardInsideTheCooldownAlertsOnTheTickAfterIt() {
+        val t = LawEncounterTracker()
+        t.onHit("router", "router", Threat.NOTABLE, -70, 0)
+        assertEquals(LawAction.UPDATE, t.onHit("cam", "Axon", Threat.PRIORITY, -60, 40_000))
+        assertEquals(LawAction.UPDATE, t.tick(55_000))
+        assertEquals(LawAction.ALERT, t.tick(60_000))
+        assertEquals(LawAction.UPDATE, t.tick(65_000)) // once only
+        assertEquals(LawAction.UPDATE, t.onHit("cam", "Axon", Threat.PRIORITY, -60, 130_000))
+    }
+
+    @Test fun priorityLongGoneWhenTheCooldownEndsDoesNotAlertLate() {
+        val t = LawEncounterTracker()
+        t.onHit("router", "router", Threat.NOTABLE, -70, 0)
+        t.onHit("cam", "Axon", Threat.PRIORITY, -60, 10_000)
+        assertEquals(LawAction.UPDATE, t.tick(60_000))
+    }
 }
