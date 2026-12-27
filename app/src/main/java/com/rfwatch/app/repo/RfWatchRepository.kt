@@ -216,6 +216,8 @@ class RfWatchRepository(
     private var contactsDirty = false
 
     private val writeMutex = Mutex()
+    private val wipeGate = WipeGate()
+    private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.collectGated(block: suspend (T) -> Unit) = collect { wipeGate.run { block(it) } }
 
     private val lawTracker = com.rfwatch.core.alerts.LawEncounterTracker()
     private val _lawEncounter = MutableStateFlow<com.rfwatch.core.alerts.LawEncounter?>(null)
@@ -667,12 +669,14 @@ class RfWatchRepository(
     private suspend fun closeHomeVisit(now: Long) {
         if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
             homeVisits++
-            database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, VISITS_KEY, homeVisits))
+            val rows = arrayListOf(com.rfwatch.app.data.BaselineEntity(HOME_ID, VISITS_KEY, homeVisits))
             visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.forEach { id ->
                 val n = (homeBaseline[id] ?: 0) + 1
                 homeBaseline[id] = n
-                database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n))
+                rows += com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)
             }
+            // All or nothing: a visit counted without its devices would make them look new at home.
+            database.withTransaction { rows.forEach { database.baselineDao().upsert(it) } }
             publishHome()
         }
         visitStartMs = now
@@ -831,35 +835,39 @@ class RfWatchRepository(
 
     /** Logs a finished skimmer check (all results, verbose) and alerts on HIGH findings. */
     suspend fun logSkimmerCheck(results: List<com.rfwatch.core.cs.SkimmerAssessment>, devicesSeen: Int) {
-        val now = System.currentTimeMillis()
-        val fix = fixHolder.current
-        val high = results.filter { it.level == com.rfwatch.core.cs.SkimmerLevel.HIGH }
-        val summary = "Skimmer check: $devicesSeen Classic Bluetooth devices, ${high.size} high, " +
-            "${results.count { it.level == com.rfwatch.core.cs.SkimmerLevel.MEDIUM }} medium. " +
-            results.filter { it.level != com.rfwatch.core.cs.SkimmerLevel.LOW }.joinToString(" | ") {
-                "${it.level} ${it.score}/100 ${it.address} \"${it.name ?: "(no name)"}\": ${it.reasons.joinToString("; ")}"
+        wipeGate.run {
+            val now = System.currentTimeMillis()
+            val fix = fixHolder.current
+            val high = results.filter { it.level == com.rfwatch.core.cs.SkimmerLevel.HIGH }
+            val summary = "Skimmer check: $devicesSeen Classic Bluetooth devices, ${high.size} high, " +
+                "${results.count { it.level == com.rfwatch.core.cs.SkimmerLevel.MEDIUM }} medium. " +
+                results.filter { it.level != com.rfwatch.core.cs.SkimmerLevel.LOW }.joinToString(" | ") {
+                    "${it.level} ${it.score}/100 ${it.address} \"${it.name ?: "(no name)"}\": ${it.reasons.joinToString("; ")}"
+                }
+            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "SKIMMER_CHECK", timestampMs = now, detail = summary, lat = fix?.lat, lon = fix?.lon))
+            high.forEach { a ->
+                val detail = "${a.address} \"${a.name ?: "(no name)"}\" scored ${a.score}/100 — ${a.reasons.joinToString("; ")}"
+                alertManager.raise(AlertType.SKIMMER_SUSPECTED, titleFor(AlertType.SKIMMER_SUSPECTED), detail, null, a.score / 100.0)
+                database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.SKIMMER_SUSPECTED.name, timestampMs = now, deviceId = a.address, message = detail))
             }
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "SKIMMER_CHECK", timestampMs = now, detail = summary, lat = fix?.lat, lon = fix?.lon))
-        high.forEach { a ->
-            val detail = "${a.address} \"${a.name ?: "(no name)"}\" scored ${a.score}/100 — ${a.reasons.joinToString("; ")}"
-            alertManager.raise(AlertType.SKIMMER_SUSPECTED, titleFor(AlertType.SKIMMER_SUSPECTED), detail, null, a.score / 100.0)
-            database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.SKIMMER_SUSPECTED.name, timestampMs = now, deviceId = a.address, message = detail))
         }
     }
 
     /** Logs a stalkerware scan (verbose, local only) and alerts on CRITICAL/HIGH apps — no speech, discreet. */
     suspend fun logStalkerwareScan(results: List<com.rfwatch.core.cs.AppAssessment>) {
-        val now = System.currentTimeMillis()
-        val flagged = results.filter { it.risk == com.rfwatch.core.cs.AppRisk.CRITICAL || it.risk == com.rfwatch.core.cs.AppRisk.HIGH }
-        val summary = "Stalkerware check: ${results.size} apps, ${flagged.size} critical/high, " +
-            "${results.count { it.risk == com.rfwatch.core.cs.AppRisk.MEDIUM }} medium. " + flagged.joinToString(" | ") {
-            "${it.risk} ${it.score} ${it.facts.label} (${it.facts.packageName})${it.family?.let { f -> " = ${f.name}" } ?: ""}: ${it.reasons.joinToString("; ")}"
-        }
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = now, detail = summary))
-        if (flagged.isNotEmpty()) {
-            val detail = flagged.joinToString { "${it.facts.label} (${it.risk})" }
-            alertManager.raise(AlertType.STALKERWARE, titleFor(AlertType.STALKERWARE), detail, null, 1.0, speak = false)
-            database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.STALKERWARE.name, timestampMs = now, deviceId = null, message = summary))
+        wipeGate.run {
+            val now = System.currentTimeMillis()
+            val flagged = results.filter { it.risk == com.rfwatch.core.cs.AppRisk.CRITICAL || it.risk == com.rfwatch.core.cs.AppRisk.HIGH }
+            val summary = "Stalkerware check: ${results.size} apps, ${flagged.size} critical/high, " +
+                "${results.count { it.risk == com.rfwatch.core.cs.AppRisk.MEDIUM }} medium. " + flagged.joinToString(" | ") {
+                "${it.risk} ${it.score} ${it.facts.label} (${it.facts.packageName})${it.family?.let { f -> " = ${f.name}" } ?: ""}: ${it.reasons.joinToString("; ")}"
+            }
+            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = now, detail = summary))
+            if (flagged.isNotEmpty()) {
+                val detail = flagged.joinToString { "${it.facts.label} (${it.risk})" }
+                alertManager.raise(AlertType.STALKERWARE, titleFor(AlertType.STALKERWARE), detail, null, 1.0, speak = false)
+                database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.STALKERWARE.name, timestampMs = now, deviceId = null, message = summary))
+            }
         }
     }
 
@@ -1083,7 +1091,7 @@ class RfWatchRepository(
         scope.launch {
             delay(RETENTION_FIRST_RUN_MS)
             while (isActive) {
-                runCatching { purgeExpired() }
+                runCatching { wipeGate.run { purgeExpired() } }
                 delay(RETENTION_INTERVAL_MS)
             }
         }
@@ -1092,13 +1100,13 @@ class RfWatchRepository(
                 delay(FOLLOWER_CHECK_INTERVAL_MS)
                 val nowMs = System.currentTimeMillis()
                 rollOwnLearnerSession(nowMs)
-                runCatching { checkFollowers(nowMs) }
+                runCatching { wipeGate.run { checkFollowers(nowMs) } }
             }
         }
         scope.launch {
             while (isActive) {
                 delay(LAW_TICK_MS)
-                handleLawAction(lawTracker.tick(System.currentTimeMillis()))
+                wipeGate.run { handleLawAction(lawTracker.tick(System.currentTimeMillis())) }
                 publishStatus()
             }
         }
@@ -1111,7 +1119,7 @@ class RfWatchRepository(
                 onRawFix = { sample ->
                     _gnssIntegrity.value = gnssMonitor.updateFix(sample)
                 },
-            ).collect { fix ->
+            ).collectGated { fix ->
                 fixHolder.update(fix)
                 _userLocation.value = fix
                 headingProvider.updateFix(fix)
@@ -1145,7 +1153,7 @@ class RfWatchRepository(
                     bleCallbacks = 0; huntHits = 0; bleAddrsWindow.clear()
                 }
             }
-            bleScanner.scan().collect { sighting ->
+            bleScanner.scan().collectGated { sighting ->
                 val adv = sighting.advertisement
                 healthBleCount.incrementAndGet(); healthBleAddrs.add(adv.address)
                 if (com.rfwatch.app.BuildConfig.DEBUG) { bleCallbacks++; bleAddrsWindow.add(adv.address) }
@@ -1193,7 +1201,7 @@ class RfWatchRepository(
                         huntBle = cachedParse.huntBle, phy = sighting.phy, txPower1m = cachedParse.txPower1m,
                         rawAdvHex = sighting.rawAdvertisingHex, remoteId = mergedRid,
                     )
-                    return@collect
+                    return@collectGated
                 }
                 val addressType = com.rfwatch.core.id.AdvDecoder.classifyAddress(adv.address)
                 val manufacturerData = adv.manufacturerData.toSortedMap().map { (companyId, bytes) ->
@@ -1226,7 +1234,7 @@ class RfWatchRepository(
             }
         }
         scope.launch {
-            wifiScanner.scans().collect { list ->
+            wifiScanner.scans().collectGated { list ->
                 val nowMs = System.currentTimeMillis()
                 latestWifiApCount = list.size
                 val apSamples = list.map { s ->
@@ -1325,7 +1333,7 @@ class RfWatchRepository(
                         }
                     }
                     updateRfEnv(now)
-                    maybeCellAlert(assessment, now)
+                    wipeGate.run { maybeCellAlert(assessment, now) }
                 }
                 delay(CELL_SCAN_INTERVAL_MS)
             }
@@ -1991,7 +1999,7 @@ class RfWatchRepository(
     /** Deletes every stored record and the in-memory caches built from them. */
     suspend fun wipeAllData() {
         // Once started it must finish, even if the user leaves the screen.
-        withContext(ingestDispatcher + NonCancellable) {
+        withContext(ingestDispatcher + NonCancellable) { wipeGate.wipe {
             // All three: a session or device-cache load in progress would bring wiped rows back.
             sessionMutex.withLock { cacheLoadMutex.withLock { writeMutex.withLock {
                 deviceCache.clear(); pendingWrites.clear()
@@ -2035,7 +2043,7 @@ class RfWatchRepository(
             _wifiPosture.value = null; _rfEnv.value = null; _gnssIntegrity.value = null
             latestWifiApCount = 0; latestCellDbm = null
             publishStatus() // the widget and tile still show the old summary
-        }
+        } }
     }
 
     /** Drops room findings not heard for ROOM_FINDING_TTL_MS and publishes the rest (≤1/s, not per advert). */
