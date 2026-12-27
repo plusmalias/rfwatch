@@ -169,6 +169,10 @@ internal fun mergeSightings(rows: List<ObservationEntity>): List<DeviceSighting>
             )
         }
 
+/** Whether a lower-case category names ambulance / EMS gear. */
+internal fun isAmbulanceCategory(category: String): Boolean = "ambulance" in category || EMS_WORD in category
+private val EMS_WORD = Regex("\\bems\\b") // not "Systems"
+
 /** True when a Home set at [lat], [lon] is still [old], so the devices learned there remain valid. */
 internal fun sameHome(old: com.rfwatch.app.data.GeofenceEntity?, lat: Double, lon: Double): Boolean =
     old != null && haversineM(old.lat, old.lon, lat, lon) <= old.radiusM
@@ -215,7 +219,7 @@ class RfWatchRepository(
     /** Current / most recent possible law-enforcement encounter, for the live banner. */
     val lawEncounter: StateFlow<com.rfwatch.core.alerts.LawEncounter?> = _lawEncounter.asStateFlow()
 
-    private val stingray = StingrayDetector()
+    private var stingray = StingrayDetector()
     private val trackerAlertGate = TrackerAlertGate()
     private val trackerLinker = com.rfwatch.core.cs.TrackerIdentityLinker()
     private val trackerObsWindow = ArrayList<com.rfwatch.core.cs.TrackerObservation>()
@@ -321,7 +325,7 @@ class RfWatchRepository(
             k == com.rfwatch.core.id.DeviceKind.MILITARY -> "military"
             k == com.rfwatch.core.id.DeviceKind.SURVEILLANCE_HUB -> "surveillance_hub"
             "fire & rescue" in cat || "fire_rescue" in cat -> "fire_rescue"
-            "ambulance" in cat || "ems" in cat -> "ambulance"
+            isAmbulanceCategory(cat) -> "ambulance"
             k == com.rfwatch.core.id.DeviceKind.EMERGENCY -> "public_safety"
             k == com.rfwatch.core.id.DeviceKind.ATTACK_TOOL -> "hacking"
             "licence-plate" in cat || "alpr" in cat -> "alpr"
@@ -414,11 +418,11 @@ class RfWatchRepository(
     val cellHandovers: StateFlow<List<CellHandover>> = _cellHandovers.asStateFlow()
     private var lastServingEntry: CellHistoryEntry? = null
 
-    private val gnssMonitor = GnssIntegrityMonitor()
+    @Volatile private var gnssMonitor = GnssIntegrityMonitor()
     private val _gnssIntegrity = MutableStateFlow<GnssAssessment?>(null)
     val gnssIntegrity: StateFlow<GnssAssessment?> = _gnssIntegrity.asStateFlow()
 
-    private val rfEnvScorer = RfEnvironmentScorer()
+    private var rfEnvScorer = RfEnvironmentScorer()
     private val _rfEnv = MutableStateFlow<RfEnvSnapshot?>(null)
     val rfEnv: StateFlow<RfEnvSnapshot?> = _rfEnv.asStateFlow()
     @Volatile private var latestWifiApCount = 0
@@ -883,7 +887,8 @@ class RfWatchRepository(
     suspend fun logStalkerwareScan(results: List<com.rfwatch.core.cs.AppAssessment>) {
         val now = System.currentTimeMillis()
         val flagged = results.filter { it.risk == com.rfwatch.core.cs.AppRisk.CRITICAL || it.risk == com.rfwatch.core.cs.AppRisk.HIGH }
-        val summary = "Stalkerware check: ${results.size} apps, ${flagged.size} critical/high. " + flagged.joinToString(" | ") {
+        val summary = "Stalkerware check: ${results.size} apps, ${flagged.size} critical/high, " +
+            "${results.count { it.risk == com.rfwatch.core.cs.AppRisk.MEDIUM }} medium. " + flagged.joinToString(" | ") {
             "${it.risk} ${it.score} ${it.facts.label} (${it.facts.packageName})${it.family?.let { f -> " = ${f.name}" } ?: ""}: ${it.reasons.joinToString("; ")}"
         }
         database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = now, detail = summary))
@@ -2022,6 +2027,7 @@ class RfWatchRepository(
                 locateTracker = com.rfwatch.core.df.LocateTracker()
                 radarTracker = com.rfwatch.core.df.RadarTracker()
                 evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
+                stingray = StingrayDetector(); rfEnvScorer = RfEnvironmentScorer(); gnssMonitor = GnssIntegrityMonitor()
                 liveRemoteIds.clear(); kitCorrelator.clear(); cadenceAnalyzer.clear()
                 try {
                     database.clearAllTables()
@@ -2030,7 +2036,9 @@ class RfWatchRepository(
                 }
                 _devices.value = emptyList()
             } } }
-            _walkTrack.value = emptyList(); _positions.value = emptyMap()
+            _walkTrack.value = emptyList(); _positions.value = emptyMap(); _cell.value = null; _hunt.value = null
+            synchronized(sweepLock) { sweepHeadings.clear(); sweepRssi.clear(); sweepStepSamples = 0; _sweepLive.value = null }
+            _sweep.value = null
             _contacts.value = emptyMap()
             _room.value = emptyList()
             _lawEncounter.value = null

@@ -1,5 +1,6 @@
 package com.rfwatch.app.di
 
+import android.app.NotificationManager
 import android.content.Context
 import com.rfwatch.app.alerts.AlertManager
 import com.rfwatch.app.data.RfWatchDatabase
@@ -57,6 +58,8 @@ class AppContainer(context: Context) {
             deleteOtherFiles = {
                 RfWatchDatabase.deleteUnopenedHistory(appContext)
                 EvidenceExporter.deleteExports(appContext)
+                // Posted alerts name devices; the monitoring notification belongs to the service and stays.
+                appContext.getSystemService(NotificationManager::class.java).cancelAll()
                 // Cached map tiles show which places were looked at. Purged through osmdroid, which keeps the file open.
                 runCatching { SqlTileWriter().purgeCache() }
             },
