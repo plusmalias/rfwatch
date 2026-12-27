@@ -73,13 +73,7 @@ class TrackerIdentityLinker(
         val trackByAddress = HashMap<Pair<TrackerType, String>, Track>()
         for (o in sorted) {
             val key = o.match.type to o.address
-            val candidate = trackByAddress[key] ?: tracks
-                .filter {
-                    it.type == o.match.type && (o.timestampMs - it.lastMs) <= maxGapMs &&
-                        it.silentFromMs < o.timestampMs && newestMs - it.silentFromMs >= minSilenceMs &&
-                        abs(it.ewma.current - o.rssi) <= maxRssiJumpDb
-                }
-                .minByOrNull { abs(it.ewma.current - o.rssi) }
+            val candidate = trackByAddress[key] ?: closest(tracks, o, newestMs)
             if (candidate != null) {
                 candidate.lastMs = o.timestampMs
                 candidate.addresses.add(o.address)
@@ -104,5 +98,19 @@ class TrackerIdentityLinker(
         return tracks.map {
             LinkedIdentity(it.id, it.type, it.firstMs, it.lastMs, it.addresses, it.count, it.lastRssi)
         }
+    }
+
+    /** The track [o]'s new address may continue. A plain loop: a sender using a new address each time makes this quadratic. */
+    private fun closest(tracks: List<Track>, o: TrackerObservation, newestMs: Long): Track? {
+        var best: Track? = null
+        var bestDb = maxRssiJumpDb.toDouble()
+        for (i in tracks.indices) {
+            val t = tracks[i]
+            if (t.silentFromMs >= o.timestampMs || newestMs - t.silentFromMs < minSilenceMs) continue
+            if (t.type != o.match.type || o.timestampMs - t.lastMs > maxGapMs) continue
+            val db = abs(t.ewma.current - o.rssi)
+            if (db < bestDb || (best == null && db <= bestDb)) { best = t; bestDb = db }
+        }
+        return best
     }
 }

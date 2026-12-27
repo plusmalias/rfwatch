@@ -264,4 +264,40 @@ class TrackerParserTest {
         assertEquals("tracker", com.rfwatch.core.id.Makers.ble(dult(0x02, 0x00), "C0:00:00:00:00:01", null, false)?.kind)
         assertEquals("notice", com.rfwatch.core.id.Makers.ble(dult(0x02, 0x01), "C0:00:00:00:00:01", null, false)?.kind)
     }
+
+    /** [crowd] fixed trackers plus one that changes address every 15 minutes; one sample per address each 5 s. */
+    private fun crowdWindow(crowd: Int, fromMs: Long, toMs: Long): List<TrackerObservation> {
+        val match = TrackerMatch(TrackerType.SAMSUNG_SMARTTAG, TrackerState.SEPARATED, BatteryHint.FULL, null, 0.9, "x")
+        return (fromMs until toMs step 5_000L).flatMap { t ->
+            (0 until crowd).map { TrackerObservation("CROWD:$it", -75 - it % 10, t + it, match) } +
+                TrackerObservation("TAG:${t / 900_000L}", -60, t + 100, match)
+        }
+    }
+
+    @Test
+    fun rotatingTrackerIsLinkedInACrowd() {
+        for (crowd in listOf(0, 16, 30, 60)) {
+            // Rotates at 15 min; heard for five minutes before and two after.
+            val ids = TrackerIdentityLinker().link(crowdWindow(crowd, 600_000L, 1_020_000L))
+            assertEquals("crowd $crowd", crowd + 1, ids.size)
+            assertEquals("crowd $crowd", setOf("TAG:0", "TAG:1"), ids.single { "TAG:1" in it.addresses }.addresses)
+        }
+    }
+
+    @Test
+    fun linkingThousandsOfSamplesStaysFast() {
+        val match = TrackerMatch(TrackerType.APPLE_FIND_MY, TrackerState.SEPARATED, BatteryHint.FULL, null, 0.95, "x")
+        val busy = crowdWindow(35, 600_000L, 1_020_000L).takeLast(3_000)
+        // The worst a hostile sender can do: every sample from a new address, too far apart in strength to join.
+        val flood = (0 until 3_000).map { TrackerObservation("F:$it", if (it < 1_500) -30 else -95, it * 60L, match) }
+        fun medianMs(obs: List<TrackerObservation>): Double {
+            val linker = TrackerIdentityLinker()
+            repeat(10) { linker.link(obs) }
+            return (0 until 9).map { val t = System.nanoTime(); linker.link(obs); (System.nanoTime() - t) / 1e6 }.sorted()[4]
+        }
+        val a = medianMs(busy)
+        val b = medianMs(flood)
+        println("LINK busy=$a ms flood=$b ms")
+        assertTrue("busy $a ms, flood $b ms", a < 200.0 && b < 200.0)
+    }
 }
