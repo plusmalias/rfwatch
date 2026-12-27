@@ -17,6 +17,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
+/** GSM / WCDMA / LTE cell IDs are Ints, so "unknown" is Int.MAX_VALUE: check it before widening. */
+internal fun cellIdOrNull(id: Int): Long? = if (id == Int.MAX_VALUE) null else id.toLong()
+
 /**
  * Reads the serving and neighbouring cells from [TelephonyManager] and maps them to the
  * Android-free [CellObservation] that the unit-tested [com.rfwatch.core.cs.cell.StingrayDetector]
@@ -86,7 +89,7 @@ class CellScanner(context: Context) {
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
                 mnc = mncOf(@Suppress("DEPRECATION") id.mnc) { id.mncString },
                 areaCode = id.tac.nullIfUnavailable(),
-                cellId = id.ci.toLong().nullIfUnavailable(),
+                cellId = cellIdOrNull(id.ci),
                 pci = id.pci.nullIfUnavailable(),
                 channel = id.earfcn.nullIfUnavailable(),
                 signalDbm = dbm,
@@ -103,7 +106,7 @@ class CellScanner(context: Context) {
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
                 mnc = mncOf(@Suppress("DEPRECATION") id.mnc) { id.mncString },
                 areaCode = id.lac.nullIfUnavailable(),
-                cellId = id.cid.toLong().nullIfUnavailable(),
+                cellId = cellIdOrNull(id.cid),
                 pci = null,
                 channel = id.arfcn.nullIfUnavailable(),
                 signalDbm = dbm,
@@ -120,7 +123,7 @@ class CellScanner(context: Context) {
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
                 mnc = mncOf(@Suppress("DEPRECATION") id.mnc) { id.mncString },
                 areaCode = id.lac.nullIfUnavailable(),
-                cellId = id.cid.toLong().nullIfUnavailable(),
+                cellId = cellIdOrNull(id.cid),
                 pci = id.psc.nullIfUnavailable(),
                 channel = id.uarfcn.nullIfUnavailable(),
                 signalDbm = dbm,

@@ -9,6 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,20 +27,30 @@ data class ClassicFound(
     val type: Int,
 )
 
+/** Why a [ClassicScanner.discover] run ended. Only [COMPLETED] means "nothing found" is a real result;
+ * [REFUSED] also covers a scan Android would not let continue part-way. */
+enum class ClassicScanEnd { COMPLETED, BLUETOOTH_OFF, REFUSED }
+
 /**
  * On-demand Classic Bluetooth discovery. Card skimmers mostly use Classic serial modules, which
  * the always-on BLE scanner cannot see. Inquiry runs in ~12 s cycles and is restarted until
- * [durationMs] elapses; it briefly competes with BLE scanning, so it is only run when asked.
+ * its time is up; it briefly competes with BLE scanning, so it is only run when asked.
  */
 class ClassicScanner(private val context: Context) {
 
     private val adapter: BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
 
+    /** [onEnd] is told why the run ended, just before the flow completes; not called if the caller cancels. */
     @SuppressLint("MissingPermission") // caller gates on BLUETOOTH_SCAN / CONNECT
-    fun discover(durationMs: Long = 25_000L): Flow<ClassicFound> = callbackFlow {
+    fun discover(durationMs: Long = 25_000L, onEnd: (ClassicScanEnd) -> Unit = {}): Flow<ClassicFound> = callbackFlow {
         val bt = adapter
-        if (bt == null || !bt.isEnabled) { close(); return@callbackFlow }
+        if (bt == null || !bt.isEnabled) { onEnd(ClassicScanEnd.BLUETOOTH_OFF); close(); return@callbackFlow }
+        val listening = AtomicBoolean(false)
+        var retry: Job? = null // main thread only, like the receiver
+        val ended = AtomicBoolean(false)
+        fun startDiscovery() = listening.set(runCatching { bt.startDiscovery() || bt.isDiscovering }.getOrDefault(false))
+        fun end(reason: ClassicScanEnd) { if (ended.compareAndSet(false, true)) { onEnd(reason); close() } }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
                 when (intent?.action) {
@@ -59,20 +71,34 @@ class ClassicScanner(private val context: Context) {
                             )
                         )
                     }
-                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> runCatching { bt.startDiscovery() }
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        startDiscovery()
+                        if (!listening.get() && retry?.isActive != true) retry = launch {
+                            while (!listening.get()) { delay(RETRY_MS); startDiscovery() }
+                        }
+                    }
+                    BluetoothAdapter.ACTION_STATE_CHANGED -> when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                        BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> end(ClassicScanEnd.BLUETOOTH_OFF)
+                    }
                 }
             }
         }
         context.registerReceiver(receiver, IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_FOUND)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         })
-        runCatching { bt.cancelDiscovery(); bt.startDiscovery() }
-        val timer = launch { delay(durationMs); close() }
+        runCatching { bt.cancelDiscovery() }
+        startDiscovery()
+        val timer = launch { delay(durationMs); end(if (listening.get()) ClassicScanEnd.COMPLETED else ClassicScanEnd.REFUSED) }
         awaitClose {
             timer.cancel()
-            runCatching { bt.cancelDiscovery() }
+            retry?.cancel()
+            // First: cancelling announces "finished", which the receiver answers by starting again.
             runCatching { context.unregisterReceiver(receiver) }
+            runCatching { bt.cancelDiscovery() }
         }
     }
+
+    private companion object { const val RETRY_MS = 1_000L }
 }

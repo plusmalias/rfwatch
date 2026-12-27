@@ -79,10 +79,14 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .apply {
-                if (deviceId != null && type in MARK_MINE_TYPES) {
+                // Left out in discreet mode: the button says what the alert is about, and works without unlocking the app.
+                if (deviceId != null && !discreet && type in MARK_MINE_TYPES) {
                     val mine = android.app.PendingIntent.getBroadcast(
                         context, deviceId.hashCode(),
                         android.content.Intent(context, MarkMineReceiver::class.java)
+                            // Extras don't tell PendingIntents apart; without this, another alert type for the
+                            // device (or a hash clash with another device) rewrites this button's target.
+                            .setAction("mine:${type.name}:$deviceId")
                             .putExtra(MarkMineReceiver.EXTRA_DEVICE_ID, deviceId)
                             .putExtra(MarkMineReceiver.EXTRA_NOTIFICATION_ID, type.ordinal + 1000),
                         android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
@@ -158,8 +162,10 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
      * heads-up, vibration and (if enabled) speech; otherwise the same notification is refreshed
      * silently. Disabled entirely by the "Police equipment alerts" setting.
      */
+    @Synchronized // with lawEncounterEnded: a hit still being handled when monitoring stops must not post after it
     fun lawEncounter(encounter: LawEncounter, loud: Boolean, emergencyNearby: Boolean = false) {
-        if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) return
+        if (!com.rfwatch.app.monitor.MonitorService.running.value) return
+        if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) { nm.cancel(LAW_NOTIFICATION_ID); return }
         val strongest = encounter.strongest ?: return
         val count = encounter.signatures.size
         // Police, ambulance and fire share routers, light bars and radios; say so when EMS/fire gear is also heard.
@@ -181,6 +187,9 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(!loud)
+            // A quiet refresh must not ring after the user swiped the alert away. Only then: silencing one
+            // that is still up could pull down its heads-up banner.
+            .setSilent(!loud && nm.activeNotifications.none { it.id == LAW_NOTIFICATION_ID })
             .setWhen(encounter.startedMs).setShowWhen(true).setUsesChronometer(true)
             .setContentIntent(openAppIntent())
             .build()
@@ -198,8 +207,10 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     /** Turns the live notification into a dismissible "last detected" summary. */
+    @Synchronized
     fun lawEncounterEnded(encounter: LawEncounter) {
-        if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) return
+        // Switched off mid-encounter: the live notification is ongoing, so nothing else would remove it.
+        if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) { nm.cancel(LAW_NOTIFICATION_ID); return }
         val discreet = com.rfwatch.app.discreet.Discreet.neutralNotifications(context)
         val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(encounter.lastSeenMs))
         val n = NotificationCompat.Builder(context, LAW_CHANNEL)
@@ -209,7 +220,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 if (discreet) NEUTRAL_TEXT else encounter.signatures.joinToString("\n") { "• ${it.label}: strongest ${it.maxRssi} dBm" },
             ))
-            .setOngoing(false).setAutoCancel(true).setOnlyAlertOnce(true)
+            .setOngoing(false).setAutoCancel(true).setOnlyAlertOnce(true).setSilent(true)
             .setContentIntent(openAppIntent())
             .build()
         nm.notify(LAW_NOTIFICATION_ID, n)
@@ -265,6 +276,23 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     private fun channelId(type: AlertType) = if (type == AlertType.TRACKER_FOLLOWING) TRACKER_CHANNEL else "ch_" + type.name.lowercase()
 
+    /** After a discreet setting changes: rename the channels and hide what alerts already on screen say. */
+    fun onDiscreetChanged() {
+        createChannels()
+        if (!com.rfwatch.app.discreet.Discreet.neutralNotifications(context)) return
+        nm.activeNotifications.filter { it.notification.channelId != MONITOR_CHANNEL }.forEach { shown ->
+            val n = NotificationCompat.Builder(context, shown.notification.channelId)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(NEUTRAL_TITLE)
+                .setContentText(NEUTRAL_TEXT)
+                .setOngoing(shown.isOngoing).setAutoCancel(true)
+                .setOnlyAlertOnce(true).setSilent(true)
+                .setContentIntent(openAppIntent())
+                .build()
+            nm.notify(shown.tag, shown.id, n)
+        }
+    }
+
     private fun createChannels() {
         val channels = listOf(
             AlertType.PRIORITY_NEARBY to "Priority device nearby",
@@ -296,6 +324,14 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         } + NotificationChannel(TRACKER_CHANNEL, "Persistent item-tracker-like signal", NotificationManager.IMPORTANCE_LOW).apply {
             enableVibration(false)
         } + NotificationChannel(MONITOR_CHANNEL, "Monitoring active", NotificationManager.IMPORTANCE_LOW)
+        // Android shows the channel name on a long-press, so discreet mode needs neutral ones too.
+        // Creating an existing channel again only updates its name and description.
+        if (com.rfwatch.app.discreet.Discreet.neutralNotifications(context)) {
+            channels.forEachIndexed { i, c ->
+                c.name = if (c.id == MONITOR_CHANNEL) "Background" else "Reminders ${i + 1}"
+                c.description = null
+            }
+        }
         channels.forEach { nm.createNotificationChannel(it) }
     }
 

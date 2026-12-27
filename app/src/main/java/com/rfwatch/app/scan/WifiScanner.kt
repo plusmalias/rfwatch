@@ -54,14 +54,21 @@ class WifiScanner(private val context: Context) {
     @SuppressLint("MissingPermission") // caller gates on NEARBY_WIFI_DEVICES / location
     fun scans(): Flow<List<WifiSighting>> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
+            private var newestDeliveredUs = 0L
+
             override fun onReceive(c: Context?, intent: Intent?) {
                 val elapsedNowMs = SystemClock.elapsedRealtime()
                 val wallNowMs = System.currentTimeMillis()
                 val results = runCatching { wifi.scanResults }.getOrDefault(emptyList())
                 val fresh = results.mapNotNull { result ->
                     val ageMs = (elapsedNowMs - result.timestamp / 1_000L).coerceAtLeast(0L)
-                    if (ageMs > MAX_RESULT_AGE_MS) null else result.toSighting(wallNowMs - ageMs)
+                    if (ageMs > MAX_RESULT_AGE_MS) null
+                    else runCatching { result.toSighting(wallNowMs - ageMs) }.getOrNull() // one malformed row must not crash the app
                 }
+                // A throttled or failed scan re-announces the old list; those beacons were already counted.
+                val newestUs = results.maxOfOrNull { it.timestamp } ?: 0L
+                if (fresh.isNotEmpty() && newestUs <= newestDeliveredUs) return
+                newestDeliveredUs = maxOf(newestDeliveredUs, newestUs) // an empty read must not make the old list new again
                 trySend(fresh)
             }
         }

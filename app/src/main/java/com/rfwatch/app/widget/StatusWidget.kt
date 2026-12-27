@@ -24,16 +24,23 @@ data class StatusSummary(
 class StatusWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        render(context, last ?: StatusSummary(false, "Not monitoring", listOf("Tap to open"), false), manager, ids)
+        render(context, last ?: NOT_MONITORING, manager, ids)
     }
 
     companion object {
+        private val NOT_MONITORING = StatusSummary(false, "Not monitoring", listOf("Tap to open"), false)
         @Volatile private var last: StatusSummary? = null
 
         /** Update every widget instance and ask the tile to refresh. Cheap no-op if nothing changed. */
         fun push(context: Context, summary: StatusSummary) {
             if (summary == last) return
             last = summary
+            refresh(context)
+        }
+
+        /** Redraw with the last status, e.g. after a discreet setting changes. */
+        fun refresh(context: Context) {
+            val summary = last ?: NOT_MONITORING
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, StatusWidget::class.java))
             if (ids.isNotEmpty()) render(context, summary, manager, ids)
