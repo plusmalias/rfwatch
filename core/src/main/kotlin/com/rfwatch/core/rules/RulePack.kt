@@ -93,6 +93,18 @@ class RuleEngine(private val packs: List<RulePack>) {
         return hits
     }
 
+    /** Substring match, except in a possessive: "Bruce's MacBook" names its owner, not the Bruce firmware. */
+    private fun nameContains(name: String, term: String): Boolean {
+        var at = name.indexOf(term, ignoreCase = true)
+        while (at >= 0) {
+            val end = at + term.length
+            val possessive = end + 1 < name.length && name[end] in "'\u2019" && name[end + 1] in "sS"
+            if (!possessive) return true
+            at = name.indexOf(term, at + 1, ignoreCase = true)
+        }
+        return false
+    }
+
     private fun matchReason(rule: Rule, facts: DeviceFacts, macNorm: String?): String? {
         if (macNorm != null) {
             rule.ouiPrefixes.firstOrNull { prefix ->
@@ -105,7 +117,7 @@ class RuleEngine(private val packs: List<RulePack>) {
                 ?.let { return "SSID ~ /$it/" }
         }
         facts.name?.let { name ->
-            rule.nameSubstrings.firstOrNull { it.isNotBlank() && name.contains(it, ignoreCase = true) }
+            rule.nameSubstrings.firstOrNull { it.isNotBlank() && nameContains(name, it) }
                 ?.let { return "name contains \"$it\"" }
         }
         rule.companyIds.firstOrNull { it in facts.companyIds }?.let { return "company 0x${it.toString(16)}" }
