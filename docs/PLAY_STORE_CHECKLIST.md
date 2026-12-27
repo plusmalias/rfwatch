@@ -1,54 +1,89 @@
-# RFWatch — Google Play Submission Checklist (`play` flavor)
+# RFWatch: Google Play checklist (`play` flavor)
 
-The `play` product flavor in `app/build.gradle.kts` (`app/src/play/AndroidManifest.xml`) strips:
-- `INTERNET` and `ACCESS_NETWORK_STATE` (strictly offline on-device processing)
-- `QUERY_ALL_PACKAGES` (no full installed-app listing; stalkerware UI shows a Play-edition explanation)
-- `ACCESS_BACKGROUND_LOCATION` (v1 monitors via foreground service while the user runs scanning)
-- `.LauncherCalculator` disguised launcher alias (avoids *Deceptive Behavior* review triggers; PIN lock + neutral notifications + shake-to-hide remain)
+The `play` flavor removes `INTERNET`, `ACCESS_NETWORK_STATE`, `QUERY_ALL_PACKAGES`, `ACCESS_BACKGROUND_LOCATION` and the
+`LauncherCalculator` icon (`app/src/play/AndroidManifest.xml`). The stalkerware check needs the full app list, so in this
+edition its screen explains that it is unavailable. The `offline` and `mapsOnline` flavors keep every feature.
 
-Your `offline` and `mapsOnline` flavors are untouched and retain all features.
+**Not tested yet:** the minified release build and the Android 16 (API 36) target have been built and inspected, but never
+run on a phone. See section 3.
 
-## 1. Required Online Upgrade Steps Before Uploading `.aab`
-This machine's offline toolchain has `android-34` and cached `android-database-sqlcipher:4.5.4`. Before building the Play Store upload bundle:
+## 1. Done in the repo
+- [x] **Android 16 target.** `./gradlew :app:bundlePlayRelease -PplayTargetSdk=36` builds with the current toolchain
+  (AGP 8.5.2, build-tools 34, platform `android-36`). AGP warns that it was not tested with compileSdk 36.
+  Always pass the flag: without it the bundle targets API 34, and Play has required API 36 for new apps and updates
+  since 31 August 2026.
+- [x] **Version** 0.4.0 (versionCode 4).
+- [x] **Release signing hook.** Reads `keystore.properties` or environment variables; unsigned when neither is set
+  (see [BUILD.md](../BUILD.md#release-signing)). Keystores and `keystore.properties` are git-ignored.
+- [x] **Edge-to-edge** (forced on Android 15+): the main screens and the lock screen pad for the system bars and cutout.
+- [x] **Back:** uses `BackHandler`, which works with predictive back.
+- [x] **Foreground service:** type `location` only. It has no Android 15 time limit and is never started at boot.
+- [x] **Spoken alerts:** the text-to-speech engine is declared in `<queries>`, because this flavor cannot see other apps.
+- [x] **Minified build:** Room, SQLCipher, the rule-pack serializers and the `:core` data files are present in the bundle.
+- [x] **16 KB pages:** all `arm64-v8a` libraries are 16 KB aligned.
 
-1. **Install Android 16 SDK (API 36):**
-   ```bash
-   sdkmanager "platforms;android-36" "build-tools;36.0.0"
-   ```
-   Build with:
-   ```bash
-   ./gradlew :app:bundlePlayRelease -PplayTargetSdk=36
-   ```
-   Verify edge-to-edge system bar insets on Android 15/16.
+## 2. App changes still needed before submitting
+- [ ] **Privacy policy inside the app.** Play requires a link or the text in the app as well as in Play Console. There is none yet.
+- [ ] **A visible start/stop control for monitoring.** Monitoring starts when the app opens with permissions granted, and stops
+  only from the Quick Settings tile. Play expects location use in a foreground service to follow a user action and end with
+  it, and the review video must show that.
+- [ ] **Decide on the remaining "Calculator" parts.** The launcher disguise is gone, but with a PIN set the lock screen is still
+  a working calculator, and with neutral notifications on the widget and tile are titled "Calculator". A reviewer may read
+  this as deceptive. The Play settings text also doesn't say to type the PIN and press `=`.
 
-2. **SQLCipher 16 KB page-size support — DONE:**
-   - Migrated from deprecated `android-database-sqlcipher:4.5.4` to `net.zetetic:sqlcipher-android:4.12.0` (`System.loadLibrary("sqlcipher")` + `SupportOpenHelperFactory`, updated `proguard-rules.pro`).
-   - Verified all 3 `arm64-v8a` `.so` libraries (`libsqlcipher.so`, `libdatastore_shared_counter.so`, `libandroidx.graphics.path.so`) are `0x4000` ELF-aligned and `mod16k = 0` zip-aligned, with zero 16 KB warning on Pixel 9 Pro.
+## 3. Phone test (release build, Android 16)
+- [ ] First launch: permissions, database opens, devices appear, vendor names and rule alerts work.
+- [ ] Portrait and landscape, gesture and 3-button navigation: nothing sits under the bars or the cutout, on every tab and on the lock screen.
+- [ ] Keyboard doesn't cover the text fields in Settings, Devices, Find and Map.
+- [ ] Back gesture from tools, tabs, Radar and the lock screen.
+- [ ] Monitoring keeps running with the screen off. Android can refuse to restart it if the system kills the app, because this
+  edition has no background location.
+- [ ] Spoken alert, evidence export and wipe.
 
-3. **Release signing (never commit keystores):**
-   - Generate an upload keystore stored outside the repo, configure Play App Signing in Play Console, and supply credentials via environment variables or an untracked `keystore.properties`.
+A Play install has a different signature from the APKs on GitHub (debug-signed), so it can't update one in place.
+Uninstalling deletes the saved history: **export evidence first.**
 
-## 2. Play Console Declarations & Forms
-- **Privacy Policy URL:** Host `docs/PRIVACY_POLICY.md` (e.g. GitHub Pages) and link it in Play Console.
-- **Data Safety Form:** Declare **No data collected / No data shared** (the `play` flavor has zero `INTERNET` permission; all scans and exports stay on-device unless the user explicitly shares an exported report).
-- **Foreground Service (`location`):** Record a short video showing the user starting passive RF/BLE monitoring, the persistent notification appearing, and stopping it cleanly.
-- **Runtime Permissions Justification:**
-  - `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`: Required by Android for BLE/Wi-Fi scan results and localizing observed devices on the user's phone.
-  - `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT`: Passive discovery of nearby BLE beacons and trackers.
-  - `NEARBY_WIFI_DEVICES` (`neverForLocation`): Passive Wi-Fi AP scanning.
-  - `READ_PHONE_STATE`: Local serving/neighbor cell metadata for anomaly heuristics.
-  - `CAMERA` (optional, on-demand): Hidden-camera lens-glint/IR LED finder.
-  - `RECORD_AUDIO` (optional, on-demand): 20 s in-memory ultrasonic tone check (never recorded or saved).
-- **Personal Developer Account Gate:** Complete **12 opted-in testers for 14 consecutive days** in Closed Testing before applying for Production access.
+## 4. Only the owner can do
+- [ ] Create the upload keystore outside the repo, back it up, and enrol in Play App Signing.
+- [ ] Developer account and identity verification. Personal accounts created after 13 November 2023 also need a closed test
+  with **12 testers opted in for 14 days in a row** before applying for production.
+- [ ] Put a public contact in [PRIVACY_POLICY.md](PRIVACY_POLICY.md) and host it at a public web page (not a PDF).
+- [ ] **Data safety form:** no data collected, no data shared. Play counts data as collected only when it leaves the device;
+  exports are sent only when the user shares them.
+- [ ] **Foreground service declaration (`location`):** describe the feature, the effect of interrupting it, and link a video of
+  the user starting it.
+- [ ] Content rating, target audience and the rest of the App content page.
+- [ ] Store listing, screenshots, feature graphic.
 
-## 3. Store Listing Guidelines
-- Frame around *"offline personal privacy scanner, BLE tracker detector, and room safety tool."*
-- Avoid claiming guaranteed detection of spyware, stalkers, or fake cell towers.
-- Crop any personal emails, real BSSIDs/MACs, or home locations out of store screenshots.
-- Keep GPL-3.0 licence and open-source attributions visible.
+### Permission reasons (for the forms)
+| Permission | Why |
+|---|---|
+| Fine / coarse location | Android requires it for BLE and Wi-Fi scan results; also records where a device was heard |
+| `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` | Find nearby trackers; connect to one only when the user taps to inspect it or make it ring |
+| `NEARBY_WIFI_DEVICES` | Wi-Fi access point scanning and ranging |
+| `READ_PHONE_STATE` | Serving and neighbour cell details for the fake-tower check |
+| `CAMERA` (on demand) | Hidden-camera lens-glint / IR LED finder |
+| `RECORD_AUDIO` (on demand) | 20-second ultrasonic check, analysed in memory, never saved |
 
-## 4. Verification Command (Local)
+### Listing text
+- Describe it as an offline personal privacy scanner, BLE tracker detector and room safety tool.
+- Don't promise to detect spyware, stalkers or fake cell towers, and don't advertise the stalkerware check: this edition doesn't have it.
+- Keep emails, real MACs/BSSIDs and home locations out of screenshots.
+- Keep the GPL-3.0 licence and attributions visible.
+
+## 5. Check a bundle before uploading
 ```bash
-./gradlew :core:test :app:compilePlayDebugKotlin :app:processPlayDebugManifest :app:compileMapsOnlineDebugKotlin
+./gradlew :core:test :app:testMapsOnlineDebugUnitTest
+./gradlew :app:bundlePlayRelease -PplayTargetSdk=36
+grep -E 'targetSdkVersion|versionCode|name="[^"]*(INTERNET|ACCESS_NETWORK_STATE|QUERY_ALL|BACKGROUND_LOCATION|LauncherCalculator)' \
+  app/build/intermediates/merged_manifests/playRelease/processPlayReleaseManifest/AndroidManifest.xml
 ```
-Check `app/build/intermediates/merged_manifest/playDebug/processPlayDebugManifest/AndroidManifest.xml` to confirm zero `INTERNET`, `QUERY_ALL_PACKAGES`, `ACCESS_BACKGROUND_LOCATION`, or `LauncherCalculator`.
+Only the version and target lines should print. The bundle is `app/build/outputs/bundle/playRelease/app-play-release.aab`.
+
+## Play policy pages
+- [Target API level](https://developer.android.com/google/play/requirements/target-sdk)
+- [Testing for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465)
+- [Foreground service declaration](https://support.google.com/googleplay/android-developer/answer/13392821)
+- [Location permissions](https://support.google.com/googleplay/android-developer/answer/9799150)
+- [User data and privacy policy](https://support.google.com/googleplay/android-developer/answer/10144311)
+- [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469)
