@@ -1,8 +1,11 @@
 package com.rfwatch.app.ui.screens
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -195,7 +198,7 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { vm.exportEvidence(context, null) { context.startActivity(it) } }) { Text("Report") }
-                OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("JSON") }
+                OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("Copy JSON") }
             }
         }
 
@@ -271,7 +274,16 @@ private fun exportJson(
     }
     sb.append("  ]\n}")
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("RFWatch export", sb.toString()))
+    val clip = ClipData.newPlainText("RFWatch export", sb.toString())
+    // Keeps the text out of the system's clipboard preview; other apps' clipboard history may still hold it.
+    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    val copied = runCatching { cm.setPrimaryClip(clip) }.isSuccess // a very large log can exceed what the clipboard accepts
+    Toast.makeText(
+        context,
+        if (copied) "Copied the newest ${alerts.size} alerts and ${events.size} events as plain text. “Wipe all data” doesn't clear the clipboard."
+        else "Too much to copy. Use Report instead.",
+        Toast.LENGTH_LONG,
+    ).show()
 }
 
 internal fun jsonStr(s: String?): String = if (s == null) "null" else buildString(s.length + 2) {
