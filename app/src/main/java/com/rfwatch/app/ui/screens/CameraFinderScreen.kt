@@ -53,6 +53,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.DangerRed
@@ -91,13 +92,11 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
     var camera by remember { mutableStateOf(CameraState.STARTING) }
     var attempt by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var started by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_START) {
                 granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                started = true
-            } else if (e == Lifecycle.Event.ON_STOP) started = false
+            }
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
@@ -129,8 +128,7 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
         } else {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
-                // Only while the screen is visible: the camera and torch are released when the app goes to the background.
-                if (started) key(attempt) {
+                key(attempt) {
                     CameraPreview(
                         mode,
                         onState = { camera = it; if (it != CameraState.RUNNING) { spots = emptyList(); busyScene = false } },
@@ -178,7 +176,8 @@ private enum class CameraState { STARTING, RUNNING, FAILED }
 private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAnalysis: (List<Spot>, Int, Boolean) -> Unit) {
     val context = LocalContext.current
     val textureView = remember { TextureView(context) }
-    DisposableEffect(mode) {
+    // Released in the lifecycle callback itself: recomposition is paused once the app is stopped, so it can't be left to that.
+    LifecycleStartEffect(mode) {
         onState(CameraState.STARTING)
         val thread = HandlerThread("rfwatch-finder").apply { start() }
         val handler = Handler(thread.looper)
@@ -211,6 +210,8 @@ private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAn
 
         fun start(texture: SurfaceTexture) {
             val id = cameraId ?: return fail()
+            runCatching { device?.close() } // the surface was replaced while this screen stayed open
+            device = null
             texture.setDefaultBufferSize(640, 480)
             val preview = Surface(texture)
             runCatching {
@@ -236,7 +237,7 @@ private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAn
                             }, main)
                         }.onFailure { fail() }
                     }
-                    override fun onDisconnected(d: CameraDevice) { d.close(); fail() }
+                    override fun onDisconnected(d: CameraDevice) { d.close(); if (device == null || device === d) fail() }
                     override fun onError(d: CameraDevice, error: Int) { d.close(); fail() }
                 }, main)
             }.onFailure { fail() }
@@ -249,7 +250,7 @@ private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAn
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture) = true
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
         }
-        onDispose {
+        onStopOrDispose {
             disposed = true
             textureView.surfaceTextureListener = null
             runCatching { session?.close() }
