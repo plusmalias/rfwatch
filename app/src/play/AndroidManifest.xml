@@ -9,6 +9,14 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
 
+    <!-- Spoken alerts: without QUERY_ALL_PACKAGES, Android 11+ hides the text-to-speech engine
+         from the app unless it is declared here, and alerts would silently not be spoken. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application>
         <activity-alias
             android:name=".LauncherCalculator"
