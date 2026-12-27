@@ -95,4 +95,14 @@ class SurveillanceKitCorrelatorTest {
         val near = f("a3", "alpr_camera", "ALPR near", Tier.NOTIFY, 106.0, deviceId = "AA:BB:CC:00:00:03").apply { lat = -37.8104; lon = 144.960 }
         assertTrue(cGeo.observe(near, 106.0).any { it.key == "kit-vehicle" })
     }
+
+    @Test
+    fun purgedDeviceNoLongerCountsTowardsAKit() {
+        val c = SurveillanceKitCorrelator()
+        assertTrue(c.observe(f("p1", "police_ble", "Axon Body 3", Tier.LOUD, 100.0, deviceId = "00:25:DF:01:02:03"), 100.0).isEmpty())
+        c.purgeDevice("00:25:DF:01:02:03")
+        assertTrue(c.observe(f("a1", "alpr_camera", "Flock ALPR", Tier.NOTIFY, 105.0, deviceId = "02:00:00:01:02:03"), 105.0).isEmpty())
+        // Purging one device leaves the others: a second police unit still completes the kit.
+        assertEquals(1, c.observe(f("p2", "police_ble", "Axon Body 4", Tier.LOUD, 110.0, deviceId = "00:25:DF:01:02:04"), 110.0).size)
+    }
 }

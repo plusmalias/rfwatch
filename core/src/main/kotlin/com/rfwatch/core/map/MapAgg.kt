@@ -938,24 +938,24 @@ object MapAgg {
      * Collapses rotating-MAC generic everyday BLE clutter (e.g. hundreds of "Google / Android device" or "Apple iPhone"
      * RPAs around one street/house) into one Earth-locked summary pin per `(category, label)` cluster using
      * distance-based matching (no hard grid-seam splits; respects each pin's uncertainty radius up to 150 m).
+     * Distance is measured to the first pin of a cluster, so a row of pins along a street never chains into one, and
+     * pins are taken in a fixed order, so the result does not depend on the order of [items].
      * Threats, Wi-Fi, cells, aircraft, public-MAC BLE, and specifically-named BLE devices always stay 1:1 untouched.
      */
     fun collapseMapClutter(items: List<MapItem>, cellM: Double = 75.0): List<MapItem> {
         if (items.size <= 1) return items
         val out = ArrayList<MapItem>(items.size)
         val byKey = LinkedHashMap<String, MutableList<MutableList<MapItem>>>()
-        for (m in items) {
-            if (!isGenericRotatingBle(m)) {
-                out += m
-                continue
-            }
+        val generic = ArrayList<MapItem>()
+        for (m in items) if (isGenericRotatingBle(m)) generic += m else out += m
+        generic.sortWith(compareBy<MapItem> { it.firstT }.thenBy { it.id })
+        for (m in generic) {
             val k = "${m.category.name}|${m.label.lowercase()}"
             val clusters = byKey.getOrPut(k) { ArrayList() }
             val match = clusters.firstOrNull { cluster ->
-                cluster.any { rep ->
-                    val maxDist = maxOf(cellM, minOf(maxOf(rep.place.radiusM, m.place.radiusM), 150.0))
-                    distanceBearing(rep.drawLat, rep.drawLon, m.drawLat, m.drawLon).first <= maxDist
-                }
+                val seed = cluster[0]
+                val maxDist = maxOf(cellM, minOf(maxOf(seed.place.radiusM, m.place.radiusM), 150.0))
+                distanceBearing(seed.drawLat, seed.drawLon, m.drawLat, m.drawLon).first <= maxDist
             }
             if (match != null) match += m else clusters += mutableListOf(m)
         }

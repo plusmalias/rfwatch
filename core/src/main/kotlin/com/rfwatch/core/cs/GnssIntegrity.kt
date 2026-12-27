@@ -45,6 +45,8 @@ data class GnssAssessment(
  */
 class GnssIntegrityMonitor {
     private var lastFix: GnssFixSample? = null
+    /** Reference for the jump check. Coarse and sub-second fixes never replace it, or they would hide the jump. */
+    private var lastAccurateFix: GnssFixSample? = null
     private var lastStatus: GnssConstellationSnapshot? = null
     private var lastJumpSpeedMps: Double? = null
 
@@ -57,19 +59,16 @@ class GnssIntegrityMonitor {
             return snapshot(fix.timestampMs)
         }
 
-        val prev = lastFix
-        if (prev != null) {
-            val dtSec = (fix.timestampMs - prev.timestampMs) / 1000.0
-            val bothAccurate = isAccurateFix(prev) && isAccurateFix(fix)
-            if (dtSec >= MIN_JUMP_DT_SEC && bothAccurate) {
+        // Ignore coarse cell/network jumps and sub-second bursts.
+        lastJumpSpeedMps = null
+        if (isAccurateFix(fix)) {
+            val prev = lastAccurateFix
+            val dtSec = if (prev != null) (fix.timestampMs - prev.timestampMs) / 1000.0 else 0.0
+            if (prev != null && dtSec >= MIN_JUMP_DT_SEC) {
                 val distM = haversineM(prev.lat, prev.lon, fix.lat, fix.lon)
                 lastJumpSpeedMps = if (distM.isFinite()) distM / dtSec else null
-            } else {
-                // Ignore coarse cell/network jumps and sub-second bursts.
-                lastJumpSpeedMps = null
             }
-        } else {
-            lastJumpSpeedMps = null
+            if (prev == null || dtSec >= MIN_JUMP_DT_SEC || dtSec < 0.0) lastAccurateFix = fix
         }
 
         lastFix = fix

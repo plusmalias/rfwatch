@@ -55,7 +55,7 @@ class SurveillanceKitCorrelator(
 
     /** Purge any signals belonging to a device the user marked as theirs or suppressed. */
     fun purgeDevice(id: String) {
-        val norm = id.trim().lowercase().substringAfter(':')
+        val norm = id.trim().lowercase()
         if (norm.isEmpty()) return
         recent.values.removeAll { it.identity == norm }
     }

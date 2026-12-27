@@ -16,11 +16,11 @@ class TrackerAlertGate(
     /** True only after repeated observations spanning the persistence window and cooldown checks pass. */
     @Synchronized
     fun shouldAlert(deviceId: String, nowMs: Long, confidence: Double): Boolean {
-        candidates.entries.removeAll { nowMs - it.value.lastSeenMs > CANDIDATE_TTL_MS }
+        candidates.entries.removeAll { !within(it.value.lastSeenMs, nowMs, CANDIDATE_TTL_MS + 1) }
         if (confidence < MIN_CONFIDENCE) return false
 
         val candidate = candidates[deviceId]
-        val current = if (candidate == null || nowMs - candidate.lastSeenMs > CANDIDATE_TTL_MS) {
+        val current = if (candidate == null) {
             Candidate(nowMs, nowMs, 1).also { candidates[deviceId] = it }
         } else {
             candidate.lastSeenMs = nowMs
@@ -28,14 +28,18 @@ class TrackerAlertGate(
             candidate
         }
         if (current.sightings < minSightings || nowMs - current.firstSeenMs < minPersistenceMs) return false
-        if (lastGlobalAlertMs != 0L && nowMs - lastGlobalAlertMs < globalCooldownMs) return false
+        if (lastGlobalAlertMs != 0L && within(lastGlobalAlertMs, nowMs, globalCooldownMs)) return false
         val previousDeviceAlert = lastAlertByDevice[deviceId]
-        if (previousDeviceAlert != null && nowMs - previousDeviceAlert < perDeviceCooldownMs) return false
+        if (previousDeviceAlert != null && within(previousDeviceAlert, nowMs, perDeviceCooldownMs)) return false
 
         lastGlobalAlertMs = nowMs
         lastAlertByDevice[deviceId] = nowMs
         return true
     }
+
+    /** A time well ahead of now means the clock was set back; it counts as expired, or it would hold until the clock caught up. */
+    private fun within(sinceMs: Long, nowMs: Long, windowMs: Long): Boolean =
+        nowMs - sinceMs in -CLOCK_TOLERANCE_MS until windowMs
 
     /** Drops in-progress evidence when the user marks a candidate as theirs or trusted. */
     @Synchronized
@@ -54,5 +58,6 @@ class TrackerAlertGate(
     companion object {
         private const val MIN_CONFIDENCE = 0.8
         private const val CANDIDATE_TTL_MS = 10 * 60_000L
+        private const val CLOCK_TOLERANCE_MS = 60_000L
     }
 }

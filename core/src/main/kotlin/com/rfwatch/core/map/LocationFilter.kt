@@ -50,6 +50,7 @@ class LocationFilter {
      * Returns `null` when the fix is rejected as a multipath jump or unconfirmed teleport.
      */
     fun accept(
+        /** Seconds on a clock that never runs back (elapsedRealtime for live fixes): anything older than the anchor is dropped. */
         tS: Double,
         lat: Double,
         lon: Double,

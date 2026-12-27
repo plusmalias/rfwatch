@@ -120,4 +120,38 @@ class GnssIntegrityTest {
         )
         assertEquals(GnssLevel.NO_FIX, invalid.level)
     }
+
+    private fun fixAt(lat: Double, tMs: Long, accM: Float = 8f) =
+        GnssFixSample(lat = lat, lon = 0.0, altitudeM = 0.0, speedMps = 1f, accuracyM = accM, isMock = false, timestampMs = tMs)
+
+    @Test
+    fun jumpIsStillSeenWhenACoarseFixArrivesInBetween() {
+        val monitor = GnssIntegrityMonitor()
+        monitor.updateFix(fixAt(0.0, 0L))
+        assertEquals(GnssLevel.CLEAR, monitor.updateFix(fixAt(0.01, 2_000L, accM = 400f)).level)
+        // 5.6 km in 4 s between the two accurate fixes.
+        assertEquals(GnssLevel.ALERT, monitor.updateFix(fixAt(0.05, 4_000L)).level)
+    }
+
+    @Test
+    fun jumpIsStillSeenWhenFixesArriveFasterThanOncePerSecond() {
+        val monitor = GnssIntegrityMonitor()
+        monitor.updateFix(fixAt(0.0, 0L))
+        monitor.updateFix(fixAt(0.0, 500L))
+        assertEquals(GnssLevel.ALERT, monitor.updateFix(fixAt(0.05, 1_000L)).level)
+    }
+
+    @Test
+    fun normalDrivingWithCoarseAndFastFixesStaysClear() {
+        val monitor = GnssIntegrityMonitor()
+        // ~33 m/s with a fix every 500 ms, every fourth one coarse and 300 m off.
+        for (i in 0 until 40) {
+            val lat = i * 0.00015
+            val a = if (i % 4 == 3) monitor.updateFix(fixAt(lat + 0.0027, i * 500L, accM = 300f)) else monitor.updateFix(fixAt(lat, i * 500L))
+            assertEquals("fix $i", GnssLevel.CLEAR, a.level)
+        }
+        // A clock step backwards restarts the comparison instead of blocking it.
+        monitor.updateFix(fixAt(0.0, 1_000L))
+        assertEquals(GnssLevel.ALERT, monitor.updateFix(fixAt(0.05, 3_000L)).level)
+    }
 }

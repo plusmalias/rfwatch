@@ -145,4 +145,31 @@ class BleCadenceAnalyzerTest {
         val burstStats = a.cadence(burstMac, 5200L)!!
         assertFalse(burstStats.engineeredBeacon)
     }
+
+    private fun flood(mfr: Map<Int, ByteArray>): List<Finding> {
+        val a = BleCadenceAnalyzer()
+        return (0 until 14).flatMap { i ->
+            val mac = "42:CC:00:00:00:%02X".format(i)
+            a.observe(mac, 1000L + i * 200L, -58 - (i % 4), adv(mac, -58 - (i % 4), 1000L + i * 200L, mfr = mfr))
+        }
+    }
+
+    @Test
+    fun detectsSamsungWatchPairingFlood() {
+        // EasySetup watch pop-up as sent by the Flipper ble_spam app, company ID stripped.
+        val watch = byteArrayOf(0x01, 0x00, 0x02, 0x00, 0x01, 0x01, 0xFF.toByte(), 0x00, 0x00, 0x43, 0x1A)
+        assertEquals(1, flood(mapOf(0x0075 to watch)).size)
+        // Other Samsung manufacturer data of the same length is ordinary phone and TV traffic.
+        val other = byteArrayOf(0x01, 0x00, 0x02, 0x00, 0x01, 0x01, 0xFF.toByte(), 0x00, 0x00, 0x10, 0x1A)
+        assertTrue(flood(mapOf(0x0075 to other)).isEmpty())
+    }
+
+    @Test
+    fun detectsEveryAppleActionThatSpamToolsOffer() {
+        fun action(a: Int) = mapOf(0x004C to byteArrayOf(0x0F, 0x05, 0xC0.toByte(), a.toByte(), 0x00, 0x00, 0x00))
+        val spam = listOf(0x13, 0x24, 0x05, 0x27, 0x20, 0x19, 0x1E, 0x09, 0x2F, 0x02, 0x0B, 0x01, 0x06, 0x0D, 0x2B)
+        for (a in spam) assertEquals("action 0x${a.toString(16)}", 1, flood(action(a)).size)
+        // Backup, relay, Wi-Fi password, Apple Pay, answered / ended call are routine.
+        for (a in listOf(0x04, 0x07, 0x08, 0x0C, 0x0F, 0x10)) assertTrue("action 0x${a.toString(16)}", flood(action(a)).isEmpty())
+    }
 }

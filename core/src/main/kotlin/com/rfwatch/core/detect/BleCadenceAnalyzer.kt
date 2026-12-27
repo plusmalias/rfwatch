@@ -49,8 +49,9 @@ class BleCadenceAnalyzer(
         private val AXON_METRO_TAG = "METROPOLISDEVICE".toByteArray(Charsets.US_ASCII)
         // Narrow set of Apple Continuity 0x0F Nearby Action types tied to unsolicited setup/pairing modals
         // (BLE spam tools), excluding routine ambient actions (backup, Wi-Fi password share, handoff, relay, calls).
+        // Covers every action the Flipper "ble_spam" app can send (na_actions in its protocols/continuity.c).
         private val APPLE_SPAM_ACTIONS = setOf(
-            0x01, 0x05, 0x06, 0x09, 0x0A, 0x0B, 0x0D, 0x20, 0x21, 0x27,
+            0x01, 0x02, 0x05, 0x06, 0x09, 0x0A, 0x0B, 0x0D, 0x13, 0x19, 0x1E, 0x20, 0x21, 0x24, 0x27, 0x2B, 0x2F,
         )
     }
 
@@ -239,7 +240,8 @@ class BleCadenceAnalyzer(
         }
         adv.manufacturerData[0x0075]?.let { d ->
             if (d.size >= 10 && (d[0].toInt() and 0xFF) == 0x42 && (d[1].toInt() and 0xFF) == 0x09) return "Samsung EasySetup"
-            if (d.size >= 11 && (d[0].toInt() and 0xFF) == 0x00 && (d[1].toInt() and 0xFF) == 0x01 && (d[10].toInt() and 0xFF) == 0x43) return "Samsung EasySetup"
+            // Watch pop-up: 01 00 02 00 01 01 FF 00 00 43 <model> after the company ID.
+            if (d.size >= 11 && (d[0].toInt() and 0xFF) == 0x01 && (d[1].toInt() and 0xFF) == 0x00 && (d[9].toInt() and 0xFF) == 0x43) return "Samsung EasySetup"
         }
         return null
     }

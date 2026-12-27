@@ -191,6 +191,8 @@ object Makers {
             }
         }
         findMy?.let { return it }
+        if (com.rfwatch.core.cs.TrackerParser.dultNearOwner(rec) == true)
+            return BleId("notice", "Tracker near its owner", "Advertising the DULT service (0xFCB2) with the near-owner bit set.")
         if (hasSvc(rec, 0xFCB2)) return BleId("tracker", "Tracker in unwanted-tracking mode", "Advertising the DULT ‘separated’ service (0xFCB2).")
         if (hasSvc(rec, 0xFD44)) return BleId("tracker", "Apple Find My accessory", "Advertising Find My network service (0xFD44).")
         sd(rec, 0xFD5A)?.let { b ->

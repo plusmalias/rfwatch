@@ -21,7 +21,7 @@
       "ouiPrefixes": ["000dd1"],
       "companyIds": [2655],
       "serviceUuids": [64622],
-      "nameSubstrings": ["stryker", "power-pro", "power-load", "lucas"],
+      "nameSubstrings": ["stryker", "power-pro", "power-load", "lucas 2", "lucas 3", "lucas2", "lucas3", "lucas-2", "lucas-3", "lucas_2", "lucas_3"],
       "note": "Stryker SIG company 0x0A5F, member UUID 0xFC6E and OUI 00:0D:D1 — powered ambulance stretchers/loaders, LUCAS chest-compression devices and LIFEPAK. Also hospital beds and equipment."
     },
     {

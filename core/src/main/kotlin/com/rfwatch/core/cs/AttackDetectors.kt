@@ -127,15 +127,54 @@ data class EvilTwinDetection(val ssid: String, val suspect: ApRecord, val known:
 class EvilTwinDetector(
     private val minKnownAgeMs: Long = 10 * 60_000L,
     private val maxScopeMeters: Double = 500.0,
+    private val maxSsids: Int = 10_000,
+    private val maxApsPerSsid: Int = 256,
 ) {
-    private val bySsid = HashMap<String, MutableMap<String, ApRecord>>()
-    private val alerted = HashSet<String>()
+    /**
+     * A capped map for things heard on air, where a beacon flooder (or a long drive) supplies new ones without end.
+     * Entries [keep] was called for are proven; the rest were only ever heard for a moment. When full, the unproven
+     * go first while they fill over a quarter, else the proven one heard longest ago makes room for something new.
+     */
+    private class HeardMap<V>(private val max: Int) {
+        private val unproven = LinkedHashMap<String, V>(16, 0.75f, true)
+        private val proven = LinkedHashMap<String, V>(16, 0.75f, true)
+
+        val size get() = unproven.size + proven.size
+        val keys get() = proven.keys.asSequence() + unproven.keys.asSequence()
+        val values get() = proven.values.asSequence() + unproven.values.asSequence()
+
+        /** Also marks [key] as just heard. */
+        operator fun get(key: String): V? = proven[key] ?: unproven[key]
+
+        /** Adds a [key] that is not in the map yet. */
+        fun add(key: String, value: V, isProven: Boolean) {
+            (if (isProven) proven else unproven)[key] = value
+            while (size > max) {
+                val from = if (proven.isEmpty() || unproven.size > max / 4) unproven else proven
+                from.remove(from.keys.first())
+            }
+        }
+
+        fun keep(key: String) { unproven.remove(key)?.let { proven[key] = it } }
+    }
+
+    private val bySsid = HeardMap<HeardMap<ApRecord>>(maxSsids)
+    private val alerted = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) = size > maxSsids
+    }
+
+    /** Access points currently remembered, over all SSIDs. */
+    @Synchronized
+    internal fun trackedAps(): Int = bySsid.values.sumOf { it.size }
 
     /** Seed from stored history (BSSID, SSID, security) without alerting. */
     @Synchronized
     fun learn(ssid: String, bssid: String, security: String, ts: Long, lat: Double? = null, lon: Double? = null) {
         if (ssid.isBlank() || isIgnoredSsid(ssid)) return
-        bySsid.getOrPut(ssid) { LinkedHashMap() }.putIfAbsent(bssid.lowercase(), record(bssid, security, ts, lat, lon))
+        val aps = bySsid[ssid] ?: HeardMap<ApRecord>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = true) }
+        bySsid.keep(ssid)
+        val key = bssid.lowercase()
+        if (aps[key] == null) aps.add(key, record(bssid, security, ts, lat, lon), isProven = true)
     }
 
     @Synchronized
@@ -148,15 +187,18 @@ class EvilTwinDetector(
         lon: Double? = null,
     ): EvilTwinDetection? {
         if (ssid.isNullOrBlank() || isIgnoredSsid(ssid)) return null
-        val aps = bySsid.getOrPut(ssid) { LinkedHashMap() }
+        val aps = bySsid[ssid] ?: HeardMap<ApRecord>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = false) }
         val key = bssid.lowercase()
-        if (key in aps) return null
+        aps[key]?.let {
+            if (ts - it.firstSeenMs >= minKnownAgeMs) { aps.keep(key); bySsid.keep(ssid) }
+            return null
+        }
         val established = aps.values.filter { ap ->
             ts - ap.firstSeenMs >= minKnownAgeMs && inScope(ap, lat, lon)
-        }
+        }.toList()
         val rec = record(bssid, security, ts, lat, lon)
-        aps[key] = rec
-        if (established.isEmpty() || (ssid + key) in alerted) return null
+        aps.add(key, rec, isProven = false)
+        if (established.isEmpty() || alerted[ssid + key] != null) return null
         val reasons = ArrayList<String>()
         val knownSecure = established.all { rank(it.security) >= 2 }
         val estMinRank = established.minOf { rank(it.security) }
@@ -186,7 +228,7 @@ class EvilTwinDetector(
         val hasTransitionDrop = reasons.any { it.startsWith("security changed") }
         val strong = hasSecurityDrop || hasRandomised || (hasTransitionDrop && hasDifferentVendor)
         if (!strong) return null
-        alerted += ssid + key
+        alerted[ssid + key] = Unit
         return EvilTwinDetection(ssid, rec, established, reasons)
     }
 

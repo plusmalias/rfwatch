@@ -26,7 +26,7 @@
       "id": "esp32_attack_firmware",
       "label": "ESP32 / ESP8266 attack firmware (deauther, Marauder, Bruce, Nemo, GhostESP)",
       "threat": "PRIORITY",
-      "ssidPatterns": ["^pwned$", "marauder", "^bruce", "nemo", "ghostesp", "ghost[_ -]?esp", "deauther", "evil[_ -]?portal", "^wifi[_ -]?nugget", "^m5stick"],
+      "ssidPatterns": ["^pwned$", "marauder", "^bruce(net|[-_]|$)", "nemo", "ghostesp", "ghost[_ -]?esp", "deauther", "evil[_ -]?portal", "^wifi[_ -]?nugget", "^m5stick"],
       "nameSubstrings": ["marauder", "bruce", "nemo", "ghostesp", "deauther", "wifi nugget", "m5stick", "evil portal"],
       "note": "Default SSIDs / BLE names of popular Wi-Fi attack firmwares: Spacehuhn ESP8266 Deauther ('pwned'), ESP32 Marauder, Bruce, M5Stick NEMO, GhostESP, WiFi Nugget, evil-portal captive portals. These can deauthenticate Wi-Fi clients, clone networks and spam BLE."
     },

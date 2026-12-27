@@ -119,4 +119,29 @@ class RuleEngineTest {
         val hits = RuleEngine(listOf(pack)).evaluate(DeviceFacts(mac = "AA:BB:CC:11:22:33", ssid = "HomeNet", name = "Pixel"))
         assertTrue("blank predicates must be ignored, got $hits", hits.isEmpty())
     }
+
+    @Test
+    fun peoplesNamesAndSmartRingsAreNotThreatGear() {
+        for (n in listOf("Bruce's MacBook", "Bruce\u2019s Buds", "Lucas's iPad", "Lucas Buds", "Oura Ring", "Galaxy Ring (1A2B)", "Spring Speaker")) {
+            assertEquals(n, emptyList<RuleHit>(), engine.evaluate(DeviceFacts(mac = null, ssid = null, name = n)))
+        }
+        for (s in listOf("Bruce's WiFi", "Bruce Family")) assertEquals(s, emptyList<RuleHit>(), engine.evaluate(DeviceFacts(mac = null, ssid = s, name = null)))
+
+        fun ids(name: String? = null, ssid: String? = null) =
+            engine.evaluate(DeviceFacts(mac = null, ssid = ssid, name = name)).map { it.ruleId }
+        for (n in listOf("Bruce", "BruceNet", "Bruce-1234")) {
+            assertTrue(n, "esp32_attack_firmware" in ids(name = n))
+            assertTrue(n, "esp32_attack_firmware" in ids(ssid = n))
+        }
+        assertTrue("ems_stryker" in ids(name = "LUCAS 3 v3.1"))
+        assertTrue("camera_ble_name" in ids(name = "Ring-a1b2c3"))
+        assertTrue("camera_ble_name" in ids(name = "Ring Stick Up Cam"))
+    }
+
+    @Test
+    fun ringCamerasMatchByNameButSmartRingsDoNot() {
+        fun camera(n: String) = engine.evaluate(DeviceFacts(mac = null, ssid = null, name = n)).any { it.ruleId == "camera_ble_name" }
+        for (n in listOf("Ring Indoor", "Ring Peephole", "Ring Pan", "Ring Pan-Tilt Indoor Cam", "Ring Outdoor Cam", "Ring Video Doorbell")) assertTrue(n, camera(n))
+        for (n in listOf("Oura Ring", "Oura Ring 4", "Oura Ring Gen3", "Galaxy Ring", "Smart Ring")) assertTrue(n, !camera(n))
+    }
 }
