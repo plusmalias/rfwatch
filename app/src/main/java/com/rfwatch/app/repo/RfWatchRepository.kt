@@ -1046,13 +1046,14 @@ class RfWatchRepository(
 
     private suspend fun runMonitoring(scope: CoroutineScope) {
         ensureDeviceCache()
-        // Seed the evil-twin detector only with Wi-Fi networks that have known security.
+        // Seed the evil-twin detector only with Wi-Fi networks that have known security. Most recently
+        // heard last: over its size limit the detector forgets the names it was given first.
         deviceCache.values.filter {
             it.band == Band.WIFI.name &&
                 !it.displayName.isNullOrBlank() &&
                 !it.wifiSecurity.isNullOrBlank() &&
                 it.wifiSecurity != "Unknown"
-        }.forEach {
+        }.sortedBy { it.lastSeenMs }.forEach {
             evilTwin.learn(it.displayName!!, it.id, it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon)
         }
         runCatching { loadHome() }
