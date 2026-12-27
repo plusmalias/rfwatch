@@ -162,7 +162,9 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
      * heads-up, vibration and (if enabled) speech; otherwise the same notification is refreshed
      * silently. Disabled entirely by the "Police equipment alerts" setting.
      */
+    @Synchronized // with lawEncounterEnded: a hit still being handled when monitoring stops must not post after it
     fun lawEncounter(encounter: LawEncounter, loud: Boolean, emergencyNearby: Boolean = false) {
+        if (!com.rfwatch.app.monitor.MonitorService.running.value) return
         if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) { nm.cancel(LAW_NOTIFICATION_ID); return }
         val strongest = encounter.strongest ?: return
         val count = encounter.signatures.size
@@ -205,6 +207,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     /** Turns the live notification into a dismissible "last detected" summary. */
+    @Synchronized
     fun lawEncounterEnded(encounter: LawEncounter) {
         // Switched off mid-encounter: the live notification is ongoing, so nothing else would remove it.
         if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) { nm.cancel(LAW_NOTIFICATION_ID); return }
