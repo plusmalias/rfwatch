@@ -1,6 +1,7 @@
 package com.rfwatch.core.cs
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -63,4 +64,53 @@ class TrackerAlertGateTest {
         assertFalse(gate.shouldAlert("own-tag", 1_425_000L, 0.9))
         assertTrue(gate.shouldAlert("own-tag", 1_501_000L, 0.9))
     }
+
+    /** Feeds one sighting a minute and returns the times that alerted. */
+    private fun TrackerAlertGate.feed(id: String, fromMs: Long, minutes: Int): List<Long> =
+        (0..minutes).map { fromMs + it * 60_000L }.filter { shouldAlert(id, it, 0.9) }
+
+    @Test
+    fun `clock set back does not hold back a new tracker until it catches up`() {
+        val start = 100 * HOUR
+        val gate = TrackerAlertGate()
+        assertEquals(1, gate.feed("a", start, 10).size)
+
+        // Set back a day: another tracker still needs its own five minutes of evidence, then alerts.
+        val back = start - 24 * HOUR
+        assertEquals(listOf(back + 5 * 60_000L), gate.feed("b", back, 20))
+    }
+
+    @Test
+    fun `evidence gathered before the clock was set back is not mixed with new times`() {
+        val start = 100 * HOUR
+        val gate = TrackerAlertGate()
+        assertTrue(gate.feed("a", start, 4).isEmpty())
+        val back = start - 24 * HOUR
+        assertEquals(listOf(back + 5 * 60_000L), gate.feed("a", back, 20))
+    }
+
+    @Test
+    fun `clock set back repeats a known tracker at most once, then its cooldown holds`() {
+        val start = 100 * HOUR
+        val gate = TrackerAlertGate()
+        assertEquals(1, gate.feed("a", start, 10).size)
+        assertEquals(1, gate.feed("a", start - 24 * HOUR, 5 * 60).size)
+    }
+
+    @Test
+    fun `small clock corrections neither repeat an alert nor lose evidence`() {
+        val start = 100 * HOUR
+        val gate = TrackerAlertGate()
+        assertTrue(gate.feed("a", start, 4).isEmpty())
+        assertTrue(gate.shouldAlert("a", start + 5 * 60_000L, 0.9))
+        // Corrected back by 45 s, right after the alert.
+        assertTrue(gate.feed("a", start + 5 * 60_000L - 45_000L, 5 * 60).isEmpty())
+
+        val other = TrackerAlertGate()
+        assertTrue(other.feed("b", start, 4).isEmpty())
+        assertFalse(other.shouldAlert("b", start + 4 * 60_000L - 45_000L, 0.9))
+        assertTrue(other.shouldAlert("b", start + 5 * 60_000L, 0.9))
+    }
+
+    private companion object { const val HOUR = 60 * 60_000L }
 }
