@@ -245,14 +245,17 @@ class RfWatchRepository(
 
     /** Builds Hunt-grade [com.rfwatch.core.map.MapItem] captures (with 2D trilateration + spatial PCA) from Room history. */
     suspend fun buildMapItems(sinceMs: Long): List<com.rfwatch.core.map.MapItem> {
-        val devices = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); deviceCache.values.toList() }
+        val (devices, contacts) = withContext(ingestDispatcher) {
+            flushPending(); ensureDeviceCache()
+            deviceCache.values.toList() to HashMap(liveContacts)
+        }
         val obs = database.observationDao().geoSince(sinceMs, 8_000)
         val byDev = obs.groupBy { it.deviceId }
         val out = ArrayList<com.rfwatch.core.map.MapItem>(devices.size)
         for (d in devices) {
             if (d.lastSeenMs < sinceMs) continue
             val devObs = byDev[d.id].orEmpty()
-            val live = liveContacts[d.id]
+            val live = contacts[d.id]
             val rid = live?.remoteId ?: liveRemoteIds[d.id]
             val hasExactRid = rid?.lat != null && rid.lon != null
             if (devObs.isEmpty() && d.observedLat == null && !hasExactRid) continue
@@ -496,10 +499,16 @@ class RfWatchRepository(
     suspend fun recentObservations(deviceId: String, limit: Int = 60) =
         database.observationDao().recentForDevice(deviceId, limit.coerceIn(1, 60))
 
+    // Each session operation suspends in the database; without this a double tap starts two sessions.
+    private val sessionMutex = Mutex()
+
+    private suspend fun <T> withSession(block: suspend () -> T): T =
+        withContext(ingestDispatcher) { sessionMutex.withLock { block() } }
+
     /** Start a named-by-time capture. Repeated taps return the existing active session. */
-    suspend fun startScanSession(): Long = withContext(ingestDispatcher) {
+    suspend fun startScanSession(): Long = withSession {
         loadActiveSession()
-        activeSessionId?.let { return@withContext it }
+        activeSessionId?.let { return@withSession it }
         val now = System.currentTimeMillis()
         val id = database.sessionDao().start(com.rfwatch.app.data.SessionEntity(startMs = now))
         activeSessionId = id
@@ -508,9 +517,9 @@ class RfWatchRepository(
     }
 
     /** Finish and preserve the tagged observations as a completed session. */
-    suspend fun saveScanSession(): Boolean = withContext(ingestDispatcher) {
+    suspend fun saveScanSession(): Boolean = withSession {
         loadActiveSession()
-        val id = activeSessionId ?: return@withContext false
+        val id = activeSessionId ?: return@withSession false
         flushPending()
         val endedAt = System.currentTimeMillis()
         database.withTransaction {
@@ -528,9 +537,9 @@ class RfWatchRepository(
     }
 
     /** Discard only the current session's tagged observations; global device inventory remains. */
-    suspend fun clearScanSession(): Boolean = withContext(ingestDispatcher) {
+    suspend fun clearScanSession(): Boolean = withSession {
         loadActiveSession()
-        val id = activeSessionId ?: return@withContext false
+        val id = activeSessionId ?: return@withSession false
         flushPending()
         database.withTransaction {
             database.observationDao().deleteForSession(id)
@@ -1078,7 +1087,7 @@ class RfWatchRepository(
             evilTwin.learn(it.displayName!!, it.id, it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon)
         }
         runCatching { loadHome() }
-        loadActiveSession()
+        sessionMutex.withLock { loadActiveSession() }
         scope.launch {
             try {
                 while (isActive) {
