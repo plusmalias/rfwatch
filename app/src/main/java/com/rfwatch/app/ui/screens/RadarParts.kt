@@ -373,7 +373,8 @@ internal fun RadarConsole(
     nearby: Int,
     located: Int,
     followers: Int,
-    hiddenWifiFlagged: Int,
+    hiddenAlerts: Int,
+    hiddenChecks: Int,
     lawActive: Boolean,
     health: com.rfwatch.app.repo.ScanHealth,
     bleState: com.rfwatch.app.scan.BleScanState,
@@ -383,7 +384,7 @@ internal fun RadarConsole(
     onRec: () -> Unit,
     onFlagged: () -> Unit,
 ) {
-    val verdict = radarVerdict(alerts, checks, followers, lawActive, hiddenWifiFlagged, bleState == com.rfwatch.app.scan.BleScanState.SCANNING, bleScanGap(bleState, health.updatedMs, health.blePerMin))
+    val verdict = radarVerdict(alerts, checks, followers, lawActive, hiddenAlerts, hiddenChecks, bleState == com.rfwatch.app.scan.BleScanState.SCANNING, bleScanGap(bleState, health.updatedMs, health.blePerMin))
     val borderColor = if (verdict.tone == VerdictTone.GOOD) RadarCyan else verdict.tone.color()
     Card(
         Modifier.fillMaxWidth(),

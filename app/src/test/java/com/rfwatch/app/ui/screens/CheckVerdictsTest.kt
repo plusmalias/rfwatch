@@ -1,6 +1,14 @@
 package com.rfwatch.app.ui.screens
 
+import com.rfwatch.app.data.DeviceEntity
+import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.scan.BleScanState
+import com.rfwatch.app.ui.DeviceTier
+import com.rfwatch.app.ui.categoryTier
+import com.rfwatch.app.ui.deviceTier
+import com.rfwatch.core.detect.Category
+import com.rfwatch.core.id.DeviceKind
+import com.rfwatch.core.model.Band
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -14,28 +22,63 @@ class CheckVerdictsTest {
         listOf(BleScanState.BLUETOOTH_OFF, BleScanState.FAILED, BleScanState.STOPPED).forEach { state ->
             val gap = bleScanGap(state, 1L, 50)
             assertNotNull(gap)
-            val v = radarVerdict(0, 0, 0, false, 0, scanning = false, scanGap = gap)
+            val v = radarVerdict(0, 0, 0, false, 0, 0, scanning = false, scanGap = gap)
             assertEquals("● NOT SCANNING", v.status)
             assertEquals(VerdictTone.WARN, v.tone)
-            assertEquals("● 1 ALERT", radarVerdict(1, 0, 0, false, 0, scanning = false, scanGap = gap).status)
+            assertEquals("● 1 ALERT", radarVerdict(1, 0, 0, false, 0, 0, scanning = false, scanGap = gap).status)
         }
         listOf(bleScanGap(BleScanState.SCANNING, 0L, 0), bleScanGap(BleScanState.SCANNING, 1L, 0)).forEach {
-            assertEquals(VerdictTone.UNKNOWN, radarVerdict(0, 0, 0, false, 0, scanning = true, scanGap = it).tone)
+            assertEquals(VerdictTone.UNKNOWN, radarVerdict(0, 0, 0, false, 0, 0, scanning = true, scanGap = it).tone)
         }
         assertNull(bleScanGap(BleScanState.SCANNING, 1L, 50))
-        assertEquals(VerdictTone.GOOD, radarVerdict(0, 0, 0, false, 0, true, null).tone)
+        assertEquals(VerdictTone.GOOD, radarVerdict(0, 0, 0, false, 0, 0, true, null).tone)
     }
 
     @Test fun radarDoesNotContradictFollowersOrAnActiveEncounter() {
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 1, false, 0, true, null).tone)
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, true, 0, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 1, false, 0, 0, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, true, 0, 0, true, null).tone)
         // A follower stays amber: a calm check, not an alarm.
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 3, false, 0, false, "Bluetooth is off").tone)
-        assertEquals(VerdictTone.DANGER, radarVerdict(1, 2, 3, true, 0, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 3, false, 0, 0, false, "Bluetooth is off").tone)
+        assertEquals(VerdictTone.DANGER, radarVerdict(1, 2, 3, true, 0, 0, true, null).tone)
     }
 
     @Test fun flaggedWifiHiddenByBleOnlyIsNotGreen() {
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, false, 2, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, false, 0, 2, true, null).tone)
+    }
+
+    @Test fun aCalmCheckDoesNotHideAnAlertOrAnEncounter() {
+        val hidden = radarVerdict(0, 1, 0, false, 1, 0, true, null)
+        assertEquals(VerdictTone.DANGER, hidden.tone)
+        assertEquals("● 1 ALERT", hidden.status)
+        assertFalse("urgent" in radarVerdict(0, 1, 0, true, 0, 0, true, null).text)
+    }
+
+    @Test fun findingsLeftFromBeforeScanningStoppedSaySo() {
+        listOf(
+            radarVerdict(0, 0, 2, false, 0, 0, false, "Bluetooth is off"), radarVerdict(0, 0, 0, true, 0, 0, false, "Bluetooth is off"),
+            radarVerdict(0, 1, 0, false, 0, 0, false, "Bluetooth is off"), radarVerdict(0, 0, 0, false, 0, 1, false, "Bluetooth is off"),
+        ).forEach {
+            assertEquals("● NOT SCANNING", it.status)
+            assertEquals(VerdictTone.WARN, it.tone)
+            assertTrue(it.text.startsWith("Not scanning — last known: "))
+        }
+        val alert = radarVerdict(1, 0, 0, false, 0, 0, false, "Bluetooth is off")
+        assertEquals("● 1 ALERT", alert.status)
+        assertTrue(alert.text.startsWith("Not scanning"))
+    }
+
+    @Test fun radarTierCountsWhatTheCategoryAloneFlags() {
+        val cam = LiveContact("w", Band.WIFI, "cam", "UNKNOWN", kind = DeviceKind.CAMERA_IOT)
+        assertEquals(DeviceTier.HINT, deviceTier(cam))
+        assertEquals(maxOf(categoryTier(Category.CAMERAS), DeviceTier.HINT), radarTier(cam, null))
+        val alpr = LiveContact("p", Band.WIFI, "x", "UNKNOWN", category = "ALPR / licence-plate camera")
+        assertEquals(DeviceTier.HINT, deviceTier(alpr))
+        assertEquals(categoryTier(Category.PLATE_READERS), radarTier(alpr, null))
+        assertTrue(radarTier(alpr, null) > DeviceTier.HINT)
+        val stored = DeviceEntity("p", "WIFI", "x", "p", 0, 0, -60, category = alpr.category)
+        assertTrue(radarTier(alpr, stored) > DeviceTier.HINT)
+        assertEquals(DeviceTier.HINT, radarTier(alpr, stored.copy(isOwnDevice = true)))
+        assertEquals(DeviceTier.HINT, radarTier(alpr, stored.copy(isAllowlisted = true)))
     }
 
     @Test fun carSweepThatHeardNothingOrLostTheScannerIsNotClean() {

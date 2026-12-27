@@ -87,7 +87,6 @@ import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.StatusFilter
 import com.rfwatch.app.ui.TimeWindow
 import com.rfwatch.app.ui.categoryTier
-import com.rfwatch.app.ui.deviceTier
 import com.rfwatch.app.ui.friendlyName
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -245,13 +244,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 val stored = storedById[c.id]
                 if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) continue
                 val cat = categoryOf(c, stored)
-                val catTier = categoryTier(cat)
-                val devTier = deviceTier(c, stored)
-                val tier = if (catTier == DeviceTier.ALERT || devTier == DeviceTier.ALERT) {
-                    DeviceTier.ALERT
-                } else {
-                    maxOf(catTier, devTier)
-                }
+                val tier = radarTier(c, stored)
                 val kindNow = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
                 val label = friendlyName(stored?.nickname, c.label.takeIf { it != c.id }, c.brand ?: stored?.brand, kindNow, c.id, c.model ?: stored?.model)
                 val rid = c.remoteId ?: drones[c.id]?.info
@@ -337,8 +330,8 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val checkTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.CHECK } }
     val flaggedTotal = alertTotal + checkTotal
     // "BLE only" hides these from the scope, but the header must not say nothing is flagged.
-    val hiddenWifiFlagged = remember(liveNow, storedById, includeWifi) {
-        if (includeWifi) 0 else liveNow.count { it.band == Band.WIFI && deviceTier(it, storedById[it.id]) != DeviceTier.HINT }
+    val hiddenWifiTiers = remember(liveNow, storedById, includeWifi) {
+        if (includeWifi) emptyList() else liveNow.filter { it.band == Band.WIFI }.map { radarTier(it, storedById[it.id]) }
     }
     val flaggedMode = filter == 0 && catFilter == null
 
@@ -418,7 +411,8 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 nearby = allTargets.size,
                 located = located,
                 followers = followers.size,
-                hiddenWifiFlagged = hiddenWifiFlagged,
+                hiddenAlerts = hiddenWifiTiers.count { it == DeviceTier.ALERT },
+                hiddenChecks = hiddenWifiTiers.count { it == DeviceTier.CHECK },
                 lawActive = law?.active == true,
                 health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
                 session = session, onRec = { sessionDialog = true },
