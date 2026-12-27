@@ -64,14 +64,26 @@ internal class HistoryOpenHelper(
     }
 
     private fun openAfterSettingAside(passphrase: ByteArray): SupportSQLiteDatabase {
-        if (!HistoryFiles.setAside(dbFile, HistoryFiles.freeStamp(dbFile, System.currentTimeMillis()))) return openTemporary()
-        return openEncrypted(passphrase).also {
-            it.note(
-                "HISTORY_SET_ASIDE",
-                "Earlier history could not be opened, so a new one was started. " +
-                    "The old encrypted file is still on this phone. Check your home, mine and trusted marks.",
-            )
-        }
+        val stamp = HistoryFiles.freeStamp(dbFile, System.currentTimeMillis())
+        // Saved before the move, so the user is still told if the new database cannot be created this time.
+        if (!noticeDue()) prefs.edit().putLong(NOTICE_DUE, stamp).commit()
+        if (!HistoryFiles.setAside(dbFile, stamp)) return openTemporary()
+        return openEncrypted(passphrase)
+    }
+
+    private val prefs by lazy { config.context.getSharedPreferences("rfwatch_history", Context.MODE_PRIVATE) }
+
+    /** The stamp counts only if its file is there: the move may have failed, or been wiped since. */
+    private fun noticeDue(): Boolean = prefs.contains(NOTICE_DUE) && HistoryFiles.wasSetAside(dbFile, prefs.getLong(NOTICE_DUE, 0L))
+
+    private fun noteSetAside(db: SupportSQLiteDatabase) {
+        if (!prefs.contains(NOTICE_DUE)) return
+        val told = !noticeDue() || db.note(
+            "HISTORY_SET_ASIDE",
+            "Earlier history could not be opened, so a new one was started. " +
+                "The old encrypted file is still on this phone. Check your home, mine and trusted marks.",
+        )
+        if (told) prefs.edit().remove(NOTICE_DUE).apply()
     }
 
     private fun openEncrypted(passphrase: ByteArray): SupportSQLiteDatabase {
@@ -84,6 +96,7 @@ internal class HistoryOpenHelper(
             runCatching { helper.close() }
             throw e
         }
+        noteSetAside(db)
         delegate = helper
         return db
     }
@@ -104,14 +117,13 @@ internal class HistoryOpenHelper(
         return db
     }
 
-    private fun SupportSQLiteDatabase.note(kind: String, detail: String) {
-        runCatching {
-            execSQL("INSERT INTO events (kind, timestampMs, detail) VALUES (?, ?, ?)", arrayOf<Any>(kind, System.currentTimeMillis(), detail))
-        }
-    }
+    private fun SupportSQLiteDatabase.note(kind: String, detail: String): Boolean = runCatching {
+        execSQL("INSERT INTO events (kind, timestampMs, detail) VALUES (?, ?, ?)", arrayOf<Any>(kind, System.currentTimeMillis(), detail))
+    }.isSuccess
 
     companion object {
         private const val TAG = "RFWatchDb"
+        private const val NOTICE_DUE = "set_aside_notice_due"
 
         /** True while this process runs on the in-memory database, so the file on disk is not open. */
         @Volatile private var temporary = false
