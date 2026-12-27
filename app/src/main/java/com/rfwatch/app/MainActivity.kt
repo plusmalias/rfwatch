@@ -398,6 +398,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val d = com.rfwatch.app.discreet.Discreet
         val due = session.leaveTimer.onStart(android.os.SystemClock.elapsedRealtime(), lockOnEveryExit = d.isDisguised(this))
         if (due && d.lockEnabled(this)) locked.value = true
+        // The phone's screen lock was the only way in and has been removed: open, as a fresh start would.
+        val phoneSecure = (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isDeviceSecure
+        if (locked.value && !d.hasPin(this) && !phoneSecure) locked.value = false
         applySecureFlag()
     }
 
