@@ -6,8 +6,6 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.rfwatch.app.data.crypto.KeystoreKeyManager
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
     entities = [
@@ -68,21 +66,22 @@ abstract class RfWatchDatabase : RoomDatabase() {
         /** Every schema step, oldest first. Bumping [Database.version] requires adding one here. */
         internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
+        private const val FILE_NAME = "rfwatch.db"
+
         /**
-         * Opens the encrypted database. The passphrase comes from the Android Keystore via
-         * [KeystoreKeyManager]; SQLCipher's [SupportOpenHelperFactory] encrypts the whole file at rest.
+         * Builds the encrypted database; the file is opened on first use by [HistoryOpenHelper], which
+         * gets the passphrase from the Android Keystore. SQLCipher encrypts the whole file at rest.
          *
          * There is deliberately no destructive fallback: a missing migration must fail to open and
          * leave the file untouched, never erase the user's saved history.
          */
-        fun create(context: Context): RfWatchDatabase {
-            System.loadLibrary("sqlcipher")
-            val passphrase = KeystoreKeyManager(context).getOrCreatePassphrase()
-            val factory = SupportOpenHelperFactory(passphrase, null, /* clearPassphrase = */ true)
-            return Room.databaseBuilder(context, RfWatchDatabase::class.java, "rfwatch.db")
-                .openHelperFactory(factory)
+        fun create(context: Context): RfWatchDatabase =
+            Room.databaseBuilder(context, RfWatchDatabase::class.java, FILE_NAME)
+                .openHelperFactory { HistoryOpenHelper(it) }
                 .addMigrations(*ALL_MIGRATIONS)
                 .build()
-        }
+
+        /** For "wipe all data": deletes history files that are not part of the open database. */
+        fun deleteUnopenedHistory(context: Context) = HistoryOpenHelper.deleteUnopened(context, FILE_NAME)
     }
 }
