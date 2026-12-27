@@ -20,8 +20,13 @@ data class LawEncounter(
     val signatures: List<LawSignature>,
     val active: Boolean,
 ) {
-    val strongest: LawSignature? get() = signatures.maxByOrNull { it.lastRssi }
+    /** Loudest signature still being heard; one that went quiet minutes ago is not "very close" any more. */
+    val strongest: LawSignature? get() =
+        signatures.filter { lastSeenMs - it.lastSeenMs <= STRONGEST_WINDOW_MS }.maxByOrNull { it.lastRssi }
+            ?: signatures.maxByOrNull { it.lastRssi }
     val hasPriority: Boolean get() = signatures.any { it.threat == Threat.PRIORITY }
+
+    private companion object { const val STRONGEST_WINDOW_MS = 120_000L }
 }
 
 /** What the app should do after a law-enforcement hit or a periodic tick. */
@@ -44,9 +49,11 @@ enum class LawAction {
  * Policy:
  *  - The first hit with no active encounter starts one → [LawAction.ALERT].
  *  - Within an encounter, a newly heard PRIORITY-tier signature (e.g. an Axon camera after only a
- *    vehicle router) re-alerts, at most once per [realertCooldownMs] → [LawAction.ALERT].
+ *    vehicle router) re-alerts once → [LawAction.ALERT]. If it is first heard within
+ *    [realertCooldownMs] of the last alert, the re-alert waits for its next hit after that.
  *  - Other hits refresh the live notification at most every [updateIntervalMs] → [LawAction.UPDATE].
- *  - After [quietEndMs] with no hits, [tick] ends the encounter once → [LawAction.ENDED].
+ *  - After [quietEndMs] with no hits, [tick] ends the encounter once → [LawAction.ENDED]. If ticks
+ *    did not run (phone asleep, monitoring stopped), the next hit starts a new encounter instead.
  *
  * Signatures are heuristic (vendor identifiers); callers must word alerts as "possible".
  */
@@ -62,16 +69,18 @@ class LawEncounterTracker(
     private var lastUpdateMs = 0L
     private var active = false
     private var hasEncounter = false
+    private var priorityAlerted = false
 
     @Synchronized
     fun onHit(deviceId: String, label: String, threat: Threat, rssi: Int, nowMs: Long): LawAction {
-        val isNewEncounter = !active
+        val isNewEncounter = !active || nowMs - lastHitMs >= quietEndMs + TICK_GRACE_MS
         if (isNewEncounter) {
             signatures.clear()
             startedMs = nowMs
             lastHitMs = nowMs
             active = true
             hasEncounter = true
+            priorityAlerted = threat == Threat.PRIORITY
         } else {
             lastHitMs = maxOf(lastHitMs, nowMs)
         }
@@ -80,18 +89,19 @@ class LawEncounterTracker(
         val sigFirstSeen = if (previous == null) nowMs else minOf(previous.firstSeenMs, nowMs)
         val sigLastSeen = if (previous == null) nowMs else maxOf(previous.lastSeenMs, nowMs)
         val sigLastRssi = if (previous == null || nowMs >= previous.lastSeenMs) rssi else previous.lastRssi
+        // A weaker rule matching the same device later must not hide the stronger match.
+        val keepPrevious = previous != null && previous.threat > threat
         signatures[deviceId] = LawSignature(
-            deviceId, label, threat,
+            deviceId, if (keepPrevious) previous!!.label else label, if (keepPrevious) previous!!.threat else threat,
             firstSeenMs = sigFirstSeen,
             lastSeenMs = sigLastSeen,
             lastRssi = sigLastRssi,
             maxRssi = maxOf(previous?.maxRssi ?: rssi, rssi),
         )
-        val escalation = newlyHeard && threat == Threat.PRIORITY &&
-            signatures.values.none { it.deviceId != deviceId && it.threat == Threat.PRIORITY }
+        val escalation = threat == Threat.PRIORITY && !priorityAlerted
         return when {
             isNewEncounter -> { lastAlertMs = nowMs; lastUpdateMs = nowMs; LawAction.ALERT }
-            escalation && nowMs - lastAlertMs >= realertCooldownMs -> { lastAlertMs = maxOf(lastAlertMs, nowMs); lastUpdateMs = maxOf(lastUpdateMs, nowMs); LawAction.ALERT }
+            escalation && nowMs - lastAlertMs >= realertCooldownMs -> { priorityAlerted = true; lastAlertMs = maxOf(lastAlertMs, nowMs); lastUpdateMs = maxOf(lastUpdateMs, nowMs); LawAction.ALERT }
             newlyHeard || nowMs - lastUpdateMs >= updateIntervalMs -> { lastUpdateMs = maxOf(lastUpdateMs, nowMs); LawAction.UPDATE }
             else -> LawAction.NONE
         }
@@ -101,6 +111,9 @@ class LawEncounterTracker(
     @Synchronized
     fun tick(nowMs: Long): LawAction {
         if (!active) return LawAction.NONE
+        if (lastHitMs > nowMs + CLOCK_TOLERANCE_MS) lastHitMs = nowMs // wall clock was set back
+        lastAlertMs = minOf(lastAlertMs, nowMs)
+        lastUpdateMs = minOf(lastUpdateMs, nowMs)
         if (nowMs - lastHitMs >= quietEndMs) {
             active = false
             return LawAction.ENDED
@@ -115,5 +128,12 @@ class LawEncounterTracker(
     @Synchronized
     fun reset() {
         signatures.clear(); startedMs = 0L; lastHitMs = 0L; lastAlertMs = 0L; lastUpdateMs = 0L; active = false; hasEncounter = false
+        priorityAlerted = false
+    }
+
+    private companion object {
+        /** Room for a periodic [tick] to end (and log) a quiet encounter before a hit replaces it. */
+        const val TICK_GRACE_MS = 15_000L
+        const val CLOCK_TOLERANCE_MS = 5_000L
     }
 }

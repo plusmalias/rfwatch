@@ -94,4 +94,47 @@ class LawEncounterTrackerTest {
         assertTrue(t.tick(150_000) != LawAction.ENDED)
         assertTrue(t.snapshot()!!.active)
     }
+
+    @Test fun hitAfterUntickedQuietPeriodIsANewLoudEncounter() {
+        // Phone asleep or monitoring stopped: nothing called tick() for an hour.
+        val t = LawEncounterTracker(quietEndMs = 120_000)
+        t.onHit("router", "router", Threat.NOTABLE, -70, 0)
+        assertEquals(LawAction.ALERT, t.onHit("radio", "radio", Threat.NOTABLE, -70, 3_600_000))
+        val snap = t.snapshot()!!
+        assertEquals(3_600_000L, snap.startedMs)
+        assertEquals(listOf("radio"), snap.signatures.map { it.deviceId })
+    }
+
+    @Test fun priorityHeardDuringCooldownStillAlertsOnceItExpires() {
+        val t = LawEncounterTracker()
+        assertEquals(LawAction.ALERT, t.onHit("router", "router", Threat.NOTABLE, -70, 0))
+        assertEquals(LawAction.UPDATE, t.onHit("cam", "Axon", Threat.PRIORITY, -60, 30_000))
+        assertEquals(LawAction.ALERT, t.onHit("cam", "Axon", Threat.PRIORITY, -60, 61_000))
+        // Only once per encounter.
+        assertTrue(t.onHit("cam", "Axon", Threat.PRIORITY, -60, 125_000) != LawAction.ALERT)
+        assertTrue(t.onHit("cam2", "Axon", Threat.PRIORITY, -60, 190_000) != LawAction.ALERT)
+    }
+
+    @Test fun knownDeviceUpgradedToPriorityAlertsAndKeepsItsTier() {
+        val t = LawEncounterTracker()
+        t.onHit("cam", "Vendor radio", Threat.NOTABLE, -70, 0)
+        assertEquals(LawAction.ALERT, t.onHit("cam", "Axon", Threat.PRIORITY, -70, 70_000))
+        t.onHit("cam", "Vendor radio", Threat.NOTABLE, -70, 71_000)
+        assertTrue(t.snapshot()!!.hasPriority)
+        assertEquals("Axon", t.snapshot()!!.signatures.single().label)
+    }
+
+    @Test fun encounterStillEndsAfterClockIsSetBack() {
+        val t = LawEncounterTracker(quietEndMs = 120_000)
+        t.onHit("cam", "Axon", Threat.PRIORITY, -60, 10_000_000)
+        t.tick(6_400_000) // clock corrected back by an hour
+        assertEquals(LawAction.ENDED, t.tick(6_400_000 + 120_000))
+    }
+
+    @Test fun strongestIgnoresSignaturesThatWentQuietLongAgo() {
+        val t = LawEncounterTracker()
+        t.onHit("cam", "Axon", Threat.PRIORITY, -45, 0)
+        for (s in 1..40) t.onHit("router", "router", Threat.NOTABLE, -85, s * 30_000L)
+        assertEquals("router", t.snapshot()!!.strongest!!.deviceId)
+    }
 }
