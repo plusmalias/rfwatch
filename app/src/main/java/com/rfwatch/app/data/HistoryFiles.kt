@@ -30,10 +30,12 @@ internal object HistoryFiles {
         return true
     }
 
-    /** Set-aside copies of [db], for "wipe all data". */
-    fun setAsideCopies(db: File): List<File> =
-        db.parentFile?.listFiles { f -> f.name.startsWith(db.name + MARK) }.orEmpty().toList()
-
-    /** [db] itself plus side files. */
-    fun withSidecars(db: File): List<File> = (SIDECARS + "").map { File(db.path + it) }
+    /**
+     * For "wipe all data": deletes every set-aside copy and, unless it is the open database (whose
+     * tables are cleared through Room), [db] itself with its side files.
+     */
+    fun deleteUnopened(db: File, mainIsOpen: Boolean) {
+        db.parentFile?.listFiles { f -> f.name.startsWith(db.name + MARK) }.orEmpty().forEach { it.delete() }
+        if (!mainIsOpen) (SIDECARS + "").forEach { File(db.path + it).delete() }
+    }
 }

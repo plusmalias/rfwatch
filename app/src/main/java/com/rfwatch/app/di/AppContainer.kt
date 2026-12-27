@@ -3,6 +3,7 @@ package com.rfwatch.app.di
 import android.content.Context
 import com.rfwatch.app.alerts.AlertManager
 import com.rfwatch.app.data.RfWatchDatabase
+import com.rfwatch.app.export.EvidenceExporter
 import com.rfwatch.app.repo.RfWatchRepository
 import com.rfwatch.app.scan.BleScanner
 import com.rfwatch.app.scan.CellScanner
@@ -12,6 +13,7 @@ import com.rfwatch.app.sensors.HeadingProvider
 import com.rfwatch.app.sensors.LocationProvider
 import com.rfwatch.core.rules.RuleEngine
 import com.rfwatch.core.rules.RulePacks
+import org.osmdroid.tileprovider.modules.SqlTileWriter
 
 /**
  * Hand-rolled dependency graph — the app is small enough that a DI framework would be
@@ -51,6 +53,12 @@ class AppContainer(context: Context) {
             retentionDays = {
                 appContext.getSharedPreferences("rfwatch_settings", Context.MODE_PRIVATE)
                     .getInt("retention_days", com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS)
+            },
+            deleteOtherFiles = {
+                RfWatchDatabase.deleteUnopenedHistory(appContext)
+                EvidenceExporter.deleteExports(appContext)
+                // Cached map tiles show which places were looked at. Purged through osmdroid, which keeps the file open.
+                runCatching { SqlTileWriter().purgeCache() }
             },
         )
     }

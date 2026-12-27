@@ -117,9 +117,7 @@ internal class HistoryOpenHelper(
 
         /** Removes history the open database does not contain: set-aside files and, if locked, the main file. */
         fun deleteUnopened(context: Context, name: String) {
-            val db = context.getDatabasePath(name)
-            HistoryFiles.setAsideCopies(db).forEach { it.delete() }
-            if (temporary) HistoryFiles.withSidecars(db).forEach { it.delete() }
+            HistoryFiles.deleteUnopened(context.getDatabasePath(name), mainIsOpen = !temporary)
             KeystoreKeyManager(context).forgetArchived()
         }
     }

@@ -187,6 +187,8 @@ class RfWatchRepository(
     private val onStatus: (com.rfwatch.app.widget.StatusSummary) -> Unit = {},
     /** User's retention window in days (Settings); read each time the purge runs. */
     private val retentionDays: () -> Int = { com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS },
+    /** "Wipe all data": deletes what lives outside the open database (set-aside history, shared reports). */
+    private val deleteOtherFiles: suspend () -> Unit = {},
     private val magFieldScanner: MagFieldScanner = MagFieldScanner(locationProvider.appContext),
 ) {
     // All scan ingestion runs on one background thread: the caches below are plain maps
@@ -230,11 +232,13 @@ class RfWatchRepository(
     private val fixHolder = LocationFixHolder()
 
     /** Hunt-ported live engines: compass shadow radar, GPS hearing locator, BLE cadence/flood & kit correlator, walk track. */
-    val radarTracker = com.rfwatch.core.df.RadarTracker()
-    val locateTracker = com.rfwatch.core.df.LocateTracker()
+    @Volatile var radarTracker = com.rfwatch.core.df.RadarTracker()
+        private set
+    @Volatile var locateTracker = com.rfwatch.core.df.LocateTracker()
+        private set
     val cadenceAnalyzer = com.rfwatch.core.detect.BleCadenceAnalyzer()
     private val kitCorrelator = com.rfwatch.core.detect.SurveillanceKitCorrelator()
-    private val walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
+    private var walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
     private val _walkTrack = MutableStateFlow<List<List<com.rfwatch.core.map.GeoLocation>>>(emptyList())
     val walkTrack: StateFlow<List<List<com.rfwatch.core.map.GeoLocation>>> = _walkTrack.asStateFlow()
     private val liveRemoteIds = java.util.concurrent.ConcurrentHashMap<String, com.rfwatch.core.id.RemoteIdInfo>()
@@ -1659,7 +1663,7 @@ class RfWatchRepository(
         )
     }
 
-    private val evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
+    private var evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
     private val lastBleSpamAlertMs = HashMap<String, Long>()
     private val lastEvilTwinAlertMs = HashMap<String, Long>()
     private val lastToolAlertMs = HashMap<String, Long>()
@@ -1993,8 +1997,10 @@ class RfWatchRepository(
 
     /** Deletes every stored record and the in-memory caches built from them. */
     suspend fun wipeAllData() {
-        withContext(ingestDispatcher) {
-            writeMutex.withLock {
+        // Once started it must finish, even if the user leaves the screen.
+        withContext(ingestDispatcher + NonCancellable) {
+            // All three: a session or device-cache load in progress would bring wiped rows back.
+            sessionMutex.withLock { cacheLoadMutex.withLock { writeMutex.withLock {
                 deviceCache.clear(); pendingWrites.clear()
                 lastObservationMs.clear(); liveContacts.clear(); contactsDirty = false
                 activeSessionId = null
@@ -2011,9 +2017,20 @@ class RfWatchRepository(
                 lastHomeAlertMs.clear(); lastFollowerAlertMs.clear(); lastDroneAlertMs.clear()
                 lastAlertMs.clear(); lastKitAlertMs.clear(); lastBleSpamAlertMs.clear(); lastEvilTwinAlertMs.clear()
                 lastCellAlertMs = 0L; consecutiveHighCellScans = 0; firstHighCellScanMs = 0L
-                database.clearAllTables()
+                lastEmergencyAlertMs.clear(); lastEmergencyHitMs = 0L; lastToolAlertMs.clear()
+                walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
+                locateTracker = com.rfwatch.core.df.LocateTracker()
+                radarTracker = com.rfwatch.core.df.RadarTracker()
+                evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
+                liveRemoteIds.clear(); kitCorrelator.clear(); cadenceAnalyzer.clear()
+                try {
+                    database.clearAllTables()
+                } finally {
+                    deleteOtherFiles()
+                }
                 _devices.value = emptyList()
-            }
+            } } }
+            _walkTrack.value = emptyList(); _positions.value = emptyMap()
             _contacts.value = emptyMap()
             _room.value = emptyList()
             _lawEncounter.value = null
@@ -2021,6 +2038,7 @@ class RfWatchRepository(
             _cellHistory.value = emptyList(); _cellHandovers.value = emptyList(); lastServingEntry = null
             _wifiPosture.value = null; _rfEnv.value = null; _gnssIntegrity.value = null
             latestWifiApCount = 0; latestCellDbm = null
+            publishStatus() // the widget and tile still show the old summary
         }
     }
 

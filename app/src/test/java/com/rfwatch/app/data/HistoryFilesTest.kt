@@ -21,7 +21,22 @@ class HistoryFilesTest {
         assertEquals("wal", File(tmp.root, "rfwatch.db.unreadable-5-wal").readText())
         assertFalse(db.exists())
         assertFalse(File(tmp.root, "rfwatch.db-wal").exists())
-        assertEquals(2, HistoryFiles.setAsideCopies(db).size)
+    }
+
+    @Test fun wipeRemovesSetAsideCopiesButLeavesTheOpenDatabaseToRoom() {
+        File(tmp.root, "rfwatch.db-wal").writeText("wal")
+        HistoryFiles.setAside(db(), 5)
+        val db = db()
+        File(tmp.root, "rfwatch.db-wal").writeText("wal")
+        HistoryFiles.deleteUnopened(db, mainIsOpen = true)
+        assertEquals(setOf("rfwatch.db", "rfwatch.db-wal"), tmp.root.list()!!.toSet())
+    }
+
+    @Test fun wipeAlsoRemovesALockedDatabaseWithItsSideFiles() {
+        val db = db()
+        listOf("-wal", "-shm", "-journal").forEach { File(db.path + it).writeText("x") }
+        HistoryFiles.deleteUnopened(db, mainIsOpen = false)
+        assertEquals(0, tmp.root.list()!!.size)
     }
 
     @Test fun neverOverwritesAnEarlierSetAsideFile() {
