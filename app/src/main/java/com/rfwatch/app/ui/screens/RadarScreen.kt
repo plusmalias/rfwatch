@@ -965,7 +965,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         } else {
             item(key = "empty") {
-                val scanGap = bleScanGap(bleState, health.updatedMs, health.blePerMin)
+                val scanGap = bleScanGap(bleState, health.updatedMs, health.blePerMin, maxOf(nowMs, health.updatedMs))
                 Text(
                     when {
                         allTargets.isEmpty() && scanGap != null -> "$scanGap."

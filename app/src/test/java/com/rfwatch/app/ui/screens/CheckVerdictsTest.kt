@@ -20,18 +20,23 @@ class CheckVerdictsTest {
 
     @Test fun radarIsNeverGreenWithoutAWorkingScan() {
         listOf(BleScanState.BLUETOOTH_OFF, BleScanState.FAILED, BleScanState.STOPPED).forEach { state ->
-            val gap = bleScanGap(state, 1L, 50)
+            val gap = bleScanGap(state, 1L, 50, nowMs = 2L)
             assertNotNull(gap)
             val v = radarVerdict(0, 0, 0, false, 0, 0, scanning = false, scanGap = gap)
             assertEquals("● NOT SCANNING", v.status)
             assertEquals(VerdictTone.WARN, v.tone)
             assertEquals("● 1 ALERT", radarVerdict(1, 0, 0, false, 0, 0, scanning = false, scanGap = gap).status)
         }
-        listOf(bleScanGap(BleScanState.SCANNING, 0L, 0), bleScanGap(BleScanState.SCANNING, 1L, 0)).forEach {
+        listOf(bleScanGap(BleScanState.SCANNING, 0L, 0, nowMs = 2L), bleScanGap(BleScanState.SCANNING, 1L, 0, nowMs = 2L)).forEach {
             assertEquals(VerdictTone.UNKNOWN, radarVerdict(0, 0, 0, false, 0, 0, scanning = true, scanGap = it).tone)
         }
-        assertNull(bleScanGap(BleScanState.SCANNING, 1L, 50))
+        assertNull(bleScanGap(BleScanState.SCANNING, 1L, 50, nowMs = 2L))
         assertEquals(VerdictTone.GOOD, radarVerdict(0, 0, 0, false, 0, 0, true, null).tone)
+    }
+
+    @Test fun advertRateFromBeforeARestartIsNotAResult() {
+        assertNull(bleScanGap(BleScanState.SCANNING, 100_000L, 50, nowMs = 112_000L))
+        assertNotNull(bleScanGap(BleScanState.SCANNING, 100_000L, 50, nowMs = 130_000L))
     }
 
     @Test fun radarDoesNotContradictFollowersOrAnActiveEncounter() {

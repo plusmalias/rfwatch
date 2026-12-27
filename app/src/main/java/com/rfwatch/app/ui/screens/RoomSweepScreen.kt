@@ -49,7 +49,7 @@ fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             fontSize = 12.sp, color = Color(0xFF9CA3AF), modifier = Modifier.padding(bottom = 8.dp),
         )
         if (findings.isEmpty()) {
-            val gap = bleScanGap(bleState, health.updatedMs, health.blePerMin)
+            val gap = bleScanGap(bleState, health.updatedMs, health.blePerMin, System.currentTimeMillis())
             Text(
                 if (gap != null) "$gap." else "No matching advertised BLE / Wi-Fi patterns yet. Keep monitoring on and give it ~2 minutes.",
                 fontSize = 13.sp, color = if (gap != null) WarnAmber else Color.Unspecified,

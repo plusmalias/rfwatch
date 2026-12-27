@@ -384,7 +384,7 @@ internal fun RadarConsole(
     onRec: () -> Unit,
     onFlagged: () -> Unit,
 ) {
-    val verdict = radarVerdict(alerts, checks, followers, lawActive, hiddenAlerts, hiddenChecks, bleState == com.rfwatch.app.scan.BleScanState.SCANNING, bleScanGap(bleState, health.updatedMs, health.blePerMin))
+    val verdict = radarVerdict(alerts, checks, followers, lawActive, hiddenAlerts, hiddenChecks, bleState == com.rfwatch.app.scan.BleScanState.SCANNING, bleScanGap(bleState, health.updatedMs, health.blePerMin, nowMs))
     val borderColor = if (verdict.tone == VerdictTone.GOOD) RadarCyan else verdict.tone.color()
     Card(
         Modifier.fillMaxWidth(),
@@ -407,12 +407,12 @@ internal fun RadarConsole(
                 StatTile("$alerts", "Alerts", if (alerts > 0) DangerRed else ConsoleMuted, Modifier.weight(1f), if (alerts > 0) onFlagged else null)
             }
             // Scanner health — the BLE stall bug was invisible; now it isn't.
-            val bleOk = bleState == com.rfwatch.app.scan.BleScanState.SCANNING && (health.updatedMs == 0L || health.blePerMin > 0)
+            val bleOk = bleState == com.rfwatch.app.scan.BleScanState.SCANNING && (!healthIsCurrent(health.updatedMs, nowMs) || health.blePerMin > 0)
             val bleText = when (bleState) {
                 com.rfwatch.app.scan.BleScanState.BLUETOOTH_OFF -> "BLE off — turn Bluetooth on"
                 com.rfwatch.app.scan.BleScanState.FAILED -> "BLE error — retrying"
                 com.rfwatch.app.scan.BleScanState.STOPPED -> "BLE stopped"
-                com.rfwatch.app.scan.BleScanState.SCANNING -> if (health.updatedMs == 0L) "BLE starting…"
+                com.rfwatch.app.scan.BleScanState.SCANNING -> if (!healthIsCurrent(health.updatedMs, nowMs)) "BLE starting…"
                     else "BLE ${if (health.blePerMin >= 1000) "%.1fk".format(health.blePerMin / 1000.0) else "${health.blePerMin}"}/min"
             }
             val wifiAge = if (health.lastWifiScanMs == 0L) null else ((nowMs - health.lastWifiScanMs) / 1000).coerceAtLeast(0)

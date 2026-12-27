@@ -29,13 +29,16 @@ internal fun VerdictTone.color(): Color = when (this) {
 
 internal data class Verdict(val text: String, val tone: VerdictTone, val status: String = "")
 
+/** The advert rate is published every 10 s; an older one is left from before scanning restarted. */
+internal fun healthIsCurrent(updatedMs: Long, nowMs: Long): Boolean = updatedMs > 0L && nowMs - updatedMs <= 25_000L
+
 /** Why nothing can be concluded from an empty Bluetooth list, or null when the scanner is hearing adverts. */
-internal fun bleScanGap(state: BleScanState, healthUpdatedMs: Long, blePerMin: Int): String? = when (state) {
+internal fun bleScanGap(state: BleScanState, healthUpdatedMs: Long, blePerMin: Int, nowMs: Long): String? = when (state) {
     BleScanState.BLUETOOTH_OFF -> "Bluetooth is off — nothing is being checked"
     BleScanState.FAILED -> "Bluetooth scan isn't working — check Bluetooth and permissions"
     BleScanState.STOPPED -> "Scanning is stopped — nothing is being checked"
     BleScanState.SCANNING -> when {
-        healthUpdatedMs == 0L -> "Scan is starting — no result yet"
+        !healthIsCurrent(healthUpdatedMs, nowMs) -> "Scan is starting — no result yet"
         blePerMin <= 0 -> "No Bluetooth signals heard — can't tell yet"
         else -> null
     }
