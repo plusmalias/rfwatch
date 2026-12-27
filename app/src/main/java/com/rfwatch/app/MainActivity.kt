@@ -1,8 +1,10 @@
 package com.rfwatch.app
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
@@ -61,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rfwatch.app.monitor.MonitorService
+import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.CellScreen
 import com.rfwatch.app.ui.screens.DevicesScreen
@@ -209,12 +212,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
+                var mayScanBluetooth by remember { mutableStateOf(mayScanBluetoothNow()) }
                 var permissionsAnswered by remember { mutableStateOf(session.permissionsAsked) }
                 val permLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
                 ) {
                     permissionsAnswered = true
                     mayMonitor = mayMonitorNow()
+                    mayScanBluetooth = mayScanBluetoothNow()
                     if (mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this)
                 }
 
@@ -262,10 +267,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             val allowed = mayMonitorNow()
                             if (allowed && !mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this@MainActivity)
                             mayMonitor = allowed
+                            mayScanBluetooth = mayScanBluetoothNow()
                         }
                     }
+                    // The Location switch in quick settings doesn't pause the activity.
+                    val locationSwitch = object : BroadcastReceiver() {
+                        override fun onReceive(context: Context?, intent: Intent?) { locationEnabled = isLocationEnabled() }
+                    }
+                    androidx.core.content.ContextCompat.registerReceiver(
+                        this@MainActivity, locationSwitch,
+                        IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION).apply { addAction(LocationManager.MODE_CHANGED_ACTION) },
+                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
                     lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                        unregisterReceiver(locationSwitch)
+                    }
                 }
 
                 // Scaffold and NavigationBar handle the system bars; in landscape the camera cutout needs its own padding.
@@ -322,14 +340,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                         Text("FIELD CONSOLE", style = MaterialTheme.typography.labelSmall, color = ConsoleMuted)
                                     }
                                     val scanning by MonitorService.running.collectAsState()
-                                    val badgeColor = if (scanning) OkGreen else WarnAmber
+                                    val bleState by vm.bleScanState.collectAsState()
+                                    val problem = scanProblem(scanning, locationEnabled, mayScanBluetooth, bleState)
+                                    val badgeColor = if (problem == null) OkGreen else WarnAmber
                                     Surface(
                                         color = badgeColor.copy(alpha = 0.1f),
                                         shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f)),
                                     ) {
                                         Text(
-                                            if (scanning) "●  PASSIVE RX" else "○  NOT SCANNING",
+                                            if (problem == null) "●  PASSIVE RX" else "○  $problem",
                                             Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = badgeColor,
@@ -350,10 +370,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         } else if (!locationEnabled) {
                             LocationNotice(
                                 title = "Location is off",
-                                text = "Turn on Location to refresh nearby Wi-Fi and map positions.",
+                                text = "While it is off, Android hides nearby Bluetooth and Wi-Fi devices from this app, so they can't be " +
+                                    "checked and no tracker alerts will appear.",
                                 button = "Enable",
                             ) {
                                 startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            }
+                        } else if (permissionsAnswered && !mayScanBluetooth) {
+                            LocationNotice(
+                                title = "Bluetooth isn't being checked",
+                                text = "Trackers and other Bluetooth devices can't be found without the \"Nearby devices\" permission, so no " +
+                                    "Bluetooth tracker alerts will appear. Other checks can still run.",
+                                button = "Settings",
+                            ) {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
                             }
                         }
                         if (!tab.primary) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
@@ -505,12 +535,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         internal val monitorChoice = MonitorChoice()
         private const val SHAKE_G = 2.6f
         /** Same colour as the calculator lock screen, so the inset area doesn't show as a band. */
-        val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
+        private val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     }
+
+    private fun mayScanBluetoothNow() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun mayMonitorNow() = canMonitor {
         checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
+}
+
+/** Why nearby Bluetooth devices aren't being checked, in badge wording, or null when they are. */
+internal fun scanProblem(running: Boolean, locationOn: Boolean, bluetoothAllowed: Boolean, ble: BleScanState): String? = when {
+    !running -> "NOT SCANNING"
+    !locationOn -> "LOCATION OFF"
+    !bluetoothAllowed -> "NO BLUETOOTH SCAN"
+    ble == BleScanState.BLUETOOTH_OFF -> "BLUETOOTH OFF"
+    ble != BleScanState.SCANNING -> "NO BLUETOOTH SCAN"
+    else -> null
 }
 
 /** Runtime permissions to ask for on Android API level [sdk]. */
