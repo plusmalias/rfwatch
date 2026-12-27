@@ -1,5 +1,6 @@
 package com.rfwatch.app.scan
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -13,6 +14,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
 import android.os.PowerManager
@@ -88,6 +90,10 @@ class BleScanner(private val context: Context) {
             ScreenOffIds.extraServices128.flatMap { service(ParcelUuid.fromString(it)) }
     }
 
+    /** "Nearby devices" (Android 12+); before that the scan permission is granted at install. */
+    private fun mayScan(): Boolean = Build.VERSION.SDK_INT < 31 ||
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+
     @SuppressLint("MissingPermission") // caller gates on BLUETOOTH_SCAN
     fun scan(): Flow<BleSighting> = callbackFlow {
         // The scan state below is guarded by startLock.
@@ -95,6 +101,7 @@ class BleScanner(private val context: Context) {
         var activeFiltered = false // the active scan asked for the screen-off list, at step activeStep
         var activeStep = 0
         var closed = false
+        val missingPermission = java.util.concurrent.atomic.AtomicBoolean(false) // the last start could not scan without it
         var forceLegacy = false // this controller rejects extended scans
         var legacyOnce = false // one failure that may be passing: use legacy for the next start only
         var screenOffStep = 0 // filter list this controller has not refused yet; kept until Bluetooth restarts
@@ -183,6 +190,9 @@ class BleScanner(private val context: Context) {
             val adapter = manager.adapter
             if (adapter == null || !adapter.isEnabled) { _state.value = BleScanState.BLUETOOTH_OFF; return }
             val scanner = adapter.bluetoothLeScanner ?: run { _state.value = BleScanState.BLUETOOTH_OFF; return }
+            // Android may ignore a start without the permission instead of refusing it, which would look like scanning.
+            missingPermission.set(!mayScan())
+            if (missingPermission.get()) { _state.value = BleScanState.FAILED; return }
             val now = SystemClock.elapsedRealtime()
             limiter.onStart(now)
             lastStartMs.set(now)
@@ -300,6 +310,10 @@ class BleScanner(private val context: Context) {
             while (isActive) {
                 delay(WATCHDOG_TICK_MS)
                 if (manager.adapter?.isEnabled != true) continue
+                if (missingPermission.get()) {
+                    if (mayScan()) scheduleStart() // granted in system settings while monitoring runs
+                    continue
+                }
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastStartMs.get() <= MIN_RESTART_MS) continue
                 if (_state.value != BleScanState.SCANNING) {
