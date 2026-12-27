@@ -2128,7 +2128,11 @@ class RfWatchRepository(
 
     // ---- Drive-by (step 3) ----
 
-    suspend fun estimatePosition(deviceId: String): EmitterEstimate {
+    suspend fun estimatePosition(deviceId: String): EmitterEstimate =
+        wipeGate.run { locateFromHistory(deviceId) }
+            ?: DriveByEstimator.estimate(emptyList(), fixHolder.current, System.currentTimeMillis(), null) // being wiped
+
+    private suspend fun locateFromHistory(deviceId: String): EmitterEstimate {
         val obs = database.observationDao().geoForDevice(deviceId).map { it.toRadioObservation() }
         val estimate = DriveByEstimator.estimate(
             observations = obs,
