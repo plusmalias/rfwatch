@@ -1,7 +1,7 @@
 package com.rfwatch.app.repo
 
-/** Out-of-order adverts and older Wi-Fi results are up to this late; anything more means the clock was set back. */
-private const val CLOCK_TOLERANCE_MS = 60_000L
+/** Wi-Fi results can be up to 120 s old when they arrive; anything later than this means the clock was set back. */
+private const val CLOCK_TOLERANCE_MS = 150_000L
 
 /** Whether [periodMs] has passed since [lastMs]. A wall clock set back must not silence alerts until it catches up. */
 internal fun cooledDown(nowMs: Long, lastMs: Long?, periodMs: Long): Boolean {
