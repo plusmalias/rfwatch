@@ -1,9 +1,9 @@
 package com.rfwatch.app.ui
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,7 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,47 +64,58 @@ fun CalculatorLockScreen(checkPin: (String) -> Boolean, onUnlocked: () -> Unit, 
         }
     }
 
-    // Sized by width, the five key rows are taller than a landscape screen and "=" ends up off it: no way to unlock.
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFF1C1C1E)).padding(16.dp),
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        Text(
-            display, color = Color.White, fontSize = if (landscape) 32.sp else 56.sp, textAlign = TextAlign.End, maxLines = if (landscape) 1 else 2,
-            modifier = Modifier.fillMaxWidth().padding(bottom = if (landscape) 4.dp else 16.dp),
-        )
-        val rows = listOf(
-            listOf("C", "⌫", "%", "÷"), listOf("7", "8", "9", "×"), listOf("4", "5", "6", "−"),
-            listOf("1", "2", "3", "+"), listOf("0", ".", "=", ""),
-        )
-        rows.forEach { row ->
-            Row(if (landscape) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { k ->
-                    Box(if (landscape) Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp) else Modifier.weight(1f).aspectRatio(1.15f).padding(vertical = 5.dp)) {
-                        if (k.isNotEmpty()) {
-                            val op = k in setOf("÷", "×", "−", "+", "=")
-                            Button(
-                                onClick = { press(k) },
-                                modifier = Modifier.fillMaxSize(),
-                                shape = RoundedCornerShape(50),
-                                contentPadding = if (landscape) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (op) Color(0xFFFF9F0A) else if (k in setOf("C", "⌫", "%")) Color(0xFFA5A5A5) else Color(0xFF333333),
-                                    contentColor = if (k in setOf("C", "⌫", "%")) Color.Black else Color.White,
-                                ),
-                            ) { Text(k, fontSize = if (landscape) 20.sp else 26.sp) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF1C1C1E))) {
+        val compact = needsCompactKeys(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+        Column(
+            Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            Text(
+                display, color = Color.White, fontSize = if (compact) 32.sp else 56.sp, textAlign = TextAlign.End, maxLines = if (compact) 1 else 2,
+                modifier = Modifier.fillMaxWidth().padding(bottom = if (compact) 4.dp else 16.dp),
+            )
+            val rows = listOf(
+                listOf("C", "⌫", "%", "÷"), listOf("7", "8", "9", "×"), listOf("4", "5", "6", "−"),
+                listOf("1", "2", "3", "+"), listOf("0", ".", "=", ""),
+            )
+            rows.forEach { row ->
+                Row(if (compact) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { k ->
+                        Box(if (compact) Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp) else Modifier.weight(1f).aspectRatio(1.15f).padding(vertical = 5.dp)) {
+                            if (k.isNotEmpty()) {
+                                val op = k in setOf("÷", "×", "−", "+", "=")
+                                Button(
+                                    onClick = { press(k) },
+                                    modifier = Modifier.fillMaxSize(),
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = if (compact) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (op) Color(0xFFFF9F0A) else if (k in setOf("C", "⌫", "%")) Color(0xFFA5A5A5) else Color(0xFF333333),
+                                        contentColor = if (k in setOf("C", "⌫", "%")) Color.Black else Color.White,
+                                    ),
+                                ) { Text(k, fontSize = if (compact) 20.sp else 26.sp) }
+                            }
                         }
                     }
                 }
             }
-        }
-        if (onBiometric != null) {
-            TextButton(onClick = onBiometric, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("•", color = Color(0xFF555555), fontSize = 20.sp) // deliberately inconspicuous
+            if (onBiometric != null) {
+                TextButton(onClick = onBiometric, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("•", color = Color(0xFF555555), fontSize = 20.sp) // deliberately inconspicuous
+                }
             }
         }
     }
+}
+
+/**
+ * Sized by width, the five key rows can be taller than the window (landscape, split screen) and "=" ends
+ * up off it: no way to unlock. Allows for a two-line display and the biometric button; sizes in dp.
+ */
+internal fun needsCompactKeys(width: Float, height: Float, fontScale: Float): Boolean {
+    val keyRows = (width - 32 - 30) / 4 / 1.15f * 5
+    val display = 56 * 1.3f * 2 * fontScale + 16
+    return keyRows + display + 48 + 32 > height
 }
 
 /** Left-to-right evaluation with × ÷ before + − ; returns a trimmed decimal string or null. */

@@ -1,7 +1,9 @@
 package com.rfwatch.app.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The lock screen poses as a calculator, so its sums have to be right. */
@@ -11,6 +13,14 @@ class CalculatorTest {
         assertEquals("0.5", evaluate("50%"))
         assertEquals("0", evaluate(""))
         assertNull(evaluate("5÷0"))
+    }
+
+    @Test fun equalsKeyFitsInSplitScreenAndLandscape() {
+        assertTrue(needsCompactKeys(411f, 430f, 1f))
+        assertTrue(needsCompactKeys(850f, 380f, 1f))
+        assertFalse(needsCompactKeys(411f, 830f, 1f))
+        assertFalse(needsCompactKeys(360f, 592f, 1f))
+        assertTrue(needsCompactKeys(360f, 592f, 1.5f))
     }
 
     @Test fun carryingOnFromANegativeResult() {
