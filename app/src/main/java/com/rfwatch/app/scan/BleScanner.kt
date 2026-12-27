@@ -65,6 +65,9 @@ class BleScanner(private val context: Context) {
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val _state = MutableStateFlow(BleScanState.STOPPED)
     val state: StateFlow<BleScanState> = _state.asStateFlow()
+    // Android counts starts per app, so the limit must outlive one scan() (monitoring stopped and restarted).
+    private val startLock = Any()
+    private val limiter = ScanStartLimiter()
     private val _stallRestarts = MutableStateFlow(0)
     /** How many times the watchdog had to revive a stalled scan (diagnostics). */
     val stallRestarts: StateFlow<Int> = _stallRestarts.asStateFlow()
@@ -83,14 +86,12 @@ class BleScanner(private val context: Context) {
 
     @SuppressLint("MissingPermission") // caller gates on BLUETOOTH_SCAN
     fun scan(): Flow<BleSighting> = callbackFlow {
-        // Everything below is guarded by startLock.
-        val startLock = Any()
+        // The scan state below is guarded by startLock.
         var active: Pair<BluetoothLeScanner, ScanCallback>? = null
         var closed = false
         var forceLegacy = false // this controller rejects extended scans
         var legacyOnce = false // one failure that may be passing: use legacy for the next start only
         var pendingStart: Job? = null
-        val limiter = ScanStartLimiter()
 
         val screenOff = java.util.concurrent.atomic.AtomicBoolean(powerManager?.let { !it.isInteractive } ?: false)
         // Monotonic, so a wall-clock correction cannot blind the stall watchdog.
@@ -216,7 +217,10 @@ class BleScanner(private val context: Context) {
                 if (active?.second === callback) {
                     when (errorCode) {
                         ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> forceLegacy = true
-                        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> legacyOnce = true
+                        // Also how a controller refuses a filter list it has no room for: retry with the compact one.
+                        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED,
+                        ScanCallback.SCAN_FAILED_INTERNAL_ERROR,
+                        ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES -> legacyOnce = true
                     }
                     stopLocked()
                     _state.value = BleScanState.FAILED
