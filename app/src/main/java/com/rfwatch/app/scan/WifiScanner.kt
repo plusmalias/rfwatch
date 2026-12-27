@@ -68,7 +68,7 @@ class WifiScanner(private val context: Context) {
                 // A throttled or failed scan re-announces the old list; those beacons were already counted.
                 val newestUs = results.maxOfOrNull { it.timestamp } ?: 0L
                 if (fresh.isNotEmpty() && newestUs <= newestDeliveredUs) return
-                newestDeliveredUs = newestUs
+                newestDeliveredUs = maxOf(newestDeliveredUs, newestUs) // an empty read must not make the old list new again
                 trySend(fresh)
             }
         }
