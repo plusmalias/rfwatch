@@ -170,13 +170,70 @@ class TrackerParserTest {
     @Test
     fun separatesDistinctRssiClusters() {
         val match = TrackerMatch(TrackerType.TILE, TrackerState.UNKNOWN, BatteryHint.UNKNOWN, null, 0.9, "x")
-        // One very close (-40) and one far (-90): RSSI gap > threshold → two identities.
+        // One very close (-40, rotates A → A2) and one far (-90): RSSI gap > threshold → two identities.
         val obs = listOf(
             TrackerObservation("MAC:A", -40, 0, match),
             TrackerObservation("MAC:B", -90, 5_000, match),
-            TrackerObservation("MAC:A2", -42, 10_000, match),
+            TrackerObservation("MAC:A2", -42, 120_000, match),
         )
         val ids = TrackerIdentityLinker().link(obs)
         assertEquals(2, ids.size)
+    }
+
+    @Test
+    fun twoTrackersHeardAtTheSameTimeStaySeparate() {
+        val match = TrackerMatch(TrackerType.APPLE_FIND_MY, TrackerState.SEPARATED, BatteryHint.FULL, null, 0.95, "x")
+        val obs = (0 until 60).flatMap { i ->
+            listOf(
+                TrackerObservation("MAC:OWN", -60 - i % 3, i * 5_000L, match),
+                TrackerObservation("MAC:STALKER", -62 + i % 3, i * 5_000L + 1_000L, match),
+            )
+        }
+        // Also at every intermediate moment: the app keeps an identity once two addresses share one.
+        for (n in 1..obs.size) {
+            for (id in TrackerIdentityLinker().link(obs.take(n))) assertEquals("after $n", 1, id.addresses.size)
+        }
+    }
+
+    @Test
+    fun ownTrackerNextToAnUnknownOneDoesNotHideIt() {
+        val match = TrackerMatch(TrackerType.APPLE_FIND_MY, TrackerState.SEPARATED, BatteryHint.FULL, null, 0.95, "x")
+        val linker = TrackerIdentityLinker()
+        val gate = TrackerAlertGate()
+        val window = ArrayList<TrackerObservation>()
+        val vid = HashMap<String, String>()
+        var alerts = 0
+        // Same steps as the app: link the window, share one sticky id per identity, suppress it for own devices.
+        fun hear(addr: String, rssi: Int, t: Long, own: Boolean) {
+            window += TrackerObservation(addr, rssi, t, match)
+            val group = linker.link(window).first { addr in it.addresses }
+            val id = group.addresses.mapNotNull { vid[it] }.minOrNull() ?: "v-$addr"
+            group.addresses.forEach { vid[it] = id }
+            if (own) gate.suppress(id) else if (gate.shouldAlert(id, t, match.confidence)) alerts++
+        }
+        for (i in 0 until 100) {
+            hear("MAC:OWN", -60, i * 5_000L, own = true)
+            hear("MAC:STALKER", -63, i * 5_000L + 1_000L, own = false)
+        }
+        assertEquals(1, alerts)
+    }
+
+    @Test
+    fun rotationIsLinkedOnceTheOldAddressHasGoneQuiet() {
+        val match = TrackerMatch(TrackerType.APPLE_FIND_MY, TrackerState.SEPARATED, BatteryHint.FULL, null, 0.95, "x")
+        val obs = (0 until 40).map { i -> TrackerObservation(if (i < 20) "MAC:1" else "MAC:2", -60, i * 5_000L, match) }
+        val ids = TrackerIdentityLinker().link(obs)
+        assertEquals(1, ids.size)
+        assertEquals(40, ids[0].observations)
+    }
+
+    @Test
+    fun oneAddressStaysOneIdentityWhenItsSignalJumps() {
+        val match = TrackerMatch(TrackerType.APPLE_FIND_MY, TrackerState.SEPARATED, BatteryHint.FULL, null, 0.95, "x")
+        val ids = TrackerIdentityLinker().link(listOf(
+            TrackerObservation("MAC:1", -45, 0, match),
+            TrackerObservation("MAC:1", -80, 5_000, match),
+        ))
+        assertEquals(1, ids.size)
     }
 }

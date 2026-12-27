@@ -27,16 +27,19 @@ data class LinkedIdentity(
  * tracker families rotate their addresses to defeat MAC correlation and a fresh MAC would
  * otherwise read as a brand-new device every few minutes.
  *
- * Heuristic: a sighting joins an existing identity of the **same [TrackerType]** when it
- * arrives within [maxGapMs] of that identity's last sighting and its RSSI is within
- * [maxRssiJumpDb] of the identity's smoothed RSSI. Otherwise it starts a new identity.
+ * Heuristic: an address always stays with the identity it first joined. A new address joins an
+ * existing identity of the **same [TrackerType]** when it appears within [maxGapMs] of that
+ * identity's last sighting, its RSSI is within [maxRssiJumpDb] of the identity's smoothed RSSI,
+ * and every older address of that identity fell silent before it appeared and has now been silent
+ * for [minSilenceMs]. A tracker uses one address at a time, so an address still being heard next
+ * to the new one belongs to another tracker (e.g. your own tag beside a planted one).
  *
  * Limits — this is a correlation heuristic, not proof of identity:
- *  - It can **over-merge**: two different trackers of the same brand that are both near
- *    you at similar signal strength may collapse into one identity.
- *  - It can **under-merge / split**: a tracker that drops out of range for longer than
- *    [maxGapMs], or whose RSSI jumps (you pocket the phone, a wall intervenes), starts a
- *    fresh identity, overcounting trackers.
+ *  - It can **over-merge**: one tracker leaving just before another of the same brand appears
+ *    at similar signal strength looks like a rotation.
+ *  - It can **under-merge / split**: a rotation counts as two identities for the first
+ *    [minSilenceMs], and stays split when the tracker drops out of range for longer than
+ *    [maxGapMs] or its RSSI jumps while it rotates.
  *  - Encrypted payloads mean we cannot confirm two MACs are the same unit; follower
  *    scoring therefore treats identities as weak evidence, corroborated by spatial/temporal
  *    co-movement rather than relied on alone.
@@ -44,6 +47,7 @@ data class LinkedIdentity(
 class TrackerIdentityLinker(
     private val maxGapMs: Long = 5 * 60_000L,
     private val maxRssiJumpDb: Int = 18,
+    private val minSilenceMs: Long = 90_000L,
 ) {
 
     private class Track(
@@ -55,22 +59,35 @@ class TrackerIdentityLinker(
         var count: Int,
         val ewma: TimeEwma,
         var lastRssi: Int,
+        /** When any of its addresses is heard for the last time in the whole window. */
+        var silentFromMs: Long,
     )
 
     fun link(observations: List<TrackerObservation>): List<LinkedIdentity> {
         val sorted = observations.sortedBy { it.timestampMs }
         val tracks = ArrayList<Track>()
         var nextId = 0
+        val newestMs = sorted.lastOrNull()?.timestampMs ?: return emptyList()
+        val lastHeard = HashMap<Pair<TrackerType, String>, Long>()
+        for (o in sorted) lastHeard[o.match.type to o.address] = o.timestampMs
+        val trackByAddress = HashMap<Pair<TrackerType, String>, Track>()
         for (o in sorted) {
-            val candidate = tracks
-                .filter { it.type == o.match.type && (o.timestampMs - it.lastMs) <= maxGapMs }
+            val key = o.match.type to o.address
+            val candidate = trackByAddress[key] ?: tracks
+                .filter {
+                    it.type == o.match.type && (o.timestampMs - it.lastMs) <= maxGapMs &&
+                        it.silentFromMs < o.timestampMs && newestMs - it.silentFromMs >= minSilenceMs &&
+                        abs(it.ewma.current - o.rssi) <= maxRssiJumpDb
+                }
                 .minByOrNull { abs(it.ewma.current - o.rssi) }
-            if (candidate != null && abs(candidate.ewma.current - o.rssi) <= maxRssiJumpDb) {
+            if (candidate != null) {
                 candidate.lastMs = o.timestampMs
                 candidate.addresses.add(o.address)
                 candidate.count++
                 candidate.ewma.update(o.rssi.toDouble(), o.timestampMs)
                 candidate.lastRssi = o.rssi
+                candidate.silentFromMs = maxOf(candidate.silentFromMs, lastHeard.getValue(key))
+                trackByAddress[key] = candidate
             } else {
                 val t = Track(
                     id = nextId++, type = o.match.type,
@@ -78,8 +95,10 @@ class TrackerIdentityLinker(
                     addresses = mutableSetOf(o.address), count = 1,
                     ewma = TimeEwma(30_000.0).also { it.update(o.rssi.toDouble(), o.timestampMs) },
                     lastRssi = o.rssi,
+                    silentFromMs = lastHeard.getValue(key),
                 )
                 tracks.add(t)
+                trackByAddress[key] = t
             }
         }
         return tracks.map {
