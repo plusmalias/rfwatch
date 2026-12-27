@@ -75,6 +75,7 @@ import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.ConsoleText
 import com.rfwatch.app.ui.theme.OkGreen
+import com.rfwatch.app.ui.theme.WarnAmber
 
 private enum class Tab(val label: String, val primary: Boolean = false) {
     RADAR("Radar", true), DEVICES("Devices", true), SWEEP("Find", true), MAP("Map", true), MORE("Protect", true),
@@ -149,14 +150,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 } else {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
 
+                var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
+                var permissionsAnswered by remember { mutableStateOf(false) }
                 val permLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
-                ) { grants ->
-                    if (grants.values.any { it }) MonitorService.start(this)
+                ) {
+                    permissionsAnswered = true
+                    mayMonitor = mayMonitorNow()
+                    if (mayMonitor) MonitorService.start(this)
                 }
 
                 LaunchedEffect(Unit) {
-                    permLauncher.launch(requiredPermissions())
+                    permLauncher.launch(runtimePermissions(Build.VERSION.SDK_INT).toTypedArray())
                 }
 
                 val tabNav = remember { TabNav() }
@@ -184,6 +189,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             locationEnabled = isLocationEnabled()
+                            // Location was allowed in system settings after being refused here.
+                            val allowed = mayMonitorNow()
+                            if (allowed && !mayMonitor) MonitorService.start(this@MainActivity)
+                            mayMonitor = allowed
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -243,23 +252,38 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                         Text("RF//WATCH", style = MaterialTheme.typography.labelSmall, color = OkGreen)
                                         Text("FIELD CONSOLE", style = MaterialTheme.typography.labelSmall, color = ConsoleMuted)
                                     }
+                                    val scanning by MonitorService.running.collectAsState()
+                                    val badgeColor = if (scanning) OkGreen else WarnAmber
                                     Surface(
-                                        color = OkGreen.copy(alpha = 0.1f),
+                                        color = badgeColor.copy(alpha = 0.1f),
                                         shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, OkGreen.copy(alpha = 0.35f)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f)),
                                     ) {
                                         Text(
-                                            "●  PASSIVE RX",
+                                            if (scanning) "●  PASSIVE RX" else "○  NOT SCANNING",
                                             Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = OkGreen,
+                                            color = badgeColor,
                                         )
                                     }
                                 }
                             }
                         }
-                        if (!locationEnabled) {
-                            LocationOffNotice {
+                        if (permissionsAnswered && !mayMonitor) {
+                            LocationNotice(
+                                title = "Not scanning: precise location isn't allowed",
+                                text = "Android hides nearby Bluetooth and Wi-Fi devices without it, so nothing is being checked and no alerts " +
+                                    "will appear. In Permissions, set Location to \"While using the app\" with precise location on.",
+                                button = "Settings",
+                            ) {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+                            }
+                        } else if (!locationEnabled) {
+                            LocationNotice(
+                                title = "Location is off",
+                                text = "Turn on Location to refresh nearby Wi-Fi and map positions.",
+                                button = "Enable",
+                            ) {
                                 startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                             }
                         }
@@ -397,22 +421,35 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     }
 
-    private fun requiredPermissions(): Array<String> = buildList {
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-        add(Manifest.permission.READ_PHONE_STATE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            add(Manifest.permission.BLUETOOTH_SCAN)
-            add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }.toTypedArray()
+    private fun mayMonitorNow() = canMonitor {
+        checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
 }
 
+/** Runtime permissions to ask for on Android API level [sdk]. */
+internal fun runtimePermissions(sdk: Int): List<String> = buildList {
+    // Android 12+ can ignore a request for precise location that doesn't also ask for approximate.
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    add(Manifest.permission.READ_PHONE_STATE)
+    if (sdk >= Build.VERSION_CODES.S) {
+        add(Manifest.permission.BLUETOOTH_SCAN)
+        add(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+    if (sdk >= Build.VERSION_CODES.TIRAMISU) {
+        add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
+
+/**
+ * Whether monitoring can hear anything. Android gives BLE, Wi-Fi and cell results only to apps with
+ * precise location; with less, the service would stop at once or run without finding anything.
+ */
+internal fun canMonitor(isGranted: (String) -> Boolean): Boolean = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+
 @androidx.compose.runtime.Composable
-private fun LocationOffNotice(onEnable: () -> Unit) {
+private fun LocationNotice(title: String, text: String, button: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -423,13 +460,13 @@ private fun LocationOffNotice(onEnable: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Location is off", style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Turn on Location to refresh nearby Wi-Fi and map positions.",
+                    text,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Button(onClick = onEnable) { Text("Enable") }
+            Button(onClick = onClick) { Text(button) }
         }
     }
 }
