@@ -14,24 +14,28 @@ class CheckVerdictsTest {
         listOf(BleScanState.BLUETOOTH_OFF, BleScanState.FAILED, BleScanState.STOPPED).forEach { state ->
             val gap = bleScanGap(state, 1L, 50)
             assertNotNull(gap)
-            val v = radarVerdict(0, 0, 0, false, scanning = false, scanGap = gap)
+            val v = radarVerdict(0, 0, 0, false, 0, scanning = false, scanGap = gap)
             assertEquals("● NOT SCANNING", v.status)
             assertEquals(VerdictTone.WARN, v.tone)
-            assertEquals("● 1 ALERT", radarVerdict(1, 0, 0, false, scanning = false, scanGap = gap).status)
+            assertEquals("● 1 ALERT", radarVerdict(1, 0, 0, false, 0, scanning = false, scanGap = gap).status)
         }
         listOf(bleScanGap(BleScanState.SCANNING, 0L, 0), bleScanGap(BleScanState.SCANNING, 1L, 0)).forEach {
-            assertEquals(VerdictTone.UNKNOWN, radarVerdict(0, 0, 0, false, scanning = true, scanGap = it).tone)
+            assertEquals(VerdictTone.UNKNOWN, radarVerdict(0, 0, 0, false, 0, scanning = true, scanGap = it).tone)
         }
         assertNull(bleScanGap(BleScanState.SCANNING, 1L, 50))
-        assertEquals(VerdictTone.GOOD, radarVerdict(0, 0, 0, false, true, null).tone)
+        assertEquals(VerdictTone.GOOD, radarVerdict(0, 0, 0, false, 0, true, null).tone)
     }
 
     @Test fun radarDoesNotContradictFollowersOrAnActiveEncounter() {
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 1, false, true, null).tone)
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, true, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 1, false, 0, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, true, 0, true, null).tone)
         // A follower stays amber: a calm check, not an alarm.
-        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 3, false, false, "Bluetooth is off").tone)
-        assertEquals(VerdictTone.DANGER, radarVerdict(1, 2, 3, true, true, null).tone)
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 3, false, 0, false, "Bluetooth is off").tone)
+        assertEquals(VerdictTone.DANGER, radarVerdict(1, 2, 3, true, 0, true, null).tone)
+    }
+
+    @Test fun flaggedWifiHiddenByBleOnlyIsNotGreen() {
+        assertEquals(VerdictTone.WARN, radarVerdict(0, 0, 0, false, 2, true, null).tone)
     }
 
     @Test fun carSweepThatHeardNothingOrLostTheScannerIsNotClean() {

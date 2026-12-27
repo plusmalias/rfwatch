@@ -75,6 +75,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.ui.DeviceDest
@@ -222,10 +225,13 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
     // On a timer, not on the device count: positions change as you walk even when the count doesn't.
     val currentLive by rememberUpdatedState(liveNow)
-    LaunchedEffect(Unit) {
-        while (true) {
-            vm.refreshPositions(currentLive.map { it.id })
-            kotlinx.coroutines.delay(5_000)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                vm.refreshPositions(currentLive.map { it.id })
+                kotlinx.coroutines.delay(5_000)
+            }
         }
     }
     remember(contacts, nowMs) { trendTracker.update(liveNow, nowMs) }
@@ -330,6 +336,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val alertTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.ALERT } }
     val checkTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.CHECK } }
     val flaggedTotal = alertTotal + checkTotal
+    // "BLE only" hides these from the scope, but the header must not say nothing is flagged.
+    val hiddenWifiFlagged = remember(liveNow, storedById, includeWifi) {
+        if (includeWifi) 0 else liveNow.count { it.band == Band.WIFI && deviceTier(it, storedById[it.id]) != DeviceTier.HINT }
+    }
     val flaggedMode = filter == 0 && catFilter == null
 
     val visible = remember(allTargets, filter, catFilter) {
@@ -408,6 +418,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 nearby = allTargets.size,
                 located = located,
                 followers = followers.size,
+                hiddenWifiFlagged = hiddenWifiFlagged,
                 lawActive = law?.active == true,
                 health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
                 session = session, onRec = { sessionDialog = true },
