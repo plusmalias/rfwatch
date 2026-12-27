@@ -55,8 +55,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -94,6 +96,10 @@ import com.rfwatch.core.map.Place
 import com.rfwatch.core.map.PlaceKind
 import com.rfwatch.core.map.PlaceMethod
 import com.rfwatch.core.map.Reading
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withContext
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -108,6 +114,8 @@ import java.util.Locale
 
 private val GlassBg = Color(0xD80A1219)
 private val SheetBg = Color(0xF20B131B)
+
+private const val PREF_OFFLINE_TILES = "map_offline_tiles"
 
 private enum class MapPeriod(val label: String, val ms: Long?) {
     WALK("Walk (2h)", 2 * 60 * 60_000L),
@@ -421,7 +429,9 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val nav by vm.deviceNav.collectAsState()
 
     val isOfflineFlavor = BuildConfig.FLAVOR == "offline" || BuildConfig.IS_PLAY_BUILD
-    var offlineTiles by rememberSaveable { mutableStateOf(isOfflineFlavor) }
+    // Stored, not just remembered: tile requests reveal where you are, so opting out has to stick.
+    val prefs = remember { ctx.getSharedPreferences("rfwatch_settings", Context.MODE_PRIVATE) }
+    var offlineTiles by remember { mutableStateOf(isOfflineFlavor || prefs.getBoolean(PREF_OFFLINE_TILES, false)) }
     var period by rememberSaveable { mutableStateOf(MapPeriod.TODAY) }
     var mode by rememberSaveable { mutableStateOf(MapMode.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -436,6 +446,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var layersOpen by remember { mutableStateOf(false) }
     var drawerExpanded by remember { mutableStateOf(false) }
     var inspectedId by remember { mutableStateOf<String?>(null) }
+    var loadedPeriod by remember { mutableStateOf<MapPeriod?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
     val mapRef = remember { arrayOfNulls<MapView>(1) }
@@ -443,22 +454,23 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val lastFollowed = remember { arrayOfNulls<GeoPoint>(1) }
     val storedById = remember(devices) { devices.associateBy { it.id } }
 
-    // Periodic refresh of Hunt MapAgg trilaterated captures from Room (every 6 s or on period/device change)
-    LaunchedEffect(period, devices.size, refreshTick) {
-        val sinceMs = period.ms?.let { System.currentTimeMillis() - it } ?: 0L
-        rawItems = vm.buildMapItems(sinceMs)
-    }
-    LaunchedEffect(Unit) {
+    // Reload captures every 6 s. A load always runs to its end: restarting it for each new device meant it never finished in busy places.
+    LaunchedEffect(period) {
+        val loading = period
         while (true) {
-            kotlinx.coroutines.delay(6_000)
+            val sinceMs = loading.ms?.let { System.currentTimeMillis() - it } ?: 0L
+            rawItems = withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) }
+            loadedPeriod = loading
             refreshTick++
+            delay(6_000)
         }
     }
 
     // Handle cross-screen "Show on Map" navigation (DeviceDest.MAP)
-    LaunchedEffect(nav, rawItems) {
+    LaunchedEffect(nav, rawItems, loadedPeriod) {
         val n = nav ?: return@LaunchedEffect
         if (n.dest != DeviceDest.MAP) return@LaunchedEffect
+        if (loadedPeriod != period) return@LaunchedEffect // not loaded yet: "not found" would be wrong
         val hit = rawItems.firstOrNull { it.id == n.deviceId }
         if (hit != null) {
             selectedItem = hit
@@ -470,6 +482,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         } else if (period != MapPeriod.ALL) {
             period = MapPeriod.ALL
         } else {
+            android.widget.Toast.makeText(ctx, "No mapped position for this device yet", android.widget.Toast.LENGTH_LONG).show()
             vm.consumeNav(n)
         }
     }
@@ -481,40 +494,30 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             stored?.isOwnDevice != true && stored?.isAllowlisted != true
         }
     }
-    val displayItems = remember(activeItems, mode, query, hiddenCats, groupRotating, liveCutoffS) {
-        val q = query.trim().lowercase()
-        val base = activeItems.filter { m ->
-            if (q.isNotEmpty()) {
-                val hay = "${m.label} ${m.id} ${m.vendor.orEmpty()} ${m.detail} ${m.category.title}".lowercase()
-                if (q !in hay) return@filter false
-            }
-            when (mode) {
-                MapMode.FLAGGED -> categoryTier(m.category) != DeviceTier.HINT
-                MapMode.LIVE -> m.lastT >= liveCutoffS && (categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats)
-                MapMode.ALL -> categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats
-                MapMode.TRACK -> false
-            }
+    var pins by remember { mutableStateOf(MapPins()) }
+    val currentItems by rememberUpdatedState(activeItems)
+    val currentCutoffS by rememberUpdatedState(liveCutoffS)
+    LaunchedEffect(query, hiddenCats, groupRotating) {
+        snapshotFlow { currentItems to currentCutoffS }.conflate().collect { (items, cutoffS) ->
+            pins = withContext(Dispatchers.Default) { mapPins(items, query, hiddenCats, groupRotating, cutoffS) }
         }
-        if (groupRotating) MapAgg.collapseTrackerRotations(MapAgg.collapseMapClutter(base)) else base
+    }
+    val displayItems = when (mode) {
+        MapMode.FLAGGED -> pins.flagged
+        MapMode.LIVE -> pins.live
+        MapMode.ALL -> pins.all
+        MapMode.TRACK -> emptyList()
+    }
+    // Keep the open card and its ring in step with the reloaded position.
+    LaunchedEffect(pins) {
+        val sel = selectedItem ?: return@LaunchedEffect
+        fun same(m: MapItem) = m.id == sel.id && m.layer == sel.layer
+        selectedItem = displayItems.firstOrNull(::same) ?: rawItems.firstOrNull(::same) ?: sel
     }
     val countsByCat = remember(activeItems) { activeItems.groupingBy { it.category }.eachCount() }
-    val allTotal = remember(activeItems, query, hiddenCats, groupRotating) {
-        val q = query.trim().lowercase()
-        val base = activeItems.filter { m ->
-            if (q.isNotEmpty()) {
-                val hay = "${m.label} ${m.id} ${m.vendor.orEmpty()} ${m.detail} ${m.category.title}".lowercase()
-                if (q !in hay) return@filter false
-            }
-            categoryTier(m.category) != DeviceTier.HINT || m.category !in hiddenCats
-        }
-        if (groupRotating) MapAgg.collapseTrackerRotations(MapAgg.collapseMapClutter(base)).size else base.size
-    }
-    val flaggedItems = remember(activeItems, groupRotating) {
-        val flagged = activeItems.filter { categoryTier(it.category) != DeviceTier.HINT }
-        if (groupRotating) MapAgg.collapseTrackerRotations(flagged) else flagged
-    }
-    val flaggedTotal = flaggedItems.size
-    val alertTotal = remember(flaggedItems) { flaggedItems.count { categoryTier(it.category) == DeviceTier.ALERT } }
+    val allTotal = pins.all.size
+    val flaggedTotal = pins.flagged.size
+    val alertTotal = remember(pins) { pins.flagged.count { categoryTier(it.category) == DeviceTier.ALERT } }
 
     fun fitAll() {
         val mv = mapRef[0] ?: return
@@ -780,7 +783,12 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     onToggleCat = { cat -> hiddenCats = if (cat in hiddenCats) hiddenCats - cat else hiddenCats + cat },
                     onToggleTrack = { showTrack = !showTrack },
                     onToggleGroup = { groupRotating = !groupRotating },
-                    onToggleOffline = { if (!isOfflineFlavor) offlineTiles = !offlineTiles },
+                    onToggleOffline = { 
+                        if (!isOfflineFlavor) {
+                            offlineTiles = !offlineTiles
+                            prefs.edit().putBoolean(PREF_OFFLINE_TILES, offlineTiles).apply()
+                        }
+                    },
                     onClose = { layersOpen = false },
                 )
 
@@ -819,7 +827,8 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 else -> MapCapturesDrawer(
                     items = displayItems,
                     expanded = drawerExpanded,
-                    isOfflineFlavor = isOfflineFlavor || offlineTiles,
+                    isOfflineFlavor = isOfflineFlavor,
+                    offlineTiles = offlineTiles,
                     onToggle = { drawerExpanded = !drawerExpanded },
                     onSelect = { focusItem(it) },
                 )
@@ -1113,6 +1122,7 @@ private fun MapCapturesDrawer(
     items: List<MapItem>,
     expanded: Boolean,
     isOfflineFlavor: Boolean,
+    offlineTiles: Boolean,
     onToggle: () -> Unit,
     onSelect: (MapItem) -> Unit,
 ) {
@@ -1133,7 +1143,7 @@ private fun MapCapturesDrawer(
                     color = ConsoleText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (isOfflineFlavor) "Offline grid (no internet in this build)" else "Tap any pin or expand to browse by category",
+                    if (isOfflineFlavor) "Offline grid (no internet in this build)" else if (offlineTiles) "Offline tiles only — no map downloads" else "Tap any pin or expand to browse by category",
                     color = ConsoleMuted, fontSize = 10.5.sp,
                 )
             }
