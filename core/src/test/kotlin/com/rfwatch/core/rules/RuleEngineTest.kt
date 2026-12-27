@@ -137,4 +137,11 @@ class RuleEngineTest {
         assertTrue("camera_ble_name" in ids(name = "Ring-a1b2c3"))
         assertTrue("camera_ble_name" in ids(name = "Ring Stick Up Cam"))
     }
+
+    @Test
+    fun ringCamerasMatchByNameButSmartRingsDoNot() {
+        fun camera(n: String) = engine.evaluate(DeviceFacts(mac = null, ssid = null, name = n)).any { it.ruleId == "camera_ble_name" }
+        for (n in listOf("Ring Indoor", "Ring Peephole", "Ring Pan", "Ring Pan-Tilt Indoor Cam", "Ring Outdoor Cam", "Ring Video Doorbell")) assertTrue(n, camera(n))
+        for (n in listOf("Oura Ring", "Oura Ring 4", "Oura Ring Gen3", "Galaxy Ring", "Smart Ring")) assertTrue(n, !camera(n))
+    }
 }
