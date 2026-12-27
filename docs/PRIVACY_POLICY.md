@@ -9,7 +9,7 @@ RFWatch is an offline-first personal privacy and radio-scanning utility.
 - The Google Play edition of RFWatch does **not** request the Android `INTERNET` permission and cannot connect to external servers.
 - Bluetooth, Wi-Fi and cellular records, location samples, alerts and device names you enter are kept on your device in a SQLCipher-encrypted database. Its key is protected by the Android Keystore.
 - App settings, including a salted hash of your PIN if you set one, are kept in the app's private storage outside that database.
-- When you export, the report files are **not encrypted**. The latest export stays in the app's private cache until the next export, or until you clear the app's cache or uninstall. Where a shared copy goes is your choice.
+- When you export, the report files are **not encrypted**. The latest export stays in the app's private cache until the next export, until you use **Wipe all data**, or until you clear the app's cache or uninstall. Where a shared copy goes is your choice.
 - Android cloud backup and device-to-device transfer are turned off for this app's data.
 - If spoken alerts are on, the alert text is passed to the text-to-speech engine chosen on your phone, which has its own privacy policy.
 
@@ -22,8 +22,9 @@ RFWatch is an offline-first personal privacy and radio-scanning utility.
 - **Notifications (`POST_NOTIFICATIONS`) & Biometric (`USE_BIOMETRIC`):** Used for local alerts and optional app lock.
 
 ## User Control & Deletion
-- You control retention inside **Settings** (1–90 days, 30 by default). Older sightings, alerts and log entries are deleted automatically while monitoring runs. The device list and your own marks and names are kept until you wipe.
-- You can export your data locally (HTML/CSV/JSON/KML) via the Android share sheet whenever you choose, or erase the whole scan database with **Wipe all data** in Settings. That does not remove app settings or the latest export file; clear the app's storage in Android Settings, or uninstall, to remove everything. Copies you have already shared are not affected.
+- You control retention inside **Settings** (1–90 days, 30 by default). Older sightings, alerts and log entries are deleted automatically while monitoring runs. The device list is kept until you wipe, including where each device was last observed, when it was seen, and your own marks and names.
+- If you set a Home, its location and the list of devices learned there are also kept, whatever the retention setting, until you use **Clear Home**, move Home or wipe. Clearing Home does not remove those devices from the device list.
+- You can export your data locally (HTML/CSV/JSON/KML) via the Android share sheet whenever you choose, or use **Wipe all data** in Settings to erase the whole scan database, including Home, and the latest export file. That does not remove app settings; clear the app's storage in Android Settings, or uninstall, to remove everything. Copies you have already shared are not affected.
 
 ## Contact
 Add your public support email or GitHub issues URL before publishing this policy.

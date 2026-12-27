@@ -24,12 +24,13 @@ run on a phone. See section 3.
 
 ## 2. App changes still needed before submitting
 - [ ] **Privacy policy inside the app.** Play requires a link or the text in the app as well as in Play Console. There is none yet.
-- [ ] **A visible start/stop control for monitoring.** Monitoring starts when the app opens with permissions granted, and stops
-  only from the Quick Settings tile. Play expects location use in a foreground service to follow a user action and end with
+- [ ] **A visible start/stop control for monitoring.** Monitoring starts when the app opens with permissions granted, unless
+  the user stopped it from the Quick Settings tile since the app's process started. The tile is the only way to stop it, and
+  after that the only sure way to start it again. Play expects location use in a foreground service to follow a user action and end with
   it, and the review video must show that.
 - [ ] **Decide on the remaining "Calculator" parts.** The launcher disguise is gone, but with a PIN set the lock screen is still
   a working calculator, and with neutral notifications on the widget and tile are titled "Calculator". A reviewer may read
-  this as deceptive. The Play settings text also doesn't say to type the PIN and press `=`.
+  this as deceptive.
 
 ## 3. Phone test (release build, Android 16)
 - [ ] First launch: permissions, database opens, devices appear, vendor names and rule alerts work.
