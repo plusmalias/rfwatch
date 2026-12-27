@@ -118,9 +118,12 @@ private fun count(detail: String, pattern: String): Int? = Regex("(\\d+) $patter
 internal fun stalkerwareHub(detail: String?, at: String): Verdict {
     detail ?: return Verdict("No recent scan — tap to scan", VerdictTone.WARN)
     val flagged = count(detail, "critical/high") ?: 0
+    val medium = Regex("critical/high, (\\d+) medium").find(detail)?.groupValues?.get(1)?.toIntOrNull()
     return when {
         flagged > 0 -> Verdict("Last scan $at: $flagged app(s) flagged — review", VerdictTone.DANGER)
         count(detail, "apps") == 0 -> Verdict("Last scan $at couldn't read the app list — scan again", VerdictTone.WARN)
+        medium == null -> Verdict("Last scan $at: nothing high-risk found", VerdictTone.GOOD) // logged before mediums were counted
+        medium > 0 -> Verdict("Last scan $at: $medium app(s) worth a look", VerdictTone.WARN)
         else -> Verdict("Last scan $at: no known stalkerware found", VerdictTone.GOOD)
     }
 }
