@@ -71,8 +71,9 @@ class ClassicScanner(private val context: Context) {
         val timer = launch { delay(durationMs); close() }
         awaitClose {
             timer.cancel()
-            runCatching { bt.cancelDiscovery() }
+            // First: cancelling announces "finished", which the receiver answers by starting again.
             runCatching { context.unregisterReceiver(receiver) }
+            runCatching { bt.cancelDiscovery() }
         }
     }
 }

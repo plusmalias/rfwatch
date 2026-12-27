@@ -209,7 +209,7 @@ object GattInspector {
         gattRef = runCatching { dev.connectGatt(ctx.applicationContext, false, cb, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
         if (gattRef == null) {
             finish("Could not open GATT client", error = "connectGatt() returned null")
-        }
+        } else if (finished.get()) closeGatt() // failed before gattRef was set, so finish() had nothing to close
         return { finish("Cancelled") }
     }
 }
@@ -383,8 +383,8 @@ object TrackerRinger {
                 // Priority 3: AirTag 1st gen
                 gatt.getService(AIRTAG_SVC)?.getCharacteristic(AIRTAG_CHR)?.let { ch ->
                     proto = Proto.AIRTAG
-                    soundTriggered = true
-                    emit("Playing sound on AirTag (listen nearby)…", done = false, ok = true)
+                    // Success is reported by onCharacteristicWrite: a tag near its owner refuses the command.
+                    emit("Found AirTag sound service — sending start command…")
                     writeRaw(gatt, ch, AIRTAG_START)
                     return
                 }
@@ -409,7 +409,7 @@ object TrackerRinger {
                     when (proto) {
                         Proto.DULT -> scheduleStop(gatt, ch, DULT_STOP, "DULT / Find My Device")
                         Proto.FINDMY -> scheduleStop(gatt, ch, FINDMY_STOP, "Apple Find My")
-                        Proto.AIRTAG -> { soundTriggered = true; emit("Playing sound on AirTag…", done = false, ok = true) }
+                        Proto.AIRTAG -> { soundTriggered = true; emit("Playing sound on AirTag (listen nearby)…", done = false, ok = true) }
                         null -> {}
                     }
                 }
@@ -418,6 +418,7 @@ object TrackerRinger {
 
         gattRef = runCatching { dev.connectGatt(ctx.applicationContext, false, cb, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
         if (gattRef == null) finish("Could not open BLE connection.", ok = false)
+        else if (finished.get()) closeGatt() // failed before gattRef was set, so finish() had nothing to close
         return { finish("Cancelled", ok = soundTriggered) }
     }
 }
