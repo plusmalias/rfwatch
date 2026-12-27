@@ -274,4 +274,12 @@ private fun exportJson(
     cm.setPrimaryClip(ClipData.newPlainText("RFWatch export", sb.toString()))
 }
 
-private fun jsonStr(s: String?): String = if (s == null) "null" else "\"" + s.replace("\"", "\\\"") + "\""
+internal fun jsonStr(s: String?): String = if (s == null) "null" else buildString(s.length + 2) {
+    append('"')
+    for (c in s) when {
+        c == '"' || c == '\\' -> append('\\').append(c)
+        c < ' ' -> append("\\u%04x".format(c.code))
+        else -> append(c)
+    }
+    append('"')
+}

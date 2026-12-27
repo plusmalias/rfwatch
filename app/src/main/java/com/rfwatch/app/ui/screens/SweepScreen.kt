@@ -151,7 +151,7 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 .map { it to it.toRowInfo(stored[it.id]) }
                 .filter { (c, info) -> q.isEmpty() || "${info.title} ${info.subtitle} ${c.id}".lowercase().contains(q) }
                 .sortedWith(compareBy<Pair<LiveContact, com.rfwatch.app.ui.DeviceRowInfo>> { (c, info) ->
-                    when { info.badge == "CHECK" -> 0; c.kind == com.rfwatch.core.id.DeviceKind.TRACKER || c.trackerType != null -> 1; else -> 2 }
+                    huntRank(info.badge, c.kind == com.rfwatch.core.id.DeviceKind.TRACKER || c.trackerType != null)
                 }.thenBy { it.first.band != Band.BLE }.thenByDescending { it.first.lastRssi })
             androidx.compose.material3.OutlinedTextField(
                 value = targetQuery, onValueChange = { targetQuery = it }, singleLine = true,
@@ -204,6 +204,9 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Order of the target list: flagged devices, then trackers, then the rest. */
+internal fun huntRank(badge: String?, tracker: Boolean): Int = when { badge == "ALERT" -> 0; badge == "CHECK" -> 1; tracker -> 2; else -> 3 }
 
 private const val GUIDED_STEPS = 8
 private const val GUIDED_STEP_DEG = 45.0
