@@ -10,13 +10,20 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.List
@@ -130,11 +137,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         if (!discreet.hasPin(this@MainActivity) && credential) promptDeviceCredential()
                     }
-                    com.rfwatch.app.ui.CalculatorLockScreen(
-                        checkPin = { discreet.verifyPin(this@MainActivity, it) },
-                        onUnlocked = { locked.value = false },
-                        onBiometric = if (credential) ({ promptDeviceCredential() }) else null,
-                    )
+                    // Targeting Android 15+ draws under the system bars. The lock screen has no Scaffold,
+                    // so pad it here or its bottom keys (= unlocks) sit under the navigation bar.
+                    Box(Modifier.fillMaxSize().background(LOCK_BACKGROUND).safeDrawingPadding()) {
+                        com.rfwatch.app.ui.CalculatorLockScreen(
+                            checkPin = { discreet.verifyPin(this@MainActivity, it) },
+                            onUnlocked = { locked.value = false },
+                            onBiometric = if (credential) ({ promptDeviceCredential() }) else null,
+                        )
+                    }
                 } else {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
 
@@ -179,7 +190,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                Box(Modifier.fillMaxSize()) {
+                // Scaffold and NavigationBar handle the system bars; in landscape the camera cutout needs its own padding.
+                Box(
+                    Modifier.fillMaxSize().background(ConsoleBackground)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                ) {
                 Scaffold(
                     containerColor = ConsoleBackground,
                     bottomBar = {
@@ -378,6 +393,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private companion object {
         const val RELOCK_AFTER_MS = 30_000L
         const val SHAKE_G = 2.6f
+        /** Same colour as the calculator lock screen, so the inset area doesn't show as a band. */
+        val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     }
 
     private fun requiredPermissions(): Array<String> = buildList {
