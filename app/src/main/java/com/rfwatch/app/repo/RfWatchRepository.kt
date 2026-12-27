@@ -199,8 +199,7 @@ class RfWatchRepository(
     // updated in memory and flushed in one transaction every FLUSH_INTERVAL_MS.
     private val deviceCache = HashMap<String, DeviceEntity>()
     private var deviceCacheLoaded = false
-    private val dirtyDevices = LinkedHashMap<String, DeviceEntity>()
-    private val pendingObservations = ArrayList<ObservationEntity>()
+    private val pendingWrites = PendingWrites()
     private val lastObservationMs = HashMap<String, Long>()
     private var activeSessionId: Long? = null
     // Radar contacts are rebuilt here and published at most every CONTACT_PUBLISH_INTERVAL_MS.
@@ -1092,10 +1091,10 @@ class RfWatchRepository(
             try {
                 while (isActive) {
                     delay(FLUSH_INTERVAL_MS)
-                    flushPending()
+                    flushOrRetryLater()
                 }
             } finally {
-                withContext(NonCancellable) { flushPending() }
+                withContext(NonCancellable) { flushOrRetryLater() }
             }
         }
         scope.launch {
@@ -1454,17 +1453,17 @@ class RfWatchRepository(
                 nickname = previous?.nickname,
             )
         deviceCache[id] = updated
-        dirtyDevices[id] = updated
+        pendingWrites.put(updated)
         val trackerVirtualId = match?.let { resolveTrackerVirtualId(id, rssi, ts, it) }
         recordOwnLearnerSighting(id, ts)
         onHomeDevice(id, updated, rssi, ts, cooldownKey = trackerVirtualId ?: id)
         if (recordObservation) {
             lastObservationMs[id] = ts
-            pendingObservations += ObservationEntity(
+            pendingWrites.add(ObservationEntity(
                 deviceId = id, band = band.name, rssi = rssi, timestampMs = ts,
                 lat = fix?.lat, lon = fix?.lon, gpsAccuracyM = fix?.accuracyM,
                 headingDeg = _heading.value.deg, sessionId = activeSessionId,
-            )
+            ))
             if (activeSessionId != null) {
                 _scanSession.value = _scanSession.value.copy(observationCount = _scanSession.value.observationCount + 1)
             }
@@ -1837,7 +1836,7 @@ class RfWatchRepository(
             // decoder existed get their names/models too (written back by the next flush).
             var improved = 0
             deviceCache.values.toList().forEach { d ->
-                reidentified(d)?.let { deviceCache[d.id] = it; dirtyDevices[d.id] = it; improved++ }
+                reidentified(d)?.let { deviceCache[d.id] = it; pendingWrites.put(it); improved++ }
             }
             if (improved > 0) android.util.Log.i("RFWatchId", "re-identified $improved stored devices")
             deviceCacheLoaded = true
@@ -1905,16 +1904,31 @@ class RfWatchRepository(
 
     /** Writes cached device changes and buffered observations in one transaction. */
     private suspend fun flushPending() = writeMutex.withLock {
-        if (dirtyDevices.isEmpty() && pendingObservations.isEmpty()) return@withLock
-        val devices = dirtyDevices.values.toList()
-        val observations = pendingObservations.toList()
-        dirtyDevices.clear()
-        pendingObservations.clear()
-        database.withTransaction {
-            if (devices.isNotEmpty()) database.deviceDao().upsertAll(devices)
-            if (observations.isNotEmpty()) database.observationDao().insertAll(observations)
+        val batch = pendingWrites.batch()
+        if (batch.isEmpty) return@withLock
+        try {
+            // Stopping monitoring or leaving a screen mid-write must not roll the batch back.
+            withContext(NonCancellable) {
+                database.withTransaction {
+                    if (batch.devices.isNotEmpty()) database.deviceDao().upsertAll(batch.devices)
+                    if (batch.observations.isNotEmpty()) database.observationDao().insertAll(batch.observations)
+                }
+            }
+        } catch (e: Exception) {
+            pendingWrites.failed()
+            throw e
         }
-        if (devices.isNotEmpty() && deviceCacheLoaded) publishDevices()
+        pendingWrites.written(batch)
+        if (batch.devices.isNotEmpty() && deviceCacheLoaded) publishDevices()
+    }
+
+    /** [flushPending] for the background loop: a failed write is retried, not fatal to scanning. */
+    private suspend fun flushOrRetryLater() {
+        try {
+            flushPending()
+        } catch (e: android.database.SQLException) {
+            android.util.Log.w("RFWatchDb", "Could not save recent sightings; will retry", e)
+        }
     }
 
     /**
@@ -1945,7 +1959,7 @@ class RfWatchRepository(
      * the next write-behind flush cannot overwrite the change with a stale row.
      */
     suspend fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null) {
-        withContext(ingestDispatcher) {
+        withContext(ingestDispatcher + NonCancellable) {
             ensureDeviceCache()
             val current = deviceCache[id] ?: return@withContext
             val updated = current.copy(
@@ -1960,19 +1974,19 @@ class RfWatchRepository(
                 _ownDeviceCandidates.value = _ownDeviceCandidates.value.filterNot { it.deviceId == id }
             }
             deviceCache[id] = updated
-            dirtyDevices[id] = updated
+            pendingWrites.put(updated)
             flushPending()
         }
     }
 
     /** Names a device (blank clears). Goes through the cache like [setDeviceFlags]. */
     suspend fun setNickname(id: String, nickname: String?) {
-        withContext(ingestDispatcher) {
+        withContext(ingestDispatcher + NonCancellable) {
             ensureDeviceCache()
             val current = deviceCache[id] ?: return@withContext
             val updated = current.copy(nickname = nickname?.trim()?.take(40)?.takeIf { it.isNotEmpty() })
             deviceCache[id] = updated
-            dirtyDevices[id] = updated
+            pendingWrites.put(updated)
             flushPending()
         }
     }
@@ -1981,7 +1995,7 @@ class RfWatchRepository(
     suspend fun wipeAllData() {
         withContext(ingestDispatcher) {
             writeMutex.withLock {
-                deviceCache.clear(); dirtyDevices.clear(); pendingObservations.clear()
+                deviceCache.clear(); pendingWrites.clear()
                 lastObservationMs.clear(); liveContacts.clear(); contactsDirty = false
                 activeSessionId = null
                 _scanSession.value = ScanSessionStatus()
