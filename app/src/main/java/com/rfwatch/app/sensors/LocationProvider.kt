@@ -12,8 +12,10 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.rfwatch.core.cs.GnssConstellationSnapshot
 import com.rfwatch.core.cs.GnssFixSample
 import com.rfwatch.core.map.LocationFilter
@@ -42,10 +44,10 @@ class LocationProvider(private val context: Context) {
     @Volatile private var lastWifiBssidsMs: Long = 0L
 
     /** Called by the repository on each Wi-Fi scan so [LocationFilter] can anchor stationary indoor fixes. */
-    fun updateWifiAnchor(bssids: Map<String, Int>, nowMs: Long) {
+    fun updateWifiAnchor(bssids: Map<String, Int>, @Suppress("UNUSED_PARAMETER") nowMs: Long) {
         if (bssids.isNotEmpty()) {
             lastWifiBssids = bssids
-            lastWifiBssidsMs = nowMs
+            lastWifiBssidsMs = SystemClock.elapsedRealtime()
         }
     }
 
@@ -57,13 +59,14 @@ class LocationProvider(private val context: Context) {
         onRawFix: ((GnssFixSample) -> Unit)? = null,
     ): Flow<GpsFix> = callbackFlow {
         val locFilter = LocationFilter()
+        // Ages and gaps below use the monotonic clock; a corrected wall clock must not freeze or replay them.
         var accelGravity = 0.0
         var accelStartMs = 0L
         var lastMotionMs = 0L
         var gnssUsedSats = 0
         var gnssMeanCn0DbHz = 0.0
         var lastGnssStatusMs = 0L
-        var lastStationaryEmitMs = 0L
+        var lastStationaryEmitMs = Long.MIN_VALUE / 2
 
         fun isDeviceStill(nowMs: Long): Boolean {
             if (accelStartMs == 0L || nowMs - accelStartMs < 3_000L) return false
@@ -74,7 +77,7 @@ class LocationProvider(private val context: Context) {
             override fun onSensorChanged(ev: SensorEvent) {
                 if (ev.sensor.type != Sensor.TYPE_ACCELEROMETER) return
                 val mag = sqrt((ev.values[0] * ev.values[0] + ev.values[1] * ev.values[1] + ev.values[2] * ev.values[2]).toDouble())
-                val now = System.currentTimeMillis()
+                val now = SystemClock.elapsedRealtime()
                 if (accelStartMs == 0L) { accelStartMs = now; accelGravity = mag }
                 else accelGravity = 0.90 * accelGravity + 0.10 * mag
                 if (abs(mag - accelGravity) > 0.65) lastMotionMs = now
@@ -104,7 +107,7 @@ class LocationProvider(private val context: Context) {
                 val nowMs = System.currentTimeMillis()
                 gnssUsedSats = used
                 gnssMeanCn0DbHz = meanCn0
-                lastGnssStatusMs = nowMs
+                lastGnssStatusMs = SystemClock.elapsedRealtime()
                 if (onGnssStatus != null && usedCn0 != null && constellations != null) {
                     val variance = if (usedCn0.isNotEmpty()) {
                         usedCn0.sumOf { (it - meanCn0) * (it - meanCn0) } / usedCn0.size
@@ -125,8 +128,8 @@ class LocationProvider(private val context: Context) {
             }
         }
 
-        val listener = LocationListener { loc ->
-            val nowMs = System.currentTimeMillis()
+        fun onLocation(loc: Location) {
+            val nowMs = SystemClock.elapsedRealtime()
             if (onRawFix != null) {
                 val isMock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) loc.isMock
                 else @Suppress("DEPRECATION") loc.isFromMockProvider
@@ -138,7 +141,8 @@ class LocationProvider(private val context: Context) {
                         speedMps = if (loc.hasSpeed()) loc.speed else null,
                         accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
                         isMock = isMock,
-                        timestampMs = loc.time,
+                        // GPS and network fixes carry different clocks; age on one clock keeps jump speeds true.
+                        timestampMs = System.currentTimeMillis() - (nowMs - loc.elapsedRealtimeNanos / 1_000_000L),
                     ),
                 )
             }
@@ -148,7 +152,7 @@ class LocationProvider(private val context: Context) {
             val accM = if (loc.hasAccuracy()) loc.accuracy.toDouble() else 50.0
             val gnssFresh = nowMs - lastGnssStatusMs <= 15_000L
             val out = locFilter.accept(
-                tS = loc.time / 1000.0,
+                tS = loc.elapsedRealtimeNanos / 1e9,
                 lat = loc.latitude,
                 lon = loc.longitude,
                 accM = accM,
@@ -158,10 +162,10 @@ class LocationProvider(private val context: Context) {
                 wifiBssids = if (nowMs - lastWifiBssidsMs <= 25_000L) lastWifiBssids else emptyMap(),
                 gnssUsedSats = if (gnssFresh) gnssUsedSats else null,
                 gnssMeanCn0DbHz = if (gnssFresh) gnssMeanCn0DbHz else null,
-            ) ?: return@LocationListener
+            ) ?: return
 
             if (out.stationaryHeld) {
-                if (nowMs - lastStationaryEmitMs < 8_000L) return@LocationListener
+                if (nowMs - lastStationaryEmitMs < 8_000L) return
                 lastStationaryEmitMs = nowMs
             } else {
                 lastStationaryEmitMs = nowMs
@@ -177,6 +181,16 @@ class LocationProvider(private val context: Context) {
                     provider = loc.provider,
                 )
             )
+        }
+
+        // Not a lambda: before API 30 the framework calls these, and a lambda has no body for them
+        // (AbstractMethodError when Location is switched off or a provider changes state).
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) = onLocation(location)
+            override fun onProviderEnabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) = Unit
+            @Deprecated("Called by the framework before API 29")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
         }
 
         val mainLooper = Looper.getMainLooper()
