@@ -154,6 +154,24 @@ private class Session(startLocked: Boolean) : androidx.lifecycle.ViewModel() {
     var handledDevicesRequest = 0L
 }
 
+/**
+ * What the user last asked for with the Quick Settings tile. One instance for the life of the process, so
+ * rotating, unlocking or reopening the app doesn't undo a stop.
+ */
+internal class MonitorChoice {
+    @Volatile private var stopped = false
+    @Volatile private var startPending = false
+
+    /** Whether the app may start monitoring by itself. */
+    val mayAutoStart: Boolean get() = !stopped
+
+    fun stoppedByUser() { stopped = true; startPending = false }
+    fun startRequested() { stopped = false; startPending = true }
+
+    /** True once for each start request. */
+    fun takeStartRequest(): Boolean = startPending.also { startPending = false }
+}
+
 class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private val session: Session by viewModels {
@@ -165,6 +183,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applySecureFlag()
+        // After rotation, or when reopened from Recents, this is an old intent and not a new tap.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) readStartRequest(intent)
 
         val repo = (application as RfWatchApp).container.repository
 
@@ -195,15 +215,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 ) {
                     permissionsAnswered = true
                     mayMonitor = mayMonitorNow()
-                    if (mayMonitor) MonitorService.start(this)
+                    if (mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this)
                 }
 
                 LaunchedEffect(Unit) {
-                    // Runs again after every unlock and rotation: ask once, then just resume monitoring.
+                    // Runs again after every unlock and rotation: ask once, then just resume monitoring
+                    // unless the user stopped it.
                     if (!session.permissionsAsked) {
                         session.permissionsAsked = true
                         permLauncher.launch(runtimePermissions(Build.VERSION.SDK_INT).toTypedArray())
-                    } else if (mayMonitorNow()) MonitorService.start(this@MainActivity)
+                    } else if (monitorChoice.mayAutoStart && mayMonitorNow()) MonitorService.start(this@MainActivity)
                 }
 
                 val tabNav = session.tabNav
@@ -239,7 +260,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             locationEnabled = isLocationEnabled()
                             // Location was allowed in system settings after being refused here.
                             val allowed = mayMonitorNow()
-                            if (allowed && !mayMonitor) MonitorService.start(this@MainActivity)
+                            if (allowed && !mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this@MainActivity)
                             mayMonitor = allowed
                         }
                     }
@@ -411,6 +432,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // From here, not onCreate: Android 14+ allows a location service only once the app is on screen.
+        // This starts monitoring even while locked, but never unlocks.
+        if (monitorChoice.takeStartRequest() && mayMonitorNow()) MonitorService.start(this)
         if (!com.rfwatch.app.discreet.Discreet.shakeToHide(this)) return
         val sm = getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
         val accel = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) ?: return
@@ -426,6 +450,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         sm.registerListener(listener, accel, android.hardware.SensorManager.SENSOR_DELAY_GAME)
         shakeListener = listener
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readStartRequest(intent)
+    }
+
+    /** Any app can send this extra, so it may only ever start monitoring. */
+    private fun readStartRequest(intent: Intent) {
+        // Reading extras from another app can throw on malformed data.
+        if (runCatching { intent.getBooleanExtra(EXTRA_START_MONITORING, false) }.getOrDefault(false)) monitorChoice.startRequested()
     }
 
     override fun onPause() {
@@ -464,8 +499,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         )
     }
 
-    private companion object {
-        const val SHAKE_G = 2.6f
+    companion object {
+        /** Boolean extra set by the Quick Settings tile when the user taps it to start monitoring. */
+        const val EXTRA_START_MONITORING = "com.rfwatch.app.START_MONITORING"
+        internal val monitorChoice = MonitorChoice()
+        private const val SHAKE_G = 2.6f
         /** Same colour as the calculator lock screen, so the inset area doesn't show as a band. */
         val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     }
