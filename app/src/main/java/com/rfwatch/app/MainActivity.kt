@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.CellScreen
@@ -116,16 +119,51 @@ private class TabNav {
     val backLabel: String get() = (stack.lastOrNull() ?: Tab.RADAR).label
 }
 
+/**
+ * Decides whether coming back to the app must lock it. Times are from a clock that counts sleep and
+ * can't be set by the user. A configuration change (rotation) is not an exit unless it takes too long.
+ */
+internal class LeaveTimer(private val relockAfterMs: Long) {
+    private var stoppedAtMs: Long? = null
+    private var configChange = false
+
+    fun onStop(nowMs: Long, configChange: Boolean) {
+        stoppedAtMs = nowMs
+        this.configChange = configChange
+    }
+
+    /** True if the app must lock now. */
+    fun onStart(nowMs: Long, lockOnEveryExit: Boolean): Boolean {
+        val away = nowMs - (stoppedAtMs ?: return false)
+        stoppedAtMs = null
+        return away < 0 || away > relockAfterMs || (lockOnEveryExit && !configChange)
+    }
+}
+
+/**
+ * State kept across rotation and relock. Memory only and never saved: when the process dies or the
+ * activity finishes it is gone, so the next start is locked again.
+ */
+private class Session(startLocked: Boolean) : androidx.lifecycle.ViewModel() {
+    /** Discreet-mode lock: true while the calculator lock screen is shown. */
+    val locked = mutableStateOf(startLocked)
+    val leaveTimer = LeaveTimer(relockAfterMs = 30_000L)
+    val tabNav = TabNav()
+    var permissionsAsked = false
+    /** The last "open Devices" request acted on, so rebuilding the screen doesn't repeat it. */
+    var handledDevicesRequest = 0L
+}
+
 class MainActivity : androidx.fragment.app.FragmentActivity() {
 
-    /** Discreet-mode lock: true while the calculator lock screen is shown. */
-    private val locked = androidx.compose.runtime.mutableStateOf(false)
-    private var backgroundAtMs = 0L
+    private val session: Session by viewModels {
+        viewModelFactory { initializer { Session(com.rfwatch.app.discreet.Discreet.lockEnabled(this@MainActivity)) } }
+    }
+    private val locked get() = session.locked
     private var shakeListener: android.hardware.SensorEventListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        locked.value = com.rfwatch.app.discreet.Discreet.lockEnabled(this)
         applySecureFlag()
 
         val repo = (application as RfWatchApp).container.repository
@@ -151,7 +189,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
-                var permissionsAnswered by remember { mutableStateOf(false) }
+                var permissionsAnswered by remember { mutableStateOf(session.permissionsAsked) }
                 val permLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
                 ) {
@@ -161,17 +199,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
 
                 LaunchedEffect(Unit) {
-                    permLauncher.launch(runtimePermissions(Build.VERSION.SDK_INT).toTypedArray())
+                    // Runs again after every unlock and rotation: ask once, then just resume monitoring.
+                    if (!session.permissionsAsked) {
+                        session.permissionsAsked = true
+                        permLauncher.launch(runtimePermissions(Build.VERSION.SDK_INT).toTypedArray())
+                    } else if (mayMonitorNow()) MonitorService.start(this@MainActivity)
                 }
 
-                val tabNav = remember { TabNav() }
+                val tabNav = session.tabNav
                 var tab by tabNav
                 androidx.activity.compose.BackHandler(enabled = tabNav.canGoBack) { tabNav.back() }
                 // Cross-screen device links (Details / Locate / Hunt / Map) switch tabs here;
                 // the target screen selects the device and consumes the request.
                 val deviceNav by vm.deviceNav.collectAsState()
                 val devicesRequest by vm.devicesRequest.collectAsState()
-                LaunchedEffect(devicesRequest) { if (devicesRequest != 0L) tab = Tab.DEVICES }
+                LaunchedEffect(devicesRequest) {
+                    if (devicesRequest != session.handledDevicesRequest) {
+                        session.handledDevicesRequest = devicesRequest
+                        tab = Tab.DEVICES
+                    }
+                }
                 LaunchedEffect(deviceNav) {
                     val nav = deviceNav ?: return@LaunchedEffect
                     tab = when (nav.dest) {
@@ -348,15 +395,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onStart() {
         super.onStart()
         val d = com.rfwatch.app.discreet.Discreet
-        if (backgroundAtMs > 0 && d.lockEnabled(this) &&
-            (d.isDisguised(this) || System.currentTimeMillis() - backgroundAtMs > RELOCK_AFTER_MS)
-        ) locked.value = true
+        val due = session.leaveTimer.onStart(android.os.SystemClock.elapsedRealtime(), lockOnEveryExit = d.isDisguised(this))
+        if (due && d.lockEnabled(this)) locked.value = true
         applySecureFlag()
     }
 
     override fun onStop() {
         super.onStop()
-        backgroundAtMs = System.currentTimeMillis()
+        session.leaveTimer.onStop(android.os.SystemClock.elapsedRealtime(), configChange = isChangingConfigurations)
     }
 
     override fun onResume() {
@@ -415,7 +461,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private companion object {
-        const val RELOCK_AFTER_MS = 30_000L
         const val SHAKE_G = 2.6f
         /** Same colour as the calculator lock screen, so the inset area doesn't show as a band. */
         val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
