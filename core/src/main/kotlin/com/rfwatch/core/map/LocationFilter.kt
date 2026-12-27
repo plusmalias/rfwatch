@@ -27,8 +27,6 @@ class LocationFilter {
 
     companion object {
         private const val M_PER_DEG = 111320.0
-        /** A fix older than the anchor by more than this means the clock changed, not late delivery. */
-        private const val CLOCK_STEP_S = 60.0
     }
 
     private var anchor: FixState? = null
@@ -52,6 +50,7 @@ class LocationFilter {
      * Returns `null` when the fix is rejected as a multipath jump or unconfirmed teleport.
      */
     fun accept(
+        /** Seconds on a clock that never runs back (elapsedRealtime for live fixes): anything older than the anchor is dropped. */
         tS: Double,
         lat: Double,
         lon: Double,
@@ -81,11 +80,6 @@ class LocationFilter {
         if (!highAccuracy && anchorHighAcc && accM > 35.0) return null
 
         val dt = tS - cur.tS
-        if (dt < -CLOCK_STEP_S) {
-            // The clock was set back: compared with the old anchor every later fix would look out of order.
-            reset()
-            return accept(tS, lat, lon, accM, highAccuracy, speedMps, deviceStill, wifiBssids, gnssUsedSats, gnssMeanCn0DbHz)
-        }
         if (dt < 0.0) return null
         val d = MapAgg.distanceBearing(cur.lat, cur.lon, lat, lon).first
         if (dt == 0.0) {
