@@ -18,6 +18,11 @@ enum class DeviceTier(val label: String) {
     ALERT("Alert"),
 }
 
+private val EMS_WORD = Regex("\\bems\\b")
+
+/** [categoryLower] names ambulance / EMS gear. "ems" must be a whole word: "BAE Systems" is not an ambulance. */
+internal fun isAmbulanceText(categoryLower: String): Boolean = "ambulance" in categoryLower || EMS_WORD.containsMatchIn(categoryLower)
+
 /** Unified severity tier for any [Category], delegating directly to [Category.tier]. */
 fun categoryTier(category: Category): DeviceTier = when (category.tier) {
     SignalTier.HINT -> DeviceTier.HINT
@@ -115,7 +120,7 @@ fun deviceTier(
     // comes out NOTABLE. Real Find My trackers are caught by the tracker parser (TRACKER).
     if (classification == "NOTABLE" && brand == "Apple" && kind in EVERYDAY_KINDS) return DeviceTier.HINT
     // Fire, ambulance, and fleet devices stay calm Hint unless explicitly escalated to PRIORITY.
-    if (classification != "PRIORITY" && (kind == DeviceKind.FLEET || "fire & rescue" in catLow || "ambulance" in catLow || "ems" in catLow)) {
+    if (classification != "PRIORITY" && (kind == DeviceKind.FLEET || "fire & rescue" in catLow || isAmbulanceText(catLow))) {
         return DeviceTier.HINT
     }
     return when {
@@ -171,7 +176,7 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         val flagged = isThreat(d, kind)
         val isNew = d.firstSeenMs >= nowMs - NEW_WINDOW_MS
         val mineOrTrusted = d.isOwnDevice || d.isAllowlisted
-        val named = !d.displayName.isNullOrBlank()
+        val named = !d.displayName.isNullOrBlank() || !d.nickname.isNullOrBlank()
         // Status counts ignore the status filter itself so each chip shows what it would add.
         if (flagged) statusCounts.merge(StatusFilter.THREATS, 1, Int::plus)
         if (isNew) statusCounts.merge(StatusFilter.NEW, 1, Int::plus)
@@ -198,7 +203,7 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         DeviceSort.STRONGEST -> visible.sortedByDescending { it.lastRssi }
         DeviceSort.LAST_HEARD -> visible.sortedByDescending { it.lastSeenMs }
         DeviceSort.MOST_HEARD -> visible.sortedByDescending { it.seenCount }
-        DeviceSort.NAME -> visible.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName ?: "\uFFFF" + it.id })
+        DeviceSort.NAME -> visible.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nickname?.ifBlank { null } ?: it.displayName ?: "\uFFFF" + it.id })
     }
     return DeviceListView(sorted, devices.size, kindCounts, bandCounts, statusCounts)
 }

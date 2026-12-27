@@ -34,6 +34,19 @@ class DeviceFiltersTest {
         assertEquals(listOf("tag", "axon", "buds", "router", "phone"), ids(DeviceFilter()))
     }
 
+    @Test fun nicknameCountsAsAName() {
+        val list = listOf(dev("a", name = "Mango"), dev("b").copy(nickname = "Apple tag"), dev("c"))
+        assertEquals(listOf("a", "b"), applyDeviceFilter(list, DeviceFilter(status = setOf(StatusFilter.NAMED)), now).visible.map { it.id })
+        assertEquals(listOf("b", "a", "c"), applyDeviceFilter(list, DeviceFilter(sort = DeviceSort.NAME), now).visible.map { it.id })
+    }
+
+    @Test fun aMakerNamedSystemsIsNotAnAmbulance() {
+        val elbit = dev("m", kind = DeviceKind.MILITARY).copy(category = "Military · Elbit Systems tactical / UAS gear")
+        assertEquals(DeviceTier.CHECK, deviceTier(elbit))
+        val ems = dev("e", kind = DeviceKind.EMERGENCY, classification = "NOTABLE").copy(category = "EMS defibrillator")
+        assertEquals(DeviceTier.HINT, deviceTier(ems))
+    }
+
     @Test fun timeWindowsUseLastHeard() {
         assertEquals(listOf("tag", "buds", "phone"), ids(DeviceFilter(window = TimeWindow.LIVE)))
         assertEquals(listOf("tag", "axon", "buds", "phone"), ids(DeviceFilter(window = TimeWindow.TODAY)))

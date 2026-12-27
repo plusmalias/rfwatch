@@ -44,7 +44,9 @@ import com.rfwatch.core.cs.AppAssessment
 import com.rfwatch.core.cs.AppRisk
 import com.rfwatch.core.cs.StalkerwareDb
 import com.rfwatch.core.cs.StalkerwareScorer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -63,6 +65,7 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<AppAssessment>?>(null) }
+    var failed by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
 
@@ -105,18 +108,28 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(enabled = !running, onClick = {
-                    running = true
+                    running = true; failed = false; results = null
                     scope.launch {
-                        val assessed = withContext(Dispatchers.IO) {
-                            container.appScanner.scan().map { StalkerwareScorer.assess(it, System.currentTimeMillis()) }
-                        }.sortedWith(compareBy<AppAssessment> { it.risk.ordinal }.thenByDescending { it.score })
-                        results = assessed
+                        val assessed = try {
+                            withContext(Dispatchers.IO) {
+                                container.appScanner.scan().map { StalkerwareScorer.assess(it, System.currentTimeMillis()) }
+                            }.sortedWith(compareBy<AppAssessment> { it.risk.ordinal }.thenByDescending { it.score })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.e("RFWatchApps", "app scan failed", e)
+                            emptyList()
+                        }
                         running = false
-                        container.repository.logStalkerwareScan(assessed)
+                        // Every phone has other apps, so an empty list means the check failed, not that it is clean.
+                        if (assessed.isEmpty()) { failed = true; return@launch }
+                        results = assessed
+                        withContext(NonCancellable) { container.repository.logStalkerwareScan(assessed) }
                     }
                 }) { Text(if (running) "Checking apps…" else "Scan this phone") }
                 FilterChip(selected = showAll, onClick = { showAll = !showAll }, label = { Text("Show all apps") })
             }
+            if (failed) Text("Couldn't read this phone's app list — no result. Try again.", fontSize = 13.sp, color = WarnAmber)
             if (running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
         }
         results?.let { list ->
@@ -128,7 +141,7 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
                     "${list.size} apps checked · $critical known stalkerware/spyware · $high high-risk · $medium worth reviewing",
                     fontSize = 14.sp, color = if (critical + high > 0) DangerRed else if (medium > 0) WarnAmber else OkGreen,
                 )
-                if (critical + high == 0) Text("No known stalkerware or high-risk apps found. MEDIUM apps are often legitimate (launchers, password managers, accessibility tools) — review the reasons.", fontSize = 12.sp, color = ConsoleMuted)
+                if (critical + high == 0) Text("No known stalkerware or high-risk apps found. New or renamed stalkerware can be missed. MEDIUM apps are often legitimate (launchers, password managers, accessibility tools) — review the reasons.", fontSize = 12.sp, color = ConsoleMuted)
             }
             items(list.filter { showAll || it.risk != AppRisk.LOW }, key = { it.facts.packageName }) { a -> AppRiskCard(a, now) }
         }

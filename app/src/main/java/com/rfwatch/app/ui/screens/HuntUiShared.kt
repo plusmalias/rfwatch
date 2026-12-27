@@ -232,6 +232,11 @@ internal fun categoryIcon(c: Category): ImageVector = when (c) {
     Category.OTHER -> Icons.Filled.DeviceUnknown
 }
 
+/** Radar's tier for a contact: the higher of its category's and its own. Mine / trusted devices are never flagged. */
+internal fun radarTier(c: LiveContact, stored: DeviceEntity?): DeviceTier =
+    if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) DeviceTier.HINT
+    else maxOf(categoryTier(categoryOf(c, stored)), deviceTier(c, stored))
+
 /** Maps a live RFWatch contact (+ optional stored row) cleanly onto its [Category]. */
 internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category {
     if (c.remoteId != null) return Category.DRONES
@@ -243,7 +248,7 @@ internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category 
         kind == DeviceKind.DRONE -> Category.DRONES
         kind == DeviceKind.LAW_ENFORCEMENT || "axon" in cat || "taser" in cat || "law-enforcement" in cat -> Category.POLICE
         "fire & rescue" in cat -> Category.FIRE_RESCUE
-        "ambulance" in cat || "ems" in cat -> Category.AMBULANCE
+        com.rfwatch.app.ui.isAmbulanceText(cat) -> Category.AMBULANCE
         kind == DeviceKind.EMERGENCY -> Category.EMERGENCY
         kind == DeviceKind.MILITARY -> Category.MILITARY
         kind == DeviceKind.SURVEILLANCE_HUB -> Category.SURVEILLANCE_HUB

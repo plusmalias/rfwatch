@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleBackground
 import com.rfwatch.app.ui.theme.ConsoleMuted
@@ -71,9 +71,10 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val reading by vm.magReading.collectAsState()
     val hasSensor = vm.hasMagnetometer
 
-    DisposableEffect(vm) {
+    // Only while visible. The learned baseline is kept, so coming back doesn't recalibrate next to a magnet.
+    LifecycleStartEffect(vm) {
         if (hasSensor) vm.startMagSweep()
-        onDispose { if (hasSensor) vm.stopMagSweep() }
+        onStopOrDispose { if (hasSensor) vm.stopMagSweep() }
     }
 
     LazyColumn(

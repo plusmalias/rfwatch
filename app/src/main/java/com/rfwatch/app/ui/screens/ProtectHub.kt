@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.discreet.Discreet
+import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -52,6 +53,9 @@ import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.GnssLevel
+import com.rfwatch.core.cs.RfEnvState
+import com.rfwatch.core.cs.cell.CellThreatLevel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,14 +84,18 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     fun ago(e: EventEntity) = fmt.format(Date(e.timestampMs))
 
     val stalker = last("STALKERWARE_SCAN")
-    val stalkerFlagged = stalker?.detail?.let { Regex("(\\d+) critical/high").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+    val stalkerStatus = stalkerwareHub(stalker?.detail, stalker?.let(::ago).orEmpty())
     val skimmer = last("SKIMMER_CHECK")
-    val skimmerHigh = skimmer?.detail?.let { Regex("(\\d+) high").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+    val skimmerStatus = skimmerHub(skimmer?.detail, skimmer?.let(::ago).orEmpty())
     val ultra = last("ULTRASONIC_CHECK")
-    val ultraBeacon = ultra?.detail?.contains("Beacon-like ultrasonic signal found") == true
-    val ultraSteady = ultra?.detail?.contains("Steady ultrasonic tone") == true
+    val ultraStatus = ultrasonicHub(ultra?.detail, ultra?.let(::ago).orEmpty())
     val car = last("CAR_SWEEP")
-    val carFindings = car?.detail?.let { Regex("(\\d+) to check").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+    val carStatus = carHub(car?.detail, car?.let(::ago).orEmpty())
+    val monitoring by MonitorService.running.collectAsState()
+    val nowMs = rememberTickingNow()
+    val cellLive = cell?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true
+    val rfLive = rfEnv?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }
+    val gnssLive = gnss?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }
     val historyCount = events.count { it.isMappableHistory() }
     val disguised = Discreet.isDisguised(context)
     val locked = Discreet.lockEnabled(context)
@@ -98,8 +106,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
                 add(
                     HubTool(
                         HubDest.STALKERWARE, "Stalkerware & spyware check", Icons.Filled.PhoneAndroid,
-                        stalker?.let { if (stalkerFlagged > 0) "Last scan ${ago(it)}: $stalkerFlagged app(s) flagged — review" else "Last scan ${ago(it)}: clean" } ?: "Never scanned — tap to scan",
-                        when { stalker == null -> WarnAmber; stalkerFlagged > 0 -> DangerRed; else -> OkGreen },
+                        stalkerStatus.text, stalkerStatus.tone.color(),
                     ),
                 )
             }
@@ -121,14 +128,11 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             HubTool(HubDest.ROOM, "Room sweep", Icons.Filled.Wifi, "Wi-Fi / Bluetooth camera and IoT signatures nearby", RadarCyan),
             HubTool(
                 HubDest.SKIMMER, "Skimmer check", Icons.Filled.CreditCard,
-                skimmer?.let { if (skimmerHigh > 0) "Last check ${ago(it)}: $skimmerHigh HIGH — don't use that terminal" else "Last check ${ago(it)}: nothing skimmer-like" } ?: "Run at a fuel pump or ATM",
-                when { skimmer == null -> RadarCyan; skimmerHigh > 0 -> DangerRed; else -> OkGreen },
+                skimmerStatus?.text ?: "Run at a fuel pump or ATM", skimmerStatus?.tone?.color() ?: RadarCyan,
             ),
             HubTool(
                 HubDest.ULTRASONIC, "Ultrasonic beacon check", Icons.Filled.GraphicEq,
-                ultra?.let { "Last check ${ago(it)}: " + when { ultraBeacon -> "beacon-like tone found"; ultraSteady -> "steady tone only (electronics?)"; else -> "nothing beacon-like" } }
-                    ?: "Hidden high-pitched tracking tones · 20 s listen",
-                when { ultra == null -> RadarCyan; ultraBeacon -> DangerRed; ultraSteady -> WarnAmber; else -> OkGreen },
+                ultraStatus?.text ?: "Hidden high-pitched tracking tones · 20 s listen", ultraStatus?.tone?.color() ?: RadarCyan,
             ),
             HubTool(
                 HubDest.MAG_SWEEP, "Magnetic field sweep", Icons.Filled.Explore,
@@ -155,26 +159,33 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
         "Check my car" to listOf(
             HubTool(
                 HubDest.CAR, "Car tracker sweep", Icons.Filled.DirectionsCar,
-                car?.let { if (carFindings > 0) "Last sweep ${ago(it)}: $carFindings to check" else "Last sweep ${ago(it)}: nothing tracker-like" } ?: "Never checked — 60 s walk-around",
-                when { car == null -> WarnAmber; carFindings > 0 -> DangerRed; else -> OkGreen },
+                carStatus.text, carStatus.tone.color(),
             ),
         ),
         "Out & about" to listOf(
             HubTool(
                 HubDest.CELL, "Cellular / fake tower checks", Icons.Filled.CellTower,
-                cell?.let { "Now: ${it.level} · ${it.servingSummary}" } ?: "Waiting for cell info",
-                when (cell?.level?.name) { "HIGH" -> DangerRed; "MEDIUM" -> WarnAmber; null -> ConsoleMuted; else -> OkGreen },
+                cell?.let {
+                    val state = if (it.level == CellThreatLevel.NONE && it.serving == null) "not checked" else if (it.level == CellThreatLevel.NONE && it.learning) "learning" else it.level.name
+                    if (cellLive) "Now: $state · ${it.servingSummary}" else "Not live — last reading: $state · ${it.servingSummary}"
+                } ?: "Waiting for cell info",
+                when (cell?.level) {
+                    CellThreatLevel.HIGH -> DangerRed
+                    CellThreatLevel.MEDIUM, CellThreatLevel.LOW -> WarnAmber
+                    CellThreatLevel.NONE -> if (!cellLive || cell?.serving == null) ConsoleMuted else if (cell?.learning == true) RadarCyan else OkGreen
+                    null -> ConsoleMuted
+                },
             ),
             HubTool(
                 HubDest.RF_ENV, "Radio environment & GPS", Icons.Filled.NetworkCheck,
                 buildList {
-                    rfEnv?.let { add("RF: ${it.state.name.replace('_', ' ')}") }
-                    gnss?.let { add("GPS: ${it.level.name.replace('_', ' ')}") }
+                    rfLive?.let { add("RF: ${it.state.name.replace('_', ' ')}") }
+                    gnssLive?.let { add("GPS: ${it.level.name.replace('_', ' ')}") }
                 }.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Passive signal drop-off, Wi-Fi posture & GNSS check",
                 when {
-                    rfEnv?.state?.name == "SUDDEN_DROP" || gnss?.level?.name == "ALERT" -> DangerRed
-                    gnss?.level?.name == "CHECK" || rfEnv?.state?.name == "CROWDED" -> WarnAmber
-                    rfEnv != null || gnss != null -> OkGreen
+                    rfLive?.state == RfEnvState.SUDDEN_DROP || gnssLive?.level == GnssLevel.ALERT -> DangerRed
+                    gnssLive?.level == GnssLevel.CHECK || rfLive?.state == RfEnvState.CROWDED -> WarnAmber
+                    gnssLive?.level == GnssLevel.CLEAR && rfLive?.state != RfEnvState.LEARNING -> OkGreen
                     else -> RadarCyan
                 },
             ),

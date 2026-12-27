@@ -1,6 +1,9 @@
 package com.rfwatch.app.ui.screens
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,9 +27,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,7 +55,11 @@ import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.core.data.RetentionPolicy
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings grouped into clean rounded ConsolePanel cards while preserving every preference key
@@ -66,6 +75,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     }
     var appLock by remember { mutableStateOf(prefs.getBoolean("app_lock", false)) }
     var confirmWipe by remember { mutableStateOf(false) }
+    var wipeFailed by remember { mutableStateOf(false) }
     var lawAlerts by remember { mutableStateOf(prefs.getBoolean(AlertManager.PREF_LAW_ALERTS, true)) }
     var lawSpeak by remember { mutableStateOf(prefs.getBoolean(AlertManager.PREF_LAW_SPEAK, true)) }
     var emergencyAlerts by remember { mutableStateOf(prefs.getBoolean(AlertManager.PREF_EMERGENCY_ALERTS, true)) }
@@ -79,6 +89,18 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     var shake by remember { mutableStateOf(discreet.shakeToHide(context)) }
     var hasPin by remember { mutableStateOf(discreet.hasPin(context)) }
     var pinInput by remember { mutableStateOf("") }
+
+    var pinRepeat by remember { mutableStateOf("") }
+    var savedRetentionDays by remember { mutableIntStateOf(retentionDays.toInt()) }
+    var confirmRetention by remember { mutableStateOf(false) }
+    var confirmClearHome by remember { mutableStateOf(false) }
+    var clearHomeFailed by remember { mutableStateOf(false) }
+    // MainActivity re-applies this on every start; set it here too so the very next Recents preview is already blocked.
+    LaunchedEffect(hasPin, disguise, neutral, appLock) {
+        if (hasPin || disguise || neutral || discreet.lockEnabled(context)) {
+            context.findActivity()?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
     val repo = remember { (context.applicationContext as RfWatchApp).container.repository }
     val home by repo.homeStatus.collectAsState()
@@ -104,14 +126,20 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 Slider(
                     value = retentionDays,
                     onValueChange = { retentionDays = it },
-                    onValueChangeFinished = { prefs.edit().putInt("retention_days", retentionDays.toInt()).apply() },
+                    onValueChangeFinished = {
+                        val days = retentionDays.toInt()
+                        // Shorter means older evidence gets deleted, so ask first.
+                        if (days < savedRetentionDays) confirmRetention = true
+                        else { savedRetentionDays = days; prefs.edit().putInt("retention_days", days).apply() }
+                    },
                     valueRange = 1f..90f,
                 )
             }
             HorizontalDivider(color = ConsoleOutline.copy(alpha = 0.6f))
             SettingsToggleRow(
                 title = "Lock with phone PIN / pattern",
-                subtitle = "Ask for your phone's PIN / pattern (or fingerprint, if the phone has one) to open RFWatch.",
+                subtitle = "Ask for your phone's PIN / pattern (or fingerprint, if the phone has one) to open RFWatch. " +
+                    "The lock screen is a calculator: if you dismiss the prompt, tap the small dot below the keys to get it back.",
                 checked = appLock,
                 onCheckedChange = {
                     if (it && !discreet.canUseDeviceCredential(context)) {
@@ -186,7 +214,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     "For when your phone may be checked by someone else. With a PIN set, opening the app shows a working calculator — " +
                         "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while any of these are on."
                 } else {
-                    "Optional privacy controls: lock the app with a PIN and keep notifications neutral. Screenshots and Recents previews are blocked while enabled."
+                    "Optional privacy controls: lock the app with a PIN and keep notifications neutral. With a PIN set, the lock screen is a working calculator — " +
+                        "type the PIN and press = to get in. Screenshots and Recents previews are blocked while enabled."
                 },
                 fontSize = 12.sp,
                 color = ConsoleMuted,
@@ -200,10 +229,23 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (pinInput.isNotEmpty()) {
+                OutlinedTextField(
+                    value = pinRepeat,
+                    onValueChange = { v -> pinRepeat = v.filter { it.isDigit() }.take(12) },
+                    label = { Text("Repeat the PIN") },
+                    supportingText = if (pinRepeat.length >= pinInput.length && pinRepeat != pinInput) ({ Text("The PINs don't match") }) else null,
+                    isError = pinRepeat.length >= pinInput.length && pinRepeat != pinInput,
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    enabled = pinInput.length >= 4,
-                    onClick = { discreet.setPin(context, pinInput); pinInput = ""; hasPin = true },
+                    enabled = pinInput.length >= 4 && pinInput == pinRepeat,
+                    onClick = { discreet.setPin(context, pinInput); pinInput = ""; pinRepeat = ""; hasPin = true },
                 ) { Text("Save PIN") }
                 if (hasPin) {
                     TextButton(
@@ -266,7 +308,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     Text(if (home.isSet) "Move Home here" else "Set Home here")
                 }
                 if (home.isSet) {
-                    TextButton(onClick = { scope.launch { repo.clearHome(); homeMessage = "Home cleared." } }) {
+                    TextButton(onClick = { confirmClearHome = true }) {
                         Text("Clear Home")
                     }
                 }
@@ -277,10 +319,15 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         SettingsCard("Data") {
             OutlinedButton(
                 onClick = {
-                    val db = (context.applicationContext as RfWatchApp).container.database
                     scope.launch {
-                        val intent = com.rfwatch.app.export.EvidenceExporter.export(context, db, null)
-                        context.startActivity(intent)
+                        try {
+                            context.startActivity(repo.evidenceIntent(context, null))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.e("RFWatchExport", "export failed", e)
+                            android.widget.Toast.makeText(context, "Export failed — nothing was shared", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 },
             ) { Text("Export all data (JSON / CSV / KML)") }
@@ -300,6 +347,57 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         )
     }
 
+    if (confirmRetention) {
+        val days = retentionDays.toInt()
+        val keepOld = { retentionDays = savedRetentionDays.toFloat(); confirmRetention = false }
+        AlertDialog(
+            onDismissRequest = keepOld,
+            title = { Text("Keep only $days days?") },
+            text = { Text("Sightings, alerts and log entries older than $days days will be permanently deleted. Export an evidence report first if you may need them.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        savedRetentionDays = days
+                        prefs.edit().putInt("retention_days", days).apply()
+                        confirmRetention = false
+                    },
+                ) { Text("Delete older") }
+            },
+            dismissButton = { TextButton(onClick = keepOld) { Text("Keep $savedRetentionDays days") } },
+        )
+    }
+
+    if (confirmClearHome) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHome = false },
+            title = { Text("Clear Home?") },
+            text = { Text("RFWatch forgets the devices it learned here and stops home alerts until it has learned again.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearHome = false
+                        homeMessage = null
+                        scope.launch {
+                            withContext(NonCancellable) {
+                                try {
+                                    repo.clearHome()
+                                    homeMessage = "Home cleared."
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    android.util.Log.e("RFWatchHome", "clear home failed", e)
+                                    if (scope.isActive) clearHomeFailed = true
+                                    else android.widget.Toast.makeText(context.applicationContext, CLEAR_HOME_FAILED, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    },
+                ) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearHome = false }) { Text("Cancel") } },
+        )
+    }
+
     if (confirmWipe) {
         AlertDialog(
             onDismissRequest = { confirmWipe = false },
@@ -310,7 +408,20 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     onClick = {
                         // Clear through the repository: deleting the file under an open Room
                         // connection left the live database (and the device cache) intact.
-                        scope.launch { repo.wipeAllData() }
+                        // NonCancellable: leaving the screen must not drop a wipe that is still waiting its turn.
+                        scope.launch {
+                            withContext(NonCancellable) {
+                                try {
+                                    repo.wipeAllData()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) { // e.g. storage full or a damaged database
+                                    android.util.Log.e("RFWatchWipe", "wipe failed", e)
+                                    if (scope.isActive) wipeFailed = true
+                                    else android.widget.Toast.makeText(context.applicationContext, WIPE_FAILED, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
                         confirmWipe = false
                     },
                 ) { Text("Wipe") }
@@ -318,6 +429,35 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancel") } },
         )
     }
+
+    if (clearHomeFailed) {
+        AlertDialog(
+            onDismissRequest = { clearHomeFailed = false },
+            title = { Text("Home was not fully cleared") },
+            text = { Text(CLEAR_HOME_FAILED) },
+            confirmButton = { TextButton(onClick = { clearHomeFailed = false; confirmClearHome = true }) { Text("Try again") } },
+            dismissButton = { TextButton(onClick = { clearHomeFailed = false }) { Text("Close") } },
+        )
+    }
+
+    if (wipeFailed) {
+        AlertDialog(
+            onDismissRequest = { wipeFailed = false },
+            title = { Text("Wipe did not finish") },
+            text = { Text("$WIPE_FAILED If it fails again, clear the app's storage in Android Settings.") },
+            confirmButton = { TextButton(onClick = { wipeFailed = false; confirmWipe = true }) { Text("Try again") } },
+            dismissButton = { TextButton(onClick = { wipeFailed = false }) { Text("Close") } },
+        )
+    }
+}
+
+private const val CLEAR_HOME_FAILED = "Clearing Home did not finish. Your home location and the devices learned there may still be saved on this phone."
+private const val WIPE_FAILED = "The wipe did not finish. Saved records may still be on this phone."
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

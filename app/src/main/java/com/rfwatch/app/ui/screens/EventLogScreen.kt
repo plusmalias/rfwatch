@@ -1,8 +1,11 @@
 package com.rfwatch.app.ui.screens
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -52,7 +55,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class LogFilter(val label: String) {
+internal enum class LogFilter(val label: String) {
     ALL("All"),
     ALERTS("Alerts"),
     CHECKS("Checks"),
@@ -104,7 +107,7 @@ private fun alertCategory(type: String): Pair<LogFilter, Color> = when (type) {
     else -> LogFilter.CHECKS to ConsoleMuted
 }
 
-private fun eventTitle(kind: String): String = when (kind) {
+internal fun eventTitle(kind: String): String = when (kind) {
     "STALKERWARE_SCAN" -> "Stalkerware check"
     "SKIMMER_CHECK" -> "Card skimmer check"
     "ULTRASONIC_CHECK" -> "Ultrasonic beacon check"
@@ -122,13 +125,15 @@ private fun eventTitle(kind: String): String = when (kind) {
     "EMERGENCY" -> "Emergency services equipment"
     "LAW_ENCOUNTER" -> "Law-enforcement radio encounter"
     "LOCATE" -> "Position estimate updated"
+    "HISTORY_LOCKED" -> "Saved history couldn't be opened — nothing is being saved"
+    "HISTORY_SET_ASIDE" -> "Earlier history couldn't be opened — new history started"
     else -> humanizeCode(kind)
 }
 
-private fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
+internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
     "FOLLOWER", "DRONE", "IMSI_CATCHER", "BLE_SPAM", "SURVEILLANCE_KIT", "EVIL_TWIN",
     "ATTACK_TOOL", "LAW_ENCOUNTER" -> LogFilter.ALERTS to DangerRed
-    "NEW_AT_HOME", "EMERGENCY" -> LogFilter.CHECKS to WarnAmber
+    "NEW_AT_HOME", "EMERGENCY", "HISTORY_LOCKED", "HISTORY_SET_ASIDE" -> LogFilter.CHECKS to WarnAmber
     "STALKERWARE_SCAN", "SKIMMER_CHECK", "ULTRASONIC_CHECK", "CAR_SWEEP",
     "SESSION_SAVED", "RETENTION_PURGE", "LOCATE" -> LogFilter.SCANS to RadarCyan
     else -> LogFilter.SCANS to ConsoleMuted
@@ -195,7 +200,7 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { vm.exportEvidence(context, null) { context.startActivity(it) } }) { Text("Report") }
-                OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("JSON") }
+                OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("Copy JSON") }
             }
         }
 
@@ -271,7 +276,24 @@ private fun exportJson(
     }
     sb.append("  ]\n}")
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("RFWatch export", sb.toString()))
+    val clip = ClipData.newPlainText("RFWatch export", sb.toString())
+    // Keeps the text out of the system's clipboard preview; other apps' clipboard history may still hold it.
+    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    val copied = runCatching { cm.setPrimaryClip(clip) }.isSuccess // a very large log can exceed what the clipboard accepts
+    Toast.makeText(
+        context,
+        if (copied) "Copied the newest ${alerts.size} alerts and ${events.size} events as plain text. “Wipe all data” doesn't clear the clipboard."
+        else "Too much to copy. Use Report instead.",
+        Toast.LENGTH_LONG,
+    ).show()
 }
 
-private fun jsonStr(s: String?): String = if (s == null) "null" else "\"" + s.replace("\"", "\\\"") + "\""
+internal fun jsonStr(s: String?): String = if (s == null) "null" else buildString(s.length + 2) {
+    append('"')
+    for (c in s) when {
+        c == '"' || c == '\\' -> append('\\').append(c)
+        c < ' ' -> append("\\u%04x".format(c.code))
+        else -> append(c)
+    }
+    append('"')
+}

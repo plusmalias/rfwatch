@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.app.ui.DeviceDest
@@ -83,7 +87,6 @@ import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.StatusFilter
 import com.rfwatch.app.ui.TimeWindow
 import com.rfwatch.app.ui.categoryTier
-import com.rfwatch.app.ui.deviceTier
 import com.rfwatch.app.ui.friendlyName
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -219,8 +222,16 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         val cutoffRef = maxOf(nowMs, System.currentTimeMillis() - 1_000L)
         contacts.values.filter { it.isLiveNow(cutoffRef) }
     }
-    LaunchedEffect(liveNow.size) {
-        vm.refreshPositions(liveNow.map { it.id })
+    // On a timer, not on the device count: positions change as you walk even when the count doesn't.
+    val currentLive by rememberUpdatedState(liveNow)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                vm.refreshPositions(currentLive.map { it.id })
+                kotlinx.coroutines.delay(5_000)
+            }
+        }
     }
     remember(contacts, nowMs) { trendTracker.update(liveNow, nowMs) }
 
@@ -233,13 +244,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 val stored = storedById[c.id]
                 if (stored?.isOwnDevice == true || stored?.isAllowlisted == true) continue
                 val cat = categoryOf(c, stored)
-                val catTier = categoryTier(cat)
-                val devTier = deviceTier(c, stored)
-                val tier = if (catTier == DeviceTier.ALERT || devTier == DeviceTier.ALERT) {
-                    DeviceTier.ALERT
-                } else {
-                    maxOf(catTier, devTier)
-                }
+                val tier = radarTier(c, stored)
                 val kindNow = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
                 val label = friendlyName(stored?.nickname, c.label.takeIf { it != c.id }, c.brand ?: stored?.brand, kindNow, c.id, c.model ?: stored?.model)
                 val rid = c.remoteId ?: drones[c.id]?.info
@@ -324,6 +329,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val alertTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.ALERT } }
     val checkTotal = remember(allTargets) { allTargets.count { it.tier == DeviceTier.CHECK } }
     val flaggedTotal = alertTotal + checkTotal
+    // "BLE only" hides these from the scope, but the header must not say nothing is flagged.
+    val hiddenWifiTiers = remember(liveNow, storedById, includeWifi) {
+        if (includeWifi) emptyList() else liveNow.filter { it.band == Band.WIFI }.map { radarTier(it, storedById[it.id]) }
+    }
     val flaggedMode = filter == 0 && catFilter == null
 
     val visible = remember(allTargets, filter, catFilter) {
@@ -401,6 +410,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 checks = checkTotal,
                 nearby = allTargets.size,
                 located = located,
+                followers = followers.size,
+                hiddenAlerts = hiddenWifiTiers.count { it == DeviceTier.ALERT },
+                hiddenChecks = hiddenWifiTiers.count { it == DeviceTier.CHECK },
+                lawActive = law?.active == true,
                 health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
                 session = session, onRec = { sessionDialog = true },
                 onFlagged = { vm.openDevicesWith(liveFilter) },
@@ -952,8 +965,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         } else {
             item(key = "empty") {
+                val scanGap = bleScanGap(bleState, health.updatedMs, health.blePerMin, maxOf(nowMs, health.updatedMs))
                 Text(
                     when {
+                        allTargets.isEmpty() && scanGap != null -> "$scanGap."
                         catFilter != null -> "No ${catFilter.title.lowercase()} heard right now."
                         filter == 0 -> "No flagged transmitters detected."
                         else -> "Scanning nearby Bluetooth & Wi-Fi radios…"

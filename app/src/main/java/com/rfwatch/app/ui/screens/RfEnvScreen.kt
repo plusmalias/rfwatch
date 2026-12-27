@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleBackground
 import com.rfwatch.app.ui.theme.ConsoleMuted
@@ -62,6 +63,8 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val wifiPosture by vm.wifiPosture.collectAsState()
     val gnss by vm.gnssIntegrity.collectAsState()
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val monitoring by MonitorService.running.collectAsState()
+    val nowMs = rememberTickingNow()
 
     LazyColumn(
         modifier = modifier
@@ -91,19 +94,19 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        item { RfEnvCard(rfEnv, timeFmt) }
+        item { RfEnvCard(rfEnv, rfEnv?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
         item { WifiPostureCard(wifiPosture, timeFmt) }
-        item { GnssIntegrityCard(gnss, timeFmt) }
+        item { GnssIntegrityCard(gnss, gnss?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
     }
 }
 
 @Composable
-private fun RfEnvCard(env: RfEnvSnapshot?, timeFmt: SimpleDateFormat) {
+private fun RfEnvCard(env: RfEnvSnapshot?, live: Boolean, timeFmt: SimpleDateFormat) {
     val (label, color) = when (env?.state) {
         null -> "WAITING" to ConsoleMuted
         RfEnvState.LEARNING -> "LEARNING" to RadarCyan
         RfEnvState.QUIET -> "QUIET" to SignalBlue
-        RfEnvState.NORMAL -> "NORMAL" to OkGreen
+        RfEnvState.NORMAL -> if (live) "NORMAL" to OkGreen else "NOT LIVE" to ConsoleMuted
         RfEnvState.BUSY -> "BUSY" to WarnAmber
         RfEnvState.CROWDED -> "CROWDED" to WarnAmber
         RfEnvState.SUDDEN_DROP -> "SUDDEN DROP" to DangerRed
@@ -175,7 +178,7 @@ private fun RfEnvCard(env: RfEnvSnapshot?, timeFmt: SimpleDateFormat) {
                 }
 
                 Text(
-                    "Updated ${timeFmt.format(Date(env.updatedAtMs))} · ${env.sampleCount} samples",
+                    "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(env.updatedAtMs))} · ${env.sampleCount} samples",
                     fontSize = 11.sp,
                     color = ConsoleMuted,
                 )
@@ -319,11 +322,11 @@ private fun WifiPostureCard(p: WifiPostureSummary?, timeFmt: SimpleDateFormat) {
 }
 
 @Composable
-private fun GnssIntegrityCard(g: GnssAssessment?, timeFmt: SimpleDateFormat) {
+private fun GnssIntegrityCard(g: GnssAssessment?, live: Boolean, timeFmt: SimpleDateFormat) {
     val (label, color) = when (g?.level) {
         null -> "WAITING" to ConsoleMuted
         GnssLevel.NO_FIX -> "NO FIX" to ConsoleMuted
-        GnssLevel.CLEAR -> "CLEAR" to OkGreen
+        GnssLevel.CLEAR -> if (live) "CLEAR" to OkGreen else "NOT LIVE" to ConsoleMuted
         GnssLevel.CHECK -> "CHECK" to WarnAmber
         GnssLevel.ALERT -> "ALERT" to DangerRed
     }
@@ -423,7 +426,7 @@ private fun GnssIntegrityCard(g: GnssAssessment?, timeFmt: SimpleDateFormat) {
 
                 if (g.updatedAtMs > 0L) {
                     Text(
-                        "Updated ${timeFmt.format(Date(g.updatedAtMs))}",
+                        "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(g.updatedAtMs))}",
                         fontSize = 11.sp,
                         color = ConsoleMuted,
                     )
