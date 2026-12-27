@@ -221,12 +221,7 @@ class RfWatchRepository(
 
     private var stingray = StingrayDetector()
     private val trackerAlertGate = TrackerAlertGate()
-    private val trackerLinker = com.rfwatch.core.cs.TrackerIdentityLinker()
-    private val trackerObsWindow = ArrayList<com.rfwatch.core.cs.TrackerObservation>()
-    private val lastTrackerSampleMs = HashMap<String, Long>()
-    private val virtualIdByAddress = HashMap<String, String>()
-    private val virtualIdLastSeenMs = HashMap<String, Long>()
-    private var nextTrackerVirtualId = 1L
+    private val trackerIds = TrackerVirtualIds()
     private val ownLearnerSessions = ArrayList<com.rfwatch.core.cs.SessionPresence>()
     private var currentLearnerSessionStartMs = 0L
     private val currentLearnerSessionDevices = HashSet<String>()
@@ -703,7 +698,7 @@ class RfWatchRepository(
             val totalVisits = maxOf(seenVisits.size, (homeBaseline[id] ?: 0) + 1)
             if (totalVisits < HOME_STABLE_WIFI_MIN_VISITS) return
         }
-        if (ts - (lastHomeAlertMs[cooldownKey] ?: 0L) < HOME_ALERT_COOLDOWN_MS) return
+        if (!cooledDown(ts, lastHomeAlertMs[cooldownKey], HOME_ALERT_COOLDOWN_MS)) return
         lastHomeAlertMs[cooldownKey] = ts
         val what = listOfNotNull(device.displayName, device.brand, device.model ?: device.category).distinct().joinToString(" · ").ifBlank { id }
         val detail = "$what — new at home, heard ${hits + 1}× over ${(ts - first) / 60_000} min (${rssi} dBm). " +
@@ -712,39 +707,6 @@ class RfWatchRepository(
         database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail))
         database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon))
         publishHome(what)
-    }
-
-    private fun resolveTrackerVirtualId(address: String, rssi: Int, ts: Long, match: TrackerMatch): String {
-        val prevVid = virtualIdByAddress[address]
-        val shouldAppend = ts - (lastTrackerSampleMs[address] ?: Long.MIN_VALUE / 2) >= TRACKER_LINK_SAMPLE_MS
-        if (!shouldAppend && prevVid != null) {
-            virtualIdLastSeenMs[prevVid] = ts
-            return prevVid
-        }
-        if (shouldAppend) {
-            lastTrackerSampleMs[address] = ts
-            trackerObsWindow.add(com.rfwatch.core.cs.TrackerObservation(address, rssi, ts, match))
-        }
-        trackerObsWindow.removeAll { ts - it.timestampMs > TRACKER_LINK_WINDOW_MS }
-        if (trackerObsWindow.size > TRACKER_LINK_MAX_OBS) {
-            trackerObsWindow.subList(0, trackerObsWindow.size - TRACKER_LINK_MAX_OBS).clear()
-        }
-        lastTrackerSampleMs.entries.removeAll { ts - it.value > TRACKER_LINK_WINDOW_MS }
-        virtualIdLastSeenMs.entries.removeAll { (vid, seen) ->
-            val expired = ts - seen > TRACKER_LINK_WINDOW_MS
-            if (expired) virtualIdByAddress.values.removeAll { it == vid }
-            expired
-        }
-        val group = trackerLinker.link(trackerObsWindow).filter { address in it.addresses }.maxByOrNull { it.lastSeenMs }
-        val existingVid = group?.addresses
-            ?.mapNotNull { virtualIdByAddress[it] }
-            ?.minOrNull()
-            ?: virtualIdByAddress[address]
-        val vid = existingVid ?: "tracker:${match.type.name}:${nextTrackerVirtualId++}"
-        group?.addresses?.forEach { addr -> virtualIdByAddress[addr] = vid }
-        virtualIdByAddress[address] = vid
-        virtualIdLastSeenMs[vid] = ts
-        return vid
     }
 
     private fun recordOwnLearnerSighting(id: String, ts: Long) {
@@ -791,7 +753,7 @@ class RfWatchRepository(
             val score = analyzeFollower(row.deviceId)
             if (!score.isFollower) continue
             found[row.deviceId] = score
-            if (nowMs - (lastFollowerAlertMs[row.deviceId] ?: 0L) < FOLLOWER_ALERT_COOLDOWN_MS) continue
+            if (!cooledDown(nowMs, lastFollowerAlertMs[row.deviceId], FOLLOWER_ALERT_COOLDOWN_MS)) continue
             lastFollowerAlertMs[row.deviceId] = nowMs
             val device = deviceCache[row.deviceId]
             val law = device?.kind == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT.name
@@ -810,7 +772,7 @@ class RfWatchRepository(
     private val _drones = MutableStateFlow<Map<String, DroneTrack>>(emptyMap())
     /** Drones heard recently (Remote ID position / pilot position when broadcast). */
     val drones: StateFlow<Map<String, DroneTrack>> = _drones.asStateFlow()
-    private val lastDroneAlertMs = HashMap<String, Long>()
+    private val droneCooldown = LoudAwareCooldown(DRONE_ALERT_COOLDOWN_MS)
 
     /**
      * [loud] = Remote ID / DroneID broadcasts (a drone in the air): heads-up alert as before.
@@ -822,8 +784,7 @@ class RfWatchRepository(
         val merged = (_drones.value[key]?.info?.merge(info)) ?: info
         _drones.value = (_drones.value + (key to DroneTrack(key, merged, rssi, ts, source)))
             .filterValues { ts - it.lastSeenMs < DRONE_TTL_MS }
-        if (ts - (lastDroneAlertMs[key] ?: 0L) < DRONE_ALERT_COOLDOWN_MS) return
-        lastDroneAlertMs[key] = ts
+        if (!droneCooldown.allow(key, ts, loud)) return
         val me = fixHolder.current
         fun distTo(lat: Double?, lon: Double?) = if (me == null || lat == null || lon == null) null
             else com.rfwatch.core.geo.haversineM(me.lat, me.lon, lat, lon)
@@ -1191,7 +1152,7 @@ class RfWatchRepository(
                         when (cf.kind) {
                             "ble_spam" -> onCadenceBleSpam(cf.key, cf.title, cf.detail, adv.timestampMs)
                             "police_ble" -> {
-                                handleLawAction(lawTracker.onHit(adv.address, cf.title, Threat.PRIORITY, adv.rssi, adv.timestampMs), "axon")
+                                onLawHit(adv.address, cf.title, Threat.PRIORITY, adv.rssi, adv.timestampMs, "axon")
                                 observeKitFinding(cf, adv.timestampMs)
                             }
                         }
@@ -1379,7 +1340,7 @@ class RfWatchRepository(
         consecutiveHighCellScans++
         if (consecutiveHighCellScans < CELL_ALERT_MIN_CONSECUTIVE_SCANS) return
         if (nowMs - firstHighCellScanMs < CELL_ALERT_MIN_SPAN_MS) return
-        if (nowMs - lastCellAlertMs < ALERT_DEBOUNCE_MS) return
+        if (!cooledDown(nowMs, lastCellAlertMs, ALERT_DEBOUNCE_MS)) return
         lastCellAlertMs = nowMs
         alertManager.raise(AlertType.IMSI_CATCHER, titleFor(AlertType.IMSI_CATCHER), a.servingSummary,
             relativeBearingDeg = null, confidence = a.score)
@@ -1433,7 +1394,7 @@ class RfWatchRepository(
         val previous = deviceCache[id]
         // One stored observation per device per OBSERVATION_MIN_INTERVAL_MS keeps drive-by and
         // follower history dense enough (≈30 m apart at 60 km/h) without a row per advert.
-        val recordObservation = ts - (lastObservationMs[id] ?: Long.MIN_VALUE / 2) >= OBSERVATION_MIN_INTERVAL_MS
+        val recordObservation = cooledDown(ts, lastObservationMs[id], OBSERVATION_MIN_INTERVAL_MS)
         val updated = DeviceEntity(
                 // BLE names usually arrive only in the scan response; adverts without one must not
                 // blank the name already learned (Wi-Fi keeps the live SSID: hidden means hidden).
@@ -1463,7 +1424,7 @@ class RfWatchRepository(
             )
         deviceCache[id] = updated
         pendingWrites.put(updated)
-        val trackerVirtualId = match?.let { resolveTrackerVirtualId(id, rssi, ts, it) }
+        val trackerVirtualId = match?.let { trackerIds.resolve(id, rssi, ts, it) }
         recordOwnLearnerSighting(id, ts)
         onHomeDevice(id, updated, rssi, ts, cooldownKey = trackerVirtualId ?: id)
         if (recordObservation) {
@@ -1543,7 +1504,7 @@ class RfWatchRepository(
             when (huntAlertKind) {
                 "police", "gunshot" -> {
                     val ruleId = if (hLabel.contains("axon", true) || hLabel.contains("taser", true)) "axon" else "hunt_police"
-                    handleLawAction(lawTracker.onHit(id, hLabel, Threat.PRIORITY, rssi, ts), ruleId)
+                    onLawHit(id, hLabel, Threat.PRIORITY, rssi, ts, ruleId)
                     lawHitHandled = true
                     observeKitFinding(
                         com.rfwatch.core.detect.Finding(
@@ -1600,7 +1561,7 @@ class RfWatchRepository(
         if (!lawHitHandled && !updated.isOwnDevice && !updated.isAllowlisted) {
             hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT }
                 .maxByOrNull { it.threat.ordinal }
-                ?.let { hit -> handleLawAction(lawTracker.onHit(id, hit.label, hit.threat, rssi, ts), hit.ruleId) }
+                ?.let { hit -> onLawHit(id, hit.label, hit.threat, rssi, ts, hit.ruleId) }
         }
 
         val trackerAlertConfirmed = match?.let {
@@ -1653,7 +1614,7 @@ class RfWatchRepository(
         }
         val cooldownKey = if (type == AlertType.TRACKER_FOLLOWING) trackerKey else id
         val cooldown = if (type == AlertType.CAMERA_IOT_SIGNATURE) CAMERA_ALERT_COOLDOWN_MS else ALERT_DEBOUNCE_MS
-        if ((now - (lastAlertMs[cooldownKey] ?: 0)) < cooldown) return
+        if (!cooledDown(now, lastAlertMs[cooldownKey], cooldown)) return
         val contact = _contacts.value[id] ?: liveContacts[id]
         val confidence = contact?.estimate?.confidence ?: 0.0
         alertManager.raise(type, titleFor(type), contact?.label, relBearing, confidence, speak = type != AlertType.TRACKER_FOLLOWING, deviceId = id)
@@ -1675,8 +1636,8 @@ class RfWatchRepository(
 
     private suspend fun onCadenceBleSpam(key: String, title: String, detail: String, ts: Long) {
         val cooldownKey = "ble_spam:$key"
-        if (ts - (lastBleSpamAlertMs[cooldownKey] ?: 0L) < BLE_SPAM_COOLDOWN_MS) return
-        if (ts - (lastBleSpamAlertMs["__ble_spam__"] ?: 0L) < ALERT_DEBOUNCE_MS) return
+        if (!cooledDown(ts, lastBleSpamAlertMs[cooldownKey], BLE_SPAM_COOLDOWN_MS)) return
+        if (!cooledDown(ts, lastBleSpamAlertMs["__ble_spam__"], ALERT_DEBOUNCE_MS)) return
         lastBleSpamAlertMs[cooldownKey] = ts
         lastBleSpamAlertMs["__ble_spam__"] = ts
         alertManager.raise(AlertType.BLE_SPAM, titleFor(AlertType.BLE_SPAM), "$title — $detail", null, 0.0)
@@ -1688,7 +1649,7 @@ class RfWatchRepository(
     private suspend fun observeKitFinding(f: com.rfwatch.core.detect.Finding, ts: Long) {
         val kits = kitCorrelator.observe(f, ts / 1000.0)
         for (kit in kits) {
-            if (ts - (lastKitAlertMs[kit.key] ?: 0L) < ALERT_DEBOUNCE_MS) continue
+            if (!cooledDown(ts, lastKitAlertMs[kit.key], ALERT_DEBOUNCE_MS)) continue
             lastKitAlertMs[kit.key] = ts
             val isLawKit = kit.key in LAW_KIT_KEYS
             val alreadyAlertedByLawTracker = isLawKit && (
@@ -1720,8 +1681,8 @@ class RfWatchRepository(
 
     private suspend fun onEvilTwin(d: com.rfwatch.core.cs.EvilTwinDetection, bssid: String, rssi: Int, ts: Long) {
         val ssidKey = d.ssid.lowercase()
-        if (ts - (lastEvilTwinAlertMs[ssidKey] ?: 0L) < EVIL_TWIN_COOLDOWN_MS) return
-        if (ts - (lastEvilTwinAlertMs["__evil_twin__"] ?: 0L) < ALERT_DEBOUNCE_MS) return
+        if (!cooledDown(ts, lastEvilTwinAlertMs[ssidKey], EVIL_TWIN_COOLDOWN_MS)) return
+        if (!cooledDown(ts, lastEvilTwinAlertMs["__evil_twin__"], ALERT_DEBOUNCE_MS)) return
         lastEvilTwinAlertMs[ssidKey] = ts
         lastEvilTwinAlertMs["__evil_twin__"] = ts
         val detail = d.describe() + " Signal $rssi dBm."
@@ -1733,7 +1694,7 @@ class RfWatchRepository(
 
     /** Hacking-tool sighting: once per device per [TOOL_ALERT_COOLDOWN_MS], with the matched evidence. */
     private suspend fun onAttackTool(id: String, label: String, evidence: String, rssi: Int, ts: Long) {
-        if (ts - (lastToolAlertMs[id] ?: 0L) < TOOL_ALERT_COOLDOWN_MS) return
+        if (!cooledDown(ts, lastToolAlertMs[id], TOOL_ALERT_COOLDOWN_MS)) return
         lastToolAlertMs[id] = ts
         val device = deviceCache[id]
         if (device?.isOwnDevice == true || device?.isAllowlisted == true) return
@@ -1751,7 +1712,7 @@ class RfWatchRepository(
         lastEmergencyHitMs = ts
         if (hit.threat == Threat.INFO || device.isOwnDevice || device.isAllowlisted) return
         if (!alertManager.emergencyAlertsEnabled()) return
-        if (ts - (lastEmergencyAlertMs[id] ?: 0L) < EMERGENCY_ALERT_COOLDOWN_MS) return
+        if (!cooledDown(ts, lastEmergencyAlertMs[id], EMERGENCY_ALERT_COOLDOWN_MS)) return
         lastEmergencyAlertMs[id] = ts
         val detail = "${hit.label} · ${device.displayName ?: id} · $rssi dBm (${hit.matchedOn})"
         alertManager.raise(AlertType.EMERGENCY_VEHICLE, titleFor(AlertType.EMERGENCY_VEHICLE), detail, null, 0.0, deviceId = id)
@@ -1789,6 +1750,12 @@ class RfWatchRepository(
         runCatching {
             onStatus(com.rfwatch.app.widget.StatusSummary(running, headline, lines, law != null || followers.isNotEmpty() || drones.isNotEmpty()))
         }
+    }
+
+    /** Ends (and logs) an encounter that went quiet while the phone slept, before this hit replaces it. */
+    private suspend fun onLawHit(id: String, label: String, threat: Threat, rssi: Int, ts: Long, ruleId: String?) {
+        handleLawAction(lawTracker.tick(System.currentTimeMillis()))
+        handleLawAction(lawTracker.onHit(id, label, threat, rssi, ts), ruleId)
     }
 
     private suspend fun handleLawAction(action: com.rfwatch.core.alerts.LawAction, ruleId: String? = null) {
@@ -1978,7 +1945,7 @@ class RfWatchRepository(
             )
             if (updated.isOwnDevice || updated.isAllowlisted) {
                 trackerAlertGate.suppress(id)
-                virtualIdByAddress[id]?.let { trackerAlertGate.suppress(it) }
+                trackerIds.idFor(id)?.let { trackerAlertGate.suppress(it) }
                 kitCorrelator.purgeDevice(id)
                 _ownDeviceCandidates.value = _ownDeviceCandidates.value.filterNot { it.deviceId == id }
             }
@@ -2012,14 +1979,13 @@ class RfWatchRepository(
                 _scanSession.value = ScanSessionStatus()
                 roomMap.clear(); roomLastSeenMs.clear(); bleParseCache.clear()
                 trackerAlertGate.reset()
-                trackerObsWindow.clear(); lastTrackerSampleMs.clear()
-                virtualIdByAddress.clear(); virtualIdLastSeenMs.clear(); nextTrackerVirtualId = 1L
+                trackerIds.clear()
                 ownLearnerSessions.clear(); currentLearnerSessionStartMs = 0L; currentLearnerSessionDevices.clear()
                 _ownDeviceCandidates.value = emptyList()
                 lawTracker.reset()
                 homeFence = null; homeBaseline.clear(); homeVisits = 0; firstHomeVisitMs = 0L
                 insideHome = false; visitDevices.clear(); homeStableWifiVisits.clear()
-                lastHomeAlertMs.clear(); lastFollowerAlertMs.clear(); lastDroneAlertMs.clear()
+                lastHomeAlertMs.clear(); lastFollowerAlertMs.clear(); droneCooldown.clear()
                 lastAlertMs.clear(); lastKitAlertMs.clear(); lastBleSpamAlertMs.clear(); lastEvilTwinAlertMs.clear()
                 lastCellAlertMs = 0L; consecutiveHighCellScans = 0; firstHighCellScanMs = 0L
                 lastEmergencyAlertMs.clear(); lastEmergencyHitMs = 0L; lastToolAlertMs.clear()
@@ -2199,9 +2165,6 @@ class RfWatchRepository(
         private const val CAMERA_ALERT_COOLDOWN_MS = 6 * 60 * 60_000L
         private val LAW_KIT_KEYS = setOf("kit-vehicle", "kit-police-multi", "kit-surv-hub")
         private const val TRACKER_MIN_ALERT_CONFIDENCE = 0.8
-        private const val TRACKER_LINK_WINDOW_MS = 15 * 60_000L
-        private const val TRACKER_LINK_SAMPLE_MS = 5_000L
-        private const val TRACKER_LINK_MAX_OBS = 300
         private const val OWN_SESSION_ROLL_MS = 60 * 60_000L
         const val MIN_SWEEP_SAMPLES = 6
         private const val FLUSH_INTERVAL_MS = 3_000L
