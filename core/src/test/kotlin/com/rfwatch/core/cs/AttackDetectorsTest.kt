@@ -144,4 +144,21 @@ class AttackDetectorsTest {
         assertEquals("hardware_implant", tool(DeviceFacts("02:11:22:33:44:55", "O.MG", null)))
         assertEquals(null, tool(DeviceFacts("00:13:37:11:22:33", "HomeNet", null)))
     }
+
+    @Test
+    fun evilTwinMemoryStaysBoundedUnderABeaconFloodAndStillKnowsTheHomeNetwork() {
+        val t = EvilTwinDetector(maxSsids = 100, maxApsPerSsid = 20)
+        t.learn("HomeNet", "00:11:22:00:00:01", "WPA2", 0L)
+        for (i in 0 until 5_000) {
+            t.observe("flood-$i", "02:00:00:00:%02x:%02x".format(i shr 8, i and 0xFF), "Open", 1_000L + i)
+            t.observe("HomeNet", "00:11:22:00:00:01", "WPA2", 1_000L + i)
+        }
+        assertTrue(t.trackedAps() <= 100 * 20)
+        assertNotNull(t.observe("HomeNet", "02:aa:bb:cc:dd:ee", "Open", 60 * 60_000L))
+        // Many fake BSSIDs on one name: bounded, the real one is never pushed out, no repeat for the same address.
+        for (i in 0 until 5_000) t.observe("HomeNet", "02:bb:00:00:%02x:%02x".format(i shr 8, i and 0xFF), "Open", 60 * 60_000L)
+        assertTrue(t.trackedAps() <= 100 * 20)
+        assertNotNull(t.observe("HomeNet", "02:cc:bb:cc:dd:ee", "Open", 61 * 60_000L))
+        assertEquals(null, t.observe("HomeNet", "02:cc:bb:cc:dd:ee", "Open", 62 * 60_000L))
+    }
 }
