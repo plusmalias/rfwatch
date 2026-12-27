@@ -84,7 +84,9 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     fun start() {
         result = null; message = null; progress = 0f
         job = scope.launch {
+            val self = coroutineContext[Job]
             val r = runCatching { listen(context) { progress = it } }
+            if (job !== self) return@launch // stopped and started again: the new run owns the screen state
             r.onSuccess { outcome ->
                 if (outcome == null) message = "Check interrupted — keep this screen open for the full 20 s."
                 else {
@@ -94,7 +96,7 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
             }.onFailure {
                 message = if (it is kotlinx.coroutines.CancellationException) "Check stopped — no result (keep this screen open for the full 20 s)."
-                else "Couldn't use the microphone: ${it.message ?: it.javaClass.simpleName}"
+                else "No result — couldn't use the microphone: ${it.message ?: it.javaClass.simpleName}"
             }
             job = null
         }
@@ -233,12 +235,18 @@ private suspend fun listen(context: Context, onProgress: (Float) -> Unit): Liste
     try {
         recorder.startRecording()
         val start = System.currentTimeMillis()
+        var samples = 0L
+        var nonZero = 0L
         while (isActive && System.currentTimeMillis() - start < LISTEN_MS) {
             val n = recorder.read(buf, 0, buf.size)
+            if (n < 0) error("the microphone stopped (code $n)")
+            samples += n
+            for (i in 0 until n) if (buf[i] != 0.toShort()) nonZero++
             if (n > 0) detector.feedPcm16(buf, n)
             withContext(Dispatchers.Main) { onProgress(((System.currentTimeMillis() - start).toFloat() / LISTEN_MS).coerceAtMost(1f)) }
         }
         if (!isActive) return@withContext null
+        recordingProblem(samples, nonZero, LISTEN_MS * rate / 1000)?.let { error(it) }
         val res = detector.result().also {
             android.util.Log.i("RFWatchUltra", "source=${if (unprocessed) "UNPROCESSED" else "VOICE_RECOGNITION"} " + it.summary() +
                 " | floors band ${it.bandFloorDb.toInt()} dB speech ${it.speechFloorDb.toInt()} dB")

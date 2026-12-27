@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -59,6 +60,8 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val history by vm.cellHistory.collectAsState()
     val handovers by vm.cellHandovers.collectAsState()
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val monitoring by MonitorService.running.collectAsState()
+    val nowMs = rememberTickingNow()
 
     LazyColumn(
         modifier.fillMaxSize().padding(12.dp),
@@ -91,11 +94,12 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             return@LazyColumn
         }
 
+        val live = readingIsLive(a.updatedAtMs, nowMs, monitoring)
         val (label, color) = when (a.level) {
             CellThreatLevel.HIGH -> "HIGH" to DangerRed
             CellThreatLevel.MEDIUM -> "MEDIUM" to WarnAmber
             CellThreatLevel.LOW -> "LOW" to WarnAmber
-            CellThreatLevel.NONE -> if (a.learning) "LEARNING ${a.scanCount.coerceAtMost(a.learningScans)}/${a.learningScans}" to RadarCyan else "CLEAR" to OkGreen
+            CellThreatLevel.NONE -> if (!live) "NOT LIVE" to ConsoleMuted else if (a.learning) "LEARNING ${a.scanCount.coerceAtMost(a.learningScans)}/${a.learningScans}" to RadarCyan else "CLEAR" to OkGreen
         }
         item {
             Card(
@@ -111,7 +115,9 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                     Text(a.servingSummary, fontSize = 12.sp, color = Color(0xFFD1D5DB))
-                    if (a.learning && a.learningScans > 0) {
+                    if (!live) {
+                        Text("Not updating — this is the last reading. Start monitoring and check Phone + Location permission.", fontSize = 11.sp, color = WarnAmber)
+                    } else if (a.learning && a.learningScans > 0) {
                         LinearProgressIndicator(
                             progress = { (a.scanCount.toFloat() / a.learningScans.toFloat()).coerceIn(0f, 1f) },
                             color = RadarCyan,

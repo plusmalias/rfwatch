@@ -401,6 +401,8 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 checks = checkTotal,
                 nearby = allTargets.size,
                 located = located,
+                followers = followers.size,
+                lawActive = law?.active == true,
                 health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
                 session = session, onRec = { sessionDialog = true },
                 onFlagged = { vm.openDevicesWith(liveFilter) },
@@ -952,8 +954,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         } else {
             item(key = "empty") {
+                val scanGap = bleScanGap(bleState, health.updatedMs, health.blePerMin)
                 Text(
                     when {
+                        allTargets.isEmpty() && scanGap != null -> "$scanGap."
                         catFilter != null -> "No ${catFilter.title.lowercase()} heard right now."
                         filter == 0 -> "No flagged transmitters detected."
                         else -> "Scanning nearby Bluetooth & Wi-Fi radios…"

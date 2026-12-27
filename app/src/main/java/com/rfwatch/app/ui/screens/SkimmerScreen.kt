@@ -1,5 +1,8 @@
 package com.rfwatch.app.ui.screens
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +44,9 @@ import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.SkimmerAssessment
 import com.rfwatch.core.cs.SkimmerLevel
 import com.rfwatch.core.cs.SkimmerScorer
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val CHECK_MS = 25_000L
 
@@ -59,6 +64,7 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
     val rssiHistory = remember { mutableStateMapOf<String, MutableList<Int>>() }
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var completed by remember { mutableStateOf(false) }
     var finishedAt by remember { mutableStateOf<Long?>(null) }
 
     val assessed = found.values.map { f ->
@@ -83,8 +89,10 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
                     found.clear(); rssiHistory.clear(); running = true; progress = 0f; finishedAt = null
                     val started = System.currentTimeMillis()
                     scope.launch {
+                        var discoveryRan = false
                         val ticker = launch {
                             while (true) {
+                                if (discovering(context)) discoveryRan = true
                                 progress = ((System.currentTimeMillis() - started).toFloat() / CHECK_MS).coerceAtMost(1f)
                                 kotlinx.coroutines.delay(250)
                             }
@@ -97,11 +105,15 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
                             found[f.address] = if (prev == null) f.copy(rssi = median) else f.copy(rssi = median, name = f.name ?: prev.name)
                         }
                         ticker.cancel()
+                        // discover() ends at once, without an error, when Bluetooth is off or the scan is refused.
+                        completed = discoveryRan && bluetoothOn(context) && System.currentTimeMillis() - started >= CHECK_MS - 1_000
                         running = false; progress = 1f; finishedAt = System.currentTimeMillis()
                         val results = found.values.map {
                             SkimmerScorer.score(it.address, it.name, it.deviceClass, it.rssi, it.type == android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC)
                         }
-                        container.repository.logSkimmerCheck(results, found.size)
+                        if (completed || results.any { it.level != SkimmerLevel.LOW }) {
+                            withContext(NonCancellable) { container.repository.logSkimmerCheck(results, found.size) }
+                        }
                     }
                 },
             ) { Text(if (running) "Scanning… keep the phone at the terminal" else "Run skimmer check (25 s)") }
@@ -113,15 +125,8 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
             item {
                 val high = assessed.count { it.second.level == SkimmerLevel.HIGH }
                 val medium = assessed.count { it.second.level == SkimmerLevel.MEDIUM }
-                Text(
-                    when {
-                        high > 0 -> "$high HIGH-likelihood skimmer module(s). Don't use this terminal; tell staff and report it."
-                        medium > 0 -> "$medium device(s) worth a closer look — see the evidence below."
-                        found.isEmpty() -> "No Classic Bluetooth devices heard. Note: some skimmers use no radio at all (they're collected physically) — still check for loose or bulky card readers."
-                        else -> "Nothing skimmer-like among ${found.size} device(s). Physical checks still matter."
-                    },
-                    fontSize = 14.sp, color = if (high > 0) DangerRed else if (medium > 0) WarnAmber else OkGreen,
-                )
+                val verdict = skimmerVerdict(found.size, high, medium, completed)
+                Text(verdict.text, fontSize = 14.sp, color = verdict.tone.color())
             }
         }
         items(assessed, key = { it.first.address }) { (f, a) -> SkimmerRow(f, a, rssiHistory[f.address]?.size ?: 1) }
@@ -140,6 +145,13 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
         }
     }
 }
+
+private fun bluetoothOn(context: Context): Boolean =
+    runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true }.getOrDefault(false)
+
+@SuppressLint("MissingPermission") // without BLUETOOTH_SCAN this throws, which means discovery isn't running
+private fun discovering(context: Context): Boolean =
+    runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter?.isDiscovering == true }.getOrDefault(false)
 
 private fun medianRssi(samples: List<Int>): Int {
     val sorted = samples.sorted()

@@ -35,6 +35,8 @@ import java.util.Locale
 @Composable
 fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val findings by vm.room.collectAsState()
+    val health by vm.scanHealth.collectAsState()
+    val bleState by vm.bleScanState.collectAsState()
     val estimates = remember { mutableStateMapOf<String, EmitterEstimate>() }
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Text("ENVIRONMENT CHECK", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.3.sp)
@@ -47,7 +49,11 @@ fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             fontSize = 12.sp, color = Color(0xFF9CA3AF), modifier = Modifier.padding(bottom = 8.dp),
         )
         if (findings.isEmpty()) {
-            Text("No matching advertised BLE / Wi-Fi patterns yet. Keep monitoring on and give it ~2 minutes.", fontSize = 13.sp)
+            val gap = bleScanGap(bleState, health.updatedMs, health.blePerMin)
+            Text(
+                if (gap != null) "$gap." else "No matching advertised BLE / Wi-Fi patterns yet. Keep monitoring on and give it ~2 minutes.",
+                fontSize = 13.sp, color = if (gap != null) WarnAmber else Color.Unspecified,
+            )
         }
         LazyColumn {
             items(findings, key = { "${it.key}:${it.reason}" }) { f ->

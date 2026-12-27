@@ -372,6 +372,8 @@ internal fun RadarConsole(
     checks: Int,
     nearby: Int,
     located: Int,
+    followers: Int,
+    lawActive: Boolean,
     health: com.rfwatch.app.repo.ScanHealth,
     bleState: com.rfwatch.app.scan.BleScanState,
     gpsAccuracyM: Double?,
@@ -380,26 +382,8 @@ internal fun RadarConsole(
     onRec: () -> Unit,
     onFlagged: () -> Unit,
 ) {
-    val borderColor = when {
-        alerts > 0 -> DangerRed
-        checks > 0 -> WarnAmber
-        else -> RadarCyan
-    }
-    val statusText = when {
-        alerts > 0 -> "● $alerts ALERT${if (alerts == 1) "" else "S"}"
-        checks > 0 -> "● $checks TO CHECK"
-        else -> "● ALL CLEAR"
-    }
-    val statusColor = when {
-        alerts > 0 -> DangerRed
-        checks > 0 -> WarnAmber
-        else -> OkGreen
-    }
-    val headline = when {
-        alerts > 0 -> "Review active alert${if (alerts == 1) "" else "s"}"
-        checks > 0 -> "Nothing urgent — calm checks"
-        else -> "Nothing flagged right now"
-    }
+    val verdict = radarVerdict(alerts, checks, followers, lawActive, bleScanGap(bleState, health.updatedMs, health.blePerMin))
+    val borderColor = if (verdict.tone == VerdictTone.GOOD) RadarCyan else verdict.tone.color()
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -409,8 +393,8 @@ internal fun RadarConsole(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(statusText, fontSize = 10.sp, letterSpacing = 1.5.sp, color = statusColor)
-                    Text(headline, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(verdict.status, fontSize = 10.sp, letterSpacing = 1.5.sp, color = verdict.tone.color())
+                    Text(verdict.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 RecPill(session, onRec)
             }

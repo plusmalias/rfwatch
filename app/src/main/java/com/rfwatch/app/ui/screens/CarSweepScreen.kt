@@ -25,19 +25,18 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.DeviceEntity
+import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.DangerRed
-import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.id.DeviceKind
 import kotlinx.coroutines.coroutineScope
@@ -50,7 +49,7 @@ private const val CAR_SWEEP_MS = 60_000L
 private const val STRONG_RSSI = -70
 
 /** One device heard during the car sweep, with the strongest reading and hit count. */
-private data class CarHit(val id: String, val maxRssi: Int, val hits: Int)
+private data class CarHit(val id: String, val maxRssi: Int, val hits: Int, val lastSeenMs: Long)
 
 private enum class CarConcern(val label: String) { TRACKER("Item tracker"), GPS("GPS tracker / telematics"), UNKNOWN_STRONG("Unidentified, very close") }
 
@@ -68,21 +67,24 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var done by remember { mutableStateOf(false) }
-    var logged by remember { mutableStateOf(false) }
+    var scanOk by remember { mutableStateOf(true) }
 
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
         val start = System.currentTimeMillis()
         coroutineScope {
             val job = launch {
-                snapshotFlow { vm.contacts.value }.collect { map ->
-                    map.values.filter { System.currentTimeMillis() - it.lastSeenMs < 5_000 }.forEach { c ->
+                // Only signals heard since the sweep started, and each reading once.
+                vm.contacts.collect { map ->
+                    map.values.forEach { c ->
                         val prev = hits[c.id]
-                        hits[c.id] = CarHit(c.id, maxOf(prev?.maxRssi ?: -127, c.lastRssi), (prev?.hits ?: 0) + 1)
+                        if (c.lastSeenMs < start || c.lastSeenMs == prev?.lastSeenMs) return@forEach
+                        hits[c.id] = CarHit(c.id, maxOf(prev?.maxRssi ?: -127, c.lastRssi), (prev?.hits ?: 0) + 1, c.lastSeenMs)
                     }
                 }
             }
             while (System.currentTimeMillis() - start < CAR_SWEEP_MS) {
+                if (vm.bleScanState.value != BleScanState.SCANNING) scanOk = false
                 progress = (System.currentTimeMillis() - start).toFloat() / CAR_SWEEP_MS
                 delay(250)
             }
@@ -106,6 +108,14 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
         Triple(h, d, concern)
     }.sortedWith(compareBy<Triple<CarHit, DeviceEntity?, CarConcern>> { it.third.ordinal }.thenByDescending { it.first.maxRssi })
 
+    val verdict = carSweepVerdict(hits.size, ranked.size, ranked.count { it.third != CarConcern.UNKNOWN_STRONG }, scanOk)
+    LaunchedEffect(done) {
+        // A sweep that heard nothing or lost the scanner is not a completed check, so it isn't logged as one.
+        if (done && (ranked.isNotEmpty() || verdict.tone == VerdictTone.GOOD)) {
+            vm.logCarSweep(ranked.map { (h, d, c) -> "${c.label}: ${d?.displayName ?: h.id} (${d?.brand ?: "?"}) max ${h.maxRssi} dBm" }, hits.size)
+        }
+    }
+
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("VEHICLE CHECK", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.2.sp)
@@ -118,24 +128,14 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
             )
         }
         item {
-            Button(enabled = !running, onClick = { hits.clear(); done = false; logged = false; progress = 0f; running = true }) {
+            Button(enabled = !running, onClick = { hits.clear(); done = false; scanOk = true; progress = 0f; running = true }) {
                 Text(if (running) "Walk around the car… ${((1 - progress) * CAR_SWEEP_MS / 1000).toInt()} s" else "Start 60-second car sweep")
             }
             if (running || done) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         }
         if (done) {
             item {
-                LaunchedEffect(Unit) {
-                    if (!logged) {
-                        logged = true
-                        vm.logCarSweep(ranked.map { (h, d, c) -> "${c.label}: ${d?.displayName ?: h.id} (${d?.brand ?: "?"}) max ${h.maxRssi} dBm" }, hits.size)
-                    }
-                }
-                Text(
-                    if (ranked.isEmpty()) "Nothing tracker-like among ${hits.size} signals heard. Note: many GPS trackers only use cellular and stay silent on Bluetooth/Wi-Fi — a physical check is still worth doing."
-                    else "${ranked.size} device(s) to check, out of ${hits.size} heard. Use Hunt to walk to the strongest point.",
-                    fontSize = 14.sp, color = if (ranked.any { it.third != CarConcern.UNKNOWN_STRONG }) DangerRed else if (ranked.isNotEmpty()) WarnAmber else OkGreen,
-                )
+                Text(verdict.text, fontSize = 14.sp, color = verdict.tone.color())
             }
         }
         items(ranked, key = { it.first.id }) { (h, d, concern) ->
