@@ -185,7 +185,9 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(!loud)
-            .setSilent(!loud) // a swiped-away notification would otherwise ring again on a quiet refresh
+            // A quiet refresh must not ring after the user swiped the alert away. Only then: silencing one
+            // that is still up could pull down its heads-up banner.
+            .setSilent(!loud && nm.activeNotifications.none { it.id == LAW_NOTIFICATION_ID })
             .setWhen(encounter.startedMs).setShowWhen(true).setUsesChronometer(true)
             .setContentIntent(openAppIntent())
             .build()
@@ -215,7 +217,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 if (discreet) NEUTRAL_TEXT else encounter.signatures.joinToString("\n") { "• ${it.label}: strongest ${it.maxRssi} dBm" },
             ))
-            .setOngoing(false).setAutoCancel(true).setOnlyAlertOnce(true)
+            .setOngoing(false).setAutoCancel(true).setOnlyAlertOnce(true).setSilent(true)
             .setContentIntent(openAppIntent())
             .build()
         nm.notify(LAW_NOTIFICATION_ID, n)
