@@ -236,4 +236,32 @@ class TrackerParserTest {
         ))
         assertEquals(1, ids.size)
     }
+
+    private fun dult(vararg sd: Int) = BleAdvertisement(
+        manufacturerData = emptyMap(),
+        serviceData16 = mapOf(0xFCB2 to ByteArray(sd.size) { sd[it].toByte() }),
+        serviceUuids16 = emptySet(), address = "C0:00:00:00:00:01", rssi = -60, timestampMs = 0,
+    )
+
+    @Test
+    fun dultLocationEnabledPayloadFollowsTheNearOwnerBit() {
+        // draft-ietf-dult-accessory-protocol: network ID, then a byte whose lowest bit is 1 near the owner.
+        val separated = TrackerParser.parse(dult(0x02, 0x00, 0x11, 0x22))!!
+        assertEquals(TrackerType.DULT_GENERIC, separated.type)
+        assertEquals(TrackerState.SEPARATED, separated.state)
+        assertTrue(separated.confidence >= 0.8)
+
+        val near = TrackerParser.parse(dult(0x02, 0x01, 0x11, 0x22))!!
+        assertEquals(TrackerState.NEARBY, near.state)
+        assertTrue(near.confidence < 0.8)
+
+        // Truncated payloads prove nothing about the owner.
+        for (short in listOf(dult(), dult(0x02))) {
+            val m = TrackerParser.parse(short)!!
+            assertEquals(TrackerState.UNKNOWN, m.state)
+            assertTrue(m.confidence < 0.8)
+        }
+        assertEquals("tracker", com.rfwatch.core.id.Makers.ble(dult(0x02, 0x00), "C0:00:00:00:00:01", null, false)?.kind)
+        assertEquals("notice", com.rfwatch.core.id.Makers.ble(dult(0x02, 0x01), "C0:00:00:00:00:01", null, false)?.kind)
+    }
 }

@@ -81,10 +81,11 @@ data class TrackerMatch(
  *    UUID collides with legacy Eddystone (frame types 0x00/0x10/0x20/0x30), so we require
  *    an FMDN frame byte to avoid false positives. Ref: Google "Find Hub Network Accessory
  *    Specification" (developers.google.com/nearby/fast-pair/specifications/extensions/fmdn).
- *  - DULT: the IETF Detecting Unwanted Location Trackers accessory protocol is the umbrella
- *    the above networks conform to; there is no single DULT 16-bit UUID, so a DULT-generic
- *    match means "looks like a conformant tracker we can't attribute". Ref:
- *    draft-ietf-dult-accessory-protocol.
+ *  - DULT: the IETF Detecting Unwanted Location Trackers accessory protocol advertises service
+ *    data under 0xFCB2: a network ID byte, then a byte whose lowest bit is 1 while the owner is
+ *    near and 0 in separated mode. A DULT-generic match is a conformant tracker that none of the
+ *    vendor formats above identified. Ref: draft-ietf-dult-accessory-protocol, "Location-enabled
+ *    Bluetooth LE Advertisement Payload" and "Near-owner bit".
  */
 object TrackerParser {
 
@@ -101,6 +102,7 @@ object TrackerParser {
     private const val FMDN_FRAME_NORMAL = 0x40
     private const val FMDN_FRAME_UTP = 0x41
     private const val CHIPOLO_PRIMARY_UUID = 0xFE33
+    private const val DULT_UUID = 0xFCB2
 
     fun parse(adv: BleAdvertisement): TrackerMatch? {
         // Apple Find My via manufacturer data: walk Continuity TLVs so 0x12 is found even when
@@ -199,8 +201,20 @@ object TrackerParser {
                 }
             }
         }
+
+        if (DULT_UUID in adv.serviceData16 || DULT_UUID in adv.serviceUuids16) {
+            return when (dultNearOwner(adv)) {
+                false -> match(TrackerType.DULT_GENERIC, TrackerState.SEPARATED, 0.85, "DULT 0xFCB2 near-owner bit clear (separated)")
+                true -> match(TrackerType.DULT_GENERIC, TrackerState.NEARBY, 0.35, "DULT 0xFCB2 near-owner bit set")
+                null -> match(TrackerType.DULT_GENERIC, TrackerState.UNKNOWN, 0.5, "DULT 0xFCB2 without a near-owner byte")
+            }
+        }
         return null
     }
+
+    /** DULT near-owner bit: true = owner nearby, false = separated, null = no such payload or too short. */
+    internal fun dultNearOwner(adv: BleAdvertisement): Boolean? =
+        adv.serviceData16[DULT_UUID]?.takeIf { it.size >= 2 }?.let { (it[1].toInt() and 0x01) == 1 }
 
     internal inline fun walkAppleContinuity(data: ByteArray, fn: (type: Int, len: Int, off: Int, avail: Int) -> Unit) {
         var i = 0
