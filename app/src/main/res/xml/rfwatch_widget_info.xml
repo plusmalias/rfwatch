@@ -8,4 +8,4 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_status"
     android:widgetCategory="home_screen"
-    android:description="@string/app_name" />
+    android:description="@string/widget_label" />

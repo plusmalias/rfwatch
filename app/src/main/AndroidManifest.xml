@@ -113,6 +113,7 @@
 
         <receiver
             android:name=".widget.StatusWidget"
+            android:label="@string/widget_label"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -126,7 +127,7 @@
             android:name=".widget.ScanTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_radar"
-            android:label="RF scan"
+            android:label="@string/tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

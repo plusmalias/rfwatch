@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">RFWatch</string>
+    <!-- Shown by the system before our code runs, whatever the discreet setting, so they name no purpose. -->
+    <string name="tile_label">Scan</string>
+    <string name="widget_label">Status</string>
     <string name="channel_priority_nearby">Priority device nearby</string>
     <string name="channel_priority_approaching">Priority device approaching</string>
     <string name="channel_tracker_following">Tracker following</string>
