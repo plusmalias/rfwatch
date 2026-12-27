@@ -99,7 +99,7 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             CellThreatLevel.HIGH -> "HIGH" to DangerRed
             CellThreatLevel.MEDIUM -> "MEDIUM" to WarnAmber
             CellThreatLevel.LOW -> "LOW" to WarnAmber
-            CellThreatLevel.NONE -> if (!live) "NOT LIVE" to ConsoleMuted else if (a.learning) "LEARNING ${a.scanCount.coerceAtMost(a.learningScans)}/${a.learningScans}" to RadarCyan else "CLEAR" to OkGreen
+            CellThreatLevel.NONE -> if (!live) "NOT LIVE" to ConsoleMuted else if (a.serving == null) "NO SERVICE" to ConsoleMuted else if (a.learning) "LEARNING ${a.scanCount.coerceAtMost(a.learningScans)}/${a.learningScans}" to RadarCyan else "CLEAR" to OkGreen
         }
         item {
             Card(

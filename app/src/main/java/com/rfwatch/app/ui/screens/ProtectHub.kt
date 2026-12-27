@@ -166,13 +166,13 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             HubTool(
                 HubDest.CELL, "Cellular / fake tower checks", Icons.Filled.CellTower,
                 cell?.let {
-                    val state = if (it.level == CellThreatLevel.NONE && it.learning) "learning" else it.level.name
+                    val state = if (it.level == CellThreatLevel.NONE && it.serving == null) "not checked" else if (it.level == CellThreatLevel.NONE && it.learning) "learning" else it.level.name
                     if (cellLive) "Now: $state · ${it.servingSummary}" else "Not live — last reading: $state · ${it.servingSummary}"
                 } ?: "Waiting for cell info",
                 when (cell?.level) {
                     CellThreatLevel.HIGH -> DangerRed
                     CellThreatLevel.MEDIUM, CellThreatLevel.LOW -> WarnAmber
-                    CellThreatLevel.NONE -> if (!cellLive) ConsoleMuted else if (cell?.learning == true) RadarCyan else OkGreen
+                    CellThreatLevel.NONE -> if (!cellLive || cell?.serving == null) ConsoleMuted else if (cell?.learning == true) RadarCyan else OkGreen
                     null -> ConsoleMuted
                 },
             ),
