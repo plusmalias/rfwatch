@@ -1,5 +1,8 @@
 package com.rfwatch.app.ui.screens
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.rfwatch.app.ui.toRowInfo
 
 import android.content.Context
@@ -33,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,7 +95,8 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var sweeping by remember { mutableStateOf(false) }
     var hunt by remember { mutableStateOf(true) }
     var guided by remember { mutableStateOf(!hasCompass) }
-    var finishedGuided by remember { mutableStateOf(false) }
+    // Target and mode of the last sweep started here: its result says nothing about any other device.
+    var swept by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var step by remember { mutableIntStateOf(0) }
     val targetContact = target?.let { contacts[it] }
 
@@ -106,9 +111,11 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
         buzz(context, 500L)
         vm.finishSweep()
-        finishedGuided = true
         sweeping = false
     }
+    // Leaving mid-sweep: stop the capture, or it keeps collecting samples with no heading being followed.
+    val sweepingNow by rememberUpdatedState(sweeping)
+    DisposableEffect(Unit) { onDispose { if (sweepingNow) vm.finishSweep() } }
 
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Text("DIRECTION FINDING", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.5.sp)
@@ -159,7 +166,7 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             )
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(candidates, key = { it.first.id }) { (c, info) ->
-                    com.rfwatch.app.ui.DeviceRowCompact(info) { target = c.id; finishedGuided = false }
+                    com.rfwatch.app.ui.DeviceRowCompact(info) { target = c.id }
                 }
             }
         } else {
@@ -172,14 +179,14 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Text("Wi-Fi targets update only every ~30 s — expect too few samples. Prefer a Bluetooth device.", fontSize = 11.sp, color = WarnAmber)
             }
             if (hunt) {
-                HuntPanel(vm, target!!, onChange = { target = null })
+                HuntPanel(vm, target!!, lostAfterMs = if (targetContact?.band == Band.WIFI) HUNT_LOST_WIFI_MS else HUNT_LOST_MS, onChange = { target = null })
                 return@Column
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
                         if (!sweeping) {
-                            vm.startSweep(target!!, guided); sweeping = true; finishedGuided = false; step = 0
+                            vm.startSweep(target!!, guided); sweeping = true; swept = target!! to guided; step = 0
                         } else {
                             vm.finishSweep(); sweeping = false
                         }
@@ -199,8 +206,9 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     Text("No compass heading yet — move the phone in a figure-8 to calibrate, or use guided steps.", fontSize = 11.sp, color = WarnAmber)
                 }
             }
-            Canvas(Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp)) { drawPolar(sweep) }
-            if (!sweeping) SweepReadout(sweep, live, relative = guided || finishedGuided)
+            val mine = swept?.first == target
+            Canvas(Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp)) { drawPolar(sweep.takeIf { mine }) }
+            if (!sweeping) SweepReadout(sweep.takeIf { mine }, live.takeIf { mine }, relative = swept?.second ?: guided)
         }
     }
 }
@@ -301,7 +309,7 @@ private fun DrawScope.drawPolar(sweep: SweepResult?) {
  * with the level a few seconds ago, with optional Geiger-style beeps from [HuntTone].
  */
 @Composable
-private fun HuntPanel(vm: RfWatchViewModel, targetId: String, onChange: () -> Unit) {
+private fun HuntPanel(vm: RfWatchViewModel, targetId: String, lostAfterMs: Long, onChange: () -> Unit) {
     val sample by vm.hunt.collectAsState()
     var ewma by remember(targetId) { mutableStateOf<Double?>(null) }
     var reference by remember(targetId) { mutableStateOf<Double?>(null) }
@@ -325,23 +333,28 @@ private fun HuntPanel(vm: RfWatchViewModel, targetId: String, onChange: () -> Un
     }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(500) } }
     // Geiger beeps: faster and higher as the smoothed signal rises.
-    LaunchedEffect(sound) {
+    // Only while the app is on screen: a phone that keeps beeping after you put it away gives you away.
+    val currentLostAfterMs by rememberUpdatedState(lostAfterMs)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(sound, targetId, lifecycle) {
         if (!sound) return@LaunchedEffect
-        val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70) }.getOrNull() ?: return@LaunchedEffect
-        try {
-            while (true) {
-                val level = ewma
-                val fresh = System.currentTimeMillis() - lastHeardMs < HUNT_LOST_MS
-                if (level != null && fresh) {
-                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 35)
-                    delay((1000.0 / HuntTone.pulseRateHz(level)).toLong().coerceAtLeast(60L))
-                } else delay(400)
-            }
-        } finally { tone.release() }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70) }.getOrNull() ?: return@repeatOnLifecycle
+            try {
+                while (true) {
+                    val level = ewma
+                    val fresh = System.currentTimeMillis() - lastHeardMs < currentLostAfterMs
+                    if (level != null && fresh) {
+                        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 35)
+                        delay((1000.0 / HuntTone.pulseRateHz(level)).toLong().coerceAtLeast(60L))
+                    } else delay(400)
+                }
+            } finally { tone.release() }
+        }
     }
 
     val level = ewma
-    val lost = level == null || nowMs - lastHeardMs > HUNT_LOST_MS
+    val lost = level == null || nowMs - lastHeardMs > lostAfterMs
     val trend = if (level != null && reference != null) HuntTone.proximity(level - reference!!) else HuntTone.Proximity.SAME
     Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -379,3 +392,5 @@ private fun HuntPanel(vm: RfWatchViewModel, targetId: String, onChange: () -> Un
 private const val HUNT_ALPHA = 0.25
 private const val HUNT_TREND_WINDOW_MS = 4_000L
 private const val HUNT_LOST_MS = 15_000L
+/** Wi-Fi levels only arrive about every 30 s, so a 15 s gap is normal for them. */
+private const val HUNT_LOST_WIFI_MS = 60_000L
