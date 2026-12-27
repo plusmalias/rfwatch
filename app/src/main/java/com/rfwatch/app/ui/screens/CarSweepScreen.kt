@@ -39,6 +39,7 @@ import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.id.DeviceKind
+import com.rfwatch.core.model.Band
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,7 +50,7 @@ private const val CAR_SWEEP_MS = 60_000L
 private const val STRONG_RSSI = -70
 
 /** One device heard during the car sweep, with the strongest reading and hit count. */
-private data class CarHit(val id: String, val maxRssi: Int, val hits: Int, val lastSeenMs: Long)
+private data class CarHit(val id: String, val maxRssi: Int, val hits: Int, val lastSeenMs: Long, val band: Band)
 
 private enum class CarConcern(val label: String) { TRACKER("Item tracker"), GPS("GPS tracker / telematics"), UNKNOWN_STRONG("Unidentified, very close") }
 
@@ -79,7 +80,7 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
                     map.values.forEach { c ->
                         val prev = hits[c.id]
                         if (c.lastSeenMs < start || c.lastSeenMs == prev?.lastSeenMs) return@forEach
-                        hits[c.id] = CarHit(c.id, maxOf(prev?.maxRssi ?: -127, c.lastRssi), (prev?.hits ?: 0) + 1, c.lastSeenMs)
+                        hits[c.id] = CarHit(c.id, maxOf(prev?.maxRssi ?: -127, c.lastRssi), (prev?.hits ?: 0) + 1, c.lastSeenMs, c.band)
                     }
                 }
             }
@@ -108,9 +109,9 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
         Triple(h, d, concern)
     }.sortedWith(compareBy<Triple<CarHit, DeviceEntity?, CarConcern>> { it.third.ordinal }.thenByDescending { it.first.maxRssi })
 
-    val verdict = carSweepVerdict(hits.size, ranked.size, ranked.count { it.third != CarConcern.UNKNOWN_STRONG }, scanOk)
+    val verdict = carSweepVerdict(hits.size, hits.values.count { it.band == Band.BLE }, ranked.size, ranked.count { it.third != CarConcern.UNKNOWN_STRONG }, scanOk)
     LaunchedEffect(done) {
-        // A sweep that heard nothing or lost the scanner is not a completed check, so it isn't logged as one.
+        // A sweep that heard no Bluetooth or lost the scanner is not a completed check, so it isn't logged as one.
         if (done && (ranked.isNotEmpty() || verdict.tone == VerdictTone.GOOD)) {
             vm.logCarSweep(ranked.map { (h, d, c) -> "${c.label}: ${d?.displayName ?: h.id} (${d?.brand ?: "?"}) max ${h.maxRssi} dBm" }, hits.size)
         }

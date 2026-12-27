@@ -53,15 +53,23 @@ internal fun radarVerdict(alerts: Int, checks: Int, followers: Int, lawActive: B
     else -> Verdict("Nothing flagged right now", VerdictTone.GOOD, "● NONE FLAGGED")
 }
 
-/** Car sweep result. [scanOk] is false when the Bluetooth scanner was not running for the whole sweep. */
-internal fun carSweepVerdict(heard: Int, toCheck: Int, trackers: Int, scanOk: Boolean): Verdict = when {
+/**
+ * Car sweep result. [scanOk] is false when the Bluetooth scanner was not running for the whole sweep.
+ * [bleHeard] is the Bluetooth part of [heard]: a stalled scan still says it is running, and Wi-Fi alone can't clear a car.
+ */
+internal fun carSweepVerdict(heard: Int, bleHeard: Int, toCheck: Int, trackers: Int, scanOk: Boolean): Verdict = when {
     toCheck > 0 -> Verdict(
         "$toCheck device(s) to check, out of $heard heard. Use Hunt to walk to the strongest point." +
-            if (scanOk) "" else " Bluetooth scanning stopped during the sweep, so there may be more — run it again.",
+            when {
+                !scanOk -> " Bluetooth scanning stopped during the sweep, so there may be more — run it again."
+                bleHeard == 0 -> " No Bluetooth signals were heard, so there may be more — run it again."
+                else -> ""
+            },
         if (trackers > 0) VerdictTone.DANGER else VerdictTone.WARN,
     )
     !scanOk -> Verdict("Sweep incomplete: Bluetooth scanning wasn't running the whole time. Check that Bluetooth is on and monitoring is started, then run it again.", VerdictTone.WARN)
     heard == 0 -> Verdict("No result: no signals at all were heard. Check that Bluetooth, permissions and monitoring are on, then run it again.", VerdictTone.WARN)
+    bleHeard == 0 -> Verdict("No result: only Wi-Fi was heard, no Bluetooth, so trackers can't be ruled out. Turn Bluetooth off and on, then run it again.", VerdictTone.WARN)
     else -> Verdict(
         "Nothing tracker-like among $heard signals heard. Note: many GPS trackers only use cellular and stay silent on Bluetooth/Wi-Fi — a physical check is still worth doing.",
         VerdictTone.GOOD,
