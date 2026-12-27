@@ -26,12 +26,14 @@ class ScanTileService : TileService() {
     override fun onClick() {
         super.onClick()
         if (MonitorService.running.value) {
+            MainActivity.monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
             MonitorService.stop(this)
             refresh()
         } else {
             val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.EXTRA_START_MONITORING, true)
             if (Build.VERSION.SDK_INT >= 34) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE))
+                startActivityAndCollapse(PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             } else {
                 @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") startActivityAndCollapse(intent)
             }
