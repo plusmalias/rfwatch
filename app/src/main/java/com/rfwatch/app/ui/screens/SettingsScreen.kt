@@ -57,6 +57,7 @@ import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.core.data.RetentionPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,6 +75,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     }
     var appLock by remember { mutableStateOf(prefs.getBoolean("app_lock", false)) }
     var confirmWipe by remember { mutableStateOf(false) }
+    var wipeFailed by remember { mutableStateOf(false) }
     var lawAlerts by remember { mutableStateOf(prefs.getBoolean(AlertManager.PREF_LAW_ALERTS, true)) }
     var lawSpeak by remember { mutableStateOf(prefs.getBoolean(AlertManager.PREF_LAW_SPEAK, true)) }
     var emergencyAlerts by remember { mutableStateOf(prefs.getBoolean(AlertManager.PREF_EMERGENCY_ALERTS, true)) }
@@ -392,7 +394,19 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         // Clear through the repository: deleting the file under an open Room
                         // connection left the live database (and the device cache) intact.
                         // NonCancellable: leaving the screen must not drop a wipe that is still waiting its turn.
-                        scope.launch { withContext(NonCancellable) { repo.wipeAllData() } }
+                        scope.launch {
+                            withContext(NonCancellable) {
+                                try {
+                                    repo.wipeAllData()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) { // e.g. storage full or a damaged database
+                                    android.util.Log.e("RFWatchWipe", "wipe failed", e)
+                                    if (scope.isActive) wipeFailed = true
+                                    else android.widget.Toast.makeText(context.applicationContext, WIPE_FAILED, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
                         confirmWipe = false
                     },
                 ) { Text("Wipe") }
@@ -400,7 +414,19 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancel") } },
         )
     }
+
+    if (wipeFailed) {
+        AlertDialog(
+            onDismissRequest = { wipeFailed = false },
+            title = { Text("Wipe did not finish") },
+            text = { Text("$WIPE_FAILED If it fails again, clear the app's storage in Android Settings.") },
+            confirmButton = { TextButton(onClick = { wipeFailed = false; confirmWipe = true }) { Text("Try again") } },
+            dismissButton = { TextButton(onClick = { wipeFailed = false }) { Text("Close") } },
+        )
+    }
 }
+
+private const val WIPE_FAILED = "The wipe did not finish. Saved records may still be on this phone."
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
