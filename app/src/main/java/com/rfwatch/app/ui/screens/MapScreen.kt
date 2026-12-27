@@ -1,8 +1,10 @@
 package com.rfwatch.app.ui.screens
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
@@ -824,7 +826,10 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val coordFmt = if (sel.place.radiusM <= 50.0) "%.4f, %.4f" else "%.3f, %.3f"
                             val coords = coordFmt.format(Locale.US, sel.place.lat, sel.place.lon)
-                            cm.setPrimaryClip(ClipData.newPlainText("RFWatch capture", "${sel.label} | ${sel.id} | $coords | ${sel.bestRssi} dBm"))
+                            val clip = ClipData.newPlainText("RFWatch capture", "${sel.label} | ${sel.id} | $coords | ${sel.bestRssi} dBm")
+                            // Keeps the device and place out of the system's clipboard preview.
+                            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                            cm.setPrimaryClip(clip)
                         },
                         onClose = { selectedItem = null },
                     )
