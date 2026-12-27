@@ -167,4 +167,35 @@ class EvidenceExporterTest {
         // XML special chars in event detail must be escaped
         assertTrue(kml.contains("RemoteID &lt;UAV-1&gt; &amp; telemetry"))
     }
+
+    @Test
+    fun `kml stays well-formed when a broadcast name holds control characters`() {
+        val kml = EvidenceExporter.kml(listOf(sampleDevice(displayName = "Tag\u0000\u0007 <x>")), emptyList(), emptyList())
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(kml.byteInputStream())
+        assertEquals(1, doc.getElementsByTagName("Placemark").length)
+    }
+
+    @Test
+    fun `kml keeps the latest sightings and says when it is cut`() {
+        val rows = (1..2_600L).map { sampleSighting(rowId = it).copy(timestampMs = it, rssi = if (it == 2_600L) -11 else -99) }
+        val kml = EvidenceExporter.kml(emptyList(), rows, emptyList())
+        assertTrue(kml.contains("(-11 dBm)"))
+        assertTrue(kml.contains("Sightings (latest 2500; full list in the CSV)"))
+    }
+
+    @Test
+    fun `csv neutralises names a spreadsheet would run as a formula`() {
+        val csv = EvidenceExporter.devicesCsv(listOf(sampleDevice(displayName = "=HYPERLINK(\"x\")")))
+        assertTrue(csv.contains("\"'=HYPERLINK(\"\"x\"\")\""))
+        assertTrue("numbers stay numbers", csv.contains(",-58,-72,-54,-27.4705,"))
+    }
+
+    @Test
+    fun `json backup parses with several and with no sightings`() {
+        for (n in listOf(0, 1, 3)) {
+            val json = EvidenceExporter.jsonBackup(listOf(sampleDevice()), (1..n).map { sampleSighting(it.toLong()) }, listOf(sampleAlert()), listOf(sampleEvent()))
+            val root = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+            assertEquals(n, (root.getValue("sightings") as kotlinx.serialization.json.JsonArray).size)
+        }
+    }
 }

@@ -44,8 +44,9 @@ interface ObservationDao {
     suspend fun recentGeoTrack(limit: Int): List<ObservationEntity>
     @Query("SELECT * FROM observations WHERE lat IS NOT NULL AND lon IS NOT NULL AND timestampMs >= :since ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
     suspend fun geoSince(since: Long, limit: Int = 8_000): List<ObservationEntity>
-    @Query("SELECT * FROM observations ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
-    suspend fun recentAll(limit: Int = 10_000): List<ObservationEntity>
+    /** All observations in storage order, one page at a time: pass the last rowId seen (0 to start). */
+    @Query("SELECT * FROM observations WHERE rowId > :afterRowId ORDER BY rowId LIMIT :limit")
+    suspend fun pageAfter(afterRowId: Long, limit: Int): List<ObservationEntity>
     @Query("SELECT COUNT(*) FROM observations WHERE sessionId = :sessionId")
     suspend fun countForSession(sessionId: Long): Int
     @Query("DELETE FROM observations WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
@@ -67,6 +68,7 @@ interface AlertDao {
     @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = 200): Flow<List<AlertEntity>>
     @Query("UPDATE alerts SET acknowledged = 1 WHERE rowId = :id") suspend fun acknowledge(id: Long)
     @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") suspend fun list(limit: Int): List<AlertEntity>
+    @Query("SELECT * FROM alerts WHERE deviceId = :id ORDER BY timestampMs DESC") suspend fun forDevice(id: String): List<AlertEntity>
     @Query("DELETE FROM alerts WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
 }
 
@@ -90,6 +92,7 @@ interface GeofenceDao {
 interface BaselineDao {
     @Upsert suspend fun upsert(row: BaselineEntity)
     @Query("SELECT * FROM baselines WHERE geofenceId = :geofenceId") suspend fun forGeofence(geofenceId: String): List<BaselineEntity>
+    @Query("DELETE FROM baselines WHERE geofenceId = :geofenceId") suspend fun deleteForGeofence(geofenceId: String)
 }
 
 @Dao
