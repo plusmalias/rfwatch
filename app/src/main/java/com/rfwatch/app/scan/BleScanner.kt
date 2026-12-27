@@ -72,26 +72,42 @@ class BleScanner(private val context: Context) {
     /** How many times the watchdog had to revive a stalled scan (diagnostics). */
     val stallRestarts: StateFlow<Int> = _stallRestarts.asStateFlow()
 
-    /** [compact] leaves out the less urgent identifiers for controllers that refuse the full list. */
-    private fun screenOffFilters(compact: Boolean = false): List<ScanFilter> {
+    /** [step] 0 asks for everything; 1 leaves out the less urgent identifiers; 2 keeps item trackers only. */
+    private fun screenOffFilters(step: Int): List<ScanFilter> {
         fun uuid(u16: Int) = ParcelUuid.fromString("0000%04x-0000-1000-8000-00805f9b34fb".format(u16))
         fun mfr(cid: Int) = ScanFilter.Builder().setManufacturerData(cid, byteArrayOf(), byteArrayOf()).build()
-        fun svc16(u16: Int) = ScanFilter.Builder().setServiceUuid(uuid(u16)).build()
-        fun sd16(u16: Int) = ScanFilter.Builder().setServiceData(uuid(u16), byteArrayOf(), byteArrayOf()).build()
-        val core = ScreenOffIds.trackerUuids.flatMap { listOf(sd16(it), svc16(it)) } +
-            ScreenOffIds.coreCompanies.map(::mfr) + sd16(ScreenOffIds.REMOTE_ID) + ScreenOffIds.coreServices.map(::svc16)
-        if (compact) return core
-        return core + ScreenOffIds.extraServices.map(::svc16) + ScreenOffIds.extraCompanies.map(::mfr)
+        fun service(u: ParcelUuid) = listOf(
+            ScanFilter.Builder().setServiceData(u, byteArrayOf(), byteArrayOf()).build(),
+            ScanFilter.Builder().setServiceUuid(u).build(),
+        )
+        val trackers = ScreenOffIds.trackerUuids.flatMap { service(uuid(it)) }
+        if (step >= 2) return trackers + ScreenOffIds.trackerCompanies.map(::mfr)
+        val core = trackers + ScreenOffIds.coreCompanies.map(::mfr) + ScreenOffIds.coreServices.flatMap { service(uuid(it)) }
+        if (step == 1) return core
+        return core + ScreenOffIds.extraServices.flatMap { service(uuid(it)) } + ScreenOffIds.extraCompanies.map(::mfr) +
+            ScreenOffIds.extraServices128.flatMap { service(ParcelUuid.fromString(it)) }
     }
 
     @SuppressLint("MissingPermission") // caller gates on BLUETOOTH_SCAN
     fun scan(): Flow<BleSighting> = callbackFlow {
         // The scan state below is guarded by startLock.
         var active: Pair<BluetoothLeScanner, ScanCallback>? = null
+        var activeFiltered = false // the active scan asked for the screen-off list, at step activeStep
+        var activeStep = 0
         var closed = false
         var forceLegacy = false // this controller rejects extended scans
         var legacyOnce = false // one failure that may be passing: use legacy for the next start only
+        var screenOffStep = 0 // filter list this controller has not refused yet; kept until Bluetooth restarts
         var pendingStart: Job? = null
+        var pendingDueMs = 0L
+        // The CPU may sleep once the screen is off, and a start that is still waiting would sleep with it, leaving
+        // the unfiltered scan, which hears nothing then. Held only while such a start waits, and only for a short
+        // time after the screen went off (or a periodic restart), so a failing controller cannot keep the CPU awake.
+        val awake = runCatching {
+            powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "app:restart")?.apply { setReferenceCounted(false) }
+        }.getOrNull()
+        var awakeUntilMs = 0L
+        fun releaseAwake() { runCatching { if (awake?.isHeld == true) awake.release() } }
 
         val screenOff = java.util.concurrent.atomic.AtomicBoolean(powerManager?.let { !it.isInteractive } ?: false)
         // Monotonic, so a wall-clock correction cannot blind the stall watchdog.
@@ -153,6 +169,7 @@ class BleScanner(private val context: Context) {
             synchronized(startLock) {
                 pendingStart?.cancel()
                 pendingStart = null
+                releaseAwake()
                 stopLocked()
             }
         }
@@ -160,6 +177,7 @@ class BleScanner(private val context: Context) {
         fun startLocked() {
             pendingStart?.cancel()
             pendingStart = null
+            releaseAwake()
             if (closed) return
             stopLocked()
             val adapter = manager.adapter
@@ -169,22 +187,24 @@ class BleScanner(private val context: Context) {
             limiter.onStart(now)
             lastStartMs.set(now)
             lastResultMs.set(now)
-            val filters = if (screenOff.get() && Build.VERSION.SDK_INT >= 27) screenOffFilters(compact = false)
-            else listOf(ScanFilter.Builder().build())
+            val filtered = screenOff.get() && Build.VERSION.SDK_INT >= 27
+            val filters = if (filtered) screenOffFilters(screenOffStep) else listOf(ScanFilter.Builder().build())
             val extCallback = newCallback()
-            val startedExt = !forceLegacy && !legacyOnce && runCatching {
+            val startedExt = !forceLegacy && !legacyOnce && !(filtered && screenOffStep > 0) && runCatching {
                 val sb = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 if (adapter.isLeExtendedAdvertisingSupported) sb.setLegacy(false)
                 if (adapter.isLeCodedPhySupported || adapter.isLe2MPhySupported) sb.setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
                 scanner.startScan(filters, sb.build(), extCallback)
             }.isSuccess
             legacyOnce = false
+            activeFiltered = filtered
+            activeStep = if (startedExt) screenOffStep else maxOf(screenOffStep, 1)
             if (startedExt) {
                 active = scanner to extCallback
                 _state.value = BleScanState.SCANNING
                 return
             }
-            val fallbackFilters = if (screenOff.get() && Build.VERSION.SDK_INT >= 27) screenOffFilters(compact = true) else null
+            val fallbackFilters = if (filtered) screenOffFilters(maxOf(screenOffStep, 1)) else null
             val callback = newCallback()
             runCatching {
                 scanner.startScan(fallbackFilters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
@@ -192,15 +212,23 @@ class BleScanner(private val context: Context) {
                 .onFailure { _state.value = BleScanState.FAILED }
         }
 
-        /** Starts now, or as soon as Android's start limit allows; the current scan runs until then. */
+        /**
+         * Starts now, or as soon as Android's start limit allows; the current scan runs until then. With the
+         * screen off it does not wait for the usual gap: until it runs, nothing may be heard at all.
+         */
         fun scheduleStart() {
             synchronized(startLock) {
-                val wait = limiter.delayMs(SystemClock.elapsedRealtime())
+                val now = SystemClock.elapsedRealtime()
+                val urgent = screenOff.get()
+                val wait = limiter.delayMs(now, urgent)
                 if (wait == 0L) {
                     startLocked()
                     return
                 }
-                if (pendingStart?.isActive == true) return // it reads the screen state when it runs
+                if (urgent && now < awakeUntilMs) runCatching { awake?.acquire(wait + AWAKE_MARGIN_MS) }
+                if (pendingStart?.isActive == true && pendingDueMs <= now + wait) return // it reads the screen state when it runs
+                pendingStart?.cancel()
+                pendingDueMs = now + wait
                 pendingStart = launch {
                     delay(wait)
                     synchronized(startLock) {
@@ -217,10 +245,11 @@ class BleScanner(private val context: Context) {
                 if (active?.second === callback) {
                     when (errorCode) {
                         ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> forceLegacy = true
-                        // Also how a controller refuses a filter list it has no room for: retry with the compact one.
+                        // Also how a controller refuses a filter list it has no room for: ask for less from now on.
                         ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED,
                         ScanCallback.SCAN_FAILED_INTERNAL_ERROR,
-                        ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES -> legacyOnce = true
+                        ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES ->
+                            if (activeFiltered) screenOffStep = minOf(activeStep + 1, LAST_STEP) else legacyOnce = true
                     }
                     stopLocked()
                     _state.value = BleScanState.FAILED
@@ -229,19 +258,23 @@ class BleScanner(private val context: Context) {
             }
         }
 
+        fun allowAwake() = synchronized(startLock) { awakeUntilMs = SystemClock.elapsedRealtime() + AWAKE_WINDOW_MS }
+
         val btReceiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
                 when (intent?.action) {
                     BluetoothAdapter.ACTION_STATE_CHANGED -> when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
-                        BluetoothAdapter.STATE_ON -> launch { delay(ON_SETTLE_MS); scheduleStart() }
+                        BluetoothAdapter.STATE_ON -> { synchronized(startLock) { screenOffStep = 0 }; launch { delay(ON_SETTLE_MS); scheduleStart() } }
                         BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> { stop(); _state.value = BleScanState.BLUETOOTH_OFF }
                     }
                     Intent.ACTION_SCREEN_OFF -> {
                         screenOff.set(true)
-                        if (_state.value == BleScanState.SCANNING) scheduleStart()
+                        allowAwake()
+                        if (_state.value == BleScanState.SCANNING || _state.value == BleScanState.FAILED) scheduleStart()
                     }
                     Intent.ACTION_SCREEN_ON -> {
                         screenOff.set(false)
+                        synchronized(startLock) { releaseAwake() }
                         if (_state.value == BleScanState.SCANNING || _state.value == BleScanState.FAILED) scheduleStart()
                     }
                 }
@@ -259,6 +292,7 @@ class BleScanner(private val context: Context) {
         val refresher = launch {
             while (isActive) {
                 delay(REFRESH_MS)
+                allowAwake()
                 scheduleStart() // with Bluetooth off this only refreshes the state
             }
         }
@@ -298,6 +332,10 @@ class BleScanner(private val context: Context) {
         const val SCREEN_OFF_STALL_MS = 5 * 60_000L
         const val MIN_RESTART_MS = 30_000L
         const val WATCHDOG_TICK_MS = 5_000L
+        const val LAST_STEP = 2
+        /** Covers one full start-limit window (31 s) after the screen goes off. */
+        const val AWAKE_WINDOW_MS = 40_000L
+        const val AWAKE_MARGIN_MS = 2_000L
         const val ON_SETTLE_MS = 1_500L
         /** Adverts held while a database flush occupies the collector; the default 64 is under a second in a crowd. */
         const val SIGHTING_BUFFER = 1_024

@@ -2,6 +2,7 @@ package com.rfwatch.app.scan
 
 import com.rfwatch.core.cs.BleAdvertisement
 import com.rfwatch.core.cs.TrackerParser
+import com.rfwatch.core.detect.FingerprintDb
 import com.rfwatch.core.rules.RuleCategory
 import com.rfwatch.core.rules.RulePacks
 import com.rfwatch.core.rules.Threat
@@ -31,5 +32,19 @@ class ScreenOffIdsTest {
                     r.serviceUuids.filter { it !in services }.map { "${r.id} service 0x%04X".format(it) }
             }
         assertEquals(emptyList<String>(), missing)
+    }
+
+    @Test fun everyAlertRowOfTheFingerprintDatabaseIsHeardWithTheScreenOff() {
+        fun hex(s: String) = s.removePrefix("0x").toInt(16)
+        val missing = FingerprintDb.bundled.allRows.filter { it.grade == FingerprintDb.Grade.ALERT }.filterNot { f ->
+            when (f.type) {
+                "ble_cid" -> hex(f.value) in companies
+                "ble_svc16" -> hex(f.value) in services
+                "ble_svc128" -> f.value.lowercase() in ScreenOffIds.extraServices128
+                "ble_svc_combo" -> f.value.substringBefore(';').split('|').all { hex(it) in services }
+                else -> true // names, address prefixes and Wi-Fi: Android cannot filter on these
+            }
+        }
+        assertEquals(emptyList<String>(), missing.map { "${it.type} ${it.value}" })
     }
 }

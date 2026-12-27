@@ -21,4 +21,12 @@ class ScanStartLimiterTest {
         assertTrue(starts.size > 20)
         starts.windowed(5).forEach { assertTrue("$it", it.last() - it.first() > 30_000) }
     }
+
+    @Test fun urgentStartSkipsTheGapButNotAndroidsLimit() {
+        val l = ScanStartLimiter()
+        l.onStart(1_000)
+        assertEquals(0L, l.delayMs(2_000, urgent = true))
+        l.onStart(2_000); l.onStart(3_000); l.onStart(4_000)
+        assertEquals(27_000L, l.delayMs(5_000, urgent = true))
+    }
 }
