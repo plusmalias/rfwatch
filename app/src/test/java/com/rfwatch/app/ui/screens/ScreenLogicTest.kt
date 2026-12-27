@@ -18,4 +18,11 @@ class ScreenLogicTest {
         assertTrue(huntRank("CHECK", false) < huntRank(null, true))
         assertTrue(huntRank(null, true) < huntRank(null, false))
     }
+
+    @Test fun unreadableHistoryIsNotLoggedAsAnOrdinaryScan() {
+        listOf("HISTORY_LOCKED", "HISTORY_SET_ASIDE").forEach {
+            assertTrue("couldn't be opened" in eventTitle(it))
+            assertEquals(LogFilter.CHECKS, eventCategory(it).first)
+        }
+    }
 }

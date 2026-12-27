@@ -55,7 +55,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class LogFilter(val label: String) {
+internal enum class LogFilter(val label: String) {
     ALL("All"),
     ALERTS("Alerts"),
     CHECKS("Checks"),
@@ -107,7 +107,7 @@ private fun alertCategory(type: String): Pair<LogFilter, Color> = when (type) {
     else -> LogFilter.CHECKS to ConsoleMuted
 }
 
-private fun eventTitle(kind: String): String = when (kind) {
+internal fun eventTitle(kind: String): String = when (kind) {
     "STALKERWARE_SCAN" -> "Stalkerware check"
     "SKIMMER_CHECK" -> "Card skimmer check"
     "ULTRASONIC_CHECK" -> "Ultrasonic beacon check"
@@ -125,13 +125,15 @@ private fun eventTitle(kind: String): String = when (kind) {
     "EMERGENCY" -> "Emergency services equipment"
     "LAW_ENCOUNTER" -> "Law-enforcement radio encounter"
     "LOCATE" -> "Position estimate updated"
+    "HISTORY_LOCKED" -> "Saved history couldn't be opened — nothing is being saved"
+    "HISTORY_SET_ASIDE" -> "Earlier history couldn't be opened — new history started"
     else -> humanizeCode(kind)
 }
 
-private fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
+internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
     "FOLLOWER", "DRONE", "IMSI_CATCHER", "BLE_SPAM", "SURVEILLANCE_KIT", "EVIL_TWIN",
     "ATTACK_TOOL", "LAW_ENCOUNTER" -> LogFilter.ALERTS to DangerRed
-    "NEW_AT_HOME", "EMERGENCY" -> LogFilter.CHECKS to WarnAmber
+    "NEW_AT_HOME", "EMERGENCY", "HISTORY_LOCKED", "HISTORY_SET_ASIDE" -> LogFilter.CHECKS to WarnAmber
     "STALKERWARE_SCAN", "SKIMMER_CHECK", "ULTRASONIC_CHECK", "CAR_SWEEP",
     "SESSION_SAVED", "RETENTION_PURGE", "LOCATE" -> LogFilter.SCANS to RadarCyan
     else -> LogFilter.SCANS to ConsoleMuted
