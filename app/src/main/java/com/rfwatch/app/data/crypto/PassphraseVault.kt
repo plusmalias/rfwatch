@@ -52,7 +52,8 @@ internal class PassphraseVault(
     fun unlock(databaseExists: Boolean): Unlock {
         val blob = prefs.get(PREF_WRAPPED) ?: return create(oldBlob = null, databaseExists)
         val alias = prefs.get(PREF_ALIAS) ?: DEFAULT_ALIAS
-        var failure = KeyFailure.UNAVAILABLE
+        // A restarting Keystore can answer "no such key", so only a unanimous verdict counts as lost.
+        var lost = true
         for (attempt in 0..RETRY_DELAYS_MS.size) {
             if (attempt > 0) sleep(RETRY_DELAYS_MS[attempt - 1])
             try {
@@ -60,10 +61,10 @@ internal class PassphraseVault(
                 if (prefs.get(PREF_FAILED_STARTS) != null) prefs.commit(mapOf(PREF_FAILED_STARTS to null))
                 return Unlock.Ready(passphrase, replaced = false)
             } catch (e: Exception) {
-                failure = classify(e, keys::isTransient)
+                if (classify(e, keys::isTransient) != KeyFailure.LOST) lost = false
             }
         }
-        if (failure == KeyFailure.UNAVAILABLE && !recordFailedStart()) return Unlock.Unavailable
+        if (!lost && !recordFailedStart()) return Unlock.Unavailable
         return create(blob, databaseExists)
     }
 
@@ -108,7 +109,7 @@ internal class PassphraseVault(
         const val PREF_ALIAS = "db_pass_alias"
         const val PREF_FAILED_STARTS = "db_pass_failed_starts"
         const val ARCHIVE_PREFIX = "db_pass_archived."
-        private val RETRY_DELAYS_MS = longArrayOf(100, 300, 600)
+        private val RETRY_DELAYS_MS = longArrayOf(100, 300, 600, 1_500, 3_000) // about 5 s; a BroadcastReceiver may be waiting
         const val GIVE_UP_STARTS = 5
         const val GIVE_UP_AFTER_MS = 24 * 60 * 60_000L
 

@@ -85,6 +85,15 @@ class PassphraseVaultTest {
         assertEquals(null, prefs.map[PassphraseVault.PREF_FAILED_STARTS])
     }
 
+    @Test fun oneMissingAnswerAfterKeystoreErrorsIsNotProofOfLoss() {
+        vault().unlock(false)
+        val saved = blob()
+        keys.failures += ProviderException("restarting")
+        repeat(20) { keys.failures += KeyMissingException() }
+        assertEquals(Unlock.Unavailable, vault().unlock(true))
+        assertEquals(saved, blob())
+    }
+
     @Test fun lostKeyIsReplacedButTheOldBlobAndAliasAreKept() {
         vault().unlock(false)
         val old = blob()!!

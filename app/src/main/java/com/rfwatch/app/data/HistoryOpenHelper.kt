@@ -96,7 +96,7 @@ internal class HistoryOpenHelper(
         val db = helper.writableDatabase
         db.note(
             "HISTORY_LOCKED",
-            "This phone's secure key storage did not answer, so saved history is not shown. It has not been deleted. " +
+            "This phone's secure key storage did not answer, so saved history, your home and your mine / trusted marks are not shown. They have not been deleted. " +
                 "Anything recorded now is lost when the app closes, so export what you need. Restart the phone to try again.",
         )
         delegate = helper
