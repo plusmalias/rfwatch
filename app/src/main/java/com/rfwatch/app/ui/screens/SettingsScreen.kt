@@ -94,6 +94,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     var savedRetentionDays by remember { mutableIntStateOf(retentionDays.toInt()) }
     var confirmRetention by remember { mutableStateOf(false) }
     var confirmClearHome by remember { mutableStateOf(false) }
+    var clearHomeFailed by remember { mutableStateOf(false) }
     // MainActivity re-applies this on every start; set it here too so the very next Recents preview is already blocked.
     LaunchedEffect(hasPin, disguise, neutral, appLock) {
         if (hasPin || disguise || neutral || discreet.lockEnabled(context)) {
@@ -375,7 +376,21 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 TextButton(
                     onClick = {
                         confirmClearHome = false
-                        scope.launch { withContext(NonCancellable) { repo.clearHome() }; homeMessage = "Home cleared." }
+                        homeMessage = null
+                        scope.launch {
+                            withContext(NonCancellable) {
+                                try {
+                                    repo.clearHome()
+                                    homeMessage = "Home cleared."
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    android.util.Log.e("RFWatchHome", "clear home failed", e)
+                                    if (scope.isActive) clearHomeFailed = true
+                                    else android.widget.Toast.makeText(context.applicationContext, CLEAR_HOME_FAILED, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
                     },
                 ) { Text("Clear") }
             },
@@ -415,6 +430,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         )
     }
 
+    if (clearHomeFailed) {
+        AlertDialog(
+            onDismissRequest = { clearHomeFailed = false },
+            title = { Text("Home was not fully cleared") },
+            text = { Text(CLEAR_HOME_FAILED) },
+            confirmButton = { TextButton(onClick = { clearHomeFailed = false; confirmClearHome = true }) { Text("Try again") } },
+            dismissButton = { TextButton(onClick = { clearHomeFailed = false }) { Text("Close") } },
+        )
+    }
+
     if (wipeFailed) {
         AlertDialog(
             onDismissRequest = { wipeFailed = false },
@@ -426,6 +451,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     }
 }
 
+private const val CLEAR_HOME_FAILED = "Clearing Home did not finish. Your home location and the devices learned there may still be saved on this phone."
 private const val WIPE_FAILED = "The wipe did not finish. Saved records may still be on this phone."
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
