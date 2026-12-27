@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -219,8 +220,13 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         val cutoffRef = maxOf(nowMs, System.currentTimeMillis() - 1_000L)
         contacts.values.filter { it.isLiveNow(cutoffRef) }
     }
-    LaunchedEffect(liveNow.size) {
-        vm.refreshPositions(liveNow.map { it.id })
+    // On a timer, not on the device count: positions change as you walk even when the count doesn't.
+    val currentLive by rememberUpdatedState(liveNow)
+    LaunchedEffect(Unit) {
+        while (true) {
+            vm.refreshPositions(currentLive.map { it.id })
+            kotlinx.coroutines.delay(5_000)
+        }
     }
     remember(contacts, nowMs) { trendTracker.update(liveNow, nowMs) }
 
