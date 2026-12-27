@@ -53,7 +53,7 @@ class ScanTileService : TileService() {
                 else -> "Monitoring"
             }
         }
-        tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_radar)
+        tile.icon = Icon.createWithResource(this, if (discreet) R.drawable.ic_tile_calc else R.drawable.ic_tile_radar)
         tile.updateTile()
     }
 }

@@ -1,8 +1,12 @@
 package com.rfwatch.app
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.telephony.TelephonyManager
 import com.rfwatch.app.di.AppContainer
+import com.rfwatch.app.discreet.Discreet
+import com.rfwatch.app.monitor.MonitorService
+import com.rfwatch.app.widget.StatusWidget
 import com.rfwatch.core.detect.FingerprintDb
 import com.rfwatch.core.id.VendorDb
 import com.rfwatch.core.id.Vendors
@@ -15,6 +19,15 @@ class RfWatchApp : Application() {
 
     lateinit var container: AppContainer
         private set
+
+    /** Turning discreet mode on must also change what is already on screen. A field: prefs hold listeners weakly. */
+    private val discreetListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Discreet.PREF_DISGUISE || key == Discreet.PREF_NEUTRAL_NOTIFICATIONS) {
+            container.alertManager.onDiscreetChanged()
+            MonitorService.refreshNotification(this)
+            StatusWidget.refresh(this)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -41,5 +54,6 @@ class RfWatchApp : Application() {
             runCatching { VendorDb.company(0x004C) }
         }.start()
         container = AppContainer(this)
+        getSharedPreferences("rfwatch_settings", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(discreetListener)
     }
 }
