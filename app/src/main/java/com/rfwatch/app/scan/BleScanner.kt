@@ -16,6 +16,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.ParcelUuid
 import android.os.PowerManager
+import android.os.SystemClock
 import com.rfwatch.core.cs.AdvParser
 import com.rfwatch.core.cs.BleAdvertisement
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -55,7 +57,7 @@ enum class BleScanState { SCANNING, BLUETOOTH_OFF, FAILED, STOPPED }
  *    BLE scans with screen off) so police/fire/ambulance/military/drone/tracker alerts keep firing in-pocket;
  *  - follows Bluetooth on/off, restarts every [REFRESH_MS] (4 min) before chipset stalls, and runs a
  *    stall watchdog (20 s screen-on, 5 min screen-off hardware-filtered) spaced ≥[MIN_RESTART_MS] apart,
- *    with a [START_DEBOUNCE_MS] (5 s) debounce around starts to avoid Android's 5-in-30s limit.
+ *    with [ScanStartLimiter] around every start to stay under Android's 5-in-30s limit.
  */
 class BleScanner(private val context: Context) {
 
@@ -67,119 +69,44 @@ class BleScanner(private val context: Context) {
     /** How many times the watchdog had to revive a stalled scan (diagnostics). */
     val stallRestarts: StateFlow<Int> = _stallRestarts.asStateFlow()
 
+    /** [compact] leaves out the less urgent identifiers for controllers that refuse the full list. */
     private fun screenOffFilters(compact: Boolean = false): List<ScanFilter> {
+        fun uuid(u16: Int) = ParcelUuid.fromString("0000%04x-0000-1000-8000-00805f9b34fb".format(u16))
         fun mfr(cid: Int) = ScanFilter.Builder().setManufacturerData(cid, byteArrayOf(), byteArrayOf()).build()
-        fun svc16(u16: Int) = ScanFilter.Builder()
-            .setServiceUuid(ParcelUuid.fromString("0000%04x-0000-1000-8000-00805f9b34fb".format(u16))).build()
-        fun sd16(u16: Int) = ScanFilter.Builder()
-            .setServiceData(ParcelUuid.fromString("0000%04x-0000-1000-8000-00805f9b34fb".format(u16)), byteArrayOf(), byteArrayOf()).build()
-        val core = listOf(
-            mfr(0x034D),   // Axon / TASER
-            mfr(0x04EC),   // Motorola Solutions
-            mfr(0x088F),   // Tait Communications
-            mfr(0x01A4),   // MSA Safety SCBA
-            mfr(0x04BC),   // Dräger SCBA
-            mfr(0x0A5F),   // Stryker EMS
-            svc16(0xFE22), // ZOLL defibrillator
-            mfr(0x104F),   // Safety Lighting Research
-            mfr(0x004C),   // Apple Find My / Continuity
-            mfr(0x0075),   // Samsung SmartTag / Galaxy
-            mfr(0x08AA),   // DJI
-            svc16(0xFCB2), // DULT unwanted tracking
-            sd16(0xFFFA),  // ASTM F3411 Drone Remote ID
-        )
+        fun svc16(u16: Int) = ScanFilter.Builder().setServiceUuid(uuid(u16)).build()
+        fun sd16(u16: Int) = ScanFilter.Builder().setServiceData(uuid(u16), byteArrayOf(), byteArrayOf()).build()
+        val core = ScreenOffIds.trackerUuids.flatMap { listOf(sd16(it), svc16(it)) } +
+            ScreenOffIds.coreCompanies.map(::mfr) + sd16(ScreenOffIds.REMOTE_ID) + ScreenOffIds.coreServices.map(::svc16)
         if (compact) return core
-        return core + listOf(
-            svc16(0xFC81), svc16(0xFE6B), // Axon services
-            svc16(0xFE23), // ZOLL secondary
-            svc16(0xFC6E), // Stryker EMS
-            svc16(0xFCDA), // Dräger SCBA
-            mfr(0x01CA),   // Laerdal Medical
-            mfr(0x0B47),   // Gentex / Ops-Core
-            mfr(0x0D46),   // Thales
-            mfr(0x0CCC),   // Kord Defence
-            mfr(0x0E29),   // Flipper Zero
-            svc16(0xFEED), // Tile
-            sd16(0xFEAA),  // Google Find My / Eddystone
-        )
+        return core + ScreenOffIds.extraServices.map(::svc16) + ScreenOffIds.extraCompanies.map(::mfr)
     }
 
     @SuppressLint("MissingPermission") // caller gates on BLUETOOTH_SCAN
     fun scan(): Flow<BleSighting> = callbackFlow {
-        var active: BluetoothLeScanner? = null
-        var forceLegacy = false
-        val screenOff = java.util.concurrent.atomic.AtomicBoolean(powerManager?.let { !it.isInteractive } ?: false)
-        val lastResultMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
-        val lastStartMs = java.util.concurrent.atomic.AtomicLong(0L)
+        // Everything below is guarded by startLock.
         val startLock = Any()
+        var active: Pair<BluetoothLeScanner, ScanCallback>? = null
+        var closed = false
+        var forceLegacy = false // this controller rejects extended scans
+        var legacyOnce = false // one failure that may be passing: use legacy for the next start only
         var pendingStart: Job? = null
-        lateinit var callback: ScanCallback
+        val limiter = ScanStartLimiter()
 
-        fun stopLocked() {
-            runCatching { active?.stopScan(callback) }
-            active = null
-        }
+        val screenOff = java.util.concurrent.atomic.AtomicBoolean(powerManager?.let { !it.isInteractive } ?: false)
+        // Monotonic, so a wall-clock correction cannot blind the stall watchdog.
+        val lastResultMs = java.util.concurrent.atomic.AtomicLong(SystemClock.elapsedRealtime())
+        val lastStartMs = java.util.concurrent.atomic.AtomicLong(0L)
+        // Set once below; start and failure handling call each other.
+        lateinit var onFailed: (ScanCallback, Int) -> Unit
 
-        fun stop() {
-            synchronized(startLock) {
-                pendingStart?.cancel()
-                pendingStart = null
-                stopLocked()
-            }
-        }
-
-        fun startLocked() {
-            pendingStart?.cancel()
-            pendingStart = null
-            stopLocked()
-            val adapter = manager.adapter
-            if (adapter == null || !adapter.isEnabled) { _state.value = BleScanState.BLUETOOTH_OFF; return }
-            val scanner = adapter.bluetoothLeScanner ?: run { _state.value = BleScanState.BLUETOOTH_OFF; return }
-            val now = System.currentTimeMillis()
-            lastStartMs.set(now)
-            lastResultMs.set(now)
-            val filters = if (screenOff.get() && Build.VERSION.SDK_INT >= 27) screenOffFilters(compact = false)
-            else listOf(ScanFilter.Builder().build())
-            val startedExt = !forceLegacy && runCatching {
-                val sb = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                if (adapter.isLeExtendedAdvertisingSupported) sb.setLegacy(false)
-                if (adapter.isLeCodedPhySupported || adapter.isLe2MPhySupported) sb.setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
-                scanner.startScan(filters, sb.build(), callback)
-            }.isSuccess
-            if (startedExt) {
-                active = scanner
-                _state.value = BleScanState.SCANNING
-                return
-            }
-            val fallbackFilters = if (screenOff.get() && Build.VERSION.SDK_INT >= 27) screenOffFilters(compact = true) else null
-            runCatching {
-                scanner.startScan(fallbackFilters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
-            }.onSuccess { active = scanner; _state.value = BleScanState.SCANNING }
-                .onFailure { _state.value = BleScanState.FAILED }
-        }
-
-        fun scheduleStart() {
-            synchronized(startLock) {
-                val prev = lastStartMs.get()
-                val elapsed = System.currentTimeMillis() - prev
-                if (prev == 0L || elapsed !in 0L until START_DEBOUNCE_MS) {
-                    startLocked()
-                    return
-                }
-                pendingStart?.cancel()
-                pendingStart = launch {
-                    delay(START_DEBOUNCE_MS - elapsed)
-                    synchronized(startLock) {
-                        pendingStart = null
-                        startLocked()
-                    }
-                }
-            }
-        }
-
-        callback = object : ScanCallback() {
+        /**
+         * One callback per start. Android keeps a failed callback registered until it is stopped and
+         * answers ALREADY_STARTED if it is reused, and a late failure of an old scan must not be
+         * mistaken for a failure of the current one.
+         */
+        fun newCallback() = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                lastResultMs.set(System.currentTimeMillis())
+                lastResultMs.set(SystemClock.elapsedRealtime())
                 val raw = result.scanRecord?.bytes ?: return
                 val adv = AdvParser.fromRawAdvBytes(
                     raw,
@@ -213,13 +140,88 @@ class BleScanner(private val context: Context) {
                 results.forEach { onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, it) }
             }
 
-            override fun onScanFailed(errorCode: Int) {
-                if (errorCode == SCAN_FAILED_FEATURE_UNSUPPORTED || errorCode == SCAN_FAILED_APPLICATION_REGISTRATION_FAILED) {
-                    forceLegacy = true
+            override fun onScanFailed(errorCode: Int) = onFailed(this, errorCode)
+        }
+
+        fun stopLocked() {
+            active?.let { (scanner, callback) -> runCatching { scanner.stopScan(callback) } }
+            active = null
+        }
+
+        fun stop() {
+            synchronized(startLock) {
+                pendingStart?.cancel()
+                pendingStart = null
+                stopLocked()
+            }
+        }
+
+        fun startLocked() {
+            pendingStart?.cancel()
+            pendingStart = null
+            if (closed) return
+            stopLocked()
+            val adapter = manager.adapter
+            if (adapter == null || !adapter.isEnabled) { _state.value = BleScanState.BLUETOOTH_OFF; return }
+            val scanner = adapter.bluetoothLeScanner ?: run { _state.value = BleScanState.BLUETOOTH_OFF; return }
+            val now = SystemClock.elapsedRealtime()
+            limiter.onStart(now)
+            lastStartMs.set(now)
+            lastResultMs.set(now)
+            val filters = if (screenOff.get() && Build.VERSION.SDK_INT >= 27) screenOffFilters(compact = false)
+            else listOf(ScanFilter.Builder().build())
+            val extCallback = newCallback()
+            val startedExt = !forceLegacy && !legacyOnce && runCatching {
+                val sb = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                if (adapter.isLeExtendedAdvertisingSupported) sb.setLegacy(false)
+                if (adapter.isLeCodedPhySupported || adapter.isLe2MPhySupported) sb.setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+                scanner.startScan(filters, sb.build(), extCallback)
+            }.isSuccess
+            legacyOnce = false
+            if (startedExt) {
+                active = scanner to extCallback
+                _state.value = BleScanState.SCANNING
+                return
+            }
+            val fallbackFilters = if (screenOff.get() && Build.VERSION.SDK_INT >= 27) screenOffFilters(compact = true) else null
+            val callback = newCallback()
+            runCatching {
+                scanner.startScan(fallbackFilters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
+            }.onSuccess { active = scanner to callback; _state.value = BleScanState.SCANNING }
+                .onFailure { _state.value = BleScanState.FAILED }
+        }
+
+        /** Starts now, or as soon as Android's start limit allows; the current scan runs until then. */
+        fun scheduleStart() {
+            synchronized(startLock) {
+                val wait = limiter.delayMs(SystemClock.elapsedRealtime())
+                if (wait == 0L) {
+                    startLocked()
+                    return
                 }
-                _state.value = BleScanState.FAILED
-                synchronized(startLock) { active = null }
-                launch { delay(RETRY_MS); scheduleStart() }
+                if (pendingStart?.isActive == true) return // it reads the screen state when it runs
+                pendingStart = launch {
+                    delay(wait)
+                    synchronized(startLock) {
+                        if (!isActive) return@launch
+                        pendingStart = null
+                        startLocked()
+                    }
+                }
+            }
+        }
+
+        onFailed = { callback, errorCode ->
+            synchronized(startLock) {
+                if (active?.second === callback) {
+                    when (errorCode) {
+                        ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> forceLegacy = true
+                        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> legacyOnce = true
+                    }
+                    stopLocked()
+                    _state.value = BleScanState.FAILED
+                    scheduleStart()
+                }
             }
         }
 
@@ -253,17 +255,23 @@ class BleScanner(private val context: Context) {
         val refresher = launch {
             while (isActive) {
                 delay(REFRESH_MS)
-                if (_state.value == BleScanState.SCANNING || _state.value == BleScanState.FAILED) scheduleStart()
+                scheduleStart() // with Bluetooth off this only refreshes the state
             }
         }
         val watchdog = launch {
             while (isActive) {
                 delay(WATCHDOG_TICK_MS)
-                val now = System.currentTimeMillis()
-                val enabled = manager.adapter?.isEnabled == true
+                if (manager.adapter?.isEnabled != true) continue
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastStartMs.get() <= MIN_RESTART_MS) continue
+                if (_state.value != BleScanState.SCANNING) {
+                    // Failed, or marked off although Bluetooth is on (its scanner was not ready yet).
+                    scheduleStart()
+                    continue
+                }
                 val isScreenOff = screenOff.get()
                 val stallMs = if (isScreenOff) SCREEN_OFF_STALL_MS else STALL_MS
-                if (enabled && _state.value == BleScanState.SCANNING && now - lastResultMs.get() > stallMs && now - lastStartMs.get() > MIN_RESTART_MS) {
+                if (now - lastResultMs.get() > stallMs) {
                     android.util.Log.w("RFWatchBle", "scan stalled ${(now - lastResultMs.get()) / 1000}s (screenOff=$isScreenOff) with Bluetooth on — restarting")
                     _stallRestarts.value = _stallRestarts.value + 1
                     scheduleStart()
@@ -274,19 +282,20 @@ class BleScanner(private val context: Context) {
             watchdog.cancel()
             refresher.cancel()
             runCatching { context.unregisterReceiver(btReceiver) }
+            synchronized(startLock) { closed = true }
             stop()
             _state.value = BleScanState.STOPPED
         }
-    }
+    }.buffer(SIGHTING_BUFFER)
 
     private companion object {
         const val REFRESH_MS = 4 * 60_000L
         const val STALL_MS = 20_000L
         const val SCREEN_OFF_STALL_MS = 5 * 60_000L
-        const val START_DEBOUNCE_MS = 5_000L
         const val MIN_RESTART_MS = 30_000L
         const val WATCHDOG_TICK_MS = 5_000L
-        const val RETRY_MS = 5_000L
         const val ON_SETTLE_MS = 1_500L
+        /** Adverts held while a database flush occupies the collector; the default 64 is under a second in a crowd. */
+        const val SIGHTING_BUFFER = 1_024
     }
 }
