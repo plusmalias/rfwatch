@@ -46,6 +46,7 @@ internal class HistoryOpenHelper(
     @Synchronized
     private fun openFirst(): SupportSQLiteDatabase {
         delegate?.let { return it.writableDatabase }
+        if (!HistoryFiles.undoHalfMove(dbFile)) return openTemporary()
         val unlocked = KeystoreKeyManager(config.context).unlock(dbFile.exists())
         if (unlocked !is Unlock.Ready) return openTemporary()
         if (unlocked.replaced) return openAfterSettingAside(unlocked.passphrase)
@@ -63,7 +64,7 @@ internal class HistoryOpenHelper(
     }
 
     private fun openAfterSettingAside(passphrase: ByteArray): SupportSQLiteDatabase {
-        if (!HistoryFiles.setAside(dbFile, System.currentTimeMillis())) return openTemporary()
+        if (!HistoryFiles.setAside(dbFile, HistoryFiles.freeStamp(dbFile, System.currentTimeMillis()))) return openTemporary()
         return openEncrypted(passphrase).also {
             it.note(
                 "HISTORY_SET_ASIDE",

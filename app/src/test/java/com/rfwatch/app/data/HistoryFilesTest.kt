@@ -42,7 +42,8 @@ class HistoryFilesTest {
     @Test fun neverOverwritesAnEarlierSetAsideFile() {
         HistoryFiles.setAside(db(), 5)
         val second = db().apply { writeText("second") }
-        assertTrue(HistoryFiles.setAside(second, 5))
+        assertEquals(6, HistoryFiles.freeStamp(second, 5))
+        assertTrue(HistoryFiles.setAside(second, 6))
         assertEquals("main", File(tmp.root, "rfwatch.db.unreadable-5").readText())
         assertEquals("second", File(tmp.root, "rfwatch.db.unreadable-6").readText())
     }
@@ -56,5 +57,34 @@ class HistoryFilesTest {
         assertFalse(HistoryFiles.setAside(db, 5))
         assertEquals("main", db.readText())
         assertEquals("wal", wal.readText())
+    }
+
+    @Test fun aMoveCutShortByACrashIsUndone() {
+        val db = db()
+        // Killed after the -wal had moved and before the main file did.
+        File(tmp.root, "rfwatch.db.unreadable-5-wal").writeText("newest rows")
+        assertFalse(HistoryFiles.wasSetAside(db, 5))
+        assertTrue(HistoryFiles.undoHalfMove(db))
+        assertEquals(setOf("rfwatch.db", "rfwatch.db-wal"), tmp.root.list()!!.toSet())
+        assertEquals("newest rows", File(tmp.root, "rfwatch.db-wal").readText())
+    }
+
+    @Test fun aFinishedMoveIsLeftAlone() {
+        File(tmp.root, "rfwatch.db-wal").writeText("wal")
+        assertTrue(HistoryFiles.setAside(db(), 5))
+        assertTrue(HistoryFiles.wasSetAside(File(tmp.root, "rfwatch.db"), 5))
+        val fresh = db()
+        assertTrue(HistoryFiles.undoHalfMove(fresh))
+        assertEquals("wal", File(tmp.root, "rfwatch.db.unreadable-5-wal").readText())
+        assertFalse(File(tmp.root, "rfwatch.db-wal").exists())
+    }
+
+    @Test fun aSideFileThatCannotGoBackIsReportedAndKept() {
+        val db = db()
+        File(tmp.root, "rfwatch.db-wal").writeText("other")
+        File(tmp.root, "rfwatch.db.unreadable-5-wal").writeText("newest rows")
+        assertFalse(HistoryFiles.undoHalfMove(db))
+        assertEquals("other", File(tmp.root, "rfwatch.db-wal").readText())
+        assertEquals("newest rows", File(tmp.root, "rfwatch.db.unreadable-5-wal").readText())
     }
 }

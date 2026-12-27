@@ -7,14 +7,41 @@ internal object HistoryFiles {
     private const val MARK = ".unreadable-"
     private val SIDECARS = listOf("-wal", "-shm", "-journal")
 
+    /** A stamp from [from] on that no earlier set-aside file uses. */
+    fun freeStamp(db: File, from: Long): Long {
+        var n = from
+        while ((SIDECARS + "").any { File(db.path + MARK + n + it).exists() }) n++
+        return n
+    }
+
+    /** Whether the move to [stamp] was completed: the main file goes last. */
+    fun wasSetAside(db: File, stamp: Long): Boolean = File(db.path + MARK + stamp).exists()
+
+    /**
+     * Undoes a [setAside] cut short by a crash, which leaves [db] in place without the side files
+     * holding its newest rows. Call before opening [db]. False if a side file could not be put back;
+     * [db] must then not be opened, or it would go on without them.
+     */
+    fun undoHalfMove(db: File): Boolean {
+        if (!db.exists()) return true
+        val names = db.parentFile?.list().orEmpty()
+        return SIDECARS.all { suffix ->
+            names.filter { it.startsWith(db.name + MARK) && it.endsWith(suffix) }
+                .filter { !File(db.parentFile, it.removeSuffix(suffix)).exists() }
+                .all { orphan ->
+                    val home = File(db.path + suffix)
+                    !home.exists() && File(db.parentFile, orphan).renameTo(home)
+                }
+        }
+    }
+
     /**
      * Renames [db] and its SQLite side files to `<name>.unreadable-<stamp>…` so a fresh database can
-     * take its place. All or nothing: on failure everything is moved back and false is returned.
+     * take its place; [stamp] comes from [freeStamp]. All or nothing: on failure everything is moved
+     * back and false is returned.
      */
     fun setAside(db: File, stamp: Long): Boolean {
-        var n = stamp
-        while (File(db.path + MARK + n).exists()) n++
-        val target = db.path + MARK + n
+        val target = db.path + MARK + stamp
         val moved = ArrayList<Pair<File, File>>()
         // Side files first: a leftover -wal must never sit beside the new database.
         for (suffix in SIDECARS + "") {
