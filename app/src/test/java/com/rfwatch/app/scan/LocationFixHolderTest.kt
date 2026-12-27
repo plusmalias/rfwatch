@@ -34,6 +34,15 @@ class LocationFixHolderTest {
         assertEquals(2.0, holder.current!!.lat, 0.0)
     }
 
+    @Test fun fixExpiresWhenLocationStopsArriving() {
+        holder.update(gps(1.0)); now = 119_000
+        assertEquals(1.0, holder.current!!.lat, 0.0)
+        now = 121_000
+        assertEquals(null, holder.current)
+        holder.update(net(2.0))
+        assertEquals(2.0, holder.current!!.lat, 0.0)
+    }
+
     @Test fun newGpsAlwaysReplaces() {
         holder.update(net(2.0)); now = 500
         holder.update(gps(1.0, acc = 30.0))

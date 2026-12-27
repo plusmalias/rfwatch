@@ -13,8 +13,12 @@ import com.rfwatch.core.model.GpsFix
  * (indoors, car parks) network fixes are used as before.
  */
 class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
-    @Volatile var current: GpsFix? = null
-        private set
+    private data class Held(val fix: GpsFix, val arrivedAt: Long)
+    @Volatile private var latest: Held? = null
+
+    /** The held fix, or null once none has arrived for [EXPIRE_MS]: an old place must not be logged as this one. */
+    val current: GpsFix? get() = latest?.takeIf { clock() - it.arrivedAt <= EXPIRE_MS }?.fix
+
     @Volatile private var gpsArrivedAt = Long.MIN_VALUE / 2
 
     @Synchronized
@@ -22,14 +26,14 @@ class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock
         val now = clock()
         if (fix.provider == GPS) {
             gpsArrivedAt = now
-            current = fix
+            latest = Held(fix, now)
             return
         }
         val held = current
         val highAccFresh = held != null && isHighAccuracy(held) && now - gpsArrivedAt <= GPS_FRESH_MS
         if (highAccFresh && held!!.accuracyM <= fix.accuracyM) return
         if (isHighAccuracy(fix)) gpsArrivedAt = now
-        current = fix
+        latest = Held(fix, now)
     }
 
     private fun isHighAccuracy(fix: GpsFix): Boolean =
@@ -41,5 +45,6 @@ class LocationFixHolder(private val clock: () -> Long = { android.os.SystemClock
         const val FUSED_HIGH_ACC_MAX_M = 25.0
         /** At 100 km/h a 5 s old GPS fix is ~140 m behind; GPS normally updates every second. */
         const val GPS_FRESH_MS = 5_000L
+        const val EXPIRE_MS = 120_000L
     }
 }

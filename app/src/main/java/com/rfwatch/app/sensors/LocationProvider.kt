@@ -130,6 +130,9 @@ class LocationProvider(private val context: Context) {
 
         fun onLocation(loc: Location) {
             val nowMs = SystemClock.elapsedRealtime()
+            // GPS fixes carry satellite time and network fixes phone time. Date both from the phone's clock, or a
+            // slightly slow phone sees GPS fixes "from the future" and drops them, and jump speeds come out wrong.
+            val fixWallMs = System.currentTimeMillis() - (nowMs - loc.elapsedRealtimeNanos / 1_000_000L)
             if (onRawFix != null) {
                 val isMock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) loc.isMock
                 else @Suppress("DEPRECATION") loc.isFromMockProvider
@@ -141,8 +144,7 @@ class LocationProvider(private val context: Context) {
                         speedMps = if (loc.hasSpeed()) loc.speed else null,
                         accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
                         isMock = isMock,
-                        // GPS and network fixes carry different clocks; age on one clock keeps jump speeds true.
-                        timestampMs = System.currentTimeMillis() - (nowMs - loc.elapsedRealtimeNanos / 1_000_000L),
+                        timestampMs = fixWallMs,
                     ),
                 )
             }
@@ -175,7 +177,7 @@ class LocationProvider(private val context: Context) {
                     lat = out.loc.lat,
                     lon = out.loc.lon,
                     accuracyM = out.loc.accM,
-                    timestampMs = loc.time,
+                    timestampMs = fixWallMs,
                     bearingDeg = if (!out.stationaryHeld && loc.hasBearing()) loc.bearing.toDouble() else null,
                     speedMps = if (out.stationaryHeld) 0.0 else if (loc.hasSpeed()) loc.speed.toDouble() else null,
                     provider = loc.provider,
