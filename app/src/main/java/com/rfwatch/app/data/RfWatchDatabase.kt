@@ -20,7 +20,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         SessionEntity::class,
     ],
     version = 5,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class RfWatchDatabase : RoomDatabase() {
     abstract fun deviceDao(): DeviceDao
@@ -64,9 +64,16 @@ abstract class RfWatchDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE devices ADD COLUMN nickname TEXT")
             }
         }
+
+        /** Every schema step, oldest first. Bumping [Database.version] requires adding one here. */
+        internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+
         /**
          * Opens the encrypted database. The passphrase comes from the Android Keystore via
          * [KeystoreKeyManager]; SQLCipher's [SupportOpenHelperFactory] encrypts the whole file at rest.
+         *
+         * There is deliberately no destructive fallback: a missing migration must fail to open and
+         * leave the file untouched, never erase the user's saved history.
          */
         fun create(context: Context): RfWatchDatabase {
             System.loadLibrary("sqlcipher")
@@ -74,8 +81,7 @@ abstract class RfWatchDatabase : RoomDatabase() {
             val factory = SupportOpenHelperFactory(passphrase, null, /* clearPassphrase = */ true)
             return Room.databaseBuilder(context, RfWatchDatabase::class.java, "rfwatch.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                .fallbackToDestructiveMigration()
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
         }
     }
