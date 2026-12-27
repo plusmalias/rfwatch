@@ -42,12 +42,13 @@ internal fun bleScanGap(state: BleScanState, healthUpdatedMs: Long, blePerMin: I
 }
 
 /** Radar header line. [followers] are the devices in the "Travelling with you" card. */
-internal fun radarVerdict(alerts: Int, checks: Int, followers: Int, lawActive: Boolean, scanGap: String?): Verdict = when {
+internal fun radarVerdict(alerts: Int, checks: Int, followers: Int, lawActive: Boolean, scanning: Boolean, scanGap: String?): Verdict = when {
     alerts > 0 -> Verdict("Review active alert${if (alerts == 1) "" else "s"}", VerdictTone.DANGER, "● $alerts ALERT${if (alerts == 1) "" else "S"}")
     checks > 0 -> Verdict("Nothing urgent — calm checks", VerdictTone.WARN, "● $checks TO CHECK")
     followers > 0 -> Verdict("See “Travelling with you” below", VerdictTone.WARN, "● $followers PERSISTENT NEARBY")
     lawActive -> Verdict("See the public-safety notice below", VerdictTone.WARN, "● TO CHECK")
-    scanGap != null -> Verdict(scanGap, VerdictTone.UNKNOWN, "● NOT CHECKED")
+    !scanning -> Verdict(scanGap ?: "Nothing is being checked", VerdictTone.WARN, "● NOT SCANNING")
+    scanGap != null -> Verdict(scanGap, VerdictTone.UNKNOWN, "● NO RESULT YET")
     else -> Verdict("Nothing flagged right now", VerdictTone.GOOD, "● NONE FLAGGED")
 }
 
