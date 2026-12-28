@@ -1,6 +1,7 @@
 package com.rfwatch.app.alerts
 
 import com.rfwatch.core.alerts.AlertType
+import com.rfwatch.core.id.Makers
 import com.rfwatch.core.rules.DeviceFacts
 import com.rfwatch.core.rules.RuleEngine
 import com.rfwatch.core.rules.RulePacks
@@ -38,5 +39,14 @@ class AlertRulesTest {
         assertTrue(isQuietAlert(AlertType.POSSIBLE_FOLLOWER))
         assertFalse(isQuietAlert(AlertType.LAW_ENFORCEMENT_SIGNATURE))
         assertFalse(isQuietAlert(AlertType.EMERGENCY_VEHICLE))
+    }
+
+    @Test fun ambulanceKnownOnlyToTheFingerprintDatabaseStillAlerts() {
+        val hits = engine.evaluate(DeviceFacts("02:00:00:00:00:01", "AMBULANCE-12", null))
+        val db = Makers.wifi("AMBULANCE-12", "02:00:00:00:00:01")!!
+        assertTrue("no rule knows it", hits.isEmpty())
+        assertEquals(db.label, emergencyHit(hits, db.kind, db.label)?.label)
+        assertNull("these radios are also used by security and transport", emergencyHit(hits, "public_safety", ""))
+        assertNull(emergencyHit(hits, null, ""))
     }
 }

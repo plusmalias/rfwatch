@@ -1568,8 +1568,7 @@ class RfWatchRepository(
         }
 
         // Possible ambulance / fire equipment: gentle alert, once per device per cooldown.
-        hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.EMERGENCY_SERVICES }
-            .maxByOrNull { it.threat.ordinal }
+        com.rfwatch.app.alerts.emergencyHit(hits, huntAlertKind, huntBle?.label ?: huntWifi?.label ?: liveLabel)
             ?.let { hit -> onEmergencyHit(id, hit, rssi, ts, updated) }
 
         // Possible law-enforcement equipment: grouped into encounters with a live notification.
