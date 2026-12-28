@@ -5,13 +5,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.SystemClock
 import com.rfwatch.core.rules.DeviceFacts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -36,46 +43,122 @@ data class WifiSighting(
 )
 
 /**
- * Wi-Fi scanner. Android throttles `startScan()` heavily (roughly 4 scans / 2 minutes on
- * recent versions); [throttleNoticeNeeded] is surfaced to the UI so the user can be told to
- * disable scan throttling in Developer Options or prefer BLE targets for sweeps.
+ * Wi-Fi scanner. Android throttles `startScan()` (deprecated since API 28 but still the only way to
+ * request a scan): 4 scans / 2 min for foreground apps (incl. a foreground service), 1 / 30 min in
+ * the background. [WifiScanScheduler] keeps us inside those limits so scans are never wasted, while
+ * SCAN_RESULTS_AVAILABLE broadcasts from system/other-app scans are still consumed passively.
+ * [health] reports permission / Wi-Fi-off / location-off / throttled states; result parsing runs
+ * off the main thread.
  */
-class WifiScanner(private val context: Context) {
+class WifiScanner(
+    private val context: Context,
+    private val env: ScanEnvironment = ScanEnvironment(context),
+) {
 
-    private val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    private val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    private val scheduler = WifiScanScheduler(minIntervalMs = SCAN_INTERVAL_MS)
+    private val _health = MutableStateFlow(ScanHealth())
+    val health: StateFlow<ScanHealth> = _health.asStateFlow()
 
-    val throttleNoticeNeeded: Boolean get() = true // conservative; always warn on Wi-Fi sweeps
+    /** True while the OS throttles our scans (always before API 30; afterwards unless disabled in Developer Options). */
+    val throttleNoticeNeeded: Boolean get() = isThrottleEnabled()
+
+    private fun isThrottleEnabled(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { wifi?.isScanThrottleEnabled ?: true }.getOrDefault(true)
+        else true
 
     private companion object {
         const val SCAN_INTERVAL_MS = 30_000L
         const val MAX_RESULT_AGE_MS = 120_000L
+        const val GATE_POLL_MS = 5_000L
     }
 
-    @SuppressLint("MissingPermission") // caller gates on NEARBY_WIFI_DEVICES / location
+    @SuppressLint("MissingPermission") // WIFI_SCAN permissions verified via env.missing() before each call
     fun scans(): Flow<List<WifiSighting>> = callbackFlow {
+        val mgr = wifi
+        if (mgr == null || !env.hasFeature(PackageManager.FEATURE_WIFI)) {
+            _health.value = ScanHealth(ScanStatus.UNSUPPORTED, "No Wi-Fi on this device")
+            awaitClose { _health.value = _health.value.copy(status = ScanStatus.STOPPED) }
+            return@callbackFlow
+        }
+        val wakeups = Channel<Unit>(Channel.CONFLATED)
+        var throttled = 0
+        var lastStartMs = 0L
+        val lastResultMs = java.util.concurrent.atomic.AtomicLong(0L) // written by the processor coroutine
+
+        fun publish(status: ScanStatus, detail: String = "", missing: List<String> = emptyList()) {
+            _health.value = ScanHealth(
+                status = status, detail = detail, missingPermissions = missing,
+                startsInWindow = scheduler.startsInWindow(System.currentTimeMillis()),
+                throttledCount = throttled, lastStartMs = lastStartMs, lastResultMs = lastResultMs.get(),
+            )
+        }
+
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
-                val elapsedNowMs = SystemClock.elapsedRealtime()
-                val wallNowMs = System.currentTimeMillis()
-                val results = runCatching { wifi.scanResults }.getOrDefault(emptyList())
-                val fresh = results.mapNotNull { result ->
-                    val ageMs = (elapsedNowMs - result.timestamp / 1_000L).coerceAtLeast(0L)
-                    if (ageMs > MAX_RESULT_AGE_MS) null else result.toSighting(wallNowMs - ageMs)
-                }
-                trySend(fresh)
+                if (intent?.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) wakeups.trySend(Unit)
             }
         }
-        context.registerReceiver(receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
+        env.registerSystemReceiver(receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
+
+        // Parse results (information elements can be large) on a background dispatcher, not the main thread.
+        val processor = launch(Dispatchers.Default) {
+            for (w in wakeups) {
+                if (!env.canRun(ScanPermissions.Operation.WIFI_SCAN)) continue
+                val elapsedNowMs = SystemClock.elapsedRealtime()
+                val wallNowMs = System.currentTimeMillis()
+                val results = try { mgr.scanResults.orEmpty() } catch (e: SecurityException) { emptyList() } catch (e: Exception) { emptyList() }
+                val fresh = results.mapNotNull { result ->
+                    val ageMs = (elapsedNowMs - result.timestamp / 1_000L).coerceAtLeast(0L)
+                    if (ageMs > MAX_RESULT_AGE_MS) null else runCatching { result.toSighting(wallNowMs - ageMs) }.getOrNull()
+                }
+                if (fresh.isNotEmpty()) lastResultMs.set(wallNowMs)
+                send(fresh)
+            }
+        }
+        wakeups.trySend(Unit) // deliver whatever the system already has cached
+
         val scanRequester = launch {
             while (isActive) {
+                val missing = env.missing(ScanPermissions.Operation.WIFI_SCAN)
+                if (missing.isNotEmpty()) {
+                    publish(ScanStatus.PERMISSION_MISSING, "Location permission is required for Wi-Fi scan results", missing)
+                    delay(GATE_POLL_MS); continue
+                }
                 @Suppress("DEPRECATION")
-                runCatching { wifi.startScan() }
+                val radioUsable = runCatching { mgr.isWifiEnabled || mgr.isScanAlwaysAvailable }.getOrDefault(false)
+                if (!radioUsable) { publish(ScanStatus.RADIO_OFF, "Wi-Fi is off"); delay(GATE_POLL_MS); continue }
+                if (!env.isLocationEnabled()) {
+                    publish(ScanStatus.LOCATION_OFF, "Location services are off — Android returns no Wi-Fi results")
+                    delay(GATE_POLL_MS); continue
+                }
+                val now = System.currentTimeMillis()
+                val foreground = env.isAppForeground()
+                val wait = scheduler.delayUntilAllowed(now, foreground, isThrottleEnabled())
+                if (wait > 0) {
+                    if (wait > SCAN_INTERVAL_MS) {
+                        if (_health.value.status != ScanStatus.THROTTLED) throttled++
+                        publish(ScanStatus.THROTTLED,
+                            if (foreground) "Android limits Wi-Fi scans to 4 per 2 min" else "Background: Android allows 1 Wi-Fi scan per 30 min; using passive results")
+                    }
+                    // Re-evaluate at least every GATE_POLL_MS: foreground state may change.
+                    delay(wait.coerceAtMost(GATE_POLL_MS)); continue
+                }
+                @Suppress("DEPRECATION")
+                val started = try { mgr.startScan() } catch (e: SecurityException) { false } catch (e: Exception) { false }
+                scheduler.record(now)
+                lastStartMs = now
+                if (started) publish(ScanStatus.OK)
+                else { throttled++; publish(ScanStatus.THROTTLED, "startScan() rejected by the OS (throttled); using cached/passive results") }
                 delay(SCAN_INTERVAL_MS)
             }
         }
         awaitClose {
             scanRequester.cancel()
-            runCatching { context.unregisterReceiver(receiver) }
+            processor.cancel()
+            wakeups.close()
+            env.unregister(receiver)
+            _health.value = _health.value.copy(status = ScanStatus.STOPPED, detail = "")
         }
     }
 
