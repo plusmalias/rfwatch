@@ -70,6 +70,9 @@ internal fun radarVerdict(
     }
 }
 
+/** Whether a car sweep can hear trackers now: with Location off, Android keeps the scan running but delivers nothing. */
+internal fun carSweepHearing(state: BleScanState, locationOn: Boolean): Boolean = locationOn && state == BleScanState.SCANNING
+
 /**
  * Car sweep result. [scanOk] is false when the Bluetooth scanner was not running for the whole sweep.
  * [bleHeard] is the Bluetooth part of [heard]: a stalled scan still says it is running, and Wi-Fi alone can't clear a car.
@@ -97,7 +100,7 @@ internal fun carSweepVerdict(heard: Int, bleHeard: Int, toCheck: Int, trackers: 
 internal fun skimmerVerdict(heard: Int, high: Int, medium: Int, completed: Boolean): Verdict = when {
     high > 0 -> Verdict("$high HIGH-likelihood skimmer module(s). Don't use this terminal; tell staff and report it.", VerdictTone.DANGER)
     medium > 0 -> Verdict("$medium device(s) worth a closer look — see the evidence below.", VerdictTone.WARN)
-    !completed -> Verdict("Check didn't run properly — no result. Make sure Bluetooth is on and Nearby devices / Location permission is allowed, then try again.", VerdictTone.WARN)
+    !completed -> Verdict("Check didn't run properly — no result. Make sure Bluetooth and Location are on and Nearby devices / Location permission is allowed, then try again.", VerdictTone.WARN)
     heard == 0 -> Verdict("No Classic Bluetooth devices heard. Note: some skimmers use no radio at all (they're collected physically) — still check for loose or bulky card readers.", VerdictTone.UNKNOWN)
     else -> Verdict("Nothing skimmer-like among $heard device(s). Physical checks still matter.", VerdictTone.GOOD)
 }
