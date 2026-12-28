@@ -167,6 +167,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     fun lawEncounter(encounter: LawEncounter, loud: Boolean, emergencyNearby: Boolean = false) {
         if (!com.rfwatch.app.monitor.MonitorService.running.value) return
         if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) { nm.cancel(LAW_NOTIFICATION_ID); return }
+        if (!encounter.alerted) return // only weak matches that alerted recently: listed and logged, not notified
         val strongest = encounter.strongest ?: return
         val count = encounter.signatures.size
         // Police, ambulance and fire share routers, light bars and radios; say so when EMS/fire gear is also heard.
@@ -212,6 +213,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     fun lawEncounterEnded(encounter: LawEncounter) {
         // Switched off mid-encounter: the live notification is ongoing, so nothing else would remove it.
         if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) { nm.cancel(LAW_NOTIFICATION_ID); return }
+        if (!encounter.alerted) return
         val discreet = com.rfwatch.app.discreet.Discreet.neutralNotifications(context)
         val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(encounter.lastSeenMs))
         val n = NotificationCompat.Builder(context, LAW_CHANNEL)

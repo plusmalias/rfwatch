@@ -1837,7 +1837,7 @@ class RfWatchRepository(
         val now = System.currentTimeMillis()
         val fix = fixHolder.current
         when (action) {
-            com.rfwatch.core.alerts.LawAction.ALERT -> {
+            com.rfwatch.core.alerts.LawAction.ALERT, com.rfwatch.core.alerts.LawAction.STARTED_QUIETLY -> {
                 alertManager.lawEncounter(encounter, loud = true, emergencyNearby = now - lastEmergencyHitMs < EMERGENCY_CONTEXT_MS)
                 val strongest = encounter.strongest
                 saveRecord {

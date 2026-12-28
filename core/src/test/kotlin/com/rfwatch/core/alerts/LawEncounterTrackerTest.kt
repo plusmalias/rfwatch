@@ -154,4 +154,60 @@ class LawEncounterTrackerTest {
         t.onHit("cam", "Axon", Threat.PRIORITY, -60, 10_000)
         assertEquals(LawAction.UPDATE, t.tick(60_000))
     }
+
+    private val min = 60_000L
+
+    @Test fun weakMatchAlertsAtMostOncePerDeviceInHalfAnHour() {
+        val t = LawEncounterTracker()
+        assertEquals(LawAction.ALERT, t.onHit("router", "router", Threat.NOTABLE, -88, 0))
+        for (m in 5L..25L step 5) {
+            assertEquals(LawAction.ENDED, t.tick(m * min - min))
+            assertEquals("$m min", LawAction.STARTED_QUIETLY, t.onHit("router", "router", Threat.NOTABLE, -88, m * min))
+            assertFalse("no notification", t.snapshot()!!.alerted)
+            assertEquals("still listed", listOf("router"), t.snapshot()!!.signatures.map { it.deviceId })
+        }
+        t.tick(29 * min)
+        assertEquals(LawAction.ALERT, t.onHit("router", "router", Threat.NOTABLE, -88, 30 * min))
+        assertTrue(t.snapshot()!!.alerted)
+    }
+
+    @Test fun strongMatchOnTheSameDeviceAlertsAtOnceInsideTheHalfHour() {
+        val t = LawEncounterTracker()
+        t.onHit("cam", "router", Threat.NOTABLE, -70, 0)
+        t.tick(3 * min)
+        assertEquals(LawAction.STARTED_QUIETLY, t.onHit("cam", "router", Threat.NOTABLE, -70, 5 * min))
+        assertEquals("in the quiet encounter", LawAction.ALERT, t.onHit("cam", "Axon", Threat.PRIORITY, -70, 5 * min + 1_000))
+        t.tick(8 * min)
+        assertEquals("as its own encounter", LawAction.ALERT, t.onHit("cam", "Axon", Threat.PRIORITY, -70, 10 * min))
+        t.tick(13 * min)
+        assertEquals("strong matches have no such limit", LawAction.ALERT, t.onHit("cam", "Axon", Threat.PRIORITY, -70, 15 * min))
+    }
+
+    @Test fun anotherWeakDeviceStillAlerts() {
+        val t = LawEncounterTracker()
+        t.onHit("router", "router", Threat.NOTABLE, -88, 0)
+        t.tick(3 * min)
+        assertEquals(LawAction.STARTED_QUIETLY, t.onHit("router", "router", Threat.NOTABLE, -88, 5 * min))
+        assertEquals("joining the quiet encounter", LawAction.ALERT, t.onHit("radio", "radio", Threat.NOTABLE, -70, 5 * min + 1_000))
+        t.tick(8 * min)
+        assertEquals("on its own", LawAction.ALERT, t.onHit("laptop", "laptop", Threat.NOTABLE, -70, 10 * min))
+    }
+
+    @Test fun clockSetBackDoesNotSilenceWeakMatches() {
+        val t = LawEncounterTracker()
+        t.onHit("router", "router", Threat.NOTABLE, -88, 1_000 * min)
+        t.tick(1_003 * min)
+        assertEquals(LawAction.ALERT, t.onHit("router", "router", Threat.NOTABLE, -88, 940 * min))
+        t.tick(943 * min)
+        assertEquals("a late packet is not a clock change", LawAction.STARTED_QUIETLY, t.onHit("router", "router", Threat.NOTABLE, -88, 939 * min))
+    }
+
+    @Test fun rememberedWeakDevicesAreBounded() {
+        val t = LawEncounterTracker()
+        for (i in 0 until 5_000) { t.tick(i * 3 * min); t.onHit("r$i", "router", Threat.NOTABLE, -88, i * 3 * min) }
+        assertTrue("${t.rememberedWeakAlerts}", t.rememberedWeakAlerts <= 11)
+        val burst = LawEncounterTracker(quietEndMs = 1)
+        for (i in 0 until 5_000) { burst.tick(i * 10L); burst.onHit("r$i", "router", Threat.NOTABLE, -88, i * 10L) }
+        assertEquals(500, burst.rememberedWeakAlerts)
+    }
 }
