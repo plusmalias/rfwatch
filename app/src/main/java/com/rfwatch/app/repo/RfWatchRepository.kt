@@ -1958,7 +1958,7 @@ class RfWatchRepository(
      * Skipped while the phone clock looks wrong.
      */
     suspend fun purgeExpired(nowMs: Long = System.currentTimeMillis()): Int = withContext(ingestDispatcher) {
-        flushPending()
+        flushOrRetryLater() // on a full phone the write fails, and deleting is what makes room
         if (!purgeClockTrusted(nowMs)) return@withContext 0
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
