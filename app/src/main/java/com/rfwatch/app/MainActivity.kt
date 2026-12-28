@@ -396,7 +396,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             LocationNotice(
                                 title = "Notifications are off",
                                 text = "Scanning still works, but Android won't show any alerts. Some appear as a banner while this app is open. " +
-                                    "Alerts about trackers or devices travelling with you don't: check Radar and Events for those.",
+                                    "Alerts about trackers or devices travelling with you don't: check Radar and the event log for those.",
                                 button = "Settings",
                             ) {
                                 startActivity(
