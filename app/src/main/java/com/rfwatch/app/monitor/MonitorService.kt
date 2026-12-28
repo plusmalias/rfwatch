@@ -109,9 +109,11 @@ class MonitorService : LifecycleService() {
                 .setContentText(note.text)
                 .setOnlyAlertOnce(true)
 
-        /** Rewrites the running notification after a discreet setting or the scan state changes. */
+        /** Rewrites the running (or stopped) notification after a discreet setting or the scan state changes. */
         fun refreshNotification(context: Context) {
-            if (running.value) context.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(context))
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (running.value) nm.notify(NOTIF_ID, notification(context))
+            else if (nm.activeNotifications.any { it.id == STOPPED_NOTIF_ID }) nm.notify(STOPPED_NOTIF_ID, stoppedNotification(context))
         }
 
         fun start(context: Context) {
