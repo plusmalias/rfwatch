@@ -1,5 +1,6 @@
 package com.rfwatch.app.alerts
 
+import com.rfwatch.app.repo.cooledDown
 import com.rfwatch.core.alerts.AlertType
 import com.rfwatch.core.rules.RuleCategory
 import com.rfwatch.core.rules.RuleHit
@@ -11,6 +12,10 @@ private val SPY_CAM_RULES = setOf("spycam_ssid", "spycam_app_ssid")
 
 /** Alerts about something that may be travelling with the user: no sound, vibration, flash or speech. */
 internal fun isQuietAlert(type: AlertType): Boolean = type == AlertType.TRACKER_FOLLOWING || type == AlertType.POSSIBLE_FOLLOWER
+
+/** A device travelling with the user is reported again only after the cooldown and only if it was heard again since. */
+internal fun followerAlertDue(nowMs: Long, lastAlertMs: Long?, lastHeardMs: Long, cooldownMs: Long): Boolean =
+    cooledDown(nowMs, lastAlertMs, cooldownMs) && (lastAlertMs == null || lastHeardMs > lastAlertMs || nowMs < lastAlertMs)
 
 /**
  * Which alert, if any, one sighting of a device may raise.

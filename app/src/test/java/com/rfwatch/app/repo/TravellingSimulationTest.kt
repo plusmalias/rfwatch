@@ -1,5 +1,6 @@
 package com.rfwatch.app.repo
 
+import com.rfwatch.app.alerts.followerAlertDue
 import com.rfwatch.core.cs.AdvParser
 import com.rfwatch.core.cs.FollowerScorer
 import com.rfwatch.core.cs.Sighting
@@ -75,7 +76,7 @@ class TravellingSimulationTest {
             }.sortedByDescending { it.second }.take(40).forEach { (id, _) ->
                 val s = byId.getValue(id).takeLast(500).map { Sighting(it.lat, 144.0, it.t, it.rssi) }
                 val score = FollowerScorer.score(id, s, user(s.first().timestampMs, s.last().timestampMs))
-                if (score.isFollower && now - (lastFollower[id] ?: 0L) >= 30 * MIN) { lastFollower[id] = now; follower += t to id }
+                if (score.isFollower && followerAlertDue(now, lastFollower[id], byId.getValue(id).last().t, 30 * MIN)) { lastFollower[id] = now; follower += t to id }
             }
         }
         return Result(tracker, follower)
@@ -112,6 +113,7 @@ class TravellingSimulationTest {
         val who = res.follower.groupingBy { it.second.substringBefore('-') }.eachCount()
         report("workday, own AirPods, watch and car not marked mine: ${res.tracker.size} tracker, ${res.follower.size} follower alerts $who")
         assertEquals("nothing separated is nearby", 0, res.tracker.size)
+        assertTrue("a parked car is not reported again and again: $who", who.getValue("car") <= 4)
         assertTrue("things that stay put never follow", who.keys.none { it == "neighbour" || it == "office" || it == "road" })
     }
 

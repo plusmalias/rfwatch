@@ -756,7 +756,7 @@ class RfWatchRepository(
             val score = analyzeFollower(row.deviceId, track)
             if (!score.isFollower) continue
             found[row.deviceId] = score
-            if (!cooledDown(nowMs, lastFollowerAlertMs[row.deviceId], FOLLOWER_ALERT_COOLDOWN_MS)) continue
+            if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
             lastFollowerAlertMs[row.deviceId] = nowMs
             val device = deviceCache[row.deviceId]
             val law = device?.kind == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT.name
