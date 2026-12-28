@@ -4,7 +4,6 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
@@ -37,26 +36,37 @@ class HistoryAccessTest {
 
     @Test fun `a list that cannot be read is tried again until it can`() = runTest {
         var opens = 0
-        val unreadable = ArrayList<Boolean>()
+        val health = HistoryHealth(emptyMap())
+        val named = ArrayList<Set<String>>()
         val rows = flow {
+            named += health.failing.value
             opens++
             if (opens <= 3) throw IllegalStateException("cannot open")
             emit(listOf("a"))
-        }.retryingHistory(retryMs = 5_000) { unreadable += it }
-        assertEquals(listOf(listOf("a")), rows.take(1).toList())
+        }
+        assertEquals(listOf(listOf("a")), health.watch("events", rows).take(1).toList())
         assertEquals(4, opens)
         assertEquals(15_000, currentTime)
-        assertTrue(unreadable.first())
-        assertFalse(unreadable.last())
+        assertEquals(setOf("events"), named.last())
+        assertTrue(health.failing.value.isEmpty())
     }
 
-    @Test fun `a list that keeps failing waits between tries and stops when nobody is looking`() = runTest {
-        var opens = 0
-        val job = launch { flow<Int> { opens++; throw IllegalStateException("cannot open") }.retryingHistory(5_000) {}.collect {} }
-        advanceTimeBy(60_001)
-        assertEquals(13, opens)
-        job.cancel()
+    @Test fun `leaving the screen of a failing list keeps the notice until a read works`() = runTest {
+        var storageWorks = false
+        var reads = 0
+        val health = HistoryHealth(mapOf("events" to { reads++; check(storageWorks) }))
+        val rechecking = launch { health.recheck() }
+        val screen = launch { health.watch("events", flow<Int> { error("cannot open") }).collect {} }
+        advanceTimeBy(1_000)
+        screen.cancel()
         advanceTimeBy(60_000)
-        assertEquals(13, opens)
+        assertEquals(setOf("events"), health.failing.value)
+        storageWorks = true
+        advanceTimeBy(5_001)
+        assertTrue(health.failing.value.isEmpty())
+        val readsWhenFixed = reads
+        advanceTimeBy(600_000)
+        assertEquals(readsWhenFixed, reads) // nothing is polled while all is well
+        rechecking.cancel()
     }
 }

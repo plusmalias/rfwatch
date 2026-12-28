@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -103,7 +104,7 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
         viewModelScope.launch {
             historyOrNull({ e ->
                 android.util.Log.e("RFWatchDb", failed, e)
-                android.widget.Toast.makeText(appContext, "$failed. Check that the phone has free storage.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(appContext, "$failed. Check that the phone has free storage, then try again.", android.widget.Toast.LENGTH_LONG).show()
             }) { block() }
         }
     }
@@ -128,14 +129,21 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     suspend fun locateData(deviceId: String) = repo.locateData(deviceId)
     val scanSession = repo.scanSession
 
-    /** True while the saved history can't be read, so its empty lists don't pass for "nothing found". */
-    private val unreadable = MutableStateFlow<Set<String>>(emptySet())
-    val historyUnreadable: StateFlow<Boolean> = unreadable.map { it.isNotEmpty() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    private fun <T> kotlinx.coroutines.flow.Flow<T>.guarded(name: String) =
-        retryingHistory { failing -> unreadable.update { if (failing) it + name else it - name } }
+    private val historyHealth = HistoryHealth(
+        mapOf(
+            "devices" to { repo.deviceFlow.first() },
+            "alerts" to { repo.alertFlow.first() },
+            "events" to { repo.eventFlow.first() },
+        ),
+    )
+    /** Why lists may be incomplete, so an empty one doesn't pass for "nothing found". */
+    internal val historyProblems: StateFlow<List<HistoryProblem>> = historyHealth.failing
+        .map { failing -> listOfNotNull(HistoryProblem.UNREADABLE.takeIf { failing.isNotEmpty() }) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Run while the app is on screen. */
+    suspend fun recheckHistory() = historyHealth.recheck()
 
-    val devices = repo.deviceFlow.guarded("devices").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val devices = historyHealth.watch("devices", repo.deviceFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Devices-tab filter; lives here so it survives tab switches. */
     private val _deviceFilter = MutableStateFlow(DeviceFilter())
@@ -154,8 +162,8 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DeviceListView())
 
-    val alerts = repo.alertFlow.guarded("alerts").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val events = repo.eventFlow.guarded("events").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val alerts = historyHealth.watch("alerts", repo.alertFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val events = historyHealth.watch("events", repo.eventFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun startSweep(deviceId: String, guided: Boolean = false) = repo.startSweep(deviceId, guided)
     fun setGuidedHeading(deg: Double) = repo.setGuidedHeading(deg)
@@ -189,11 +197,11 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     }
 
     fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null) {
-        launchHistory("Change not saved yet") { repo.setDeviceFlags(id, own, trusted) }
+        launchHistory("Change not saved") { repo.setDeviceFlags(id, own, trusted) }
     }
 
     fun setNickname(id: String, nickname: String?) {
-        launchHistory("Name not saved yet") { repo.setNickname(id, nickname) }
+        launchHistory("Name not saved") { repo.setNickname(id, nickname) }
     }
 
     fun analyzeFollower(deviceId: String, onResult: (FollowerScore) -> Unit) {

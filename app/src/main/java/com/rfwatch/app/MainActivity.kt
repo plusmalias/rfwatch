@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -261,6 +262,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
                 var locationEnabled by remember { mutableStateOf(isLocationEnabled()) }
                 val lifecycleOwner = LocalLifecycleOwner.current
+                LaunchedEffect(lifecycleOwner) {
+                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.recheckHistory() }
+                }
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
@@ -400,14 +404,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 )
                             }
                         }
-                        val historyUnreadable by vm.historyUnreadable.collectAsState()
-                        if (historyUnreadable) {
-                            LocationNotice(
-                                title = "Saved history can't be read",
-                                text = "Devices, alerts and events may be missing from these screens. RF Watch keeps trying. " +
-                                    "Check that the phone has free storage.",
-                            )
-                        }
+                        val historyProblems by vm.historyProblems.collectAsState()
+                        historyProblems.forEach { LocationNotice(title = it.title, text = it.text) }
                         if (!tab.primary) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             val contentModifier = Modifier.fillMaxSize()
