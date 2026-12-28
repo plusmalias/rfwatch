@@ -3,7 +3,7 @@
   "name": "Hacking & attack tools",
   "category": "ATTACK_TOOLS",
   "source": "Flipper Devices identifiers from the bundled Bluetooth SIG (company 0x0E29) and IEEE (0C:FA:22) registries; other tools by their default advertised names / SSIDs as published by their projects and reported by the community. Owning these tools is legal and common among hobbyists — a hit means 'someone nearby has one', not that you are being attacked.",
-  "version": 1,
+  "version": 2,
   "rules": [
     {
       "id": "flipper_zero",
@@ -26,8 +26,8 @@
       "id": "esp32_attack_firmware",
       "label": "ESP32 / ESP8266 attack firmware (deauther, Marauder, Bruce, Nemo, GhostESP)",
       "threat": "PRIORITY",
-      "ssidPatterns": ["^pwned$", "marauder", "^bruce", "nemo", "ghostesp", "ghost[_ -]?esp", "deauther", "evil[_ -]?portal", "^wifi[_ -]?nugget", "^m5stick"],
-      "nameSubstrings": ["marauder", "bruce", "nemo", "ghostesp", "deauther", "wifi nugget", "m5stick", "evil portal"],
+      "ssidPatterns": ["^pwned$", "marauder", "^brucenet", "^nemo([-_ ]?(ap|portal))?$", "ghostesp", "ghost[_ -]?esp", "deauther", "evil[_ -]?portal", "^wifi[_ -]?nugget", "^m5stick"],
+      "nameSubstrings": ["marauder", "ghostesp", "deauther", "wifi nugget", "m5stick", "evil portal"],
       "note": "Default SSIDs / BLE names of popular Wi-Fi attack firmwares: Spacehuhn ESP8266 Deauther ('pwned'), ESP32 Marauder, Bruce, M5Stick NEMO, GhostESP, WiFi Nugget, evil-portal captive portals. These can deauthenticate Wi-Fi clients, clone networks and spam BLE."
     },
     {

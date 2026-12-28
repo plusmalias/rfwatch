@@ -32,7 +32,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
                 "ble_cid" -> byCid.getOrPut(f.value.removePrefix("0x").removePrefix("0X").toInt(16)) { ArrayList() } += f
                 "ble_svc16" -> bySvc.getOrPut(f.value.removePrefix("0x").removePrefix("0X").toInt(16)) { ArrayList() } += f
                 "ble_svc128" -> bySvc128.getOrPut(f.value.lowercase()) { ArrayList() } += f
-                "mac_oui" -> byOui.getOrPut(f.value.uppercase()) { ArrayList() } += f
+                "mac_oui" -> { ouiKey(f.value)?.let { byOui.getOrPut(it) { ArrayList() } += f } }
                 "ble_name" -> names += Regex(f.value, RegexOption.IGNORE_CASE) to f
                 "wifi_ssid" -> ssids += Regex(f.value, RegexOption.IGNORE_CASE) to f
                 "ble_svc_combo" -> {
@@ -43,6 +43,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
                         f,
                     )
                 }
+                else -> Unit
             }
         }
     }
@@ -77,7 +78,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
         for (c in companyIds) byCid[c]?.forEach { out += Match(it, "company ID 0x%04X".format(c)) }
         for (s in services16) bySvc[s]?.forEach { out += Match(it, "service 0x%04X".format(s)) }
         for (u in services128) bySvc128[u.lowercase()]?.forEach { out += Match(it, "service ${u.lowercase().take(8)}") }
-        if (mac != null && publicAddress) byOui[mac.uppercase().take(8)]?.forEach { out += Match(it, "MAC prefix ${mac.uppercase().take(8)}") }
+        if (mac != null && publicAddress) ouiKey(mac)?.let { k -> byOui[k]?.forEach { out += Match(it, "MAC prefix ${prefixText(k)}") } }
         if (!name.isNullOrBlank()) for ((rx, f) in names) if (rx.containsMatchIn(name.trim())) out += Match(f, "name “${name.trim()}”")
         val svc = services16.toSet()
         for ((set, need, f) in combos) {
@@ -95,7 +96,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
     }
 
     private fun collectWifi(bssid: String?, ssid: String?, out: MutableList<Match>) {
-        if (bssid != null) byOui[bssid.uppercase().take(8)]?.forEach { out += Match(it, "MAC prefix ${bssid.uppercase().take(8)}") }
+        if (bssid != null) ouiKey(bssid)?.let { k -> byOui[k]?.forEach { out += Match(it, "MAC prefix ${prefixText(k)}") } }
         if (!ssid.isNullOrBlank()) for ((rx, f) in ssids) if (rx.containsMatchIn(ssid.trim())) out += Match(f, "network name “${ssid.trim()}”")
     }
 
@@ -105,15 +106,24 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
     companion object {
         @Volatile private var userOverlay: FingerprintDb? = null
 
-        fun parse(text: String): FingerprintDb {
-            val rows = text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
+        /** First three octets as 6 upper-case hex digits, whatever the separators ("aa-bb-cc", "AABBCC…"). */
+        private fun ouiKey(mac: String): String? {
+            val hex = mac.filter { it.isLetterOrDigit() }.uppercase()
+            return if (hex.length >= 6 && hex.take(6).all { it in '0'..'9' || it in 'A'..'F' }) hex.take(6) else null
+        }
+
+        private fun prefixText(k: String) = "${k.substring(0, 2)}:${k.substring(2, 4)}:${k.substring(4, 6)}"
+
+        /** Tolerant row parser: a malformed row (bad grade, short line, CRLF) is skipped, never fatal. */
+        private fun parseRows(text: String): List<Fp> =
+            text.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
                 val f = line.split('\t')
                 if (f.size < 5) null else runCatching {
-                    Fp(f[0], f[1], f[2], f[3], Grade.valueOf(f[4]), f.getOrElse(5) { "" }, f.getOrElse(6) { "" })
+                    Fp(f[0].trim(), f[1], f[2].trim(), f[3], Grade.valueOf(f[4].trim()), f.getOrElse(5) { "" }, f.getOrElse(6) { "" })
                 }.getOrNull()
             }.toList()
-            return FingerprintDb(rows)
-        }
+
+        fun parse(text: String): FingerprintDb = FingerprintDb(parseRows(text))
 
         /** Install user-imported rules (e.g. from RSI-1 files) overlaid dynamically onto [bundled]. */
         fun setUserRules(rows: List<Fp>) {
@@ -130,10 +140,7 @@ class FingerprintDb private constructor(rows: List<Fp>, private val overlay: (()
         val bundled: FingerprintDb by lazy {
             val s = FingerprintDb::class.java.getResourceAsStream("/hunt/fingerprints.tsv")
                 ?: error("hunt/fingerprints.tsv missing — run tools/fingerprints/build_db.py")
-            val rows = s.bufferedReader().readText().lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
-                val f = line.split('\t')
-                if (f.size < 5) null else Fp(f[0], f[1], f[2], f[3], Grade.valueOf(f[4]), f.getOrElse(5) { "" }, f.getOrElse(6) { "" })
-            }.toList()
+            val rows = parseRows(s.bufferedReader().use { it.readText() })
             FingerprintDb(rows) { userOverlay }
         }
     }

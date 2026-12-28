@@ -40,6 +40,11 @@ data class UltrasonicResult(
     val speechFloorDb: Double,
     /** Distinct tones that alternate with each other (FSK-style data). */
     val alternatingGroup: Boolean,
+    /**
+     * False when the sample rate cannot represent the band at all (Nyquist = rate / 2 must sit above
+     * the band; 17–22 kHz needs 44.1 / 48 kHz). Nothing was analysed, so "no tones" means nothing.
+     */
+    val bandSupported: Boolean = true,
 ) {
     val beaconLike get() = tones.any { it.kind == ToneKind.BEACON_LIKE }
 
@@ -50,6 +55,10 @@ data class UltrasonicResult(
     val bandMaybeDeaf get() = speechFloorDb - bandFloorDb > 45.0
 
     fun summary(): String = buildString {
+        if (!bandSupported) {
+            append("Sample rate $sampleRate Hz is too low to hear ${"%.1f".format(bandLowHz / 1000)} kHz and up — record at 44.1 or 48 kHz")
+            return@buildString
+        }
         append(
             when {
                 beaconLike -> "Beacon-like ultrasonic signal found"
@@ -79,6 +88,11 @@ class UltrasonicDetector(
     bandLowHz: Double = 17_000.0,
     bandHighHz: Double = 22_000.0,
 ) {
+    init {
+        require(sampleRate > 0) { "sampleRate must be positive" }
+        require(fftSize >= 64 && fftSize and (fftSize - 1) == 0) { "fftSize must be a power of two >= 64" }
+    }
+
     val bandLow = bandLowHz
     val bandHigh = min(bandHighHz, sampleRate / 2.0 - 500.0)
 
@@ -88,7 +102,13 @@ class UltrasonicDetector(
     private val lowBin = (bandLow / binHz).toInt()
     private val highBin = (bandHigh / binHz).toInt()
     private val speechLow = (1_000.0 / binHz).toInt()
-    private val speechHigh = (8_000.0 / binHz).toInt()
+    private val speechHigh = min((8_000.0 / binHz).toInt(), fftSize / 2 - 1)
+
+    /**
+     * The band must lie below Nyquist with room for the peak search (±6 bins). At 16 / 22.05 / 32 kHz
+     * the 17 kHz+ band does not exist in the signal; analysing would index past the spectrum.
+     */
+    val bandSupported: Boolean = highBin - lowBin >= 16 && speechHigh > speechLow
 
     /** Per-frame peaks: frame index → list of (bin, snrDb). */
     private val framePeaks = ArrayList<List<Pair<Int, Double>>>()
@@ -99,9 +119,11 @@ class UltrasonicDetector(
 
     /** Feed samples (−1..1). Can be called repeatedly with consecutive chunks. */
     fun feed(samples: FloatArray, count: Int = samples.size) {
+        if (!bandSupported) return
         var i = 0
-        while (i < count) {
-            val n = min(count - i, fftSize - filled)
+        val total = count.coerceIn(0, samples.size)
+        while (i < total) {
+            val n = min(total - i, fftSize - filled)
             System.arraycopy(samples, i, buf, filled, n)
             filled += n; i += n
             if (filled == fftSize) {
@@ -112,7 +134,10 @@ class UltrasonicDetector(
         }
     }
 
-    fun feedPcm16(buf: ShortArray, count: Int) = feed(FloatArray(count) { buf[it] / 32768f })
+    fun feedPcm16(buf: ShortArray, count: Int) {
+        val n = count.coerceIn(0, buf.size)
+        feed(FloatArray(n) { buf[it] / 32768f })
+    }
 
     private fun analyseFrame(x: FloatArray) {
         val re = DoubleArray(fftSize) { x[it] * window[it] }
@@ -185,6 +210,7 @@ class UltrasonicDetector(
             bandFloors.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] },
             speechFloors.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] },
             alternating,
+            bandSupported,
         )
     }
 

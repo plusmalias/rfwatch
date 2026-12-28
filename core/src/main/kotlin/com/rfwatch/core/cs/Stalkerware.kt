@@ -8,21 +8,35 @@ data class StalkerwareFamily(val name: String, val type: String, val aliases: St
  * Coalition Against Stalkerware members: package names and APK signing-certificate SHA-1s.
  */
 object StalkerwareDb {
+    // Map `+`: the right-hand map wins, so the curated family lists (packages.tsv / certificates.tsv)
+    // are added last and their family names replace the generic sample / MVT labels.
+    // Package names are matched exactly (Android package names are case-sensitive).
     private val packages by lazy {
-        load("spyware_packages.tsv") { c -> c[0] to StalkerwareFamily(c[1], c[2], "") } +
-            load("packages.tsv") { c -> c[0] to StalkerwareFamily(c[1], c[2], c.getOrElse(3) { "" }) }
+        load("spyware_packages.tsv") { c -> c[0].trim().takeIf(::isPackageName)!! to StalkerwareFamily(c[1].trim(), c[2].trim(), "") } +
+            load("packages.tsv") { c -> c[0].trim().takeIf(::isPackageName)!! to StalkerwareFamily(c[1].trim(), c[2].trim(), c.getOrElse(3) { "" }.trim()) }
     }
     private val certs by lazy {
-        load("sample_certificates.tsv") { c -> c[0].uppercase() to StalkerwareFamily(c[1], c[2], "") } +
-            load("certificates.tsv") { c -> c[0].uppercase() to StalkerwareFamily(c[1], c[2], "") }
+        load("sample_certificates.tsv") { c -> hexKey(c[0], 40)!!.uppercase() to StalkerwareFamily(c[1].trim(), c[2].trim(), "") } +
+            load("certificates.tsv") { c -> hexKey(c[0], 40)!!.uppercase() to StalkerwareFamily(c[1].trim(), c[2].trim(), "") }
     }
-    private val apkHashes by lazy { load("apk_sha256.tsv") { c -> c[0].lowercase() to StalkerwareFamily(c[1], c[2], c.getOrElse(3) { "" }) } }
+    private val apkHashes by lazy {
+        load("apk_sha256.tsv") { c -> hexKey(c[0], 64)!! to StalkerwareFamily(c[1].trim(), c[2].trim(), c.getOrElse(3) { "" }.trim()) }
+    }
 
-    // Curated family lists (packages.tsv / certificates.tsv) are added last so their names win.
-    fun byPackage(pkg: String): StalkerwareFamily? = packages[pkg]
-    fun byCertSha1(sha1Hex: String): StalkerwareFamily? = certs[sha1Hex.uppercase().filter { it.isLetterOrDigit() }]
+    fun byPackage(pkg: String): StalkerwareFamily? = packages[pkg.trim()]
+    /** Signing-certificate SHA-1, as hex in any case, with or without ':' separators. */
+    fun byCertSha1(sha1Hex: String): StalkerwareFamily? = hexKey(sha1Hex, 40)?.let { certs[it.uppercase()] }
     /** Exact APK file match (stalkerware samples + mercenary-spyware samples from MVT indicators). */
-    fun byApkSha256(sha256Hex: String): StalkerwareFamily? = apkHashes[sha256Hex.lowercase()]
+    fun byApkSha256(sha256Hex: String): StalkerwareFamily? = hexKey(sha256Hex, 64)?.let { apkHashes[it] }
+
+    /** Lower-case hex digest of exactly [len] digits with separators / whitespace removed, else null. */
+    internal fun hexKey(raw: String, len: Int): String? {
+        val h = raw.filter { it != ':' && it != '-' && it != ' ' && it != '\t' }.lowercase()
+        return if (h.length == len && h.all { it in '0'..'9' || it in 'a'..'f' }) h else null
+    }
+
+    private val PACKAGE_RE = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
+    private fun isPackageName(s: String) = PACKAGE_RE.matches(s)
     val familyCount: Int get() = (packages.values + certs.values + apkHashes.values).map { it.name }.toSet().size
     val packageCount: Int get() = packages.size
     val certificateCount: Int get() = certs.size
@@ -31,7 +45,7 @@ object StalkerwareDb {
     private fun <V> load(file: String, parse: (List<String>) -> Pair<String, V>): Map<String, V> {
         val out = HashMap<String, V>()
         StalkerwareDb::class.java.getResourceAsStream("/stalkerware/$file")?.bufferedReader()?.useLines { lines ->
-            lines.filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            lines.map { it.trimEnd('\r') }.filter { it.isNotBlank() && !it.trimStart().startsWith("#") }.forEach { line ->
                 runCatching { parse(line.split('\t')) }.getOrNull()?.let { (k, v) -> out.putIfAbsent(k, v) }
             }
         }
@@ -81,6 +95,8 @@ object StalkerwareScorer {
         "27196E386B875E76ADF700E7EA84E4C6EEE33DFA" to "AOSP 'platform' test key",
     )
 
+    private fun aospKey(sha: String): String? = StalkerwareDb.hexKey(sha, 40)?.uppercase()?.let { PUBLIC_AOSP_KEYS[it] }
+
     private val STORES = setOf("com.android.vending", "com.amazon.venezia", "com.huawei.appmarket", "com.sec.android.app.samsungapps", "com.xiaomi.market", "org.fdroid.fdroid")
 
     private val PERMISSION_POINTS = listOf(
@@ -112,8 +128,8 @@ object StalkerwareScorer {
             when {
                 // Android's published sample keys: some stalkerware was signed with them, but so are
                 // parts of many phone ROMs. A shared public key proves nothing about the app.
-                sha.uppercase() in PUBLIC_AOSP_KEYS -> {
-                    reasons += "±0 signed with Android's public ${PUBLIC_AOSP_KEYS[sha.uppercase()]} ($sha) — also used by ${fam.name}, but anyone can sign with it, so this is not evidence"
+                aospKey(sha) != null -> {
+                    reasons += "±0 signed with Android's public ${aospKey(sha)} ($sha) — also used by ${fam.name}, but anyone can sign with it, so this is not evidence"
                     null
                 }
                 // Preinstalled system-image components are judged on package / APK-hash matches only.

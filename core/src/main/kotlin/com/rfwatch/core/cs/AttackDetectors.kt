@@ -37,8 +37,11 @@ class BleSpamDetector(
     /** Feed every pop-up-type advert; returns a detection when the burst threshold is crossed. */
     @Synchronized
     fun onPopupAdvert(address: String, type: String, rssi: Int, ts: Long): BleSpamDetection? {
+        // Clock stepped backwards: the old window and cooldown no longer describe "the last 10 s".
+        if (hits.isNotEmpty() && ts < hits.last().ts) hits.clear()
+        if (ts < lastAlertMs) lastAlertMs = Long.MIN_VALUE / 2
         hits.addLast(Hit(address, type, rssi, ts))
-        while (hits.isNotEmpty() && ts - hits.first().ts > windowMs) hits.removeFirst()
+        while (hits.isNotEmpty() && (ts - hits.first().ts > windowMs || hits.size > MAX_HITS)) hits.removeFirst()
         val distinct = hits.map { it.address }.toSet()
         if (distinct.size < minDistinctAddresses || ts - lastAlertMs < cooldownMs) return null
         lastAlertMs = ts
@@ -53,6 +56,9 @@ class BleSpamDetector(
     }
 
     companion object {
+        /** Spam tools can send hundreds of adverts a second; the window never needs more than this. */
+        internal const val MAX_HITS = 2_000
+
         /** Classify an advert as a pairing pop-up type, or null. Inputs are already-parsed AD fields. */
         fun popupType(adv: BleAdvertisement): String? {
             adv.manufacturerData[0x004C]?.let { d ->
@@ -85,14 +91,40 @@ data class EvilTwinDetection(val ssid: String, val suspect: ApRecord, val known:
  * a randomised address when the known ones are a single real vendor. Mesh systems add BSSIDs from
  * the same vendor with the same security, which is not flagged. Hidden SSIDs are ignored.
  */
-class EvilTwinDetector(private val minKnownAgeMs: Long = 10 * 60_000L) {
-    private val bySsid = HashMap<String, MutableMap<String, ApRecord>>()
+class EvilTwinDetector(
+    private val minKnownAgeMs: Long = 10 * 60_000L,
+    private val maxSsids: Int = 5_000,
+    private val maxBssidsPerSsid: Int = 256,
+) {
+    // Access-ordered LRU: a drive past thousands of networks must not grow this for the life of the
+    // service. Networks you keep coming back to (home, work, your café) stay recently used.
+    private val bySsid = object : LinkedHashMap<String, MutableMap<String, ApRecord>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableMap<String, ApRecord>>): Boolean {
+            if (size <= maxSsids) return false
+            alerted.removeAll { it.startsWith(eldest.key + "\u0000") }
+            return true
+        }
+    }
     private val alerted = HashSet<String>()
+
+    internal val ssidCount: Int @Synchronized get() = bySsid.size
+
+    private fun addCapped(aps: MutableMap<String, ApRecord>, key: String, rec: ApRecord) {
+        aps[key] = rec
+        // Big venues / city-wide hotspot SSIDs ("xfinitywifi") have endless BSSIDs; keep the oldest
+        // (established) ones, which are what new arrivals are compared against.
+        if (aps.size > maxBssidsPerSsid) {
+            val newest = aps.keys.toList().asReversed().firstOrNull { it != key }
+            if (newest != null) aps.remove(newest)
+        }
+    }
 
     /** Seed from stored history (BSSID, SSID, security) without alerting. */
     @Synchronized
     fun learn(ssid: String, bssid: String, security: String, ts: Long) {
-        bySsid.getOrPut(ssid) { LinkedHashMap() }.putIfAbsent(bssid.lowercase(), record(bssid, security, ts))
+        val aps = bySsid.getOrPut(ssid) { LinkedHashMap() }
+        val key = bssid.lowercase()
+        if (key !in aps) addCapped(aps, key, record(bssid, security, ts))
     }
 
     @Synchronized
@@ -103,8 +135,9 @@ class EvilTwinDetector(private val minKnownAgeMs: Long = 10 * 60_000L) {
         if (key in aps) return null
         val established = aps.values.filter { ts - it.firstSeenMs >= minKnownAgeMs }
         val rec = record(bssid, security, ts)
-        aps[key] = rec
-        if (established.isEmpty() || (ssid + key) in alerted) return null
+        addCapped(aps, key, rec)
+        val alertKey = ssid + "\u0000" + key
+        if (established.isEmpty() || alertKey in alerted) return null
         val reasons = ArrayList<String>()
         val knownSecure = established.all { rank(it.security) >= 2 }
         if (knownSecure && rank(rec.security) < established.minOf { rank(it.security) }) {
@@ -122,7 +155,7 @@ class EvilTwinDetector(private val minKnownAgeMs: Long = 10 * 60_000L) {
         // A different vendor alone is common (extenders); require a security drop or a randomised address too.
         val strong = reasons.any { it.startsWith("security") } || (rec.randomised && allKnownReal && !derived)
         if (!strong) return null
-        alerted += ssid + key
+        alerted += alertKey
         return EvilTwinDetection(ssid, rec, established, reasons)
     }
 

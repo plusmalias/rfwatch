@@ -3,7 +3,7 @@
   "name": "Cameras & IoT (room sweep)",
   "category": "CAMERA_IOT",
   "source": "Identifiers checked 2026-10-31 against the bundled IEEE OUI registry and Bluetooth SIG assigned numbers; SSID/name patterns community-reported. Vendor signatures, not proof of recording.",
-  "version": 3,
+  "version": 4,
   "rules": [
     {
       "id": "hikvision",
@@ -223,7 +223,6 @@
         "axis",
         "wyze",
         "arlo",
-        "ring",
         "blink",
         "eufy",
         "tapo",

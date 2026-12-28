@@ -16,8 +16,13 @@ class TrackerAlertGate(
     /** True only after repeated observations spanning a minute and cooldown checks pass. */
     @Synchronized
     fun shouldAlert(deviceId: String, nowMs: Long, confidence: Double): Boolean {
-        candidates.entries.removeAll { nowMs - it.value.lastSeenMs > CANDIDATE_TTL_MS }
-        if (confidence < MIN_CONFIDENCE) return false
+        // A wall-clock step backwards (manual time change, NTP correction) must not leave candidates
+        // "from the future" or freeze cooldowns for as long as the step: treat such state as stale.
+        candidates.entries.removeAll { nowMs - it.value.lastSeenMs > CANDIDATE_TTL_MS || nowMs < it.value.firstSeenMs }
+        // Rotating addresses mean a new key per alert; forget cooldowns once they can no longer apply.
+        lastAlertByDevice.entries.removeAll { nowMs - it.value >= perDeviceCooldownMs || nowMs < it.value }
+        if (lastGlobalAlertMs != 0L && nowMs < lastGlobalAlertMs) lastGlobalAlertMs = 0L
+        if (!(confidence >= MIN_CONFIDENCE)) return false
 
         val candidate = candidates[deviceId]
         val current = if (candidate == null || nowMs - candidate.lastSeenMs > CANDIDATE_TTL_MS) {
@@ -42,6 +47,10 @@ class TrackerAlertGate(
     fun suppress(deviceId: String) {
         candidates.remove(deviceId)
     }
+
+    /** Number of devices currently held (candidates + per-device cooldowns); for leak tests. */
+    @Synchronized
+    internal fun trackedCount(): Int = candidates.size + lastAlertByDevice.size
 
     /** Forgets all candidates and cooldowns (used when the user wipes their data). */
     @Synchronized
