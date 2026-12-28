@@ -217,7 +217,8 @@ class RfWatchRepository(
 
     private val writeMutex = Mutex()
     private val wipeGate = WipeGate()
-    private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.collectGated(block: suspend (T) -> Unit) = collect { wipeGate.run { block(it) } }
+    private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.collectGated(block: suspend (T) -> Unit) =
+        collect { skipStorageErrors { wipeGate.run { block(it) } } }
 
     private val lawTracker = com.rfwatch.core.alerts.LawEncounterTracker()
     private val _lawEncounter = MutableStateFlow<com.rfwatch.core.alerts.LawEncounter?>(null)
@@ -1056,7 +1057,8 @@ class RfWatchRepository(
     }
 
     private suspend fun runMonitoring(scope: CoroutineScope) {
-        ensureDeviceCache()
+        // Without the saved "mine" and "trusted" marks scanning would raise false alarms, so it waits for them.
+        retryStorage(STORAGE_RETRY_MS) { ensureDeviceCache() }
         // Seed the evil-twin detector only with Wi-Fi networks that have known security. Most recently
         // heard last: over its size limit the detector forgets the names it was given first.
         deviceCache.values.filter {
@@ -1070,7 +1072,7 @@ class RfWatchRepository(
         // Taken before this run adds rows stamped with a clock that may be wrong.
         newestAtStartMs = deviceCache.values.maxOfOrNull { it.lastSeenMs } ?: 0L
         runCatching { loadHome() }
-        sessionMutex.withLock { loadActiveSession() }
+        retryStorage(STORAGE_RETRY_MS) { sessionMutex.withLock { loadActiveSession() } }
         scope.launch {
             try {
                 while (isActive) {
@@ -1106,7 +1108,7 @@ class RfWatchRepository(
         scope.launch {
             while (isActive) {
                 delay(LAW_TICK_MS)
-                wipeGate.run { handleLawAction(lawTracker.tick(System.currentTimeMillis())) }
+                skipStorageErrors { wipeGate.run { handleLawAction(lawTracker.tick(System.currentTimeMillis())) } }
                 publishStatus()
             }
         }
@@ -1333,7 +1335,7 @@ class RfWatchRepository(
                         }
                     }
                     updateRfEnv(now)
-                    wipeGate.run { maybeCellAlert(assessment, now) }
+                    skipStorageErrors { wipeGate.run { maybeCellAlert(assessment, now) } }
                 }
                 delay(CELL_SCAN_INTERVAL_MS)
             }
@@ -2201,6 +2203,7 @@ class RfWatchRepository(
         private const val TRACKER_MIN_ALERT_CONFIDENCE = 0.8
         private const val OWN_SESSION_ROLL_MS = 60 * 60_000L
         const val MIN_SWEEP_SAMPLES = 6
+        private const val STORAGE_RETRY_MS = 10_000L
         private const val FLUSH_INTERVAL_MS = 3_000L
         private const val RETENTION_FIRST_RUN_MS = 30_000L
         private const val RETENTION_INTERVAL_MS = 6 * 60 * 60_000L
