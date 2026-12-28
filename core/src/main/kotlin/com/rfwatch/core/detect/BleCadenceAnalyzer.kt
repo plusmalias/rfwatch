@@ -39,9 +39,11 @@ class BleCadenceAnalyzer(
     private val pairingHits = ArrayDeque<PairingHit>()
     private val recentByAddr = LinkedHashMap<String, ArrayDeque<Long>>(64, 0.75f, true)
     private var lastFloodAlertMs = Long.MIN_VALUE / 2
+    private var newestMs = Long.MIN_VALUE / 2
     private val lastAxonAlertMs = HashMap<String, Long>()
 
     companion object {
+        private const val CLOCK_TOLERANCE_MS = 60_000L
         private const val APPLE_PROX_PAIRING_PROTO = "Apple Proximity Pairing"
         private val AXON_AB_RE = Regex("^ab[234][ _-]")
         private val AXON_SIGNAL_RE = Regex("^signal[ _-]?(sidearm|vehicle|performance)")
@@ -67,6 +69,9 @@ class BleCadenceAnalyzer(
         name: String? = adv.localName,
         publicAddr: Boolean = false,
     ): List<Finding> = synchronized(lock) {
+        // Clock set back: the old times would hold every cooldown until it caught up.
+        if (nowMs < newestMs - CLOCK_TOLERANCE_MS) clear()
+        newestMs = maxOf(newestMs, nowMs)
         val out = ArrayList<Finding>(1)
 
         // 1. Track per-address packet timestamps (last 10 s, max 80 samples per address).
@@ -152,6 +157,7 @@ class BleCadenceAnalyzer(
         pairingHits.clear()
         recentByAddr.clear()
         lastFloodAlertMs = Long.MIN_VALUE / 2
+        newestMs = Long.MIN_VALUE / 2
         lastAxonAlertMs.clear()
     }
 

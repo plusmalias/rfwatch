@@ -62,12 +62,12 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
 
         val channel = channelId(type)
         val priority = when {
-            type == AlertType.TRACKER_FOLLOWING -> NotificationCompat.PRIORITY_LOW
+            isQuietAlert(type) -> NotificationCompat.PRIORITY_LOW
             type in STATUS_TYPES -> NotificationCompat.PRIORITY_DEFAULT
             else -> NotificationCompat.PRIORITY_HIGH
         }
         val category = when {
-            type == AlertType.TRACKER_FOLLOWING || type in STATUS_TYPES -> NotificationCompat.CATEGORY_STATUS
+            isQuietAlert(type) || type in STATUS_TYPES -> NotificationCompat.CATEGORY_STATUS
             else -> NotificationCompat.CATEGORY_ALARM
         }
         val n = NotificationCompat.Builder(context, channel)
@@ -96,10 +96,11 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             }
             .build()
         nm.notify(type.ordinal + 1000, n)
-        if (type != AlertType.TRACKER_FOLLOWING) flash(type, if (discreet) "" else title)
+        val quiet = isQuietAlert(type)
+        if (!quiet) flash(type, if (discreet) "" else title)
 
-        if (type != AlertType.TRACKER_FOLLOWING) vibrate(type)
-        if (speak && ttsReady && !discreet) {
+        if (!quiet) vibrate(type)
+        if (speak && !quiet && ttsReady && !discreet) {
             tts.speak(phrase, TextToSpeech.QUEUE_ADD, null, "rfwatch-${type.name}")
         }
         return phrase
@@ -274,7 +275,11 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
-    private fun channelId(type: AlertType) = if (type == AlertType.TRACKER_FOLLOWING) TRACKER_CHANNEL else "ch_" + type.name.lowercase()
+    private fun channelId(type: AlertType) = when (type) {
+        AlertType.TRACKER_FOLLOWING -> TRACKER_CHANNEL
+        AlertType.POSSIBLE_FOLLOWER -> FOLLOWER_CHANNEL
+        else -> "ch_" + type.name.lowercase()
+    }
 
     /** After a discreet setting changes: rename the channels and hide what alerts already on screen say. */
     fun onDiscreetChanged() {
@@ -294,6 +299,9 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     private fun createChannels() {
+        // Android keeps a channel's loudness, so the once loud follower channel is replaced; one the user turned off stays off.
+        val followerOff = nm.getNotificationChannel(OLD_FOLLOWER_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        nm.deleteNotificationChannel(OLD_FOLLOWER_CHANNEL)
         val channels = listOf(
             AlertType.PRIORITY_NEARBY to "Priority device nearby",
             AlertType.PRIORITY_APPROACHING to "Priority device approaching",
@@ -304,7 +312,6 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             AlertType.LAW_ENFORCEMENT_SIGNATURE to "Possible law-enforcement radio signature",
             AlertType.CAMERA_IOT_SIGNATURE to "Possible camera / IoT radio signature",
             AlertType.DRONE_NEARBY to "Drone nearby (Remote ID / DroneID)",
-            AlertType.POSSIBLE_FOLLOWER to "Device travelling with you",
             AlertType.LAW_VEHICLE_FOLLOWING to "Possible police equipment travelling with you",
             AlertType.EMERGENCY_VEHICLE to "Possible ambulance / fire equipment nearby",
             AlertType.ATTACK_TOOL to "Hacking tool nearby",
@@ -322,6 +329,11 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             enableVibration(true)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         } + NotificationChannel(TRACKER_CHANNEL, "Persistent item-tracker-like signal", NotificationManager.IMPORTANCE_LOW).apply {
+            enableVibration(false)
+        } + NotificationChannel(
+            FOLLOWER_CHANNEL, "Device travelling with you",
+            if (followerOff) NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_LOW,
+        ).apply {
             enableVibration(false)
         } + NotificationChannel(MONITOR_CHANNEL, "Monitoring active", NotificationManager.IMPORTANCE_LOW)
         // Android shows the channel name on a long-press, so discreet mode needs neutral ones too.
@@ -343,6 +355,8 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         const val MONITOR_CHANNEL = "ch_monitor"
         const val LAW_CHANNEL = "ch_law_live"
         const val TRACKER_CHANNEL = "ch_tracker_candidate_v3"
+        private const val FOLLOWER_CHANNEL = "ch_possible_follower_v2"
+        private const val OLD_FOLLOWER_CHANNEL = "ch_possible_follower"
         const val PREF_LAW_ALERTS = "law_alerts"
         const val PREF_LAW_SPEAK = "law_speak"
         const val PREF_FLASH_SCREEN = "flash_screen"

@@ -57,6 +57,9 @@ object FollowerScorer {
     const val CO_MOVEMENT_TIME_WINDOW_MS = 5 * 60 * 1000L
     const val SCORE_THRESHOLD = 0.6
 
+    private const val USER_TRACK_BUCKET_MS = 60_000L
+    private const val USER_TRACK_MIN_STEP_M = 100.0
+
     private data class TimedCluster(val lat: Double, val lon: Double, val timestamps: MutableList<Long>)
 
     fun score(
@@ -116,6 +119,28 @@ object FollowerScorer {
             exclusion = exclusion,
             timeline = sorted,
         )
+    }
+
+    /** Collapse duplicate per-device GPS fixes and ignore sub-100 m jitter before path scoring. */
+    fun reduceUserTrack(points: List<UserPoint>): List<UserPoint> {
+        val minuteAverages = points.groupBy { it.timestampMs / USER_TRACK_BUCKET_MS }
+            .toSortedMap()
+            .values
+            .map { bucket ->
+                UserPoint(
+                    lat = bucket.map { it.lat }.average(),
+                    lon = bucket.map { it.lon }.average(),
+                    timestampMs = bucket.map { it.timestampMs }.average().toLong(),
+                )
+            }
+        val reduced = ArrayList<UserPoint>()
+        for (point in minuteAverages) {
+            val previous = reduced.lastOrNull()
+            if (previous == null || haversineM(previous.lat, previous.lon, point.lat, point.lon) >= USER_TRACK_MIN_STEP_M) {
+                reduced += point
+            }
+        }
+        return reduced
     }
 
     /** Greedily reduce timed points to clusters ≥ [MIN_SEPARATION_M] apart, retaining member timestamps. */

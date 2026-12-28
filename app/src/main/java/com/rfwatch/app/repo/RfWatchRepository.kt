@@ -560,7 +560,10 @@ class RfWatchRepository(
     }
 
     /** Analyze co-movement on demand; no notification is raised from a tracker signature alone. */
-    suspend fun analyzeFollower(deviceId: String): FollowerScore = withContext(ingestDispatcher) {
+    suspend fun analyzeFollower(deviceId: String): FollowerScore = analyzeFollower(deviceId, null)
+
+    /** [knownTrack]: the user's own track when the caller already has it; else it is read for the device's history. */
+    private suspend fun analyzeFollower(deviceId: String, knownTrack: List<UserPoint>?): FollowerScore = withContext(ingestDispatcher) {
         ensureDeviceCache()
         flushOrRetryLater() // with storage full, judge by what is stored rather than not at all
         val device = deviceCache[deviceId] ?: database.deviceDao().byId(deviceId)
@@ -572,24 +575,20 @@ class RfWatchRepository(
         }
         val timeStart = sightings.firstOrNull()?.timestampMs ?: 0L
         val timeEnd = sightings.lastOrNull()?.timestampMs ?: 0L
-        val rawTrack = if (sightings.isEmpty()) emptyList() else database.observationDao()
-            .recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
-            .asReversed()
-            .filter { it.timestampMs in timeStart..timeEnd && (it.gpsAccuracyM ?: 100.0) <= MAX_FIX_ACCURACY_M }
-            .mapNotNull { row ->
-                val lat = row.lat ?: return@mapNotNull null
-                val lon = row.lon ?: return@mapNotNull null
-                UserPoint(lat, lon, row.timestampMs)
-            }
-        val userTrack = reduceUserTrack(rawTrack)
+        val rawTrack = if (sightings.isEmpty()) emptyList()
+            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: userTrack(maxOf(timeStart, timeEnd - FOLLOWER_TRACK_MAX_MS), timeEnd)
+        val reducedTrack = FollowerScorer.reduceUserTrack(rawTrack)
         val exclusion = when {
             device?.isAllowlisted == true -> FollowerExclusion.ALLOWLISTED
             device?.isOwnDevice == true -> FollowerExclusion.OWN_DEVICE
             device?.mobility == "STATIONARY" -> FollowerExclusion.STATIONARY_INFRASTRUCTURE
             else -> FollowerExclusion.NONE
         }
-        FollowerScorer.score(deviceId, sightings, userTrack, exclusion)
+        FollowerScorer.score(deviceId, sightings, reducedTrack, exclusion)
     }
+
+    private suspend fun userTrack(from: Long, to: Long): List<UserPoint> =
+        database.observationDao().userTrack(from, to, MAX_FIX_ACCURACY_M).map { UserPoint(it.lat, it.lon, it.timestampMs) }
 
     // ---- Home watch: learn the devices normally around home, flag concerning newcomers ----
     private var homeFence: com.rfwatch.app.data.GeofenceEntity? = null
@@ -750,20 +749,17 @@ class RfWatchRepository(
      */
     private suspend fun checkFollowers(nowMs: Long) {
         val since = nowMs - FOLLOWER_WINDOW_MS
-        val track = database.observationDao().recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
-            .filter { it.timestampMs >= since && it.lat != null && it.lon != null && (it.gpsAccuracyM ?: 100.0) <= MAX_FIX_ACCURACY_M }
-            .asReversed()
-            .map { UserPoint(it.lat!!, it.lon!!, it.timestampMs) }
-        val reduced = reduceUserTrack(track)
+        val track = userTrack(since, nowMs)
+        val reduced = FollowerScorer.reduceUserTrack(track)
         val travelled = reduced.zipWithNext().sumOf { (a, b) -> haversineM(a.lat, a.lon, b.lat, b.lon) }
         if (travelled < FollowerScorer.MIN_USER_TRAVEL_M) { _followers.value = emptyMap(); return }
         val candidates = database.observationDao().followerCandidates(since, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
         val found = HashMap<String, FollowerScore>()
         for (row in candidates) {
-            val score = analyzeFollower(row.deviceId)
+            val score = analyzeFollower(row.deviceId, track)
             if (!score.isFollower) continue
             found[row.deviceId] = score
-            if (!cooledDown(nowMs, lastFollowerAlertMs[row.deviceId], FOLLOWER_ALERT_COOLDOWN_MS)) continue
+            if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
             lastFollowerAlertMs[row.deviceId] = nowMs
             val device = deviceCache[row.deviceId]
             val law = device?.kind == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT.name
@@ -771,7 +767,10 @@ class RfWatchRepository(
             val what = listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
                 "${score.spanMs / 60_000} min while you travelled ${"%.1f".format(score.userTravelM / 1000)} km. If it's yours, mark it Mine."
-            alertManager.raise(type, titleFor(type), detail, null, score.score, deviceId = row.deviceId)
+            // Still listed and logged with police alerts switched off.
+            if (!law || alertManager.lawAlertsEnabled()) {
+                alertManager.raise(type, titleFor(type), detail, null, score.score, speak = alertManager.lawSpeakEnabled(), deviceId = row.deviceId)
+            }
             saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score)) }
             val last = score.timeline.lastOrNull()
             saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon)) }
@@ -1193,7 +1192,7 @@ class RfWatchRepository(
                     for (cf in cadenceFindings) {
                         when (cf.kind) {
                             "ble_spam" -> onCadenceBleSpam(cf.key, cf.title, cf.detail, adv.timestampMs)
-                            "police_ble" -> {
+                            "police_ble" -> if (deviceCache[adv.address]?.let { it.isOwnDevice || it.isAllowlisted } != true) {
                                 onLawHit(adv.address, cf.title, Threat.PRIORITY, adv.rssi, adv.timestampMs, "axon")
                                 observeKitFinding(cf, adv.timestampMs)
                             }
@@ -1394,11 +1393,13 @@ class RfWatchRepository(
                 )
             )
         }
+        val fix = fixHolder.current
         saveRecord {
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(
                     kind = "IMSI_CATCHER", timestampMs = nowMs,
                     detail = "${a.servingSummary} — ${a.findings.joinToString { it.type.name }}",
+                    lat = fix?.lat, lon = fix?.lon,
                 )
             )
         }
@@ -1599,8 +1600,7 @@ class RfWatchRepository(
         }
 
         // Possible ambulance / fire equipment: gentle alert, once per device per cooldown.
-        hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.EMERGENCY_SERVICES }
-            .maxByOrNull { it.threat.ordinal }
+        com.rfwatch.app.alerts.emergencyHit(hits, huntAlertKind, huntBle?.label ?: huntWifi?.label ?: liveLabel)
             ?.let { hit -> onEmergencyHit(id, hit, rssi, ts, updated) }
 
         // Possible law-enforcement equipment: grouped into encounters with a live notification.
@@ -1624,12 +1624,12 @@ class RfWatchRepository(
             }
         } ?: false
         maybeAlert(
-            id, classification, match,
-            trackerAlertConfirmed = trackerAlertConfirmed,
+            id,
+            type = com.rfwatch.app.alerts.deviceAlertType(
+                hits, classification, rssi, trackerAlertConfirmed,
+                ownAlertPath = lawHitHandled || droneHitHandled || hits.any { it.category in OWN_ALERT_CATEGORIES },
+            ) ?: return,
             trackerKey = trackerVirtualId ?: id,
-            cameraHit = hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.CAMERA_IOT }.maxByOrNull { it.threat.ordinal },
-            lawHit = hits.any { it.category == com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT },
-            rssi = rssi,
             ownOrTrusted = updated.isOwnDevice || updated.isAllowlisted,
         )
     }
@@ -1638,26 +1638,13 @@ class RfWatchRepository(
 
     private suspend fun maybeAlert(
         id: String,
-        classification: String,
-        match: TrackerMatch?,
-        trackerAlertConfirmed: Boolean,
+        type: AlertType,
         trackerKey: String,
-        cameraHit: com.rfwatch.core.rules.RuleHit?,
-        lawHit: Boolean,
-        rssi: Int,
         ownOrTrusted: Boolean,
     ) {
         val now = System.currentTimeMillis()
         if (ownOrTrusted) return
         val relBearing = relativeBearingFor(id)
-        // Law-enforcement hits alert only through the grouped encounter (LawEncounterTracker).
-        // Cameras alert when close or when it is a spy-cam setup hotspot — neighbours' CCTV is common.
-        val type = when {
-            cameraHit != null && (cameraHit.threat == Threat.PRIORITY || rssi >= CAMERA_ALERT_MIN_RSSI) -> AlertType.CAMERA_IOT_SIGNATURE
-            match != null && trackerAlertConfirmed -> AlertType.TRACKER_FOLLOWING
-            classification == "PRIORITY" && !lawHit && cameraHit == null -> AlertType.PRIORITY_NEARBY
-            else -> return
-        }
         val cooldownKey = if (type == AlertType.TRACKER_FOLLOWING) trackerKey else id
         val cooldown = if (type == AlertType.CAMERA_IOT_SIGNATURE) CAMERA_ALERT_COOLDOWN_MS else ALERT_DEBOUNCE_MS
         if (!cooledDown(now, lastAlertMs[cooldownKey], cooldown)) return
@@ -2140,28 +2127,6 @@ class RfWatchRepository(
         }
     }
 
-    /** Collapse duplicate per-device GPS fixes and ignore sub-100 m jitter before path scoring. */
-    private fun reduceUserTrack(points: List<UserPoint>): List<UserPoint> {
-        val minuteAverages = points.groupBy { it.timestampMs / USER_TRACK_BUCKET_MS }
-            .toSortedMap()
-            .values
-            .map { bucket ->
-                UserPoint(
-                    lat = bucket.map { it.lat }.average(),
-                    lon = bucket.map { it.lon }.average(),
-                    timestampMs = bucket.map { it.timestampMs }.average().toLong(),
-                )
-            }
-        val reduced = ArrayList<UserPoint>()
-        for (point in minuteAverages) {
-            val previous = reduced.lastOrNull()
-            if (previous == null || haversineM(previous.lat, previous.lon, point.lat, point.lon) >= USER_TRACK_MIN_STEP_M) {
-                reduced += point
-            }
-        }
-        return reduced
-    }
-
     // ---- Sweep (step 2) ----
 
     /**
@@ -2264,7 +2229,10 @@ class RfWatchRepository(
         private const val ALERT_DEBOUNCE_MS = 60_000L
         private const val BLE_SPAM_COOLDOWN_MS = 5 * 60_000L
         private const val EVIL_TWIN_COOLDOWN_MS = 5 * 60_000L
-        private const val CAMERA_ALERT_MIN_RSSI = -75
+        private val OWN_ALERT_CATEGORIES = setOf(
+            com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT, com.rfwatch.core.rules.RuleCategory.DRONE,
+            com.rfwatch.core.rules.RuleCategory.ATTACK_TOOLS,
+        )
         private const val EMERGENCY_ALERT_COOLDOWN_MS = 30 * 60_000L
         private const val TOOL_ALERT_COOLDOWN_MS = 60 * 60_000L
         private const val EMERGENCY_CONTEXT_MS = 3 * 60_000L
@@ -2305,6 +2273,8 @@ class RfWatchRepository(
             com.rfwatch.core.id.DeviceKind.DRONE, com.rfwatch.core.id.DeviceKind.HOTSPOT,
         )
         private const val FOLLOWER_CHECK_INTERVAL_MS = 2 * 60_000L
+        /** A rarely heard device has weeks of history; reading the whole track for it would hold up scanning. */
+        private const val FOLLOWER_TRACK_MAX_MS = 24 * 60 * 60_000L
         private const val FOLLOWER_WINDOW_MS = 3 * 60 * 60_000L
         private const val FOLLOWER_MIN_HITS = 3
         private const val FOLLOWER_CANDIDATE_LIMIT = 40
@@ -2324,8 +2294,5 @@ class RfWatchRepository(
         private const val MAP_ESTIMATE_DEVICE_LIMIT = 24
         private const val MAP_ESTIMATE_SAMPLE_LIMIT = 240
         private const val FOLLOWER_DEVICE_HISTORY_LIMIT = 500
-        private const val FOLLOWER_USER_TRACK_LIMIT = 10_000
-        private const val USER_TRACK_BUCKET_MS = 60_000L
-        private const val USER_TRACK_MIN_STEP_M = 100.0
     }
 }

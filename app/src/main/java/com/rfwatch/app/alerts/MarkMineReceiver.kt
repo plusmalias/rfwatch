@@ -19,6 +19,9 @@ class MarkMineReceiver : BroadcastReceiver() {
             try {
                 (context.applicationContext as RfWatchApp).container.repository.setDeviceFlags(id, own = true)
                 if (notificationId >= 0) (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(notificationId)
+            } catch (e: Exception) {
+                // Not saved: the alert stays, so the user can try again.
+                android.util.Log.w("RFWatchAlerts", "Could not mark the device as the user's own", e)
             } finally {
                 pending.finish()
             }
