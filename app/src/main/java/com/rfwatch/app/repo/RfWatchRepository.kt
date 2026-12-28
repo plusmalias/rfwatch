@@ -24,6 +24,7 @@ import com.rfwatch.core.cs.cell.CellHistoryEntry
 import com.rfwatch.core.cs.cell.CellThreatLevel
 import com.rfwatch.core.cs.cell.StingrayDetector
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import com.rfwatch.app.sensors.HeadingProvider
 import com.rfwatch.app.sensors.LocationProvider
@@ -2013,16 +2014,26 @@ class RfWatchRepository(
         if (!purgeClockTrusted(nowMs)) return@withContext 0
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
-        var removed = database.alertDao().purgeOlderThan(cutoff) + database.eventDao().purgeOlderThan(cutoff)
-        do {
-            val n = database.observationDao().purgeOlderThan(cutoff, PURGE_CHUNK)
-            removed += n
-        } while (n == PURGE_CHUNK)
-        if (removed > 0) {
-            database.eventDao().insert(
-                com.rfwatch.app.data.EventEntity(kind = "RETENTION_PURGE", timestampMs = nowMs,
-                    detail = "Removed $removed records older than $days days (devices and your marks kept)"),
-            )
+        var removed = 0
+        // Stops between steps, never inside one: a step could delete its rows and still not be counted.
+        suspend fun step(delete: suspend () -> Int): Int {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            return withContext(NonCancellable) { delete() }.also { removed += it }
+        }
+        try {
+            step { database.alertDao().purgeOlderThan(cutoff) }
+            step { database.eventDao().purgeOlderThan(cutoff) }
+            while (step { database.observationDao().purgeOlderThan(cutoff, PURGE_CHUNK) } == PURGE_CHUNK) Unit
+        } finally {
+            // Also when stopped partway: what is already gone must be in the log. Failing to log must not hide why it stopped.
+            if (removed > 0) withContext(NonCancellable) {
+                runCatching {
+                    database.eventDao().insert(
+                        com.rfwatch.app.data.EventEntity(kind = "RETENTION_PURGE", timestampMs = nowMs,
+                            detail = "Removed $removed records older than $days days (devices and your marks kept)"),
+                    )
+                }.onFailure { android.util.Log.w("RFWatchDb", "Could not log the removal of old records", it) }
+            }
         }
         removed
     }

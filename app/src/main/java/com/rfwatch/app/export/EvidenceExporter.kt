@@ -39,7 +39,11 @@ object EvidenceExporter {
     private fun text(ms: Long): String = time.format(local(ms))
 
     private const val PAGE = 5_000
+    /** Smaller: a device row carries its raw radio details. */
+    private const val DEVICE_PAGE = 500
     private const val KML_SIGHTINGS = 2_500
+    private const val HTML_DEVICES = 300
+    /** Alerts and events each; the CSV and JSON files hold them all. */
     private const val HTML_EVENTS = 1_000
     private const val HTML_SIGHTINGS = 500
 
@@ -58,25 +62,17 @@ object EvidenceExporter {
         withContext(Dispatchers.IO) { lock.withLock { build(context, database, deviceId) } }
 
     private suspend fun build(context: Context, database: RfWatchDatabase, deviceId: String?): Intent {
-        val device = deviceId?.let { database.deviceDao().byId(it) }
-        val devices = (if (deviceId != null) listOfNotNull(device) else database.deviceDao().all())
-            .sortedByDescending { it.lastSeenMs }
-        val alerts = if (deviceId != null) database.alertDao().forDevice(deviceId) else database.alertDao().list(Int.MAX_VALUE)
-        val events = database.eventDao().filtered(null).filter { deviceId == null || it.deviceId == deviceId }
-        val mapSightings = database.observationDao().run {
-            if (deviceId != null) recentGeoForDevice(deviceId, KML_SIGHTINGS + 1) else recentGeoTrack(KML_SIGHTINGS + 1)
-        }
-
         val dir = exportDir(context).apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() } // keep only the latest export on disk
         val base = "rfwatch-evidence-" + (deviceId?.replace(":", "")?.take(12)?.let { "$it-" } ?: "full-") + stamp.format(local(System.currentTimeMillis()))
         val files = try {
-            writeFiles(dir, base, database, device, deviceId, devices, alerts, events, mapSightings)
+            writeFiles(dir, base, rows(database, deviceId))
         } catch (e: Throwable) {
             dir.deleteRecursively() // half a report is no use, and may be what filled the storage
             throw e
         }
 
+        val device = deviceId?.let { database.deviceDao().byId(it) }
         val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.exports", it) })
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
@@ -87,49 +83,126 @@ object EvidenceExporter {
         return Intent.createChooser(send, "Share evidence report").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    private suspend fun writeFiles(
-        dir: File, base: String, database: RfWatchDatabase, device: DeviceEntity?, deviceId: String?,
-        devices: List<DeviceEntity>, alerts: List<AlertEntity>, events: List<EventEntity>, mapSightings: List<ObservationEntity>,
-    ): List<File> {
-        val htmlFile = File(dir, "$base.html")
-        val files = mutableListOf(htmlFile)
-        if (devices.isNotEmpty()) files += File(dir, "$base-devices.csv").apply { bufferedWriter().use { writeDevicesCsv(it, devices) } }
-        val sightingsFile = File(dir, "$base-sightings.csv")
-        val jsonFile = File(dir, "$base-backup.json")
-        val summary = SightingSummary()
-        sightingsFile.bufferedWriter().use { csvOut ->
-            jsonFile.bufferedWriter().use { jsonOut ->
-                csvOut.write(SIGHTINGS_HEADER)
-                writeJsonHead(jsonOut, devices, System.currentTimeMillis())
-                // In pages: a month of one device heard all day is over a million rows.
-                var last = 0L
-                while (true) {
-                    val page = database.observationDao().run { if (deviceId != null) pageForDevice(deviceId, last, PAGE) else pageAfter(last, PAGE) }
-                    page.forEach { o ->
-                        csvOut.write(csvRow(o))
-                        if (summary.count > 0) jsonOut.write(",\n")
-                        jsonOut.write(jsonSighting(o))
-                        summary.add(o)
-                    }
-                    if (page.size < PAGE) break
-                    last = page.last().rowId
-                }
-                if (summary.count > 0) jsonOut.write("\n")
-                jsonOut.write(jsonTail(alerts, events))
-            }
-        }
-        htmlFile.writeText(html(device, devices, summary, alerts, events))
-        if (summary.count > 0) files += sightingsFile else sightingsFile.delete()
-        if (alerts.isNotEmpty() || events.isNotEmpty()) files += File(dir, "$base-alerts.csv").apply { writeText(alertCsv(alerts, events)) }
-        files += jsonFile
-        val hasGeo = devices.any { it.observedLat != null && it.observedLon != null } ||
-            mapSightings.isNotEmpty() || events.any { it.lat != null && it.lon != null }
-        if (hasGeo) files += File(dir, "$base-map.kml").apply { bufferedWriter().use { writeKml(it, devices, mapSightings, events) } }
-        return files
+    /** What a report is made of, read in pages: after months, no table is sure to fit in memory. */
+    internal interface Rows {
+        /** The device a one-device report is about; null for a full backup. */
+        suspend fun device(): DeviceEntity?
+        suspend fun devices(afterId: String, limit: Int): List<DeviceEntity>
+        suspend fun lastHeard(limit: Int): List<DeviceEntity>
+        suspend fun sightings(afterRowId: Long, limit: Int): List<ObservationEntity>
+        suspend fun latestLocated(limit: Int): List<ObservationEntity>
+        /** Newest first, as are [events]. */
+        suspend fun alerts(beforeRowId: Long, limit: Int): List<AlertEntity>
+        suspend fun events(beforeRowId: Long, limit: Int): List<EventEntity>
     }
 
-    /** What the HTML page says about the sightings, gathered while they are written out. */
-    internal class SightingSummary {
+    private fun rows(db: RfWatchDatabase, id: String?) = object : Rows {
+        override suspend fun device() = id?.let { db.deviceDao().byId(it) }
+        override suspend fun devices(afterId: String, limit: Int) =
+            if (id == null) db.deviceDao().pageAfter(afterId, limit) else if (afterId.isEmpty()) listOfNotNull(device()) else emptyList()
+        override suspend fun lastHeard(limit: Int) = if (id == null) db.deviceDao().lastHeard(limit) else listOfNotNull(device())
+        override suspend fun sightings(afterRowId: Long, limit: Int) =
+            if (id == null) db.observationDao().pageAfter(afterRowId, limit) else db.observationDao().pageForDevice(id, afterRowId, limit)
+        override suspend fun latestLocated(limit: Int) =
+            if (id == null) db.observationDao().recentGeoTrack(limit) else db.observationDao().recentGeoForDevice(id, limit)
+        override suspend fun alerts(beforeRowId: Long, limit: Int) = db.alertDao().pageBefore(beforeRowId, id, limit)
+        override suspend fun events(beforeRowId: Long, limit: Int) = db.eventDao().pageBefore(beforeRowId, id, limit)
+    }
+
+    /** Calls [use] for every row and returns how many there were. */
+    private inline fun <T, K> eachRow(start: K, size: Int, page: (K) -> List<T>, key: (T) -> K, use: (index: Int, row: T) -> Unit): Int {
+        var last = start
+        var count = 0
+        while (true) {
+            val rows = page(last)
+            rows.forEach { use(count++, it) }
+            if (rows.size < size) return count
+            last = key(rows.last())
+        }
+    }
+
+    /** Writes the report into [dir] and returns the files worth sharing. */
+    internal suspend fun writeFiles(dir: File, base: String, rows: Rows): List<File> {
+        val html = File(dir, "$base.html")
+        val devicesCsv = File(dir, "$base-devices.csv")
+        val sightingsCsv = File(dir, "$base-sightings.csv")
+        val alertsCsv = File(dir, "$base-alerts.csv")
+        val json = File(dir, "$base-backup.json")
+        val kml = File(dir, "$base-map.kml")
+        val summary = Summary()
+        var located = 0
+
+        json.bufferedWriter().use { jsonOut ->
+            kml.bufferedWriter().use { kmlOut ->
+                /** One JSON array element, after a comma unless it is the first. */
+                fun element(index: Int, text: String) { jsonOut.append(if (index > 0) ",\n" else "\n").append(text) }
+
+                jsonOut.write("{\n  \"schemaVersion\": 1,\n  \"exportedAtMs\": ${System.currentTimeMillis()},\n  \"devices\": [")
+                kmlHead(kmlOut)
+                devicesCsv.bufferedWriter().use { csv ->
+                    csv.write(DEVICES_HEADER)
+                    summary.devices = eachRow("", DEVICE_PAGE, { rows.devices(it, DEVICE_PAGE) }, { it.id }) { i, d ->
+                        csv.write(deviceCsvRow(d))
+                        element(i, jsonDevice(d))
+                        if (d.observedLat != null && d.observedLon != null) {
+                            if (located++ == 0) kmlOut.write("    <Folder>\n      <name>Where the phone was when it last placed each device</name>\n")
+                            kmlPlace(kmlOut, label(d), "${d.band} · ${d.classification} · ${d.lastRssi} dBm · seen ${d.seenCount}x" + (d.observedAtMs?.let { " · ${text(it)}" } ?: ""), d.observedLat, d.observedLon)
+                        }
+                    }
+                }
+                if (located > 0) kmlOut.write("    </Folder>\n")
+
+                jsonOut.write("\n  ],\n  \"sightings\": [")
+                sightingsCsv.bufferedWriter().use { csv ->
+                    csv.write(SIGHTINGS_HEADER)
+                    eachRow(0L, PAGE, { rows.sightings(it, PAGE) }, { it.rowId }) { i, o ->
+                        csv.write(csvRow(o))
+                        element(i, jsonSighting(o))
+                        summary.add(o)
+                    }
+                }
+
+                jsonOut.write("\n  ],\n  \"alerts\": [")
+                val places = ArrayList<EventEntity>()
+                alertsCsv.bufferedWriter().use { csv ->
+                    csv.write(ALERTS_HEADER)
+                    summary.alerts = eachRow(Long.MAX_VALUE, PAGE, { rows.alerts(it, PAGE) }, { it.rowId }) { i, a ->
+                        csv.write(alertCsvRow(a))
+                        element(i, jsonAlert(a))
+                        if (i < HTML_EVENTS) summary.latestAlerts += a
+                    }
+                    jsonOut.write("\n  ],\n  \"events\": [")
+                    summary.events = eachRow(Long.MAX_VALUE, PAGE, { rows.events(it, PAGE) }, { it.rowId }) { i, e ->
+                        csv.write(eventCsvRow(e))
+                        element(i, jsonEvent(e))
+                        if (i < HTML_EVENTS) summary.latestEvents += e
+                        if (e.lat != null && e.lon != null && places.size <= HTML_EVENTS) places += e
+                    }
+                }
+                jsonOut.write("\n  ]\n}\n")
+
+                val sightings = rows.latestLocated(KML_SIGHTINGS + 1)
+                kmlFolder(kmlOut, "Sightings", sightings, KML_SIGHTINGS) { o -> kmlPlace(kmlOut, "${o.deviceId} (${o.rssi} dBm)", "${o.band} at ${text(o.timestampMs)}", o.lat, o.lon) }
+                kmlFolder(kmlOut, "Events", places, HTML_EVENTS) { e -> kmlPlace(kmlOut, e.kind, e.detail, e.lat, e.lon) }
+                kmlOut.write("  </Document>\n</kml>\n")
+                located += sightings.size + places.size
+            }
+        }
+        html.bufferedWriter().use { writeHtml(it, rows.device(), rows.lastHeard(HTML_DEVICES), summary) }
+
+        return listOf(
+            html to true, devicesCsv to (summary.devices > 0), sightingsCsv to (summary.count > 0),
+            alertsCsv to (summary.alerts + summary.events > 0), json to true, kml to (located > 0),
+        ).mapNotNull { (file, hasRows) -> file.takeIf { hasRows } ?: run { file.delete(); null } }
+    }
+
+    /** What the HTML page says and lists, gathered while the other files are written. */
+    private class Summary {
+        var devices = 0
+        var alerts = 0
+        var events = 0
+        val latestAlerts = ArrayList<AlertEntity>()
+        val latestEvents = ArrayList<EventEntity>()
         var count = 0; private set
         val days = HashSet<LocalDate>()
         val squares = HashSet<String>()
@@ -153,20 +226,14 @@ object EvidenceExporter {
     private fun osm(lat: Double?, lon: Double?) = if (lat == null || lon == null) "" else
         "<a href=\"https://www.openstreetmap.org/?mlat=%.6f&amp;mlon=%.6f#map=18/%.6f/%.6f\">%.6f, %.6f</a>".format(Locale.US, lat, lon, lat, lon, lat, lon)
 
-    internal fun html(
-        device: DeviceEntity?,
-        devices: List<DeviceEntity>,
-        sightings: SightingSummary,
-        alerts: List<AlertEntity>,
-        events: List<EventEntity>,
-    ): String = buildString {
+    private fun writeHtml(out: Appendable, device: DeviceEntity?, lastHeard: List<DeviceEntity>, summary: Summary) = with(out) {
         append("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">")
         append("<title>RFWatch evidence report</title><style>body{font-family:sans-serif;max-width:900px;margin:auto;padding:12px;color:#111}")
         append("table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #bbb;padding:4px;text-align:left}")
         append("th{background:#eee}.note{color:#555;font-size:12px}h2{margin-top:28px}</style></head><body>")
         append("<h1>RFWatch evidence report</h1>")
         append("<p>Generated ${esc(text(System.currentTimeMillis()))} by RFWatch ${esc(BuildConfig.VERSION_NAME)} on this phone. ")
-        append("Times are the phone's local time, with the offset from UTC. ${esc(POSITION_NOTE)}</p>")
+        append("Times are shown in the time zone the phone was in when this report was made, with the offset from UTC. ${esc(POSITION_NOTE)}</p>")
         append("<p class=\"note\">This report records radio signals (Bluetooth / Wi-Fi) that this phone passively received, with time and the phone's location. ")
         append("Device types and brands are inferred from advertised identifiers and may be wrong; a signal being near you does not by itself show who owns it or why it was there. ")
         append("The phone does not hear every signal, and sightings, alerts and events older than the period chosen in Settings are deleted, so a gap does not show that a device was absent. ")
@@ -191,19 +258,19 @@ object EvidenceExporter {
             row("Raw radio details", device.radioDetails)
             append("</table>")
 
-            append("<h2>Sightings (${sightings.count}) over ${sightings.days.size} day(s)</h2>")
-            append("<p>The phone was in ${sightings.squares.size} map square(s) of about 100 m when it heard this device; location error alone can add squares. ")
+            append("<h2>Sightings (${summary.count}) over ${summary.days.size} day(s)</h2>")
+            append("<p>The phone was in ${summary.squares.size} map square(s) of about 100 m when it heard this device; location error alone can add squares. ")
             append("Full list in the attached CSV; first $HTML_SIGHTINGS rows below.</p>")
             append("<table><tr><th>Time</th><th>Signal (dBm)</th><th>Phone position</th><th>GPS ±m</th></tr>")
-            sightings.first.forEach { o ->
+            summary.first.forEach { o ->
                 append("<tr><td>${esc(text(o.timestampMs))}</td><td>${o.rssi}</td><td>${osm(o.lat, o.lon)}</td><td>${o.gpsAccuracyM?.toInt() ?: ""}</td></tr>")
             }
             append("</table>")
-        } else if (devices.isNotEmpty()) {
-            append("<h2>Devices (${devices.size})</h2>")
-            append("<p>Full list in the attached CSV/JSON; first 300 devices ordered by last seen below.</p>")
+        } else if (summary.devices > 0) {
+            append("<h2>Devices (${summary.devices})</h2>")
+            append("<p>Full list in the attached CSV/JSON; the $HTML_DEVICES heard most recently are below.</p>")
             append("<table><tr><th>Identifier</th><th>Name / Brand</th><th>Band</th><th>Classification</th><th>Seen</th><th>Last seen</th><th>Phone position when last located</th></tr>")
-            devices.take(300).forEach { d ->
+            lastHeard.forEach { d ->
                 append("<tr><td>${esc(d.lastMac ?: d.id)}</td><td>${esc(label(d))}</td><td>${esc(d.band)}</td>")
                 append("<td>${esc(d.classification)}</td><td>${d.seenCount}</td><td>${esc(text(d.lastSeenMs))}</td>")
                 append("<td>${osm(d.observedLat, d.observedLon)}${d.observedAtMs?.let { " at ${text(it)}" } ?: ""}</td></tr>")
@@ -211,17 +278,20 @@ object EvidenceExporter {
             append("</table>")
         }
 
-        append("<h2>Alerts (${alerts.size})</h2><table><tr><th>Time</th><th>Type</th><th>Detail</th><th>Device</th></tr>")
-        alerts.forEach { a ->
+        append("<h2>Alerts (${summary.alerts})</h2>")
+        if (summary.alerts > HTML_EVENTS) append("<p>Latest $HTML_EVENTS shown; full list in the attached CSV/JSON.</p>")
+        append("<table><tr><th>Time</th><th>Type</th><th>Detail</th><th>Device</th></tr>")
+        summary.latestAlerts.forEach { a ->
             append("<tr><td>${esc(text(a.timestampMs))}</td><td>${esc(a.type)}</td><td>${esc(a.message)}</td><td>${esc(a.deviceId)}</td></tr>")
         }
-        append("</table><h2>Events (${events.size})</h2>")
-        if (events.size > HTML_EVENTS) append("<p>Latest $HTML_EVENTS shown; full list in the attached CSV/JSON.</p>")
+        append("</table><h2>Events (${summary.events})</h2>")
+        if (summary.events > HTML_EVENTS) append("<p>Latest $HTML_EVENTS shown; full list in the attached CSV/JSON.</p>")
         append("<table><tr><th>Time</th><th>Kind</th><th>Detail</th><th>Position</th></tr>")
-        events.take(HTML_EVENTS).forEach { e ->
+        summary.latestEvents.forEach { e ->
             append("<tr><td>${esc(text(e.timestampMs))}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td><td>${osm(e.lat, e.lon)}</td></tr>")
         }
         append("</table></body></html>")
+        Unit
     }
 
     /**
@@ -234,58 +304,50 @@ object EvidenceExporter {
         return "\"" + safe.replace("\"", "\"\"") + "\""
     }
 
-    internal fun writeDevicesCsv(out: Appendable, rows: List<DeviceEntity>) {
-        out.append("id,last_mac,band,display_name,nickname,brand,model,category,kind,classification,tracker_type,first_seen_ms,last_seen_ms,seen_count,last_rssi,rssi_min,rssi_max,observed_lat,observed_lon,observed_accuracy_m,is_own_device,is_allowlisted,wifi_band,wifi_security,radio_details,observed_at_ms\n")
-        rows.forEach { d ->
-            out.append(
-                listOf(
-                    csvField(d.id),
-                    csvField(d.lastMac),
-                    csvField(d.band),
-                    csvField(d.displayName),
-                    csvField(d.nickname),
-                    csvField(d.brand),
-                    csvField(d.model),
-                    csvField(d.category),
-                    csvField(d.kind),
-                    csvField(d.classification),
-                    csvField(d.trackerType),
-                    d.firstSeenMs,
-                    d.lastSeenMs,
-                    d.seenCount,
-                    d.lastRssi,
-                    d.rssiMin ?: "",
-                    d.rssiMax ?: "",
-                    d.observedLat ?: "",
-                    d.observedLon ?: "",
-                    d.observedAccuracyM ?: "",
-                    d.isOwnDevice,
-                    d.isAllowlisted,
-                    csvField(d.wifiBand),
-                    csvField(d.wifiSecurity),
-                    csvField(d.radioDetails),
-                    d.observedAtMs ?: "",
-                ).joinToString(",")
-            )
-            out.append('\n')
-        }
-    }
+    private const val DEVICES_HEADER = "id,last_mac,band,display_name,nickname,brand,model,category,kind,classification,tracker_type,first_seen_ms,last_seen_ms,seen_count,last_rssi,rssi_min,rssi_max,observed_lat,observed_lon,observed_accuracy_m,is_own_device,is_allowlisted,wifi_band,wifi_security,radio_details,observed_at_ms\n"
 
-    internal fun csv(rows: List<ObservationEntity>) = buildString {
-        append(SIGHTINGS_HEADER)
-        rows.forEach { append(csvRow(it)) }
-    }
+    private fun deviceCsvRow(d: DeviceEntity): String =
+        listOf(
+            csvField(d.id),
+            csvField(d.lastMac),
+            csvField(d.band),
+            csvField(d.displayName),
+            csvField(d.nickname),
+            csvField(d.brand),
+            csvField(d.model),
+            csvField(d.category),
+            csvField(d.kind),
+            csvField(d.classification),
+            csvField(d.trackerType),
+            d.firstSeenMs,
+            d.lastSeenMs,
+            d.seenCount,
+            d.lastRssi,
+            d.rssiMin ?: "",
+            d.rssiMax ?: "",
+            d.observedLat ?: "",
+            d.observedLon ?: "",
+            d.observedAccuracyM ?: "",
+            d.isOwnDevice,
+            d.isAllowlisted,
+            csvField(d.wifiBand),
+            csvField(d.wifiSecurity),
+            csvField(d.radioDetails),
+            d.observedAtMs ?: "",
+        ).joinToString(",") + "\n"
 
     private const val SIGHTINGS_HEADER = "time_local,time_unix_ms,device_id,band,rssi_dbm,phone_lat,phone_lon,gps_accuracy_m\n"
 
     private fun csvRow(o: ObservationEntity): String =
         listOf(csvField(text(o.timestampMs)), o.timestampMs, csvField(o.deviceId), o.band, o.rssi, o.lat ?: "", o.lon ?: "", o.gpsAccuracyM ?: "").joinToString(",") + "\n"
 
-    internal fun alertCsv(alerts: List<AlertEntity>, events: List<EventEntity>) = buildString {
-        append("source,time_local,time_unix_ms,type,device_id,detail,lat,lon\n")
-        alerts.forEach { a -> append(listOf("alert", csvField(text(a.timestampMs)), a.timestampMs, a.type, csvField(a.deviceId), csvField(a.message), "", "").joinToString(",")).append('\n') }
-        events.forEach { e -> append(listOf("event", csvField(text(e.timestampMs)), e.timestampMs, e.kind, csvField(e.deviceId), csvField(e.detail), e.lat ?: "", e.lon ?: "").joinToString(",")).append('\n') }
-    }
+    private const val ALERTS_HEADER = "source,time_local,time_unix_ms,type,device_id,detail,lat,lon\n"
+
+    private fun alertCsvRow(a: AlertEntity): String =
+        listOf("alert", csvField(text(a.timestampMs)), a.timestampMs, a.type, csvField(a.deviceId), csvField(a.message), "", "").joinToString(",") + "\n"
+
+    private fun eventCsvRow(e: EventEntity): String =
+        listOf("event", csvField(text(e.timestampMs)), e.timestampMs, e.kind, csvField(e.deviceId), csvField(e.detail), e.lat ?: "", e.lon ?: "").joinToString(",") + "\n"
 
     private fun jsonStr(s: String?): String {
         if (s == null) return "null"
@@ -301,22 +363,6 @@ object EvidenceExporter {
             }
         }
         return sb.append('"').toString()
-    }
-
-    internal fun jsonBackup(
-        devices: List<DeviceEntity>,
-        sightings: List<ObservationEntity>,
-        alerts: List<AlertEntity>,
-        events: List<EventEntity>,
-        exportedAtMs: Long = System.currentTimeMillis(),
-    ): String = buildString { writeJsonHead(this, devices, exportedAtMs) } +
-        sightings.joinToString(",\n") { jsonSighting(it) } + (if (sightings.isEmpty()) "" else "\n") +
-        jsonTail(alerts, events)
-
-    private fun writeJsonHead(out: Appendable, devices: List<DeviceEntity>, exportedAtMs: Long) {
-        out.append("{\n  \"schemaVersion\": 1,\n  \"exportedAtMs\": $exportedAtMs,\n  \"devices\": [\n")
-        devices.forEachIndexed { idx, d -> out.append(jsonDevice(d)).append(if (idx < devices.lastIndex) ",\n" else "\n") }
-        out.append("  ],\n  \"sightings\": [\n")
     }
 
     private fun jsonDevice(d: DeviceEntity): String = buildString {
@@ -363,99 +409,53 @@ object EvidenceExporter {
         append("}")
     }
 
-    private fun jsonTail(alerts: List<AlertEntity>, events: List<EventEntity>): String = buildString {
-        append("  ],\n")
-        append("  \"alerts\": [\n")
-        alerts.forEachIndexed { idx, a ->
-            append("    {")
-            append("\"rowId\": ").append(a.rowId).append(", ")
-            append("\"type\": ").append(jsonStr(a.type)).append(", ")
-            append("\"timestampMs\": ").append(a.timestampMs).append(", ")
-            append("\"deviceId\": ").append(jsonStr(a.deviceId)).append(", ")
-            append("\"message\": ").append(jsonStr(a.message)).append(", ")
-            append("\"confidence\": ").append(a.confidence).append(", ")
-            append("\"acknowledged\": ").append(a.acknowledged)
-            append("}").append(if (idx < alerts.lastIndex) ",\n" else "\n")
-        }
-        append("  ],\n")
-        append("  \"events\": [\n")
-        events.forEachIndexed { idx, e ->
-            append("    {")
-            append("\"rowId\": ").append(e.rowId).append(", ")
-            append("\"kind\": ").append(jsonStr(e.kind)).append(", ")
-            append("\"timestampMs\": ").append(e.timestampMs).append(", ")
-            append("\"deviceId\": ").append(jsonStr(e.deviceId)).append(", ")
-            append("\"detail\": ").append(jsonStr(e.detail)).append(", ")
-            append("\"lat\": ").append(e.lat ?: "null").append(", ")
-            append("\"lon\": ").append(e.lon ?: "null")
-            append("}").append(if (idx < events.lastIndex) ",\n" else "\n")
-        }
-        append("  ]\n")
-        append("}\n")
+    private fun jsonAlert(a: AlertEntity): String = buildString {
+        append("    {")
+        append("\"rowId\": ").append(a.rowId).append(", ")
+        append("\"type\": ").append(jsonStr(a.type)).append(", ")
+        append("\"timestampMs\": ").append(a.timestampMs).append(", ")
+        append("\"deviceId\": ").append(jsonStr(a.deviceId)).append(", ")
+        append("\"message\": ").append(jsonStr(a.message)).append(", ")
+        append("\"confidence\": ").append(a.confidence).append(", ")
+        append("\"acknowledged\": ").append(a.acknowledged)
+        append("}")
     }
 
-    internal fun writeKml(
-        out: Appendable,
-        devices: List<DeviceEntity>,
-        sightings: List<ObservationEntity>,
-        events: List<EventEntity>,
-    ) = with(out) {
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        append("<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n")
-        append("  <Document>\n")
-        append("    <name>RFWatch Evidence Map</name>\n")
-        append("    <description>${esc(POSITION_NOTE)}</description>\n")
+    private fun jsonEvent(e: EventEntity): String = buildString {
+        append("    {")
+        append("\"rowId\": ").append(e.rowId).append(", ")
+        append("\"kind\": ").append(jsonStr(e.kind)).append(", ")
+        append("\"timestampMs\": ").append(e.timestampMs).append(", ")
+        append("\"deviceId\": ").append(jsonStr(e.deviceId)).append(", ")
+        append("\"detail\": ").append(jsonStr(e.detail)).append(", ")
+        append("\"lat\": ").append(e.lat ?: "null").append(", ")
+        append("\"lon\": ").append(e.lon ?: "null")
+        append("}")
+    }
 
-        val geoDevices = devices.filter { it.observedLat != null && it.observedLon != null }
-        if (geoDevices.isNotEmpty()) {
-            append("    <Folder>\n      <name>Where the phone was when it last placed each device (${geoDevices.size})</name>\n")
-            geoDevices.forEach { d ->
-                val lat = d.observedLat ?: return@forEach
-                val lon = d.observedLon ?: return@forEach
-                append("      <Placemark>\n")
-                append("        <name>${esc(label(d))}</name>\n")
-                append("        <description>${esc("${d.band} · ${d.classification} · ${d.lastRssi} dBm · seen ${d.seenCount}x" + (d.observedAtMs?.let { " · ${text(it)}" } ?: ""))}</description>\n")
-                append("        <Point><coordinates>").append("%.6f,%.6f,0".format(Locale.US, lon, lat)).append("</coordinates></Point>\n")
-                append("      </Placemark>\n")
-            }
-            append("    </Folder>\n")
-        }
+    private fun kmlHead(out: Appendable) {
+        out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        out.append("<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n")
+        out.append("  <Document>\n")
+        out.append("    <name>RFWatch Evidence Map</name>\n")
+        out.append("    <description>${esc(POSITION_NOTE)}</description>\n")
+    }
 
-        val geoSightings = sightings.filter { it.lat != null && it.lon != null }
-        if (geoSightings.isNotEmpty()) {
-            val shown = geoSightings.sortedByDescending { it.timestampMs }.take(KML_SIGHTINGS)
-            val title = if (shown.size < geoSightings.size) "Sightings (latest ${shown.size}; full list in the CSV)" else "Sightings (${shown.size})"
-            append("    <Folder>\n      <name>$title</name>\n")
-            shown.forEach { o ->
-                val lat = o.lat ?: return@forEach
-                val lon = o.lon ?: return@forEach
-                append("      <Placemark>\n")
-                append("        <name>${esc("${o.deviceId} (${o.rssi} dBm)")}</name>\n")
-                append("        <description>${esc("${o.band} at ${text(o.timestampMs)}")}</description>\n")
-                append("        <Point><coordinates>").append("%.6f,%.6f,0".format(Locale.US, lon, lat)).append("</coordinates></Point>\n")
-                append("      </Placemark>\n")
-            }
-            append("    </Folder>\n")
-        }
+    /** The first [max] of [rows], newest first; [rows] holds one more when there are more to tell of. */
+    private inline fun <T> kmlFolder(out: Appendable, name: String, rows: List<T>, max: Int, place: (T) -> Unit) {
+        if (rows.isEmpty()) return
+        val title = if (rows.size > max) "$name (latest $max; full list in the CSV)" else "$name (${rows.size})"
+        out.append("    <Folder>\n      <name>$title</name>\n")
+        rows.take(max).forEach(place)
+        out.append("    </Folder>\n")
+    }
 
-        val geoEvents = events.filter { it.lat != null && it.lon != null }
-        if (geoEvents.isNotEmpty()) {
-            val title = if (geoEvents.size > HTML_EVENTS) "Events (latest $HTML_EVENTS; full list in the CSV)" else "Events (${geoEvents.size})"
-            append("    <Folder>\n      <name>$title</name>\n")
-            geoEvents.take(HTML_EVENTS).forEach { e ->
-                val lat = e.lat ?: return@forEach
-                val lon = e.lon ?: return@forEach
-                append("      <Placemark>\n")
-                append("        <name>${esc(e.kind)}</name>\n")
-                append("        <description>${esc(e.detail)}</description>\n")
-                append("        <Point><coordinates>").append("%.6f,%.6f,0".format(Locale.US, lon, lat)).append("</coordinates></Point>\n")
-                append("      </Placemark>\n")
-            }
-            append("    </Folder>\n")
-        }
-
-        append("  </Document>\n")
-        append("</kml>\n")
-        Unit
+    private fun kmlPlace(out: Appendable, name: String, description: String, lat: Double?, lon: Double?) {
+        if (lat == null || lon == null) return
+        out.append("      <Placemark>\n")
+        out.append("        <name>${esc(name)}</name>\n")
+        out.append("        <description>${esc(description)}</description>\n")
+        out.append("        <Point><coordinates>").append("%.6f,%.6f,0".format(Locale.US, lon, lat)).append("</coordinates></Point>\n")
+        out.append("      </Placemark>\n")
     }
 }
