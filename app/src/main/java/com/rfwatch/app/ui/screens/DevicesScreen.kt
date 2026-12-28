@@ -27,7 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,14 +66,14 @@ import java.util.Locale
  */
 @Composable
 fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: () -> Unit = {}) {
-    val devices by vm.devices.collectAsState()
-    val view by vm.deviceView.collectAsState()
-    val filter by vm.deviceFilter.collectAsState()
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val view by vm.deviceView.collectAsStateWithLifecycle()
+    val filter by vm.deviceFilter.collectAsStateWithLifecycle()
     var selectedId by remember { mutableStateOf<String?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
     var showTypeFilters by remember { mutableStateOf(false) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val nav by vm.deviceNav.collectAsState()
+    val nav by vm.deviceNav.collectAsStateWithLifecycle()
     LaunchedEffect(nav) {
         val n = nav ?: return@LaunchedEffect
         if (n.dest != com.rfwatch.app.ui.DeviceDest.DETAILS) return@LaunchedEffect

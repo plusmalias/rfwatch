@@ -15,7 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,7 +45,8 @@ fun AlertFlashOverlay(flashes: SharedFlow<AlertManager.FlashRequest>) {
     }
     val req = current ?: return
     Box(
-        Modifier.fillMaxSize().alpha(alpha.value).background(Color(req.colorArgb)),
+        // Alpha is read in the graphics layer (draw phase) so the pulse does not recompose every frame.
+        Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }.background(Color(req.colorArgb)),
         contentAlignment = Alignment.Center,
     ) {
         Text(

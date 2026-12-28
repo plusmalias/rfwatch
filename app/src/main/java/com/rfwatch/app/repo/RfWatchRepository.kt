@@ -158,6 +158,18 @@ internal fun mergeSightings(rows: List<ObservationEntity>): List<DeviceSighting>
             )
         }
 
+/**
+ * [this] without the phone position it was last heard at when that fix is older than [cutoffMs]
+ * (retention); the same instance when there is nothing to drop. Mirrors
+ * DeviceDao.clearObservedLocationOlderThan for the in-memory cache.
+ */
+internal fun DeviceEntity.withoutObservedFixBefore(cutoffMs: Long): DeviceEntity {
+    val at = observedAtMs ?: return this
+    return if (at < cutoffMs) {
+        copy(observedLat = null, observedLon = null, observedAccuracyM = null, observedAtMs = null)
+    } else this
+}
+
 class RfWatchRepository(
     private val database: RfWatchDatabase,
     private val alertManager: AlertManager,
@@ -202,12 +214,15 @@ class RfWatchRepository(
     private val trackerAlertGate = TrackerAlertGate()
     private val fixHolder = LocationFixHolder()
 
-    /** Hunt-ported live engines: compass shadow radar, GPS hearing locator, BLE cadence/flood & kit correlator, walk track. */
-    val radarTracker = com.rfwatch.core.df.RadarTracker()
-    val locateTracker = com.rfwatch.core.df.LocateTracker()
+    // Hunt-ported live engines: compass shadow radar, GPS hearing locator, BLE cadence/flood & kit correlator, walk track.
+    // The trackers are replaced (not cleared) by wipeAllData(): they hold recent hearings tagged with the user's GPS.
+    @Volatile var radarTracker = com.rfwatch.core.df.RadarTracker()
+        private set
+    @Volatile var locateTracker = com.rfwatch.core.df.LocateTracker()
+        private set
     val cadenceAnalyzer = com.rfwatch.core.detect.BleCadenceAnalyzer()
     private val kitCorrelator = com.rfwatch.core.detect.SurveillanceKitCorrelator()
-    private val walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
+    private var walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
     private val _walkTrack = MutableStateFlow<List<List<com.rfwatch.core.map.GeoLocation>>>(emptyList())
     val walkTrack: StateFlow<List<List<com.rfwatch.core.map.GeoLocation>>> = _walkTrack.asStateFlow()
     private val liveRemoteIds = java.util.concurrent.ConcurrentHashMap<String, com.rfwatch.core.id.RemoteIdInfo>()
@@ -217,8 +232,22 @@ class RfWatchRepository(
 
     /** Builds Hunt-grade [com.rfwatch.core.map.MapItem] captures (with 2D trilateration + spatial PCA) from Room history. */
     suspend fun buildMapItems(sinceMs: Long): List<com.rfwatch.core.map.MapItem> {
-        val devices = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); deviceCache.values.toList() }
+        // liveContacts / deviceCache are plain maps owned by the ingest thread: snapshot them there.
+        val (devices, liveSnapshot) = withContext(ingestDispatcher) {
+            flushPending(); ensureDeviceCache()
+            deviceCache.values.toList() to HashMap(liveContacts)
+        }
         val obs = database.observationDao().geoSince(sinceMs, 8_000)
+        // Trilateration over thousands of rows: never on the caller's (main) thread.
+        return withContext(Dispatchers.Default) { buildMapItems(sinceMs, devices, liveSnapshot, obs) }
+    }
+
+    private fun buildMapItems(
+        sinceMs: Long,
+        devices: List<DeviceEntity>,
+        liveContacts: Map<String, LiveContact>,
+        obs: List<ObservationEntity>,
+    ): List<com.rfwatch.core.map.MapItem> {
         val byDev = obs.groupBy { it.deviceId }
         val out = ArrayList<com.rfwatch.core.map.MapItem>(devices.size)
         for (d in devices) {
@@ -478,7 +507,14 @@ class RfWatchRepository(
     }
 
     /** Analyze co-movement on demand; no notification is raised from a tracker signature alone. */
-    suspend fun analyzeFollower(deviceId: String): FollowerScore = withContext(ingestDispatcher) {
+    suspend fun analyzeFollower(deviceId: String): FollowerScore = analyzeFollower(deviceId, trackRows = null)
+
+    /**
+     * [trackRows] = the newest geo-tagged rows (DESC), as from recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT).
+     * The background check passes one shared copy for all candidates instead of re-reading (and
+     * decrypting) up to 10 000 rows per candidate.
+     */
+    private suspend fun analyzeFollower(deviceId: String, trackRows: List<ObservationEntity>?): FollowerScore = withContext(ingestDispatcher) {
         ensureDeviceCache()
         flushPending()
         val device = deviceCache[deviceId] ?: database.deviceDao().byId(deviceId)
@@ -490,8 +526,8 @@ class RfWatchRepository(
         }
         val timeStart = sightings.firstOrNull()?.timestampMs ?: 0L
         val timeEnd = sightings.lastOrNull()?.timestampMs ?: 0L
-        val rawTrack = if (sightings.isEmpty()) emptyList() else database.observationDao()
-            .recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
+        val rawTrack = if (sightings.isEmpty()) emptyList() else (trackRows ?: database.observationDao()
+            .recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT))
             .asReversed()
             .filter { it.timestampMs in timeStart..timeEnd && (it.gpsAccuracyM ?: 100.0) <= MAX_FIX_ACCURACY_M }
             .mapNotNull { row ->
@@ -615,7 +651,8 @@ class RfWatchRepository(
      */
     private suspend fun checkFollowers(nowMs: Long) {
         val since = nowMs - FOLLOWER_WINDOW_MS
-        val track = database.observationDao().recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
+        val trackRows = database.observationDao().recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
+        val track = trackRows
             .filter { it.timestampMs >= since && it.lat != null && it.lon != null && (it.gpsAccuracyM ?: 100.0) <= MAX_FIX_ACCURACY_M }
             .asReversed()
             .map { UserPoint(it.lat!!, it.lon!!, it.timestampMs) }
@@ -625,7 +662,7 @@ class RfWatchRepository(
         val candidates = database.observationDao().followerCandidates(since, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
         val found = HashMap<String, FollowerScore>()
         for (row in candidates) {
-            val score = analyzeFollower(row.deviceId)
+            val score = analyzeFollower(row.deviceId, trackRows)
             if (!score.isFollower) continue
             found[row.deviceId] = score
             if (nowMs - (lastFollowerAlertMs[row.deviceId] ?: 0L) < FOLLOWER_ALERT_COOLDOWN_MS) continue
@@ -696,8 +733,10 @@ class RfWatchRepository(
     suspend fun refreshPositions(ids: Collection<String>) {
         val next = HashMap<String, com.rfwatch.core.df.CentroidEstimate>()
         for (id in ids.take(POSITION_DEVICE_LIMIT)) {
-            val obs = database.observationDao().recentGeoForDevice(id, POSITION_SAMPLE_LIMIT).map { it.toRadioObservation() }
-            com.rfwatch.core.df.RssiCentroidLocator.estimate(obs)?.let { next[id] = it }
+            val rows = database.observationDao().recentGeoForDevice(id, POSITION_SAMPLE_LIMIT)
+            withContext(Dispatchers.Default) {
+                com.rfwatch.core.df.RssiCentroidLocator.estimate(rows.map { it.toRadioObservation() })
+            }?.let { next[id] = it }
         }
         _positions.value = next
     }
@@ -760,18 +799,20 @@ class RfWatchRepository(
     /** Evidence report share intent (all alerts, or one device's full history). */
     suspend fun evidenceIntent(context: android.content.Context, deviceId: String?): android.content.Intent {
         withContext(ingestDispatcher) { flushPending() }
-        return com.rfwatch.app.export.EvidenceExporter.export(context, database, deviceId)
+        // The exporter serialises and writes JSON / CSV / KML files: keep that off the main thread.
+        return withContext(Dispatchers.IO) { com.rfwatch.app.export.EvidenceExporter.export(context, database, deviceId) }
     }
 
     /** Sightings + both position estimates for one device's locate chart. */
     suspend fun locateData(deviceId: String): LocateData {
         val rows = database.observationDao().recentGeoForDevice(deviceId, LOCATE_SAMPLE_LIMIT)
-        val obs = rows.map { it.toRadioObservation() }
-        return LocateData(
-            sightings = mergeSightings(rows),
-            centroid = com.rfwatch.core.df.RssiCentroidLocator.estimate(obs),
-            driveBy = _contacts.value[deviceId]?.estimate,
-        )
+        return withContext(Dispatchers.Default) {
+            LocateData(
+                sightings = mergeSightings(rows),
+                centroid = com.rfwatch.core.df.RssiCentroidLocator.estimate(rows.map { it.toRadioObservation() }),
+                driveBy = _contacts.value[deviceId]?.estimate,
+            )
+        }
     }
 
     private fun DeviceEntity.summary() = com.rfwatch.core.cs.DeviceSummary(
@@ -784,11 +825,13 @@ class RfWatchRepository(
         val devices = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); deviceCache.values.toList() }
         val byId = devices.associateBy { it.id }
         val target = byId[id]?.summary() ?: return emptyList()
-        val all = devices.map { it.summary() }
-        val firsts = com.rfwatch.core.cs.SameDeviceHints.rotationCandidates(target, all)
-            .associateWith { database.observationDao().firstRssi(it) }
-        return com.rfwatch.core.cs.SameDeviceHints.forDevice(target, all) { firsts[it] }
-            .mapNotNull { h -> byId[h.otherId]?.let { h to it } }
+        val all = withContext(Dispatchers.Default) { devices.map { it.summary() } }
+        val candidates = withContext(Dispatchers.Default) { com.rfwatch.core.cs.SameDeviceHints.rotationCandidates(target, all) }
+        val firsts = candidates.associateWith { database.observationDao().firstRssi(it) }
+        return withContext(Dispatchers.Default) {
+            com.rfwatch.core.cs.SameDeviceHints.forDevice(target, all) { firsts[it] }
+                .mapNotNull { h -> byId[h.otherId]?.let { h to it } }
+        }
     }
 
     @Volatile private var sameDeviceCountLogged = false
@@ -877,11 +920,11 @@ class RfWatchRepository(
     suspend fun logRadarReport(ids: List<String>) {
         if (radarReportLogged || ids.isEmpty()) return
         radarReportLogged = true
-        withContext(ingestDispatcher) { flushPending(); ensureDeviceCache() }
+        val cache = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); HashMap(deviceCache) }
         val since = System.currentTimeMillis() - 12 * 60 * 60_000L
         val good = 20.0
         val rows = ids.mapIndexed { i, id ->
-            val dev = deviceCache[id]
+            val dev = cache[id]
             val window = database.observationDao().recentGeoForDevice(id, POSITION_SAMPLE_LIMIT).map { it.toRadioObservation() }
             val day = database.observationDao().geoForDeviceSince(id, since).map { it.toRadioObservation() }
             val label = dev?.nickname ?: dev?.displayName ?: listOfNotNull(dev?.brand, dev?.kind).joinToString(" ").ifBlank { id.takeLast(5) }
@@ -899,9 +942,9 @@ class RfWatchRepository(
                 .map { it.toRadioObservation() }
             if (observations.count { it.fix != null } < com.rfwatch.core.df.DriveByEstimator.MIN_SAMPLES) continue
             val previous = _contacts.value[device.id] ?: continue
-            val estimate = DriveByEstimator.estimate(
-                observations, fixHolder.current, System.currentTimeMillis(), previous.estimate,
-            )
+            val estimate = withContext(Dispatchers.Default) {
+                DriveByEstimator.estimate(observations, fixHolder.current, System.currentTimeMillis(), previous.estimate)
+            }
             _contacts.update { current ->
                 val contact = current[device.id] ?: return@update current
                 current + (device.id to contact.copy(estimate = estimate))
@@ -1675,11 +1718,19 @@ class RfWatchRepository(
         flushPending()
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
+        // Device rows outlive the window (they carry the user's marks), but the phone position they
+        // were last heard at is location history too: drop it from the cache first (so the next
+        // write-behind flush cannot write it back) and then from the table.
+        if (deviceCacheLoaded) {
+            for (e in deviceCache.entries) e.setValue(e.value.withoutObservedFixBefore(cutoff))
+            for (e in dirtyDevices.entries) e.setValue(e.value.withoutObservedFixBefore(cutoff))
+        }
         var removed = 0
         database.withTransaction {
             removed = database.observationDao().purgeOlderThan(cutoff) +
                 database.alertDao().purgeOlderThan(cutoff) +
                 database.eventDao().purgeOlderThan(cutoff)
+            database.deviceDao().clearObservedLocationOlderThan(cutoff)
         }
         if (removed > 0) {
             database.eventDao().insert(
@@ -1735,6 +1786,16 @@ class RfWatchRepository(
                 homeFence = null; homeBaseline.clear(); homeVisits = 0; insideHome = false; visitDevices.clear()
                 lastHomeAlertMs.clear(); lastFollowerAlertMs.clear(); lastDroneAlertMs.clear()
                 lastAlertMs.clear()
+                lastKitAlertMs.clear(); lastToolAlertMs.clear(); lastEmergencyAlertMs.clear(); lastCellAlertMs = 0L
+                liveRemoteIds.clear(); lastObservationMs.clear()
+                // In-memory location history (walk track, GPS-tagged hearings) goes with the stored data.
+                walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
+                radarTracker = com.rfwatch.core.df.RadarTracker()
+                locateTracker = com.rfwatch.core.df.LocateTracker()
+                kitCorrelator.clear()
+                cadenceAnalyzer.clear()
+                // Blocking call, deliberately on the ingest thread: no advert can repopulate the
+                // caches between clearing them and clearing the tables.
                 database.clearAllTables()
                 _devices.value = emptyList()
             }
@@ -1742,6 +1803,8 @@ class RfWatchRepository(
             _room.value = emptyList()
             _lawEncounter.value = null
             _home.value = HomeStatus(); _followers.value = emptyMap(); _drones.value = emptyMap()
+            _walkTrack.value = emptyList(); _positions.value = emptyMap(); _hunt.value = null
+            _sweep.value = null; _cell.value = null
         }
     }
 
@@ -1828,13 +1891,16 @@ class RfWatchRepository(
     // ---- Drive-by (step 3) ----
 
     suspend fun estimatePosition(deviceId: String): EmitterEstimate {
-        val obs = database.observationDao().geoForDevice(deviceId).map { it.toRadioObservation() }
-        val estimate = DriveByEstimator.estimate(
-            observations = obs,
-            userFix = fixHolder.current,
-            nowMs = System.currentTimeMillis(),
-            previousEstimate = _contacts.value[deviceId]?.estimate,
-        )
+        // Bounded: a device heard all week has tens of thousands of rows; the fit needs the newest few hundred.
+        val rows = database.observationDao().recentGeoForDevice(deviceId, DRIVE_BY_SAMPLE_LIMIT)
+        val estimate = withContext(Dispatchers.Default) {
+            DriveByEstimator.estimate(
+                observations = rows.asReversed().map { it.toRadioObservation() },
+                userFix = fixHolder.current,
+                nowMs = System.currentTimeMillis(),
+                previousEstimate = _contacts.value[deviceId]?.estimate,
+            )
+        }
         _contacts.update { current ->
             val contact = current[deviceId] ?: return@update current
             current + (deviceId to contact.copy(estimate = estimate))
@@ -1929,6 +1995,7 @@ class RfWatchRepository(
         private const val ROOM_FINDING_TTL_MS = 120_000L
         private const val MAP_ESTIMATE_DEVICE_LIMIT = 24
         private const val MAP_ESTIMATE_SAMPLE_LIMIT = 240
+        private const val DRIVE_BY_SAMPLE_LIMIT = 1_000
         private const val FOLLOWER_DEVICE_HISTORY_LIMIT = 500
         private const val FOLLOWER_USER_TRACK_LIMIT = 10_000
         private const val USER_TRACK_BUCKET_MS = 60_000L

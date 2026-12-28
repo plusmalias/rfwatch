@@ -1,5 +1,15 @@
 <resources>
+    <!-- Shown by the launcher, Settings > Apps and the Play listing. -->
     <string name="app_name">RFWatch</string>
+    <!-- Discreet-mode launcher alias label (for the manifest's .LauncherCalculator alias). -->
+    <string name="app_name_disguised">Calculator</string>
+    <!-- Quick Settings tile label (for the manifest's ScanTileService). -->
+    <string name="tile_label">RF scan</string>
+    <!-- Home-screen widget: picker description and initial layout text. -->
+    <string name="widget_description">Monitoring status at a glance</string>
+    <string name="widget_title" translatable="false">RF//WATCH</string>
+    <string name="widget_not_monitoring">Not monitoring</string>
+    <string name="widget_tap_to_open">Tap to open</string>
     <string name="channel_priority_nearby">Priority device nearby</string>
     <string name="channel_priority_approaching">Priority device approaching</string>
     <string name="channel_tracker_following">Tracker following</string>

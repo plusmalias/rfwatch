@@ -47,7 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -400,11 +400,11 @@ private class TacticalHighlightOverlay(
 fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val density = LocalDensity.current.density
-    val userLocation by vm.userLocation.collectAsState()
-    val contacts by vm.contacts.collectAsState()
-    val devices by vm.devices.collectAsState()
-    val walkTrack by vm.walkTrack.collectAsState()
-    val nav by vm.deviceNav.collectAsState()
+    val userLocation by vm.userLocation.collectAsStateWithLifecycle()
+    val contacts by vm.contacts.collectAsStateWithLifecycle()
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val walkTrack by vm.walkTrack.collectAsStateWithLifecycle()
+    val nav by vm.deviceNav.collectAsStateWithLifecycle()
 
     val isOfflineFlavor = BuildConfig.FLAVOR == "offline"
     var offlineTiles by rememberSaveable { mutableStateOf(isOfflineFlavor) }
@@ -425,6 +425,9 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var refreshTick by remember { mutableIntStateOf(0) }
 
     val mapRef = remember { arrayOfNulls<MapView>(1) }
+    // Inputs of the last overlay rebuild; MapScreen recomposes on every device flush / GPS fix, and
+    // rebuilding every Polyline, GeoPoint and overlay each time is wasted main-thread work.
+    val lastOverlayInputs = remember { arrayOfNulls<Any?>(1) }
     val centeredOnce = remember { booleanArrayOf(false) }
     val storedById = remember(devices) { devices.associateBy { it.id } }
 
@@ -534,6 +537,14 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
             },
             update = { mv ->
+                val inputs = listOf(
+                    offlineTiles, followUser, userLocation, showTrack, mode, walkTrack, selectedItem, displayItems, density,
+                )
+                val previousInputs = lastOverlayInputs[0] as? List<*>
+                val unchanged = previousInputs != null && previousInputs.size == inputs.size &&
+                    inputs.indices.all { i -> previousInputs[i] === inputs[i] || previousInputs[i] == inputs[i] && inputs[i] !is List<*> }
+                if (unchanged) return@AndroidView
+                lastOverlayInputs[0] = inputs
                 mv.setUseDataConnection(!isOfflineFlavor && !offlineTiles)
                 if (followUser && userLocation != null) {
                     val gp = GeoPoint(userLocation!!.lat, userLocation!!.lon)
@@ -643,14 +654,13 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     )
                 }
                 if (query.isNotEmpty()) {
-                    Icon(
-                        Icons.Filled.Close, "Clear", tint = ConsoleMuted,
-                        modifier = Modifier.size(18.dp).clickable { query = "" },
-                    )
+                    Box(Modifier.size(48.dp).clickable(onClickLabel = "Clear search") { query = "" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, "Clear search", tint = ConsoleMuted, modifier = Modifier.size(18.dp))
+                    }
                 }
                 MapPeriodPicker(period) { period = it }
                 Box(
-                    Modifier.size(36.dp)
+                    Modifier.size(48.dp)
                         .background(if (layersOpen) RadarCyan.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(10.dp))
                         .clickable {
                             layersOpen = !layersOpen
@@ -824,7 +834,7 @@ private fun MapModePill(label: String, dotColor: Color, active: Boolean, modifie
 @Composable
 private fun MapCircleBtn(active: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(42.dp)
+        Modifier.size(48.dp)
             .background(GlassBg, CircleShape)
             .border(1.dp, if (active) RadarCyan else ConsoleOutline, CircleShape)
             .clickable(onClick = onClick),
@@ -850,7 +860,7 @@ private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit
                     Text("$threatCount threat${if (threatCount == 1) "" else "s"} listed first · tap any to inspect", color = DangerRed, fontSize = 11.sp)
                 }
             }
-            Box(Modifier.size(34.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(onClickLabel = "Close", onClick = onClose), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Close", tint = ConsoleMuted, modifier = Modifier.size(18.dp))
             }
         }
@@ -913,7 +923,7 @@ private fun MapInspectorCard(
                     if (distFromYou != null) Text("· $distFromYou", color = RadarCyan, fontSize = 10.5.sp, fontFamily = HuntMono)
                 }
             }
-            Box(Modifier.size(32.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(onClickLabel = "Close", onClick = onClose), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Close", tint = ConsoleMuted, modifier = Modifier.size(18.dp))
             }
         }
@@ -971,7 +981,7 @@ private fun MapLayersOverlay(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Map Layers", color = ConsoleText, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Box(Modifier.size(32.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(onClickLabel = "Close", onClick = onClose), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Close, "Close", tint = ConsoleMuted, modifier = Modifier.size(18.dp))
             }
         }
