@@ -64,7 +64,9 @@ class AlertRateSimulationTest {
             val r = Random(7)
             val end = 10 * 3_600_000L
             val hits = (0 until end / 30_000).mapNotNull { if (r.nextDouble() < p) 1_000_000L + it * 30_000 to -88 else null }
-            report("weak fixed router heard in ${(p * 100).toInt()}% of scans: ${loudAlerts(hits, Threat.NOTABLE, end).size} loud police alerts in 10 h")
+            val loud = loudAlerts(hits, Threat.NOTABLE, end)
+            report("weak fixed router heard in ${(p * 100).toInt()}% of scans: ${loud.size} loud police alerts in 10 h")
+            assertTrue("${loud.size}", loud.size <= 20 && loud.zipWithNext().all { (a, b) -> b - a >= 30 * 60_000 })
         }
     }
 
