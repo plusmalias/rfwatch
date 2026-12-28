@@ -33,6 +33,22 @@ internal enum class HistoryProblem(val title: String, val text: String) {
         "Saved history can't be read",
         "Devices, alerts and events may be missing from these screens. RF Watch keeps trying. Check that the phone has free storage.",
     ),
+    UNSAVED(
+        "New records aren't being saved",
+        "Scanning and alerts still work, but what is found now may be missing from the history later. Check that the phone has free storage.",
+    ),
+    LOCKED(
+        "Saved history is locked",
+        "The phone didn't give RF Watch the key to it, so these screens start empty. Your saved history is still on the phone. " +
+            "Restart the phone to try again. Anything recorded until then is lost when the app closes.",
+    ),
+    ;
+
+    companion object {
+        fun of(readsFailing: Boolean, savesFailing: Boolean, locked: Boolean) = listOfNotNull(
+            LOCKED.takeIf { locked }, UNREADABLE.takeIf { readsFailing }, UNSAVED.takeIf { savesFailing },
+        )
+    }
 }
 
 /**

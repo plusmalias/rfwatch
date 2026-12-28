@@ -19,6 +19,13 @@ import kotlinx.coroutines.test.runTest
 /** Storage can fail at any time (phone full, damaged file). None of these may end the app. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistoryAccessTest {
+    @Test
+    fun `each history problem gets its own notice`() {
+        assertEquals(emptyList<HistoryProblem>(), HistoryProblem.of(readsFailing = false, savesFailing = false, locked = false))
+        assertEquals(listOf(HistoryProblem.UNSAVED), HistoryProblem.of(readsFailing = false, savesFailing = true, locked = false))
+        assertEquals(HistoryProblem.entries.toSet(), HistoryProblem.of(readsFailing = true, savesFailing = true, locked = true).toSet())
+    }
+
 
     @Test fun `a failed read or write is reported, not thrown`() = runTest {
         val seen = ArrayList<Exception>()

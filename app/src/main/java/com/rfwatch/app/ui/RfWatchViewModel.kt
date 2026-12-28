@@ -137,8 +137,9 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
         ),
     )
     /** Why lists may be incomplete, so an empty one doesn't pass for "nothing found". */
-    internal val historyProblems: StateFlow<List<HistoryProblem>> = historyHealth.failing
-        .map { failing -> listOfNotNull(HistoryProblem.UNREADABLE.takeIf { failing.isNotEmpty() }) }
+    internal val historyProblems: StateFlow<List<HistoryProblem>> = combine(
+        historyHealth.failing, repo.historySaveFailing, com.rfwatch.app.data.RfWatchDatabase.historyLocked,
+    ) { failing, savesFailing, locked -> HistoryProblem.of(failing.isNotEmpty(), savesFailing, locked) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     /** Run while the app is on screen. */
     suspend fun recheckHistory() = historyHealth.recheck()

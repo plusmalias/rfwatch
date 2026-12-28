@@ -674,10 +674,14 @@ class RfWatchRepository(
             if (firstHomeVisitMs == 0L) firstHomeVisitMs = now
             visitDevices.clear()
         }
-        if ((!inside && insideHome) || (inside && now - visitStartMs >= HOME_VISIT_ROLL_MS)) closeHomeVisit(now)
-        if (inside && visitStartMs == 0L) visitStartMs = now
-        if (inside && firstHomeVisitMs == 0L) firstHomeVisitMs = now
-        if (inside != insideHome) { insideHome = inside; publishHome() }
+        try {
+            if ((!inside && insideHome) || (inside && now - visitStartMs >= HOME_VISIT_ROLL_MS)) closeHomeVisit(now)
+        } finally {
+            // Also when the visit cannot be saved: tracker alerts stay off for as long as this says "home".
+            if (inside && visitStartMs == 0L) visitStartMs = now
+            if (inside && firstHomeVisitMs == 0L) firstHomeVisitMs = now
+            if (inside != insideHome) { insideHome = inside; publishHome() }
+        }
     }
 
     /** A home visit of ≥ [HOME_MIN_VISIT_MS] becomes one baseline session. */
