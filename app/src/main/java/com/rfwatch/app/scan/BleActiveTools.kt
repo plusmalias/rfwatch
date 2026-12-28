@@ -242,6 +242,8 @@ object TrackerRinger {
 
     /** Time for the stop command to reach the tracker before the connection is closed. */
     private const val STOP_WRITE_MS = 700L
+    /** How long a cancelled ring waits for the answer to its start command, so that it can send stop. */
+    private const val START_ANSWER_MS = 3_000L
 
     private enum class Proto { DULT, FINDMY, AIRTAG }
 
@@ -279,7 +281,11 @@ object TrackerRinger {
         var pendingChar: BluetoothGattCharacteristic? = null
         var pendingPayload: ByteArray? = null
         var stopRunnable: Runnable? = null
+        // Guards the next three: Bluetooth callbacks and the cancel button run on different threads.
+        val soundLock = Any()
         var sendStop: (() -> Unit)? = null // set while the tracker plays a sound it can be told to end
+        var startInFlight = false // the start command is sent, its answer is not here yet
+        var stopWhenStarted = false // cancelled in between: only one write can be in flight, so stop must wait for the answer
 
         fun closeGatt() {
             stopRunnable?.let { main.removeCallbacks(it) }; stopRunnable = null
@@ -310,6 +316,13 @@ object TrackerRinger {
             }
         }
 
+        /** Sends the start command unless the user has cancelled. */
+        fun sendStart(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) = synchronized(soundLock) {
+            if (finished.get()) return@synchronized
+            startInFlight = true
+            writeRaw(gatt, ch, value)
+        }
+
         fun writeWithCccd(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
             gatt.setCharacteristicNotification(ch, true)
             val cccd = ch.getDescriptor(CCCD_UUID)
@@ -328,17 +341,16 @@ object TrackerRinger {
                     gatt.writeDescriptor(cccd)
                 }
             } else {
-                writeRaw(gatt, ch, value)
+                sendStart(gatt, ch, value)
             }
         }
 
-        fun scheduleStop(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, stopBytes: ByteArray, label: String) {
+        fun scheduleStop(label: String) {
             soundTriggered = true
             emit("Playing sound via $label (listen nearby)…", done = false, ok = true)
-            sendStop = { runCatching { writeRaw(gatt, ch, stopBytes) } }
             stopRunnable = Runnable {
                 if (finished.get()) return@Runnable
-                sendStop?.invoke()
+                synchronized(soundLock) { sendStop }?.invoke()
                 main.postDelayed({ finish("Sound triggered via $label.", ok = true) }, STOP_WRITE_MS)
             }.also { main.postDelayed(it, 5_000L) }
         }
@@ -401,10 +413,22 @@ object TrackerRinger {
                 val ch = pendingChar ?: return
                 val payload = pendingPayload ?: return
                 pendingChar = null; pendingPayload = null
-                writeRaw(gatt, ch, payload)
+                sendStart(gatt, ch, payload)
             }
 
             override fun onCharacteristicWrite(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+                val cancelled = synchronized(soundLock) {
+                    val stopBytes = when (proto) { Proto.DULT -> DULT_STOP; Proto.FINDMY -> FINDMY_STOP; else -> null }
+                    if (startInFlight && status == BluetoothGatt.GATT_SUCCESS && stopBytes != null) {
+                        sendStop = { runCatching { writeRaw(gatt, ch, stopBytes) } }
+                    }
+                    startInFlight = false
+                    stopWhenStarted.also { stopWhenStarted = false; if (it) sendStop?.invoke() }
+                }
+                if (cancelled) {
+                    main.postDelayed({ closeGatt() }, STOP_WRITE_MS)
+                    return
+                }
                 if (finished.get()) return
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     if (!soundTriggered) finish("Tracker rejected sound command (status $status — likely near its owner).", ok = false)
@@ -412,8 +436,8 @@ object TrackerRinger {
                 }
                 if (!soundTriggered) {
                     when (proto) {
-                        Proto.DULT -> scheduleStop(gatt, ch, DULT_STOP, "DULT / Find My Device")
-                        Proto.FINDMY -> scheduleStop(gatt, ch, FINDMY_STOP, "Apple Find My")
+                        Proto.DULT -> scheduleStop("DULT / Find My Device")
+                        Proto.FINDMY -> scheduleStop("Apple Find My")
                         Proto.AIRTAG -> { soundTriggered = true; emit("Playing sound on AirTag (listen nearby)…", done = false, ok = true) }
                         null -> {}
                     }
@@ -425,13 +449,20 @@ object TrackerRinger {
         if (gattRef == null) finish("Could not open BLE connection.", ok = false)
         else if (finished.get()) closeGatt() // failed before gattRef was set, so finish() had nothing to close
         return {
-            val stop = sendStop
-            if (stop == null) finish("Cancelled", ok = soundTriggered)
-            else if (finished.compareAndSet(false, true)) {
-                // Closing at once would drop the stop command and leave the tracker ringing.
+            // Closing at once would drop the stop command and leave the tracker ringing.
+            val closeInMs = synchronized(soundLock) {
+                val stop = sendStop
+                when {
+                    stop == null && !startInFlight -> null
+                    !finished.compareAndSet(false, true) -> null
+                    stop != null -> { stop(); STOP_WRITE_MS }
+                    else -> { stopWhenStarted = true; START_ANSWER_MS }
+                }
+            }
+            if (closeInMs == null) finish("Cancelled", ok = soundTriggered) // does nothing if it already ended
+            else {
                 main.removeCallbacks(timeoutTask)
-                stop()
-                main.postDelayed({ closeGatt() }, STOP_WRITE_MS)
+                main.postDelayed({ closeGatt() }, closeInMs)
                 emit("Cancelled", done = true, ok = true)
             }
         }
