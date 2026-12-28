@@ -172,4 +172,22 @@ class BleCadenceAnalyzerTest {
         // Backup, relay, Wi-Fi password, Apple Pay, answered / ended call are routine.
         for (a in listOf(0x04, 0x07, 0x08, 0x0C, 0x0F, 0x10)) assertTrue("action 0x${a.toString(16)}", flood(action(a)).isEmpty())
     }
+
+    @Test
+    fun clockSetBackDoesNotSilenceFloodsOrAxonBursts() {
+        val a = BleCadenceAnalyzer()
+        val pairing = mapOf(0x004C to byteArrayOf(0x0F, 0x05, 0xC1.toByte(), 0x09, 0x01, 0x02, 0x03))
+        fun flood(from: Long, tag: Int) = (0 until 14).flatMap { i ->
+            val mac = "42:CC:00:00:%02X:%02X".format(tag, i)
+            a.observe(mac, from + i * 200L, -58, adv(mac, -58, from + i * 200L, mfr = pairing))
+        }
+        fun burst(from: Long) = (0 until 40).flatMap { i ->
+            a.observe("00:25:DF:00:00:01", from + i * 50L, -58, adv("00:25:DF:00:00:01", -58, from + i * 50L, name = "Axon Body 3"), publicAddr = true)
+        }
+        val day = 24 * 3_600_000L
+        assertEquals(1, flood(10 * day, 1).size)
+        assertEquals(1, burst(10 * day).size)
+        assertEquals(1, flood(9 * day, 2).size)
+        assertEquals(1, burst(9 * day).size)
+    }
 }
