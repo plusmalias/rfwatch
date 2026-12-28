@@ -1,0 +1,35 @@
+package com.rfwatch.app.alerts
+
+import com.rfwatch.core.alerts.AlertType
+import com.rfwatch.core.rules.DeviceFacts
+import com.rfwatch.core.rules.RuleEngine
+import com.rfwatch.core.rules.RulePacks
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AlertRulesTest {
+    private val engine = RuleEngine(RulePacks.loadBuiltin())
+
+    private fun choose(ssid: String?, mac: String = "02:00:00:00:00:01", rssi: Int = -60, own: Boolean = false) =
+        deviceAlertType(engine.evaluate(DeviceFacts(mac, ssid, null)), "PRIORITY", rssi, trackerAlertConfirmed = false, ownAlertPath = own)
+
+    @Test fun matchWithItsOwnAlertDoesNotAlsoRaiseThePriorityAlertEveryMinute() {
+        // A police body camera or drone known only to the fingerprint database: no rule hit, class PRIORITY.
+        assertNull(choose(null, own = true))
+        // An attack tool from the rule pack.
+        assertNull(choose("Pineapple_1234", own = true))
+        // Camera glasses and plate readers have no other alert.
+        assertEquals(AlertType.PRIORITY_NEARBY, choose(null))
+    }
+
+    @Test fun onlySpyCamHotspotsAlertFromFarAway() {
+        val hikvision = "00:BC:99:00:00:01"
+        assertNull("a neighbour's CCTV down the street", choose("Home", mac = hikvision, rssi = -88))
+        assertEquals(AlertType.CAMERA_IOT_SIGNATURE, choose("Home", mac = hikvision, rssi = -60))
+        assertEquals(AlertType.CAMERA_IOT_SIGNATURE, choose("lookcam_01", rssi = -88))
+        assertEquals("spy-cam hotspot on Hikvision hardware", AlertType.CAMERA_IOT_SIGNATURE, choose("IPCAM-1", mac = hikvision, rssi = -88))
+    }
+}

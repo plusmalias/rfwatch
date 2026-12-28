@@ -1,0 +1,33 @@
+package com.rfwatch.app.alerts
+
+import com.rfwatch.core.alerts.AlertType
+import com.rfwatch.core.rules.RuleCategory
+import com.rfwatch.core.rules.RuleHit
+
+/** Cameras weaker than this are most likely a neighbour's CCTV. */
+private const val CAMERA_ALERT_MIN_RSSI = -75
+/** Setup hotspots of cheap hidden cameras: worth an alert at any strength. */
+private val SPY_CAM_RULES = setOf("spycam_ssid", "spycam_app_ssid")
+
+/** Alerts about something that may be travelling with the user: no sound, vibration, flash or speech. */
+internal fun isQuietAlert(type: AlertType): Boolean = type == AlertType.TRACKER_FOLLOWING
+
+/**
+ * Which alert, if any, one sighting of a device may raise.
+ * [ownAlertPath]: police, drone and attack-tool matches have their own alerts, cooldowns and switches.
+ */
+internal fun deviceAlertType(
+    hits: List<RuleHit>,
+    classification: String,
+    rssi: Int,
+    trackerAlertConfirmed: Boolean,
+    ownAlertPath: Boolean,
+): AlertType? {
+    val cameras = hits.filter { it.category == RuleCategory.CAMERA_IOT }
+    return when {
+        cameras.any { it.ruleId in SPY_CAM_RULES || rssi >= CAMERA_ALERT_MIN_RSSI } -> AlertType.CAMERA_IOT_SIGNATURE
+        trackerAlertConfirmed -> AlertType.TRACKER_FOLLOWING
+        classification == "PRIORITY" && !ownAlertPath && cameras.isEmpty() -> AlertType.PRIORITY_NEARBY
+        else -> null
+    }
+}

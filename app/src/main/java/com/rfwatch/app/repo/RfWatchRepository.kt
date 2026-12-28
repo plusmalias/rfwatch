@@ -1592,12 +1592,12 @@ class RfWatchRepository(
             }
         } ?: false
         maybeAlert(
-            id, classification, match,
-            trackerAlertConfirmed = trackerAlertConfirmed,
+            id,
+            type = com.rfwatch.app.alerts.deviceAlertType(
+                hits, classification, rssi, trackerAlertConfirmed,
+                ownAlertPath = lawHitHandled || droneHitHandled || hits.any { it.category in OWN_ALERT_CATEGORIES },
+            ) ?: return,
             trackerKey = trackerVirtualId ?: id,
-            cameraHit = hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.CAMERA_IOT }.maxByOrNull { it.threat.ordinal },
-            lawHit = hits.any { it.category == com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT },
-            rssi = rssi,
             ownOrTrusted = updated.isOwnDevice || updated.isAllowlisted,
         )
     }
@@ -1606,26 +1606,13 @@ class RfWatchRepository(
 
     private suspend fun maybeAlert(
         id: String,
-        classification: String,
-        match: TrackerMatch?,
-        trackerAlertConfirmed: Boolean,
+        type: AlertType,
         trackerKey: String,
-        cameraHit: com.rfwatch.core.rules.RuleHit?,
-        lawHit: Boolean,
-        rssi: Int,
         ownOrTrusted: Boolean,
     ) {
         val now = System.currentTimeMillis()
         if (ownOrTrusted) return
         val relBearing = relativeBearingFor(id)
-        // Law-enforcement hits alert only through the grouped encounter (LawEncounterTracker).
-        // Cameras alert when close or when it is a spy-cam setup hotspot — neighbours' CCTV is common.
-        val type = when {
-            cameraHit != null && (cameraHit.threat == Threat.PRIORITY || rssi >= CAMERA_ALERT_MIN_RSSI) -> AlertType.CAMERA_IOT_SIGNATURE
-            match != null && trackerAlertConfirmed -> AlertType.TRACKER_FOLLOWING
-            classification == "PRIORITY" && !lawHit && cameraHit == null -> AlertType.PRIORITY_NEARBY
-            else -> return
-        }
         val cooldownKey = if (type == AlertType.TRACKER_FOLLOWING) trackerKey else id
         val cooldown = if (type == AlertType.CAMERA_IOT_SIGNATURE) CAMERA_ALERT_COOLDOWN_MS else ALERT_DEBOUNCE_MS
         if (!cooledDown(now, lastAlertMs[cooldownKey], cooldown)) return
@@ -2192,7 +2179,10 @@ class RfWatchRepository(
         private const val ALERT_DEBOUNCE_MS = 60_000L
         private const val BLE_SPAM_COOLDOWN_MS = 5 * 60_000L
         private const val EVIL_TWIN_COOLDOWN_MS = 5 * 60_000L
-        private const val CAMERA_ALERT_MIN_RSSI = -75
+        private val OWN_ALERT_CATEGORIES = setOf(
+            com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT, com.rfwatch.core.rules.RuleCategory.DRONE,
+            com.rfwatch.core.rules.RuleCategory.ATTACK_TOOLS,
+        )
         private const val EMERGENCY_ALERT_COOLDOWN_MS = 30 * 60_000L
         private const val TOOL_ALERT_COOLDOWN_MS = 60 * 60_000L
         private const val EMERGENCY_CONTEXT_MS = 3 * 60_000L
