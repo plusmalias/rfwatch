@@ -26,13 +26,6 @@ import kotlinx.coroutines.launch
  */
 class MonitorService : LifecycleService() {
 
-    override fun onCreate() {
-        super.onCreate()
-        lifecycleScope.launch {
-            (application as RfWatchApp).container.repository.scanProblem.collect { refreshNotification(this@MonitorService) }
-        }
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         // Foreground first: Android kills an app that asked for a foreground service and never shows it.
@@ -49,8 +42,10 @@ class MonitorService : LifecycleService() {
         // while its collectors on this service's scope are still active.
         getSystemService(NotificationManager::class.java).cancel(STOPPED_NOTIF_ID)
         val repo = (application as RfWatchApp).container.repository
+        val firstStart = !running.value
         running.value = true // first: the police notification is only posted while this is set
         repo.startMonitoring(lifecycleScope)
+        if (firstStart) lifecycleScope.launch { repo.scanProblem.collect { refreshNotification(this@MonitorService) } }
         repo.publishStatus()
         return START_STICKY
     }
@@ -92,7 +87,8 @@ class MonitorService : LifecycleService() {
 
         private fun notification(context: Context): Notification {
             val discreet = Discreet.neutralNotifications(context)
-            val problem = (context.applicationContext as RfWatchApp).container.repository.scanProblem.value
+            // Not before monitoring runs: building the repository would hold up going to the foreground.
+            val problem = if (running.value) (context.applicationContext as RfWatchApp).container.repository.scanProblem.value else null
             return builder(context, runningNote(discreet, problem), discreet).setOngoing(true).build()
         }
 
