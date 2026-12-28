@@ -1,6 +1,8 @@
 package com.rfwatch.app.data.crypto
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -17,68 +19,74 @@ import javax.crypto.spec.GCMParameterSpec
  * A 32-byte random passphrase is generated once and stored only in encrypted form: it is
  * wrapped with an AES-GCM key that lives inside the Keystore (hardware-backed where the
  * device supports it) and never leaves it. The wrapped blob sits in SharedPreferences; the
- * raw passphrase exists only transiently in memory when the database is opened.
+ * raw passphrase exists only transiently in memory when the database is opened. What happens
+ * when the Keystore fails is decided by [PassphraseVault].
  */
-class KeystoreKeyManager(context: Context) {
+internal class KeystoreKeyManager(context: Context) {
 
     private val prefs = context.getSharedPreferences("rfwatch_secure", Context.MODE_PRIVATE)
 
-    fun getOrCreatePassphrase(): ByteArray {
-        val stored = prefs.getString(PREF_WRAPPED, null)
-        if (stored != null) {
-            return runCatching { unwrap(stored) }.getOrElse { regenerate() }
-        }
-        return regenerate()
-    }
+    private val vault = PassphraseVault(
+        keys = AndroidWrappingKeys,
+        prefs = object : VaultPrefs {
+            override fun get(key: String): String? = prefs.getString(key, null)
+            override fun keys(): Set<String> = prefs.all.keys.toSet()
 
-    private fun regenerate(): ByteArray {
-        val passphrase = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        prefs.edit().putString(PREF_WRAPPED, wrap(passphrase)).apply()
-        return passphrase
-    }
+            @SuppressLint("ApplySharedPref") // must be on disk before a database depends on it
+            override fun commit(changes: Map<String, String?>): Boolean =
+                prefs.edit().apply { changes.forEach { (k, v) -> putString(k, v) } }.commit()
+        },
+        newPassphrase = { ByteArray(32).also { SecureRandom().nextBytes(it) } },
+    )
 
-    private fun keystoreKey(): SecretKey {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        gen.init(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return gen.generateKey()
-    }
+    fun unlock(databaseExists: Boolean): Unlock = vault.unlock(databaseExists)
 
-    private fun wrap(data: ByteArray): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
-        val iv = cipher.iv
-        val ct = cipher.doFinal(data)
-        val out = ByteArray(iv.size + ct.size)
-        System.arraycopy(iv, 0, out, 0, iv.size)
-        System.arraycopy(ct, 0, out, iv.size, ct.size)
-        return Base64.encodeToString(out, Base64.NO_WRAP)
-    }
+    fun forgetArchived() = vault.forgetArchived()
 
-    private fun unwrap(blob: String): ByteArray {
-        val bytes = Base64.decode(blob, Base64.NO_WRAP)
-        val iv = bytes.copyOfRange(0, GCM_IV_LEN)
-        val ct = bytes.copyOfRange(GCM_IV_LEN, bytes.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, iv))
-        return cipher.doFinal(ct)
-    }
-
-    companion object {
+    private object AndroidWrappingKeys : WrappingKeys {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "rfwatch_db_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_LEN = 12
-        private const val PREF_WRAPPED = "db_pass_wrapped"
+
+        // getKey, not getEntry: getEntry first asks containsAlias, which reports a Keystore error as "no such key".
+        private fun existingKey(alias: String): SecretKey? =
+            KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.getKey(alias, null) as? SecretKey
+
+        private fun createKey(alias: String): SecretKey {
+            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            gen.init(
+                KeyGenParameterSpec.Builder(
+                    alias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build(),
+            )
+            return gen.generateKey()
+        }
+
+        override fun wrap(alias: String, data: ByteArray): String {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, existingKey(alias) ?: createKey(alias))
+            return Base64.encodeToString(cipher.iv + cipher.doFinal(data), Base64.NO_WRAP)
+        }
+
+        override fun unwrap(alias: String, blob: String): ByteArray {
+            val bytes = try {
+                Base64.decode(blob, Base64.NO_WRAP)
+            } catch (e: IllegalArgumentException) {
+                throw MalformedBlobException(e)
+            }
+            if (bytes.size <= GCM_IV_LEN) throw MalformedBlobException()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            val key = existingKey(alias) ?: throw KeyMissingException()
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, GCM_IV_LEN))
+            return cipher.doFinal(bytes, GCM_IV_LEN, bytes.size - GCM_IV_LEN)
+        }
+
+        override fun isTransient(e: Throwable): Boolean =
+            Build.VERSION.SDK_INT >= 33 && e is android.security.KeyStoreException && e.isTransientFailure
     }
 }

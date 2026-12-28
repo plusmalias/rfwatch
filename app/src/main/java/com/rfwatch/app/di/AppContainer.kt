@@ -1,8 +1,10 @@
 package com.rfwatch.app.di
 
+import android.app.NotificationManager
 import android.content.Context
 import com.rfwatch.app.alerts.AlertManager
 import com.rfwatch.app.data.RfWatchDatabase
+import com.rfwatch.app.export.EvidenceExporter
 import com.rfwatch.app.repo.RfWatchRepository
 import com.rfwatch.app.scan.BleScanner
 import com.rfwatch.app.scan.CellScanner
@@ -12,6 +14,7 @@ import com.rfwatch.app.sensors.HeadingProvider
 import com.rfwatch.app.sensors.LocationProvider
 import com.rfwatch.core.rules.RuleEngine
 import com.rfwatch.core.rules.RulePacks
+import org.osmdroid.tileprovider.modules.SqlTileWriter
 
 /**
  * Hand-rolled dependency graph — the app is small enough that a DI framework would be
@@ -21,6 +24,8 @@ import com.rfwatch.core.rules.RulePacks
 class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
+
+    private val retentionPrefs by lazy { appContext.getSharedPreferences("rfwatch_retention", Context.MODE_PRIVATE) }
 
     val database: RfWatchDatabase by lazy { RfWatchDatabase.create(appContext) }
     val alertManager: AlertManager by lazy { AlertManager(appContext) }
@@ -51,6 +56,16 @@ class AppContainer(context: Context) {
             retentionDays = {
                 appContext.getSharedPreferences("rfwatch_settings", Context.MODE_PRIVATE)
                     .getInt("retention_days", com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS)
+            },
+            loadPurgeClock = { retentionPrefs.getString("purge_clock", null) },
+            savePurgeClock = { retentionPrefs.edit().putString("purge_clock", it).apply() },
+            deleteOtherFiles = {
+                RfWatchDatabase.deleteUnopenedHistory(appContext)
+                EvidenceExporter.deleteExports(appContext)
+                // Posted alerts name devices; the monitoring notification belongs to the service and stays.
+                appContext.getSystemService(NotificationManager::class.java).cancelAll()
+                // Cached map tiles show which places were looked at. Purged through osmdroid, which keeps the file open.
+                runCatching { SqlTileWriter().purgeCache() }
             },
         )
     }
