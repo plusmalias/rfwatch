@@ -2,6 +2,7 @@ package com.rfwatch.app.alerts
 
 import com.rfwatch.app.repo.cooledDown
 import com.rfwatch.core.alerts.AlertType
+import com.rfwatch.core.id.VendorDb
 import com.rfwatch.core.rules.RuleCategory
 import com.rfwatch.core.rules.RuleHit
 import com.rfwatch.core.rules.Threat
@@ -22,6 +23,20 @@ internal fun emergencyHit(hits: List<RuleHit>, databaseKind: String?, label: Str
     val rule = hits.filter { it.category == RuleCategory.EMERGENCY_SERVICES }.maxByOrNull { it.threat.ordinal }
     if (rule != null || (databaseKind != "ambulance" && databaseKind != "fire_rescue")) return rule
     return RuleHit("fingerprints", RuleCategory.EMERGENCY_SERVICES, databaseKind, label, Threat.NOTABLE, "fingerprint database")
+}
+
+/** Phones and watches take a new address about every 15 min, so one heard for less says nothing about who it is. */
+private const val ROTATING_ADDRESS_MIN_SPAN_MS = 20 * 60_000L
+
+/**
+ * Whether a device has been heard long enough to be reported as travelling with the user. Most phones on a train are
+ * there for the whole of one address's life; what keeps an address longer, or is [known] as a tracker or police gear,
+ * needs only the scorer's own minimum.
+ */
+internal fun followerHeardLongEnough(band: String, address: String, known: Boolean, spanMs: Long): Boolean {
+    if (known || band != "BLE" || spanMs >= ROTATING_ADDRESS_MIN_SPAN_MS) return true
+    // Random addresses starting with 11 are kept until a restart; a registered maker prefix means a real, fixed address.
+    return (address.substringBefore(':').toIntOrNull(16) ?: 0) >= 0xC0 || VendorDb.ouiVendor(address) != null
 }
 
 /** A device travelling with the user is reported again only after the cooldown and only if it was heard again since. */

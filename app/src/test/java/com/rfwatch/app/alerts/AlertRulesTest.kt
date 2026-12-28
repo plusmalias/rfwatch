@@ -53,4 +53,15 @@ class AlertRulesTest {
         val ventilator = engine.evaluate(DeviceFacts("48:91:53:00:00:01", null, null))
         assertEquals(Threat.INFO, emergencyHit(ventilator, "ambulance", "Weinmann")?.threat)
     }
+
+    @Test fun rotatingPhoneAddressesNeedLongerThanOneAddressLifeToCountAsFollowing() {
+        val min = 60_000L
+        val phone = "5A:00:00:00:00:01"
+        assertFalse(followerHeardLongEnough("BLE", phone, known = false, spanMs = 15 * min))
+        assertTrue("kept its address", followerHeardLongEnough("BLE", phone, known = false, spanMs = 20 * min))
+        assertTrue("a tag", followerHeardLongEnough("BLE", phone, known = true, spanMs = 10 * min))
+        assertTrue("fixed random address", followerHeardLongEnough("BLE", "C4:00:00:00:00:01", known = false, spanMs = 10 * min))
+        assertTrue("maker address", followerHeardLongEnough("BLE", "50:C7:BF:00:00:01", known = false, spanMs = 10 * min))
+        assertTrue("Wi-Fi", followerHeardLongEnough("WIFI", phone, known = false, spanMs = 10 * min))
+    }
 }

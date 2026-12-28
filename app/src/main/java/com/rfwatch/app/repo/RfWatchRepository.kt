@@ -779,11 +779,13 @@ class RfWatchRepository(
         for (row in candidates) {
             val score = analyzeFollower(row.deviceId, track)
             if (!score.isFollower) continue
-            found[row.deviceId] = score
-            if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
-            lastFollowerAlertMs[row.deviceId] = nowMs
+            found[row.deviceId] = score // the screen lists all; alerts and the log leave out passers-by
             val device = deviceCache[row.deviceId]
             val law = device?.kind == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT.name
+            val known = law || device?.trackerType != null || device?.classification == "TRACKER"
+            if (!com.rfwatch.app.alerts.followerHeardLongEnough(device?.band ?: "", row.deviceId, known, row.lastMs - row.firstMs)) continue
+            if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
+            lastFollowerAlertMs[row.deviceId] = nowMs
             val type = if (law) AlertType.LAW_VEHICLE_FOLLOWING else AlertType.POSSIBLE_FOLLOWER
             val what = listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
