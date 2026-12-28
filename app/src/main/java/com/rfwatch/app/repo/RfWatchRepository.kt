@@ -768,7 +768,10 @@ class RfWatchRepository(
             val what = listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
                 "${score.spanMs / 60_000} min while you travelled ${"%.1f".format(score.userTravelM / 1000)} km. If it's yours, mark it Mine."
-            alertManager.raise(type, titleFor(type), detail, null, score.score, deviceId = row.deviceId)
+            // Still listed and logged with police alerts switched off.
+            if (!law || alertManager.lawAlertsEnabled()) {
+                alertManager.raise(type, titleFor(type), detail, null, score.score, speak = alertManager.lawSpeakEnabled(), deviceId = row.deviceId)
+            }
             database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score))
             val last = score.timeline.lastOrNull()
             database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon))
