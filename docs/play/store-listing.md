@@ -15,7 +15,7 @@ Grow users → Store presence → Main store listing**.
 |---|---|---|---|---|
 | App name | `title.txt` | 30 | 29 | 29 |
 | Short description | `short_description.txt` | 80 | 78 | 78 |
-| Full description | `full_description.txt` | 4000 | 3924 | 3955 |
+| Full description | `full_description.txt` | 4000 | 3909 | 3940 |
 | Release notes (versionCode 4) | `changelogs/4.txt` | 500 | 439 | 439 |
 
 Re-check after every edit:
@@ -111,7 +111,7 @@ Play Console → App content → **Target audience and content**.
 - **Target age group: 18 and over only.** Reasons:
   - The app is built for adults dealing with stalking, domestic and family violence and
     covert surveillance. Its help resources (for example 1800RESPECT) are adult services.
-  - It uses background location, the installed-app list (`QUERY_ALL_PACKAGES`), camera and
+  - It uses location while monitoring in the background, the installed-app list (`QUERY_ALL_PACKAGES`), camera and
     microphone, and records nearby people's device identifiers. That's not suitable for
     children, and any under-18 audience would bring in the **Families policy** (stricter
     rules on location, permissions and data).
@@ -135,9 +135,10 @@ Answer these in Console. The policy reasoning is in
 - **Financial features:** None
 - **Health:** No health features
 - **News app:** No
-- **Sensitive permissions:** background location (`ACCESS_BACKGROUND_LOCATION`), all-packages
-  visibility (`QUERY_ALL_PACKAGES`), foreground service type `location`. See
-  `policy-declarations.md`
+- **Sensitive permissions:** all-packages visibility (`QUERY_ALL_PACKAGES`) and foreground
+  service type `location`. a02's branch removes `ACCESS_BACKGROUND_LOCATION` and uses a
+  user-started location foreground service instead. If review asks for background location,
+  follow the fallback in `policy-declarations.md`
 - **Advertising ID:** the app doesn't use it
 
 ## Listing risks to watch

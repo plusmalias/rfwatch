@@ -30,7 +30,7 @@ us or to anyone else.
 | **Wi-Fi observations**: network names (SSID), access-point addresses (BSSID), security type, band, signal strength, time; Wi-Fi RTT distance where your phone supports it | Detect cameras, evil-twin networks, attack tools and fleet/vehicle routers; position estimates | Stored |
 | **Cellular information**: serving and neighbouring cell identities, radio type and signal strength | Heuristic IMSI-catcher ("stingray") check | Analysed in memory. Only HIGH-level alerts, with a short summary of the cell, are stored |
 | **Precise and approximate location** (GPS / network location), compass heading | Tag sightings with where they were heard, drive-by position estimates, follower detection across places, Home watch, the map | Stored with sightings, events and devices |
-| **Background location** (only while you have started monitoring; a persistent notification is shown) | Keep detecting trackers and followers while the app is not on screen | Stored as above |
+| **Location while monitoring in the background** (only while monitoring is running, with a persistent notification and a Stop button) | Keep detecting trackers and followers while the app is not on screen | Stored as above |
 | **List of installed apps** with their requested permissions, signing certificate and install source | The on-demand **stalkerware check** compares installed apps with public stalkerware and spyware indicators | Analysed in memory when you tap "Scan this phone". Only a summary is stored: the number of apps checked and the names of apps rated critical or high risk, with the reasons |
 | **Camera frames** | **Camera finder** (IR LED finder and lens-glint finder), only while that screen is open | Analysed live in memory. **Never recorded, saved or sent** |
 | **Microphone audio** | **Ultrasonic beacon check**, about 20 seconds, only when you start it | Analysed in memory. **Audio is never recorded, saved or sent**. Only the result (for example, whether a 17–22 kHz beacon was heard) is stored |
@@ -112,12 +112,11 @@ is nothing for us to hand over to anyone. You are in full control of it on your 
 | Permission | Used for |
 |---|---|
 | Nearby devices (Bluetooth scan / connect), Nearby Wi-Fi devices | Scanning; short user-initiated Bluetooth connections to read a device's information or make a tracker play a sound |
-| Location (precise, approximate, background) | Required by Android for Bluetooth and Wi-Fi scan results; tagging sightings; follower detection; maps |
-| Phone state | Reading cell information for the IMSI-catcher check |
+| Location (precise, approximate) | Required by Android for Bluetooth, Wi-Fi and cell scan results; tagging sightings; follower detection; maps |
 | Query all packages | Stalkerware check |
 | Camera | Camera finder only |
 | Microphone | Ultrasonic beacon check only |
-| Notifications, foreground service, wake lock, vibrate | Alerts and background monitoring |
+| Notifications, foreground service (location type), vibrate | Alerts and monitoring while the app is in the background |
 | Biometric | Optional app lock |
 | Internet, network state (**mapsOnline build only**) | Downloading map tiles |
 

@@ -42,7 +42,7 @@ PRIVATE BY DESIGN
 • Old records are deleted automatically (30 days by default), and you can wipe everything at any time.
 
 PERMISSIONS
-Location and Nearby devices are needed for Bluetooth and Wi-Fi scan results, and Phone for cell information. Background location keeps detection running while monitoring is on, with a notification showing. The installed-app list is used only by the stalkerware check. Camera and microphone are used only by the camera finder and ultrasonic check, while you use them, and nothing is recorded.
+Location and Nearby devices are needed for Bluetooth, Wi-Fi and cell scan results. Monitoring keeps running in the background only while you have it switched on, with a notification showing. The installed-app list is used only by the stalkerware check. Camera and microphone are used only by the camera finder and ultrasonic check, while you use them, and nothing is recorded.
 
 GOOD TO KNOW
 A phone has no direction-finding antenna, so every direction is an estimate. No result is proof on its own, and the absence of an alert is not a guarantee. Use RFWatch to protect yourself and your property, and follow local laws.

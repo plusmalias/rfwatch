@@ -147,9 +147,10 @@ Then:
       collected or shared".
 - [ ] Government app: No · Financial features: None · Health: None · News: No
 - [ ] **Sensitive permission declarations**. Follow [policy-declarations.md](policy-declarations.md):
-  - **Location permissions / background location**: core-feature justification, plus a
-    short **video** showing the in-app prominent disclosure and the background feature
-    (follower / tracker detection while monitoring).
+  - **Location**: a02's branch removes `ACCESS_BACKGROUND_LOCATION`. Monitoring runs as a
+    user-started foreground service of type `location`. If the Console or a reviewer still
+    asks for a background-location declaration, use the fallback text and **video** script in
+    `policy-declarations.md` §1.
   - **`QUERY_ALL_PACKAGES`**: the stalkerware / device-security scan.
   - **Foreground service type `location`**: description and video of the monitoring
     notification.
