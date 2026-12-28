@@ -67,7 +67,7 @@ class TravellingSimulationTest {
                 minutes += UserPoint(b.map { it.lat }.average(), 144.0, b.map { it.t }.average().toLong())
             }
             minuteFrom = rows.size
-            val points = if (rowCap == null) minutes else rows.takeLast(rowCap).map { UserPoint(it.lat, 144.0, it.t) }
+            val points = if (rowCap == null) minutes.filter { it.timestampMs >= since } else rows.takeLast(rowCap).map { UserPoint(it.lat, 144.0, it.t) }
             fun user(from: Long, to: Long) = FollowerScorer.reduceUserTrack(points.filter { it.timestampMs in from..to })
             if (user(since, now).zipWithNext().sumOf { (a, b) -> haversineM(a.lat, a.lon, b.lat, b.lon) } < FollowerScorer.MIN_USER_TRAVEL_M) continue
             byId.entries.mapNotNull { (id, all) ->

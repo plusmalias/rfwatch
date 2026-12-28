@@ -574,7 +574,7 @@ class RfWatchRepository(
         val timeStart = sightings.firstOrNull()?.timestampMs ?: 0L
         val timeEnd = sightings.lastOrNull()?.timestampMs ?: 0L
         val rawTrack = if (sightings.isEmpty()) emptyList()
-            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: userTrack(timeStart, timeEnd)
+            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: userTrack(maxOf(timeStart, timeEnd - FOLLOWER_TRACK_MAX_MS), timeEnd)
         val reducedTrack = FollowerScorer.reduceUserTrack(rawTrack)
         val exclusion = when {
             device?.isAllowlisted == true -> FollowerExclusion.ALLOWLISTED
@@ -2196,6 +2196,8 @@ class RfWatchRepository(
             com.rfwatch.core.id.DeviceKind.DRONE, com.rfwatch.core.id.DeviceKind.HOTSPOT,
         )
         private const val FOLLOWER_CHECK_INTERVAL_MS = 2 * 60_000L
+        /** A rarely heard device has weeks of history; reading the whole track for it would hold up scanning. */
+        private const val FOLLOWER_TRACK_MAX_MS = 24 * 60 * 60_000L
         private const val FOLLOWER_WINDOW_MS = 3 * 60 * 60_000L
         private const val FOLLOWER_MIN_HITS = 3
         private const val FOLLOWER_CANDIDATE_LIMIT = 40
