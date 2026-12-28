@@ -46,6 +46,10 @@ internal fun followerHeardLongEnough(band: String, address: String, known: Boole
 internal fun followerTrackSpan(firstMs: Long, lastMs: Long, nowMs: Long, maxMs: Long): LongRange =
     maxOf(firstMs, minOf(lastMs, nowMs) - maxMs)..lastMs
 
+/** With police alerts off, a match that may be police gear is still a device travelling with the user. */
+internal fun followerAlertType(law: Boolean, lawAlertsOn: Boolean): AlertType =
+    if (law && lawAlertsOn) AlertType.LAW_VEHICLE_FOLLOWING else AlertType.POSSIBLE_FOLLOWER
+
 /** How recently a follower must have been heard to be reported again. */
 private const val FOLLOWER_STILL_HEARD_MS = 5 * 60_000L
 

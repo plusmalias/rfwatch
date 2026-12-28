@@ -83,4 +83,10 @@ class AlertRulesTest {
         val ahead = followerTrackSpan(100 * h, 1_072 * h, nowMs = 1_000 * h, maxMs = 24 * h)
         assertTrue("today's journey is read: $ahead", 999 * h in ahead)
     }
+
+    @Test fun switchingPoliceAlertsOffDoesNotHideAFollower() {
+        assertEquals(AlertType.LAW_VEHICLE_FOLLOWING, followerAlertType(law = true, lawAlertsOn = true))
+        assertEquals(AlertType.POSSIBLE_FOLLOWER, followerAlertType(law = true, lawAlertsOn = false))
+        assertEquals(AlertType.POSSIBLE_FOLLOWER, followerAlertType(law = false, lawAlertsOn = true))
+    }
 }

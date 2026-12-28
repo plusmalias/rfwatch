@@ -787,14 +787,13 @@ class RfWatchRepository(
             if (!com.rfwatch.app.alerts.followerHeardLongEnough(device?.band ?: "", row.deviceId, known, row.lastMs - row.firstMs)) continue
             if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
             lastFollowerAlertMs[row.deviceId] = nowMs
-            val type = if (law) AlertType.LAW_VEHICLE_FOLLOWING else AlertType.POSSIBLE_FOLLOWER
-            val what = listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
+            val type = com.rfwatch.app.alerts.followerAlertType(law, alertManager.lawAlertsEnabled())
+            // With police alerts off, name such a device by its address only: its name and type may say police.
+            val what = if (law && type == AlertType.POSSIBLE_FOLLOWER) "Device ${row.deviceId}"
+                else listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
                 "${score.spanMs / 60_000} min while you travelled ${"%.1f".format(score.userTravelM / 1000)} km. If it's yours, mark it Mine."
-            // Still listed and logged with police alerts switched off.
-            if (!law || alertManager.lawAlertsEnabled()) {
-                alertManager.raise(type, titleFor(type), detail, null, score.score, speak = alertManager.lawSpeakEnabled(), deviceId = row.deviceId)
-            }
+            alertManager.raise(type, titleFor(type), detail, null, score.score, speak = alertManager.lawSpeakEnabled(), deviceId = row.deviceId)
             saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score)) }
             val last = score.timeline.lastOrNull()
             saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon)) }
