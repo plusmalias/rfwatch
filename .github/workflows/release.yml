@@ -1,0 +1,190 @@
+name: Release
+
+# Builds signed release artifacts when a version tag (v1.2.3, v1.2.3-rc1, ...) is pushed,
+# attaches them to a GitHub Release and, if PLAY_SERVICE_ACCOUNT_JSON is configured,
+# uploads the offline AAB to the Google Play internal testing track.
+#
+# Required repository secrets:
+#   RFW_KEYSTORE_BASE64    base64 of the upload keystore (.jks):  base64 -w0 upload.jks
+#   RFW_KEYSTORE_PASSWORD  keystore (store) password
+#   RFW_KEY_ALIAS          key alias inside the keystore
+#   RFW_KEY_PASSWORD       key password
+# Optional:
+#   PLAY_SERVICE_ACCOUNT_JSON  Google Play Developer API service-account JSON (plain text).
+#                              If absent, the Play upload job is skipped.
+# Optional repository variable:
+#   PLAY_RELEASE_STATUS        completed | draft (default: completed). Use "draft" while the
+#                              Play app itself is still in draft state.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ANDROID_PACKAGES: >-
+    platforms;android-34
+    platforms;android-35
+    platforms;android-36
+    build-tools;35.0.0
+  BUILD_TOOLS_DIR_REL: build-tools/35.0.0
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  build:
+    name: Build signed release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write   # create the GitHub Release
+    outputs:
+      has_play: ${{ steps.play.outputs.has_play }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: gradle/actions/wrapper-validation@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.ANDROID_PACKAGES }}
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Never let a tag build write to the shared cache.
+          cache-read-only: true
+
+      - name: Check Play upload configuration
+        id: play
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_JSON" ]; then
+            echo "has_play=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_play=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON not set; the Play upload job will be skipped."
+          fi
+
+      - name: Decode upload keystore
+        env:
+          RFW_KEYSTORE_BASE64: ${{ secrets.RFW_KEYSTORE_BASE64 }}
+          RFW_KEYSTORE_PASSWORD: ${{ secrets.RFW_KEYSTORE_PASSWORD }}
+          RFW_KEY_ALIAS: ${{ secrets.RFW_KEY_ALIAS }}
+          RFW_KEY_PASSWORD: ${{ secrets.RFW_KEY_PASSWORD }}
+        run: |
+          for v in RFW_KEYSTORE_BASE64 RFW_KEYSTORE_PASSWORD RFW_KEY_ALIAS RFW_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret $v is not set; refusing to publish an unsigned release."
+              exit 1
+            fi
+          done
+          ks="$RUNNER_TEMP/rfwatch-upload.jks"
+          printf '%s' "$RFW_KEYSTORE_BASE64" | base64 --decode > "$ks"
+          chmod 600 "$ks"
+          echo "RFW_KEYSTORE_PATH=$ks" >> "$GITHUB_ENV"
+
+      - name: Build release AAB and APKs
+        env:
+          RFW_KEYSTORE_PASSWORD: ${{ secrets.RFW_KEYSTORE_PASSWORD }}
+          RFW_KEY_ALIAS: ${{ secrets.RFW_KEY_ALIAS }}
+          RFW_KEY_PASSWORD: ${{ secrets.RFW_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:bundleOfflineRelease \
+                    :app:assembleOfflineRelease \
+                    :app:assembleMapsOnlineRelease --stacktrace
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rfwatch-upload.jks"
+
+      - name: Verify signatures, permissions and 16 KB alignment
+        run: |
+          set -euo pipefail
+          export BUILD_TOOLS_DIR="$ANDROID_HOME/$BUILD_TOOLS_DIR_REL"
+          off=app/build/outputs/apk/offline/release/app-offline-release.apk
+          onl=app/build/outputs/apk/mapsOnline/release/app-mapsOnline-release.apk
+          aab=app/build/outputs/bundle/offlineRelease/app-offline-release.aab
+          for f in "$off" "$onl" "$aab"; do
+            [ -f "$f" ] || { echo "::error::missing $f (is release signing configured?)"; ls -R app/build/outputs || true; exit 1; }
+          done
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$off"
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$onl"
+          if ! grep -q '^jar verified' <<<"$(jarsigner -verify "$aab")"; then
+            echo "::error::$aab is not signed"; exit 1
+          fi
+          .github/scripts/verify-apk.sh "$off" offline
+          .github/scripts/verify-apk.sh "$onl" online
+
+      - name: Stage release files
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          out=dist
+          mkdir -p "$out"
+          cp app/build/outputs/apk/offline/release/app-offline-release.apk       "$out/RFWatch-$tag-offline.apk"
+          cp app/build/outputs/apk/mapsOnline/release/app-mapsOnline-release.apk "$out/RFWatch-$tag-mapsOnline.apk"
+          cp app/build/outputs/bundle/offlineRelease/app-offline-release.aab     "$out/RFWatch-$tag-offline.aab"
+          (cd "$out" && sha256sum -- ./*.apk ./*.aab | sed "s#  ./#  #" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: |
+            dist/
+            app/build/outputs/mapping/
+          retention-days: 30
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          flags=(--title "RFWatch $tag" --generate-notes --verify-tag)
+          case "$tag" in *-*) flags+=(--prerelease) ;; esac
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" dist/* "${flags[@]}"
+          fi
+
+  play-internal:
+    name: Upload to Google Play (internal track)
+    needs: build
+    if: needs.build.outputs.has_play == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: google-play
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: out
+      - name: Locate AAB and mapping file
+        id: files
+        run: |
+          set -euo pipefail
+          aab="$(ls out/dist/*-offline.aab)"
+          echo "aab=$aab" >> "$GITHUB_OUTPUT"
+          mapping=out/app/build/outputs/mapping/offlineRelease/mapping.txt
+          if [ -f "$mapping" ]; then echo "mapping=$mapping" >> "$GITHUB_OUTPUT"; fi
+      - uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.rfwatch.app
+          releaseFiles: ${{ steps.files.outputs.aab }}
+          track: internal
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          mappingFile: ${{ steps.files.outputs.mapping }}

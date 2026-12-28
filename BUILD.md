@@ -7,7 +7,7 @@ Android toolchain, then installed on the phone. Ready-made APKs are attached to 
 ## Prerequisites
 
 - **JDK 17** (Temurin/Corretto/any).
-- **Android SDK** with platform **android-34** and build-tools 34.x.
+- **Android SDK** with platform **android-36** and build-tools 35.x or newer (Play requires targetSdk 36).
   Either install **Android Studio** (bundles both), or the command-line SDK tools.
 - A `local.properties` at the repo root pointing at the SDK (Android Studio writes this
   for you; otherwise `sdk.dir=/path/to/Android/sdk`). This file is gitignored.

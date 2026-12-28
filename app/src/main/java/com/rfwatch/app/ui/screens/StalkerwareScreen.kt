@@ -61,6 +61,8 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
     val container = remember { (context.applicationContext as RfWatchApp).container }
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
+    // Play User Data policy: the installed-apps list is read only after explicit, revocable consent.
+    var consent by remember { mutableStateOf(com.rfwatch.app.ui.onboarding.StalkerwareConsent.isGranted(context)) }
     var results by remember { mutableStateOf<List<AppAssessment>?>(null) }
     var showAll by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
@@ -88,8 +90,11 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
             }
         }
         item {
+            com.rfwatch.app.ui.onboarding.StalkerwareConsentCard(onChanged = { consent = it })
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !running, onClick = {
+                Button(enabled = !running && consent, onClick = {
                     running = true
                     scope.launch {
                         val assessed = withContext(Dispatchers.IO) {

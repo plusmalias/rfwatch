@@ -15,7 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,8 +36,8 @@ import java.util.Locale
 /** Event log + alerts timeline, filterable and exportable as JSON (step 10). */
 @Composable
 fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val events by vm.events.collectAsState()
-    val alerts by vm.alerts.collectAsState()
+    val events by vm.events.collectAsStateWithLifecycle()
+    val alerts by vm.alerts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 

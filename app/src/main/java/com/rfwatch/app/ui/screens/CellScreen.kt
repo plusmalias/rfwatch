@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,7 +32,7 @@ import com.rfwatch.core.cs.cell.CellThreatLevel
  */
 @Composable
 fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val assessment by vm.cell.collectAsState()
+    val assessment by vm.cell.collectAsStateWithLifecycle()
 
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Text("CELLULAR SECURITY", fontSize = 10.sp, color = OkGreen, letterSpacing = 1.3.sp)

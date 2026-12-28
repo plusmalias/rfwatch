@@ -7,13 +7,21 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,7 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +123,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var shakeListener: android.hardware.SensorEventListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // targetSdk 35+ forces edge-to-edge on Android 15; opt in on every version so layout is the
+        // same everywhere. The console UI is always dark, so system-bar icons stay light.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         locked.value = com.rfwatch.app.discreet.Discreet.lockEnabled(this)
         applySecureFlag()
@@ -123,28 +137,34 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
         setContent {
             RfWatchTheme {
+                // Onboarding / Play prominent disclosure (ui/onboarding): shown until completed; reopenable via OnboardingPrefs.reopen().
+                val onboardingDone by com.rfwatch.app.ui.onboarding.rememberOnboardingDone()
                 if (locked.value) {
                     val discreet = com.rfwatch.app.discreet.Discreet
                     val credential = discreet.biometricLock(this@MainActivity)
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         if (!discreet.hasPin(this@MainActivity) && credential) promptDeviceCredential()
                     }
-                    com.rfwatch.app.ui.CalculatorLockScreen(
-                        checkPin = { discreet.verifyPin(this@MainActivity, it) },
-                        onUnlocked = { locked.value = false },
-                        onBiometric = if (credential) ({ promptDeviceCredential() }) else null,
-                    )
+                    // Edge-to-edge: keep the keypad clear of the status / navigation bars and cutouts.
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color(0xFF1C1C1E))
+                            .safeDrawingPadding(),
+                    ) {
+                        com.rfwatch.app.ui.CalculatorLockScreen(
+                            checkPin = { discreet.verifyPin(this@MainActivity, it) },
+                            onUnlocked = { locked.value = false },
+                            onBiometric = if (credential) ({ promptDeviceCredential() }) else null,
+                        )
+                    }
+                } else if (!onboardingDone) {
+                    com.rfwatch.app.ui.onboarding.OnboardingFlow(onFinished = {})
                 } else {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
 
-                val permLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestMultiplePermissions()
-                ) { grants ->
-                    if (grants.values.any { it }) MonitorService.start(this)
-                }
-
+                // Permissions are requested only from the onboarding disclosure pages; start monitoring if allowed.
                 LaunchedEffect(Unit) {
-                    permLauncher.launch(requiredPermissions())
+                    if (com.rfwatch.app.ui.onboarding.OnboardingPermissions.canMonitor(this@MainActivity)) MonitorService.start(this@MainActivity)
                 }
 
                 val tabNav = remember { TabNav() }
@@ -152,8 +172,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 androidx.activity.compose.BackHandler(enabled = tabNav.canGoBack) { tabNav.back() }
                 // Cross-screen device links (Details / Locate / Hunt / Map) switch tabs here;
                 // the target screen selects the device and consumes the request.
-                val deviceNav by vm.deviceNav.collectAsState()
-                val devicesRequest by vm.devicesRequest.collectAsState()
+                val deviceNav by vm.deviceNav.collectAsStateWithLifecycle()
+                val devicesRequest by vm.devicesRequest.collectAsStateWithLifecycle()
                 LaunchedEffect(devicesRequest) { if (devicesRequest != 0L) tab = Tab.DEVICES }
                 LaunchedEffect(deviceNav) {
                     val nav = deviceNav ?: return@LaunchedEffect
@@ -181,6 +201,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 Box(Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = ConsoleBackground,
+                    // Status bar, display cutout and (via the NavigationBar) the system navigation bar.
+                    contentWindowInsets = WindowInsets.safeDrawing,
                     bottomBar = {
                         NavigationBar(
                             containerColor = ConsolePanel,
@@ -212,7 +234,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                 ) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding)) {
+                    Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                         Surface(
                             color = ConsoleBackground,
                             border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline.copy(alpha = 0.7f)),
@@ -372,19 +394,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         const val RELOCK_AFTER_MS = 30_000L
         const val SHAKE_G = 2.6f
     }
-
-    private fun requiredPermissions(): Array<String> = buildList {
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-        add(Manifest.permission.READ_PHONE_STATE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            add(Manifest.permission.BLUETOOTH_SCAN)
-            add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }.toTypedArray()
 }
 
 @androidx.compose.runtime.Composable

@@ -183,7 +183,7 @@ object AdvDecoder {
             val bodyLen = d.size - 16
             "Service data · $u" + (known?.let { " ($it)" } ?: "") + " · $bodyLen bytes"
         }
-        0x08, 0x09 -> (if (type == 0x08) "Short name" else "Name") + " \"${d.decodeToString().trimEnd('\u0000')}\""
+        0x08, 0x09 -> (if (type == 0x08) "Short name" else "Name") + " \"${AdvParser.cleanName(d) ?: ""}\""
         0x0A -> {
             val tx = d.firstOrNull()?.toInt() ?: 0
             val est = if (rssi != null && tx in -40..20) {

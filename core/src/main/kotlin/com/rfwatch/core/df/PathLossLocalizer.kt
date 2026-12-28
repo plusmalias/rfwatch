@@ -2,7 +2,6 @@ package com.rfwatch.core.df
 
 import com.rfwatch.core.math.LinAlg
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -20,11 +19,15 @@ data class EnuSample(
     val rttStdM: Double? = null,
 )
 
-/** A 2-σ error ellipse in the ENU plane. */
+/**
+ * A [PathLossLocalizer.ELLIPSE_CONFIDENCE] (95 %) confidence error ellipse in the ENU plane: the
+ * semi-axes are `sqrt(χ²₂(0.95)·λᵢ) ≈ 2.448·σᵢ`, so a Gaussian position error falls inside it 95 % of
+ * the time. (A per-axis "2σ" ellipse in 2-D only contains 86.5 %.)
+ */
 data class ErrorEllipse(
     val semiMajorM: Double,
     val semiMinorM: Double,
-    /** Orientation of the major axis, degrees clockwise from north. */
+    /** Orientation of the major axis, degrees clockwise from north, in [0, 180) (an axis, not a ray). */
     val orientationDeg: Double,
 )
 
@@ -37,11 +40,18 @@ data class LocalizationFit(
     /** 2×2 position covariance [[σxx,σxy],[σxy,σyy]] in m². */
     val covXY: Array<DoubleArray>,
     val ellipse: ErrorEllipse,
+    /** Root-mean-square RSSI residual in dB (degrees-of-freedom corrected). */
     val rmsResidualDb: Double,
     val iterations: Int,
     val converged: Boolean,
     /** True when the LM fit failed and the weighted centroid was returned instead. */
     val usedFallback: Boolean,
+    /**
+     * True when the sample positions are (nearly) collinear, so the emitter could equally be the
+     * mirror image across the drive line. The covariance is then inflated across-track to cover
+     * both candidates.
+     */
+    val mirrorAmbiguous: Boolean = false,
 ) {
     override fun equals(other: Any?) = this === other
     override fun hashCode() = System.identityHashCode(this)
@@ -70,13 +80,44 @@ object PathLossLocalizer {
     /** Standard deviation (dB) assumed for an RSSI residual when weighting against RTT. */
     private const val RSSI_SIGMA_DB = 4.0
 
-    fun locate(samples: List<EnuSample>): LocalizationFit {
-        require(samples.size >= 3) { "need at least 3 samples to fit 4 parameters (RSSI) " +
+    /** Coverage probability of [ErrorEllipse]. */
+    const val ELLIPSE_CONFIDENCE = 0.95
+
+    /** sqrt(χ²₂ quantile at [ELLIPSE_CONFIDENCE]) = sqrt(−2·ln(1 − p)); 2.4477 for p = 0.95. */
+    val ELLIPSE_K: Double = sqrt(-2.0 * ln(1.0 - ELLIPSE_CONFIDENCE))
+
+    /**
+     * Samples whose across-track standard deviation is below this (m), or below
+     * [COLLINEAR_RATIO] of the along-track one, are treated as collinear (mirror-ambiguous).
+     */
+    private const val COLLINEAR_MIN_M = 3.0
+    private const val COLLINEAR_RATIO = 0.05
+
+    fun locate(input: List<EnuSample>): LocalizationFit {
+        // NaN/Inf from a bad fix or a sensor glitch would make every cost NaN, so `newCost < prevCost`
+        // is never true and the solver silently exits with a NaN covariance. Drop them up front.
+        val samples = input.mapNotNull { s ->
+            if (!s.east.isFinite() || !s.north.isFinite() || !s.rssi.isFinite()) null
+            else if (s.rttDistanceM != null && (!s.rttDistanceM.isFinite() || s.rttDistanceM < 0.0 ||
+                    (s.rttStdM != null && !s.rttStdM.isFinite()))) s.copy(rttDistanceM = null, rttStdM = null)
+            else s
+        }
+        require(samples.size >= 3) { "need at least 3 finite samples to fit 4 parameters (RSSI) " +
             "— gating should enforce 8" }
 
         val centroid = weightedCentroid(samples)
         var x = centroid.first
         var y = centroid.second
+        // Collinear drive: the weighted centroid lies ON the drive line, which is a saddle of the
+        // cost — by mirror symmetry the across-track gradient there is exactly zero, so LM never
+        // leaves the line and the fit stalls at a wrong, on-road position. Seed off to one side
+        // (the two sides are indistinguishable; [LocalizationFit.mirrorAmbiguous] reports that).
+        val line = collinearity(samples)
+        if (line != null) {
+            val off = (0.5 * line[4]).coerceAtLeast(20.0)
+            x += -line[3] * off
+            y += line[2] * off
+        }
         var p0 = samples.maxOf { it.rssi } + 5.0 // strongest sample ≈ closest approach
         var n = N_INIT
 
@@ -88,9 +129,12 @@ object PathLossLocalizer {
         while (iter < MAX_ITER) {
             iter++
             val (jtj, jtr) = normalEquations(samples, x, y, p0, n)
-            // Levenberg–Marquardt damping on the diagonal.
+            // Levenberg–Marquardt damping on the diagonal. Floored so a parameter with a zero
+            // diagonal (e.g. the across-track position for perfectly collinear samples) still gets
+            // damped instead of leaving the system singular for every λ.
+            val diagFloor = 1e-9 * (0 until 4).maxOf { jtj[it][it] }.coerceAtLeast(1e-30)
             val damped = Array(4) { i -> DoubleArray(4) { j ->
-                jtj[i][j] + if (i == j) lambda * jtj[i][j] else 0.0
+                jtj[i][j] + if (i == j) lambda * jtj[i][j].coerceAtLeast(diagFloor) else 0.0
             } }
             val delta = LinAlg.solve(damped, jtr.map { -it }.toDoubleArray())
             if (delta == null) {
@@ -113,19 +157,29 @@ object PathLossLocalizer {
                     break
                 }
             } else {
+                // A rejected step that is already below a millimetre (and 1e-4 dB in P0) means we
+                // are sitting on the minimum to working precision — e.g. noise-free data whose cost
+                // has bottomed out at ~0. That is convergence, not failure.
+                if (prevCost.isFinite() && hypot(delta[0], delta[1]) < 1e-3 && abs(delta[2]) < 1e-4) {
+                    converged = true
+                    break
+                }
                 lambda *= 3
                 if (lambda > 1e7) break
             }
         }
 
         val dof = (samples.size + samples.count { it.rttDistanceM != null } - 4).coerceAtLeast(1)
-        val rms = sqrt(prevCost / dof)
+        val rms = rssiRmsDb(samples, x, y, p0, n)
 
-        // Covariance = residual-variance × (JᵀJ)⁻¹ over position block.
+        // Covariance = reduced χ² × (JᵀWJ)⁻¹ over the position block. The residuals are already
+        // weighted by 1/σ², so prevCost/dof is the reduced χ²; it is floored at 1 so a lucky,
+        // unusually clean fit of a handful of points never claims better precision than the
+        // assumed RSSI noise supports.
         val (jtj, _) = normalEquations(samples, x, y, p0, n)
         val inv = LinAlg.inverse(jtj)
-        val sigma2 = (prevCost / dof).coerceAtLeast(1e-6)
-        val cov = if (inv == null) {
+        val sigma2 = (prevCost / dof).coerceAtLeast(1.0)
+        var cov = if (inv == null) {
             null
         } else {
             arrayOf(
@@ -134,7 +188,21 @@ object PathLossLocalizer {
             )
         }
 
-        if (cov == null || !cov.isFinitePosDef()) {
+        // Collinear drive (one straight road): the emitter and its mirror image across the road
+        // explain the RSSI equally well. Inflate the across-track variance by the squared
+        // distance to the line so the ellipse covers both candidates.
+        if (line != null && cov != null && cov.isFinitePosDef()) {
+            val cx = line[0]; val cy = line[1]
+            val px = -line[3]; val py = line[2] // unit normal to the drive line
+            val off = (x - cx) * px + (y - cy) * py
+            val add = off * off
+            cov = arrayOf(
+                doubleArrayOf(cov[0][0] + add * px * px, cov[0][1] + add * px * py),
+                doubleArrayOf(cov[1][0] + add * px * py, cov[1][1] + add * py * py),
+            )
+        }
+
+        if (cov == null || !cov.isFinitePosDef() || !x.isFinite() || !y.isFinite()) {
             // Degenerate fit → fall back to the weighted centroid with a coarse circular
             // uncertainty from the spatial spread of samples.
             val spread = sampleSpread(samples)
@@ -145,7 +213,9 @@ object PathLossLocalizer {
             return LocalizationFit(
                 east = centroid.first, north = centroid.second, p0 = p0, n = n,
                 covXY = fallbackCov, ellipse = ellipseFrom(fallbackCov),
-                rmsResidualDb = rms, iterations = iter, converged = false, usedFallback = true,
+                rmsResidualDb = if (rms.isFinite()) rms else Double.MAX_VALUE,
+                iterations = iter, converged = false, usedFallback = true,
+                mirrorAmbiguous = line != null,
             )
         }
 
@@ -153,14 +223,57 @@ object PathLossLocalizer {
             east = x, north = y, p0 = p0, n = n,
             covXY = cov, ellipse = ellipseFrom(cov),
             rmsResidualDb = rms, iterations = iter, converged = converged, usedFallback = false,
+            mirrorAmbiguous = line != null,
         )
     }
 
-    /** RSSI-weighted centroid, weighting by linear received power 10^(rssi/10). */
+    /**
+     * RMS of the RSSI residuals in dB with a degrees-of-freedom correction (N − 4). Previously the
+     * value reported here was sqrt(reduced χ²), which is dimensionless and 4× smaller than the dB
+     * residual (σ = [RSSI_SIGMA_DB]), so [Mobility]'s 8 dB "moving emitter" threshold effectively
+     * required a 32 dB RMS residual and never fired.
+     */
+    private fun rssiRmsDb(samples: List<EnuSample>, x: Double, y: Double, p0: Double, n: Double): Double {
+        var ss = 0.0
+        for (s in samples) {
+            val d = hypot(x - s.east, y - s.north).coerceAtLeast(0.5)
+            val r = s.rssi - (p0 - 10.0 * n * log10(d))
+            ss += r * r
+        }
+        return sqrt(ss / (samples.size - 4).coerceAtLeast(1))
+    }
+
+    /**
+     * Returns (centroidE, centroidN, unitAlongE, unitAlongN, alongStdM) of the sample cloud when it
+     * is (nearly) collinear, else null.
+     */
+    private fun collinearity(samples: List<EnuSample>): DoubleArray? {
+        val cx = samples.sumOf { it.east } / samples.size
+        val cy = samples.sumOf { it.north } / samples.size
+        var sxx = 0.0; var sxy = 0.0; var syy = 0.0
+        for (s in samples) {
+            val dx = s.east - cx; val dy = s.north - cy
+            sxx += dx * dx; sxy += dx * dy; syy += dy * dy
+        }
+        val k = samples.size.toDouble()
+        val (l1, l2, theta) = LinAlg.symEig2(sxx / k, sxy / k, syy / k)
+        val along = sqrt(l1.coerceAtLeast(0.0))
+        val across = sqrt(l2.coerceAtLeast(0.0))
+        if (along <= 0.0) return null // all samples at one point: nothing to be collinear about
+        if (across >= COLLINEAR_MIN_M && across >= COLLINEAR_RATIO * along) return null
+        return doubleArrayOf(cx, cy, cos(theta), sin(theta), along)
+    }
+
+    /**
+     * RSSI-weighted centroid, weighting by linear received power 10^(rssi/10). Powers are taken
+     * relative to the strongest sample so very weak RSSI (< −300 dBm, or simply many −100s) never
+     * underflows the weight sum.
+     */
     fun weightedCentroid(samples: List<EnuSample>): Pair<Double, Double> {
+        val top = samples.maxOfOrNull { it.rssi } ?: return Double.NaN to Double.NaN
         var sw = 0.0; var sx = 0.0; var sy = 0.0
         for (s in samples) {
-            val w = Math.pow(10.0, s.rssi / 10.0)
+            val w = Math.pow(10.0, (s.rssi - top) / 10.0)
             sw += w; sx += w * s.east; sy += w * s.north
         }
         if (sw < 1e-30) {
@@ -236,28 +349,24 @@ object PathLossLocalizer {
         return a > 0 && (a * c - b * b) > 0
     }
 
-    /** Eigen-decompose the 2×2 covariance into a 2-σ ellipse. */
+    /**
+     * Eigen-decompose the 2×2 covariance into a [ELLIPSE_CONFIDENCE] confidence ellipse
+     * (semi-axes `ELLIPSE_K·sqrt(λ)`), orientation as a compass axis in [0, 180).
+     * Negative eigenvalues from rounding are clamped to 0; a non-finite covariance yields an
+     * infinite ellipse rather than NaN.
+     */
     fun ellipseFrom(cov: Array<DoubleArray>): ErrorEllipse {
-        val a = cov[0][0]; val b = cov[0][1]; val c = cov[1][1]
-        val tr = a + c
-        val det = a * c - b * b
-        val disc = sqrt((tr * tr / 4 - det).coerceAtLeast(0.0))
-        val l1 = tr / 2 + disc
-        val l2 = (tr / 2 - disc).coerceAtLeast(0.0)
-        // Major-axis orientation. Eigenvector of l1.
-        val angleRad = if (abs(b) < 1e-12) {
-            if (a >= c) 0.0 else Math.PI / 2
-        } else {
-            atan2(l1 - a, b)
+        val a = cov[0][0]; val b = 0.5 * (cov[0][1] + cov[1][0]); val c = cov[1][1]
+        if (!a.isFinite() || !b.isFinite() || !c.isFinite()) {
+            return ErrorEllipse(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, 0.0)
         }
-        // Convert math-plane angle (east=x, north=y) to compass bearing (CW from north).
-        val eastComp = cos(angleRad)
-        val northComp = sin(angleRad)
-        val bearing = ((atan2(eastComp, northComp) * 180.0 / Math.PI) + 360.0) % 360.0
+        val (l1, l2, theta) = LinAlg.symEig2(a, b, c)
+        // theta is measured from +east toward +north; compass bearing of that axis = 90° − theta.
+        val bearing = ((90.0 - theta * 180.0 / Math.PI) % 180.0 + 180.0) % 180.0
         return ErrorEllipse(
-            semiMajorM = 2.0 * sqrt(l1),
-            semiMinorM = 2.0 * sqrt(l2),
-            orientationDeg = bearing,
+            semiMajorM = ELLIPSE_K * sqrt(l1.coerceAtLeast(0.0)),
+            semiMinorM = ELLIPSE_K * sqrt(l2.coerceAtLeast(0.0)),
+            orientationDeg = if (bearing >= 180.0) 0.0 else bearing,
         )
     }
 }

@@ -7,8 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.rfwatch.app.data.crypto.KeystoreKeyManager
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
     entities = [
@@ -65,15 +64,48 @@ abstract class RfWatchDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE devices ADD COLUMN nickname TEXT")
             }
         }
+        private const val DB_NAME = "rfwatch.db"
+
+        @Volatile private var nativeLoaded = false
+
+        /** sqlcipher-android does not load its JNI library itself; it must happen before first open. */
+        private fun loadSqlCipher() {
+            if (nativeLoaded) return
+            synchronized(this) {
+                if (!nativeLoaded) {
+                    System.loadLibrary("sqlcipher")
+                    nativeLoaded = true
+                }
+            }
+        }
+
         /**
          * Opens the encrypted database. The passphrase comes from the Android Keystore via
-         * [KeystoreKeyManager]; SQLCipher's [SupportFactory] encrypts the whole file at rest.
+         * [KeystoreKeyManager]; SQLCipher (net.zetetic:sqlcipher-android) encrypts the whole file
+         * at rest.
+         *
+         * Compatibility with databases created by the legacy net.zetetic:android-database-sqlcipher
+         * 4.5.x `SupportFactory(byte[])`: both libraries hand the byte array unchanged to
+         * `sqlite3_key(db, bytes, len)`, i.e. the 32 random bytes are a *passphrase* run through
+         * SQLCipher 4's default PBKDF2-HMAC-SHA512 KDF (not an `x'…'` raw key), and both use the
+         * SQLCipher 4 default page size / KDF iterations / HMAC settings, so existing files open
+         * unchanged and no `cipher_compatibility` or `PRAGMA key` hook is needed.
+         *
+         * Unlike the old factory we must NOT zero the passphrase after opening: the new
+         * [SupportOpenHelperFactory] keeps the array and re-keys every pooled connection (WAL
+         * readers) with it, so clearing it would break later connections.
          */
         fun create(context: Context): RfWatchDatabase {
-            SQLiteDatabase.loadLibs(context)
-            val passphrase = KeystoreKeyManager(context).getOrCreatePassphrase()
-            val factory = SupportFactory(passphrase, null, /* clearPassphrase = */ true)
-            return Room.databaseBuilder(context, RfWatchDatabase::class.java, "rfwatch.db")
+            loadSqlCipher()
+            val passphrase = KeystoreKeyManager(context).obtainPassphrase()
+            if (passphrase.freshlyCreated) {
+                // Any existing file was encrypted under a passphrase that no longer exists (first
+                // run, or Keystore key lost); it can never be opened, so remove it instead of
+                // crashing on "file is not a database" at every launch.
+                context.deleteDatabase(DB_NAME)
+            }
+            val factory = SupportOpenHelperFactory(passphrase.bytes)
+            return Room.databaseBuilder(context, RfWatchDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration()

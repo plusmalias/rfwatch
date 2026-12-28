@@ -30,7 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,9 +67,9 @@ private data class HubTool(val dest: HubDest, val title: String, val icon: Image
 @Composable
 fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDest) -> Unit) {
     val context = LocalContext.current
-    val events by vm.events.collectAsState()
-    val home by vm.homeStatus.collectAsState()
-    val cell by vm.cell.collectAsState()
+    val events by vm.events.collectAsStateWithLifecycle()
+    val home by vm.homeStatus.collectAsStateWithLifecycle()
+    val cell by vm.cell.collectAsStateWithLifecycle()
     val fmt = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
     fun last(kind: String): EventEntity? = events.filter { it.kind == kind }.maxByOrNull { it.timestampMs }
     fun ago(e: EventEntity) = fmt.format(Date(e.timestampMs))

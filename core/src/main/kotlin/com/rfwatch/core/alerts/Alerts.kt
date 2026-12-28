@@ -40,6 +40,7 @@ object AlertPhrasing {
     )
 
     fun relativeSector(relativeBearingDeg: Double): String {
+        if (!relativeBearingDeg.isFinite()) return SECTORS[0]
         val norm = ((relativeBearingDeg % 360.0) + 360.0) % 360.0
         val idx = (((norm + 22.5) / 45.0).toInt()) % 8
         return SECTORS[idx]
@@ -66,7 +67,8 @@ object AlertPhrasing {
             AlertType.SKIMMER_SUSPECTED -> "Possible card skimmer Bluetooth module nearby"
             AlertType.STALKERWARE -> "Possible stalkerware found on this phone"
         }
-        val speakDirection = relativeBearingDeg != null && confidence > MIN_SPOKEN_CONFIDENCE
+        // NaN / infinite bearings (no heading fix yet) would otherwise be spoken as "ahead".
+        val speakDirection = relativeBearingDeg != null && relativeBearingDeg.isFinite() && confidence > MIN_SPOKEN_CONFIDENCE
         return if (speakDirection) "$base, ${relativeSector(relativeBearingDeg!!)}" else base
     }
 }

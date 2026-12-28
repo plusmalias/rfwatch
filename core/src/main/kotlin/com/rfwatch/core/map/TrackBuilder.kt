@@ -64,5 +64,5 @@ class TrackBuilder(
     }
 
     private fun dist(a: GeoLocation, b: GeoLocation) =
-        hypot((a.lat - b.lat) * 111320.0, (a.lon - b.lon) * 111320.0 * cos(Math.toRadians(a.lat)))
+        hypot((a.lat - b.lat) * 111320.0, com.rfwatch.core.geo.wrapLonDeltaDeg(a.lon - b.lon) * 111320.0 * cos(Math.toRadians(a.lat)))
 }

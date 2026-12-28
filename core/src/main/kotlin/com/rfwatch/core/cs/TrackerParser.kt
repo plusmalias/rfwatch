@@ -1,5 +1,9 @@
 package com.rfwatch.core.cs
 
+import com.rfwatch.core.cs.trackers.ExtendedTrackers
+import com.rfwatch.core.cs.trackers.FindingNetwork
+import com.rfwatch.core.cs.trackers.TrackerFamily
+
 /**
  * Platform-neutral view of one BLE advertisement. The :app layer builds this from an
  * Android `ScanResult` (manufacturer-specific data, 16-bit service data and service
@@ -55,6 +59,10 @@ data class TrackerMatch(
     val confidence: Double,
     /** Human-readable note naming the identifying bytes, for the UI and the audit log. */
     val evidence: String,
+    /** Finer family (AirTag vs AirPods, Pebblebee, Find Hub tag vs phone…); null when not decoded. */
+    val family: TrackerFamily? = null,
+    /** Finding network the tracker reports to (from the DULT Network ID where present). */
+    val network: FindingNetwork? = null,
 )
 
 /**
@@ -82,9 +90,12 @@ data class TrackerMatch(
  *    an FMDN frame byte to avoid false positives. Ref: Google "Find Hub Network Accessory
  *    Specification" (developers.google.com/nearby/fast-pair/specifications/extensions/fmdn).
  *  - DULT: the IETF Detecting Unwanted Location Trackers accessory protocol is the umbrella
- *    the above networks conform to; there is no single DULT 16-bit UUID, so a DULT-generic
- *    match means "looks like a conformant tracker we can't attribute". Ref:
- *    draft-ietf-dult-accessory-protocol.
+ *    the above networks conform to. Conformant accessories advertise service data under 16-bit
+ *    UUID 0xFCB2 (SIG → Apple Inc.) carrying a Network ID byte and a near-owner bit; see
+ *    [com.rfwatch.core.cs.trackers.DultParser]. Refs: draft-ietf-dult-accessory-protocol-01,
+ *    draft-ledvina-apple-google-unwanted-trackers-03 (Finding Network Registry).
+ *  - Pebblebee 0xFA25 and Samsung Find My Mobile 0xFD69: AirGuard (github.com/seemoo-lab/AirGuard)
+ *    device types; see [com.rfwatch.core.cs.trackers.ExtendedTrackers].
  */
 object TrackerParser {
 
@@ -102,16 +113,23 @@ object TrackerParser {
     private const val FMDN_FRAME_UTP = 0x41
 
     fun parse(adv: BleAdvertisement): TrackerMatch? {
+        // DULT 0xFCB2, Apple status-byte sub-types, SmartTag state, Find Hub tag/phone split.
+        ExtendedTrackers.parsePriority(adv)?.let { return it }
+
         // Apple Find My via manufacturer data.
-        adv.manufacturerData[APPLE_COMPANY_ID]?.let { data ->
-            if (data.isNotEmpty() && (data[0].toInt() and 0xFF) == APPLE_TYPE_FIND_MY) {
+        adv.manufacturerData[APPLE_COMPANY_ID]?.let { all ->
+            // Apple manufacturer data is a [type][len][payload] TLV stream and the 0x12 message need not be first
+            // (other Continuity messages, or a merged scan-response record, can precede it): walk to it.
+            val at = appleTlvOffset(all, APPLE_TYPE_FIND_MY)
+            if (at >= 0) {
+                val data = all.copyOfRange(at, all.size)
                 val subLen = if (data.size >= 2) data[1].toInt() and 0xFF else 0
-                val status = if (data.size >= 3) data[2].toInt() and 0xFF else 0
+                val status = if (data.size >= 3) data[2].toInt() and 0xFF else -1
                 val separated = subLen == APPLE_FIND_MY_LEN_SEPARATED
                 return TrackerMatch(
                     type = TrackerType.APPLE_FIND_MY,
                     state = if (separated) TrackerState.SEPARATED else TrackerState.NEARBY,
-                    battery = appleBattery(status),
+                    battery = if (status < 0) BatteryHint.UNKNOWN else appleBattery(status),
                     registered = null,
                     confidence = if (separated) 0.95 else 0.8,
                     evidence = "Apple 0x004C type 0x12 len=0x${subLen.toString(16)} status=0x${status.toString(16)}",
@@ -158,7 +176,20 @@ object TrackerParser {
                 }
             }
         }
+        // UUID-only families added later: Pebblebee 0xFA25, Samsung Find My Mobile 0xFD69.
+        ExtendedTrackers.parseFallback(adv)?.let { return it }
         return null
+    }
+
+    /** Offset of the first Apple Continuity TLV of [type] in [d], or -1. Every step advances ≥ 2 bytes. */
+    private fun appleTlvOffset(d: ByteArray, type: Int): Int {
+        var i = 0
+        while (i < d.size) {
+            if ((d[i].toInt() and 0xFF) == type) return i
+            if (i + 1 >= d.size) return -1
+            i += 2 + (d[i + 1].toInt() and 0xFF)
+        }
+        return -1
     }
 
     /**

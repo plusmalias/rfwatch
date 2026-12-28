@@ -16,7 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +66,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         Slider(
             value = retentionDays,
             onValueChange = { retentionDays = it },
-            onValueChangeFinished = { prefs.edit().putInt("retention_days", retentionDays.toInt()).apply() },
+            onValueChangeFinished = {
+                prefs.edit().putInt("retention_days", retentionDays.toInt()).apply()
+                // Apply a shorter window now rather than at the next 6-hourly check (or never, while not monitoring).
+                val repo = (context.applicationContext as RfWatchApp).container.repository
+                scope.launch { runCatching { repo.purgeExpired() } }
+            },
             valueRange = 1f..90f,
         )
 
@@ -127,7 +132,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             Button(enabled = pinInput.length >= 4, onClick = { discreet.setPin(context, pinInput); pinInput = ""; hasPin = true }) { Text("Save PIN") }
             if (hasPin) TextButton(onClick = { discreet.setPin(context, null); hasPin = false; if (disguise) { discreet.setDisguised(context, false); disguise = false } }) { Text("Remove PIN") }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (discreet.disguiseAvailable(context) || disguise) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Disguise as \"Calculator\"", fontSize = 14.sp)
                 Text(if (hasPin) "App drawer shows a Calculator icon instead of RFWatch; locks every time you leave." else "Set a PIN first so you can get back in.", fontSize = 12.sp, color = Color(0xFF9CA3AF))
@@ -150,7 +155,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         }
 
         val repo = remember { (context.applicationContext as RfWatchApp).container.repository }
-        val home by repo.homeStatus.collectAsState()
+        val home by repo.homeStatus.collectAsStateWithLifecycle()
         var homeMessage by remember { mutableStateOf<String?>(null) }
         SettingsSection("Home watch")
         Text(
@@ -202,11 +207,17 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
         SettingsSection("Data")
         androidx.compose.material3.OutlinedButton(
+            // Re-runs the disclosure + permission flow; MainActivity switches to it straight away.
+            onClick = { com.rfwatch.app.ui.onboarding.OnboardingPrefs.reopen(context) },
+            modifier = Modifier.padding(top = 4.dp),
+        ) { Text("Permissions & privacy setup") }
+        androidx.compose.material3.OutlinedButton(
             onClick = {
-                val db = (context.applicationContext as RfWatchApp).container.database
+                // Through the repository: flushes buffered rows first and writes the files off the main thread.
+                val repo = (context.applicationContext as RfWatchApp).container.repository
                 scope.launch {
-                    val intent = com.rfwatch.app.export.EvidenceExporter.export(context, db, null)
-                    context.startActivity(intent)
+                    val intent = repo.evidenceIntent(context.applicationContext, null)
+                    runCatching { context.startActivity(intent) }
                 }
             },
             modifier = Modifier.padding(top = 4.dp),

@@ -169,7 +169,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (discreet) NEUTRAL_TEXT else "$text\n$details"))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(if (discreet) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(!loud)
             .setWhen(encounter.startedMs).setShowWhen(true).setUsesChronometer(true)
@@ -192,12 +192,15 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
     fun lawEncounterEnded(encounter: LawEncounter) {
         if (!prefs.getBoolean(PREF_LAW_ALERTS, true)) return
         val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(encounter.lastSeenMs))
+        // Discreet mode: the summary replaces the live notification, so it must stay just as neutral.
+        val discreet = com.rfwatch.app.discreet.Discreet.neutralNotifications(context)
         val n = NotificationCompat.Builder(context, LAW_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Police equipment last detected $time")
-            .setContentText(encounter.signatures.joinToString { it.label.substringBefore(" (") })
+            .setContentTitle(if (discreet) NEUTRAL_TITLE else "Police equipment last detected $time")
+            .setContentText(if (discreet) NEUTRAL_TEXT else encounter.signatures.joinToString { it.label.substringBefore(" (") })
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                encounter.signatures.joinToString("\n") { "• ${it.label}: strongest ${it.maxRssi} dBm" },
+                if (discreet) NEUTRAL_TEXT
+                else encounter.signatures.joinToString("\n") { "• ${it.label}: strongest ${it.maxRssi} dBm" },
             ))
             .setOngoing(false).setAutoCancel(true).setOnlyAlertOnce(true)
             .setContentIntent(openAppIntent())

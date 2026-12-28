@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Discreet-mode launcher disguise (see discreet/Discreet.kt and docs/play/policy-declarations.md).
+     The disguise is a GENERIC, working calculator: plain label, no brand name, no imitation of any
+     OEM / Google calculator icon. It is opt-in only (off by default, requires a PIN first).
+     Kill switch: set disguise_launcher_available to false (here, or in a flavor/build-type
+     res/values overlay) to ship a build without the disguise if Play review objects. -->
+<resources>
+    <bool name="disguise_launcher_available">true</bool>
+    <string name="disguise_label" translatable="false">Calculator</string>
+</resources>

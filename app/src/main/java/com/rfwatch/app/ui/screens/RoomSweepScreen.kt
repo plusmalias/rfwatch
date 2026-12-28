@@ -12,7 +12,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -34,7 +34,7 @@ import java.util.Locale
 /** Heuristic BLE/Wi-Fi review; passive radio scans cannot confirm that a device is a camera. */
 @Composable
 fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val findings by vm.room.collectAsState()
+    val findings by vm.room.collectAsStateWithLifecycle()
     val estimates = remember { mutableStateMapOf<String, EmitterEstimate>() }
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Text("ENVIRONMENT CHECK", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.3.sp)

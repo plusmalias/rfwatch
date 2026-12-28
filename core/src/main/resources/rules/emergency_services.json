@@ -3,7 +3,7 @@
   "name": "Ambulance & fire equipment",
   "category": "EMERGENCY_SERVICES",
   "source": "Identifiers checked 2026-10-31 against the bundled IEEE OUI registry and Bluetooth SIG assigned numbers (company IDs, member UUIDs); names are vendor/model strings. The same equipment is used in hospitals, clinics, industry and training — a hit means 'possible ambulance / fire crew', not proof.",
-  "version": 1,
+  "version": 2,
   "rules": [
     {
       "id": "ems_defib_monitor",
@@ -21,7 +21,7 @@
       "ouiPrefixes": ["000dd1"],
       "companyIds": [2655],
       "serviceUuids": [64622],
-      "nameSubstrings": ["stryker", "power-pro", "power-load", "lucas"],
+      "nameSubstrings": ["stryker", "power-pro", "power-load", "lucas 3", "lucas3"],
       "note": "Stryker SIG company 0x0A5F, member UUID 0xFC6E and OUI 00:0D:D1 — powered ambulance stretchers/loaders, LUCAS chest-compression devices and LIFEPAK. Also hospital beds and equipment."
     },
     {
@@ -47,7 +47,7 @@
       "label": "Fire apparatus / specialty emergency vehicle",
       "threat": "NOTABLE",
       "ouiPrefixes": ["8084a9"],
-      "nameSubstrings": ["pierce", "rosenbauer", "e-one", "spartan er", "magirus", "varley", "isuzu fire", "mills tui"],
+      "nameSubstrings": ["pierce mfg", "rosenbauer", "e-one", "spartan er", "magirus", "varley", "isuzu fire", "mills tui"],
       "note": "Oshkosh Corporation OUI 80:84:A9 (owner of Pierce fire apparatus; also JLG and defence vehicles); Rosenbauer, E-ONE, Spartan, Magirus, Varley (AU) and Mills-Tui (AU) by name."
     },
     {

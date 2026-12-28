@@ -4,7 +4,7 @@
 // Android sensor/scan plumbing.
 plugins {
     id("org.jetbrains.kotlin.jvm")
-    kotlin("plugin.serialization") version "1.9.24"
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 java {
@@ -17,9 +17,10 @@ kotlin {
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlin:kotlin-test:1.9.24")
+    // Version comes from the Kotlin Gradle plugin, so it always matches the compiler.
+    testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
 
 tasks.test {

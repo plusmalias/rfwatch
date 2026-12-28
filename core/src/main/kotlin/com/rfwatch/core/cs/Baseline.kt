@@ -40,12 +40,35 @@ object Baseline {
     const val REGULAR_PRESENCE = 0.6
     private const val KNOWN_PRESENCE = 0.2
 
+    /**
+     * Once a baseline reaches this many sessions, sessions and every count are halved. That keeps
+     * the stored map bounded (devices seen once — mostly rotating random addresses of passers-by —
+     * round down to zero and are dropped) and lets the baseline adapt: without it, after 1 000 visits
+     * a new housemate's phone would read as "new" for 200 more.
+     */
+    const val MAX_SESSIONS = 60
+
     fun update(prev: GeofenceBaseline?, geofenceId: String, sessionDevices: Set<String>): GeofenceBaseline {
         val counts = HashMap(prev?.deviceSessionCounts ?: emptyMap())
         for (d in sessionDevices) counts[d] = (counts[d] ?: 0) + 1
-        return GeofenceBaseline(geofenceId, (prev?.sessions ?: 0) + 1, counts)
+        var sessions = (prev?.sessions ?: 0) + 1
+        if (sessions >= MAX_SESSIONS) {
+            sessions /= 2
+            val it = counts.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                // Clamp too: a count can never exceed the sessions it was counted over.
+                val halved = minOf(e.value / 2, sessions)
+                if (halved <= 0) it.remove() else e.setValue(halved)
+            }
+        }
+        return GeofenceBaseline(geofenceId, sessions, counts)
     }
 
+    /**
+     * Anomalies for [currentDevices] against [baseline]. Call this with the baseline from *before*
+     * the current session is folded in by [update]; otherwise every newcomer already counts once.
+     */
     fun anomalies(
         baseline: GeofenceBaseline,
         currentDevices: Set<String>,

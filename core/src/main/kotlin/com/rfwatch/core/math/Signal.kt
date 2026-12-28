@@ -6,22 +6,37 @@ import kotlin.math.sqrt
  * Exponentially-weighted moving average with a time constant expressed in milliseconds,
  * so irregular sample spacing (BLE advertisements arrive unevenly) is handled correctly:
  * the decay is exp(-dt / tau) rather than a fixed per-sample alpha.
+ *
+ * Averaging is done on the value as given. For RSSI that is the dB domain, which is the
+ * intended behaviour for trend / "hotter-colder" cues: unlike a linear-power (mW) mean, a
+ * dB-domain mean is not dominated by a single constructive-multipath spike. It is biased low
+ * versus the mean power (by σ²·ln10/20 dB for log-normal shadowing of σ dB), which a slope /
+ * trend fit does not care about.
+ *
+ * Non-finite samples are ignored (they would otherwise poison the state forever), and an
+ * out-of-order timestamp is treated as dt = 0 without moving the clock backwards.
  */
 class TimeEwma(private val tauMs: Double) {
+    init {
+        require(tauMs > 0.0 && tauMs.isFinite()) { "tauMs must be positive and finite, was $tauMs" }
+    }
+
     private var value: Double = Double.NaN
     private var lastMs: Long = 0
 
     val current: Double get() = value
 
     fun update(x: Double, tMs: Long): Double {
-        value = if (value.isNaN()) {
+        if (!x.isFinite()) return value
+        val first = value.isNaN()
+        value = if (first) {
             x
         } else {
             val dt = (tMs - lastMs).coerceAtLeast(0).toDouble()
             val a = 1.0 - Math.exp(-dt / tauMs)
             value + a * (x - value)
         }
-        lastMs = tMs
+        lastMs = if (first) tMs else maxOf(lastMs, tMs)
         return value
     }
 
@@ -41,6 +56,7 @@ data class LineFit(val slope: Double, val intercept: Double, val r2: Double, val
 fun fitLine(xs: DoubleArray, ys: DoubleArray): LineFit? {
     val n = xs.size
     if (n < 2 || ys.size != n) return null
+    if (xs.any { !it.isFinite() } || ys.any { !it.isFinite() }) return null
     val mx = xs.average()
     val my = ys.average()
     var sxx = 0.0
@@ -56,14 +72,14 @@ fun fitLine(xs: DoubleArray, ys: DoubleArray): LineFit? {
     if (sxx < 1e-12) return null
     val slope = sxy / sxx
     val intercept = my - slope * mx
-    val r2 = if (syy < 1e-12) 1.0 else (sxy * sxy) / (sxx * syy)
+    val r2 = if (syy < 1e-12) 1.0 else ((sxy * sxy) / (sxx * syy)).coerceIn(0.0, 1.0)
     return LineFit(slope, intercept, r2, n)
 }
 
-/** Median of a double list (linear-interpolated for even counts). Empty → NaN. */
+/** Median of a double list (linear-interpolated for even counts), ignoring NaN. Empty → NaN. */
 fun median(values: List<Double>): Double {
-    if (values.isEmpty()) return Double.NaN
-    val s = values.sorted()
+    val s = values.filter { !it.isNaN() }.sorted()
+    if (s.isEmpty()) return Double.NaN
     val mid = s.size / 2
     return if (s.size % 2 == 1) s[mid] else (s[mid - 1] + s[mid]) / 2.0
 }

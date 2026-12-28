@@ -1,0 +1,71 @@
+name: Tracker field report
+description: A real-world tracker/surveillance device RFWatch missed, misclassified, or falsely flagged.
+labels: [field-report, detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Field reports improve the detection rules. Share only what you are comfortable
+        making public. **Never post your location, home address or full MAC addresses**
+        (the first 3 bytes / OUI are fine, e.g. `C8:FF:77:xx:xx:xx`).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Report type
+      options:
+        - Missed detection (device present, RFWatch silent)
+        - Misclassified (detected as the wrong device type)
+        - False positive (harmless device flagged)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Suspected device
+      description: Brand / model if known
+      placeholder: AirTag, Tile Mate, SmartTag2, GPS tracker, hidden camera, unknown …
+    validations:
+      required: true
+  - type: dropdown
+    id: radio
+    attributes:
+      label: Radio
+      multiple: true
+      options:
+        - Bluetooth LE
+        - Bluetooth Classic
+        - Wi-Fi
+        - Cellular
+        - Unknown
+    validations:
+      required: true
+  - type: input
+    id: oui
+    attributes:
+      label: OUI / MAC prefix (first 3 bytes only)
+      placeholder: "C8:FF:77"
+  - type: textarea
+    id: adv
+    attributes:
+      label: Advertisement / identifying data
+      description: |
+        Device name, service UUIDs, manufacturer ID + data (hex), SSID pattern, etc.
+        From RFWatch's device details screen or nRF Connect. Redact anything personal.
+      render: text
+  - type: input
+    id: rfwatch-result
+    attributes:
+      label: What RFWatch showed
+      placeholder: "Nothing / 'Unknown BLE device' / 'Tile' with 40% confidence …"
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: How you confirmed it (found the device, vendor app, etc.), how long it was near you, moving vs. stationary.
+  - type: input
+    id: version
+    attributes:
+      label: RFWatch version and phone
+      placeholder: 0.3.0, Pixel 7 / Android 15
+    validations:
+      required: true

@@ -19,6 +19,14 @@ import com.rfwatch.core.model.SensorAccuracy
  *     [FIELD_MIN_UT]..[FIELD_MAX_UT] µT — fall back to GPS bearing if one is available,
  *     otherwise report no heading rather than a wrong one.
  *  3. Otherwise use the compass, rotated from magnetic to true north by [declinationDeg].
+ *
+ * Declination sign convention (as returned by Android's `GeomagneticField.getDeclination()`):
+ * positive = magnetic north lies EAST of true north, so `true = magnetic + declination`.
+ * E.g. Melbourne ≈ +11.6°, so a compass reading of 0° is a true heading of 11.6°.
+ *
+ * NaN/Inf inputs (an uninitialised rotation vector, a GPS bearing of NaN) are treated as missing
+ * rather than propagated: a NaN heading would otherwise reach the UI as "NaN°" and poison every
+ * relative-bearing computation downstream.
  */
 object HeadingFusion {
 
@@ -33,8 +41,9 @@ object HeadingFusion {
         fieldMagnitudeUT: Double?,
         gps: GpsFix?,
     ): Heading {
-        val gpsBearing = gps?.let { if (it.hasBearing) it.bearingDeg else null }
-        val speed = gps?.speedMps ?: 0.0
+        val gpsBearing = gps?.let { if (it.hasBearing) it.bearingDeg?.takeIf { b -> b.isFinite() } else null }
+        val speed = gps?.speedMps?.takeIf { it.isFinite() } ?: 0.0
+        val magnetic = magneticHeadingDeg?.takeIf { it.isFinite() && declinationDeg.isFinite() }
         val moving = gps?.hasSpeed == true && speed > SPEED_GPS_THRESHOLD_MPS
 
         // 1. Moving fast → prefer GPS course.
@@ -44,7 +53,7 @@ object HeadingFusion {
 
         // 2. Magnetometer disturbed?
         val fieldBad = fieldMagnitudeUT != null &&
-            (fieldMagnitudeUT < FIELD_MIN_UT || fieldMagnitudeUT > FIELD_MAX_UT)
+            (!fieldMagnitudeUT.isFinite() || fieldMagnitudeUT < FIELD_MIN_UT || fieldMagnitudeUT > FIELD_MAX_UT)
         val accuracyBad = accuracy != SensorAccuracy.HIGH
         val disturbed = fieldBad || accuracyBad
         if (disturbed) {
@@ -56,8 +65,8 @@ object HeadingFusion {
         }
 
         // 3. Trust the compass; convert magnetic → true north.
-        return if (magneticHeadingDeg != null) {
-            Heading(norm(magneticHeadingDeg + declinationDeg), HeadingSource.COMPASS, accuracy)
+        return if (magnetic != null) {
+            Heading(norm(magnetic + declinationDeg), HeadingSource.COMPASS, accuracy)
         } else if (gpsBearing != null) {
             Heading(norm(gpsBearing), HeadingSource.GPS_BEARING, SensorAccuracy.HIGH)
         } else {
@@ -65,5 +74,5 @@ object HeadingFusion {
         }
     }
 
-    private fun norm(d: Double): Double = ((d % 360.0) + 360.0) % 360.0
+    private fun norm(d: Double): Double = com.rfwatch.core.geo.normalizeDeg(d)
 }

@@ -44,8 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -165,18 +166,18 @@ private data class HuntRadarTarget(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val headingState by vm.heading.collectAsState()
-    val contacts by vm.contacts.collectAsState()
-    val devices by vm.devices.collectAsState()
-    val law by vm.lawEncounter.collectAsState()
-    val positions by vm.positions.collectAsState()
-    val drones by vm.drones.collectAsState()
-    val followers by vm.followers.collectAsState()
-    val userLocation by vm.userLocation.collectAsState()
-    val health by vm.scanHealth.collectAsState()
-    val bleState by vm.bleScanState.collectAsState()
-    val session by vm.scanSession.collectAsState()
-    val nav by vm.deviceNav.collectAsState()
+    val headingState by vm.heading.collectAsStateWithLifecycle()
+    val contacts by vm.contacts.collectAsStateWithLifecycle()
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val law by vm.lawEncounter.collectAsStateWithLifecycle()
+    val positions by vm.positions.collectAsStateWithLifecycle()
+    val drones by vm.drones.collectAsStateWithLifecycle()
+    val followers by vm.followers.collectAsStateWithLifecycle()
+    val userLocation by vm.userLocation.collectAsStateWithLifecycle()
+    val health by vm.scanHealth.collectAsStateWithLifecycle()
+    val bleState by vm.bleScanState.collectAsStateWithLifecycle()
+    val session by vm.scanSession.collectAsStateWithLifecycle()
+    val nav by vm.deviceNav.collectAsStateWithLifecycle()
 
     var filter by rememberSaveable { mutableIntStateOf(1) } // 0 Threats, 1 Named, 2 All
     var catFilterName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -447,10 +448,12 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                             color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
-                        Icon(
-                            Icons.Filled.Close, "Clear category", tint = catCol,
-                            modifier = Modifier.size(16.dp).clickable { catFilterName = null; selected = null },
-                        )
+                        Box(
+                            Modifier.size(48.dp).clickable(onClickLabel = "Clear category") { catFilterName = null; selected = null },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Close, "Clear category", tint = catCol, modifier = Modifier.size(16.dp))
+                        }
                     } else {
                         Icon(Icons.Filled.FilterList, "Category filter", tint = RadarCyan, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
@@ -511,6 +514,32 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     .mapTo(HashSet()) { it.first.id }
             }
 
+            // Draw-phase objects reused across frames: the sweep animation redraws this Canvas at
+            // display rate, so allocating Paints / Paths inside onDraw churns the GC on every frame.
+            val ringPaint = remember {
+                android.graphics.Paint().apply {
+                    color = Color(0xFF5D8591).toArgb()
+                    isAntiAlias = true
+                    typeface = android.graphics.Typeface.MONOSPACE
+                }
+            }
+            val cardPaint = remember {
+                android.graphics.Paint().apply {
+                    isAntiAlias = true; isFakeBoldText = true
+                    textAlign = android.graphics.Paint.Align.CENTER
+                }
+            }
+            val secPaint = remember {
+                android.graphics.Paint().apply {
+                    isAntiAlias = true; isFakeBoldText = true
+                    textAlign = android.graphics.Paint.Align.CENTER
+                }
+            }
+            val diamond = remember { Path() }
+            // Tap hit-testing reads the latest plot without restarting the gesture detector each update.
+            val placedNow by rememberUpdatedState(placed)
+            val rangeNow by rememberUpdatedState(rangeM)
+
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -519,8 +548,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     .border(1.dp, if (threatInView > 0) DangerRed.copy(alpha = 0.45f) else Color(0xFF16323C), scopeShape),
             ) {
                 Canvas(
-                    Modifier.fillMaxSize().pointerInput(placed, rangeM) {
+                    Modifier.fillMaxSize().pointerInput(Unit) {
                         detectTapGestures { tap ->
+                            val placed = placedNow
+                            val rangeM = rangeNow
                             val c = Offset(size.width / 2f, size.height / 2f)
                             val r = minOf(size.width, size.height) / 2f * 0.84f
                             val hit = placed.minByOrNull { (t, deg) ->
@@ -573,13 +604,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     )
 
                     val gridCol = Color(0xFF173840)
-                    val ringPaint = android.graphics.Paint().apply {
-                        color = Color(0xFF5D8591).toArgb()
-                        textSize = 9.5.sp.toPx()
-                        isAntiAlias = true
-                        typeface = android.graphics.Typeface.MONOSPACE
-                    }
-                    for (m in RadarRingsM.filter { it < rangeM }) {
+                    ringPaint.textSize = 9.5.sp.toPx()
+                    for (m in RadarRingsM) {
+                        if (m >= rangeM) continue
                         val rr = r * radarRadiusOf(m, rangeM)
                         drawCircle(gridCol, rr, c, style = Stroke(1.2f))
                         val ang = Math.toRadians(210.0 - 90.0)
@@ -619,10 +646,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                                 if (major) 1.2f else 1.5f,
                             )
                         }
-                        val cardPaint = android.graphics.Paint().apply {
-                            textSize = 10.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
-                            textAlign = android.graphics.Paint.Align.CENTER
-                        }
+                        cardPaint.textSize = 10.sp.toPx()
                         for ((deg, lbl) in listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")) {
                             val rad = Math.toRadians(deg + refRot - 90.0)
                             val pt = Offset(c.x + (r + 13.dp.toPx()) * cos(rad).toFloat(), c.y + (r + 13.dp.toPx()) * sin(rad).toFloat())
@@ -650,10 +674,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                                 style = Stroke(3f),
                             )
                         }
-                        val secPaint = android.graphics.Paint().apply {
-                            textSize = 9.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
-                            textAlign = android.graphics.Paint.Align.CENTER
-                        }
+                        secPaint.textSize = 9.sp.toPx()
                         for ((deg, text) in sectorDefs) {
                             val isHot = deg in hotSectors
                             secPaint.color = if (isHot) DangerRed.toArgb() else Color(0xFF7CA5B2).toArgb()
@@ -697,9 +718,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         val ringR = (10f + pulse * 18f)
                         drawCircle(t.color.copy(alpha = (1f - pulse) * 0.55f), ringR, pt, style = Stroke(2f))
                         val sz = if (sel) 11f else 8.5f
-                        val diamond = Path().apply {
-                            moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
-                        }
+                        diamond.reset()
+                        diamond.moveTo(pt.x, pt.y - sz); diamond.lineTo(pt.x + sz, pt.y)
+                        diamond.lineTo(pt.x, pt.y + sz); diamond.lineTo(pt.x - sz, pt.y); diamond.close()
                         drawPath(diamond, t.color)
                         drawPath(diamond, Color.White.copy(alpha = 0.92f), style = Stroke(1.8f))
                         if (sel) drawTargetReticle(pt, Color.White)
@@ -983,13 +1004,16 @@ private fun DrawScope.drawTargetReticle(pt: Offset, col: Color) {
     drawLine(col, Offset(pt.x, pt.y + rr - 3f), Offset(pt.x, pt.y + rr + 5f), 2f)
 }
 
+/** Shared text paint for [drawFloatingTag]; drawing happens on the UI thread only, so one instance is safe. */
+private val floatingTagPaint = android.graphics.Paint().apply {
+    color = android.graphics.Color.WHITE
+    isAntiAlias = true
+    isFakeBoldText = true
+}
+
 private fun DrawScope.drawFloatingTag(pt: Offset, text: String, accent: Color, compact: Boolean) {
-    val tp = android.graphics.Paint().apply {
-        color = android.graphics.Color.WHITE
-        textSize = (if (compact) 10.sp else 11.5.sp).toPx()
-        isAntiAlias = true
-        isFakeBoldText = true
-    }
+    val tp = floatingTagPaint
+    tp.textSize = (if (compact) 10.sp else 11.5.sp).toPx()
     val pad = (if (compact) 5.dp else 7.dp).toPx()
     val h = (if (compact) 19.dp else 23.dp).toPx()
     val w = tp.measureText(text) + pad * 2f

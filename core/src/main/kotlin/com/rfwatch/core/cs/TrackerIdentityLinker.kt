@@ -29,7 +29,10 @@ data class LinkedIdentity(
  *
  * Heuristic: a sighting joins an existing identity of the **same [TrackerType]** when it
  * arrives within [maxGapMs] of that identity's last sighting and its RSSI is within
- * [maxRssiJumpDb] of the identity's smoothed RSSI. Otherwise it starts a new identity.
+ * [maxRssiJumpDb] of the identity's smoothed RSSI. Otherwise it starts a new identity. Two guards keep the heuristic honest:
+ * a sighting from an address already in an identity stays with it, and a *new* address cannot join an
+ * identity whose current address is still being heard later on (one device has one address at a time,
+ * so two concurrently live addresses are two devices).
  *
  * Limits — this is a correlation heuristic, not proof of identity:
  *  - It can **over-merge**: two different trackers of the same brand that are both near
@@ -55,22 +58,43 @@ class TrackerIdentityLinker(
         var count: Int,
         val ewma: TimeEwma,
         var lastRssi: Int,
+        var currentAddress: String,
     )
+
+    private companion object {
+        /** Scan batching can deliver the old and new address a few seconds out of order. */
+        const val ROTATION_OVERLAP_MS = 10_000L
+    }
 
     fun link(observations: List<TrackerObservation>): List<LinkedIdentity> {
         val sorted = observations.sortedBy { it.timestampMs }
+        // When each address was last heard: a device has one address at a time, so a new address that
+        // appears while a track's current address is still being heard is a *different* device.
+        val addrLastMs = HashMap<String, Long>()
+        for (o in sorted) addrLastMs[o.address] = o.timestampMs
         val tracks = ArrayList<Track>()
+        val trackByAddress = HashMap<String, Track>()
         var nextId = 0
         for (o in sorted) {
-            val candidate = tracks
-                .filter { it.type == o.match.type && (o.timestampMs - it.lastMs) <= maxGapMs }
+            // The same address within the gap is the same unit, whatever the RSSI did (pocketed phone,
+            // a wall): never split one address across identities.
+            val own = trackByAddress[o.address]
+                ?.takeIf { it.type == o.match.type && o.timestampMs - it.lastMs <= maxGapMs }
+            val candidate = own ?: tracks
+                .filter {
+                    it.type == o.match.type && (o.timestampMs - it.lastMs) <= maxGapMs &&
+                        (addrLastMs[it.currentAddress] ?: Long.MIN_VALUE) <= o.timestampMs + ROTATION_OVERLAP_MS
+                }
                 .minByOrNull { abs(it.ewma.current - o.rssi) }
-            if (candidate != null && abs(candidate.ewma.current - o.rssi) <= maxRssiJumpDb) {
+                ?.takeIf { abs(it.ewma.current - o.rssi) <= maxRssiJumpDb }
+            if (candidate != null) {
                 candidate.lastMs = o.timestampMs
                 candidate.addresses.add(o.address)
+                candidate.currentAddress = o.address
                 candidate.count++
                 candidate.ewma.update(o.rssi.toDouble(), o.timestampMs)
                 candidate.lastRssi = o.rssi
+                trackByAddress[o.address] = candidate
             } else {
                 val t = Track(
                     id = nextId++, type = o.match.type,
@@ -78,8 +102,10 @@ class TrackerIdentityLinker(
                     addresses = mutableSetOf(o.address), count = 1,
                     ewma = TimeEwma(30_000.0).also { it.update(o.rssi.toDouble(), o.timestampMs) },
                     lastRssi = o.rssi,
+                    currentAddress = o.address,
                 )
                 tracks.add(t)
+                trackByAddress[o.address] = t
             }
         }
         return tracks.map {

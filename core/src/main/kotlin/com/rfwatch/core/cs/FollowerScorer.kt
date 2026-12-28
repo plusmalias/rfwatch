@@ -60,13 +60,17 @@ object FollowerScorer {
         userTrack: List<UserPoint>,
         exclusion: FollowerExclusion = FollowerExclusion.NONE,
     ): FollowerScore {
-        val sorted = sightings.sortedBy { it.timestampMs }
+        // Drop fixes with no usable position (NaN / out of range / the 0,0 "null island" a missing fix
+        // is often stored as): each NaN point otherwise counts as its own "distinct location", and a NaN
+        // separation poisons the max-separation gate.
+        val sorted = sightings.filter { validFix(it.lat, it.lon) }.sortedBy { it.timestampMs }
         val deviceClusters = separate(sorted.map { it.lat to it.lon })
         val distinct = deviceClusters.size
         val maxSep = maxPairwiseSeparation(deviceClusters)
         val span = if (sorted.size >= 2) sorted.last().timestampMs - sorted.first().timestampMs else 0L
-        val userTravel = pathLength(userTrack.map { it.lat to it.lon })
-        val userClusters = separate(userTrack.map { it.lat to it.lon })
+        val userPts = userTrack.filter { validFix(it.lat, it.lon) }.sortedBy { it.timestampMs }.map { it.lat to it.lon }
+        val userTravel = pathLength(userPts)
+        val userClusters = separate(userPts)
         val coMovement = if (userClusters.isEmpty()) 0.0
             else (distinct.toDouble() / userClusters.size).coerceAtMost(1.0)
 
@@ -97,6 +101,9 @@ object FollowerScorer {
             timeline = sorted,
         )
     }
+
+    internal fun validFix(lat: Double, lon: Double): Boolean =
+        lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0 && !(lat == 0.0 && lon == 0.0)
 
     /** Greedily reduce points to a set of representatives ≥ [MIN_SEPARATION_M] apart. */
     private fun separate(points: List<Pair<Double, Double>>): List<Pair<Double, Double>> {

@@ -45,7 +45,7 @@ class StatusWidget : AppWidgetProvider() {
         private fun render(context: Context, s: StatusSummary, manager: AppWidgetManager, ids: IntArray) {
             val discreet = Discreet.neutralNotifications(context)
             val views = RemoteViews(context.packageName, R.layout.widget_status).apply {
-                setTextViewText(R.id.widget_title, if (discreet) "Calculator" else "RF//WATCH")
+                setTextViewText(R.id.widget_title, if (discreet) context.getString(R.string.disguise_label) else "RF//WATCH")
                 setTextViewText(R.id.widget_headline, if (discreet) "Tap to open" else s.headline)
                 setTextViewText(R.id.widget_lines, if (discreet) "" else s.lines.joinToString("\n"))
                 setTextColor(R.id.widget_headline, if (s.alarming && !discreet) 0xFFFF6577.toInt() else 0xFFE4EDF2.toInt())

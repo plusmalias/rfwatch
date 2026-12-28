@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -22,6 +23,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 private fun hasBleConnectPerm(ctx: Context): Boolean =
     Build.VERSION.SDK_INT < 31 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * Opens a direct (autoConnect=false) LE GATT connection with callbacks on [handler]. Returns null if
+ * the stack refuses (or BLUETOOTH_CONNECT was revoked: SecurityException).
+ */
+@SuppressLint("MissingPermission") // callers check hasBleConnectPerm() first
+private fun connectLe(dev: BluetoothDevice, ctx: Context, cb: BluetoothGattCallback, handler: Handler): BluetoothGatt? = try {
+    dev.connectGatt(ctx.applicationContext, false, cb, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+} catch (e: SecurityException) {
+    null
+} catch (e: IllegalArgumentException) {
+    null
+}
 
 private fun describeServiceUuid(uuid: UUID): String {
     val s = uuid.toString().lowercase()
@@ -55,6 +69,10 @@ private fun standardGattName(u16: Int): String? = when (u16) {
  * On-demand passive-until-tapped GATT Inspector.
  * Connects briefly to read standard Device Information (0x180A), Battery (0x180F),
  * Generic Access Name (0x1800), and enumerate GATT service UUIDs, then disconnects cleanly.
+ *
+ * Safety contract: only started from an explicit user tap; READ-ONLY (never writes a
+ * characteristic or descriptor); hard 12 s timeout; `disconnect()` + `close()` on every exit path
+ * (success, error, timeout, cancel); callbacks run on the main thread.
  */
 object GattInspector {
     data class Result(
@@ -206,9 +224,10 @@ object GattInspector {
             }
         }
 
-        gattRef = runCatching { dev.connectGatt(ctx.applicationContext, false, cb, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
+        // Callbacks are delivered on the main Handler (API 26 overload), so they never race finish()/timeout.
+        gattRef = connectLe(dev, ctx, cb, main)
         if (gattRef == null) {
-            finish("Could not open GATT client", error = "connectGatt() returned null")
+            finish("Could not open GATT client", error = "connectGatt() returned null or was refused")
         }
         return { finish("Cancelled") }
     }
@@ -216,6 +235,13 @@ object GattInspector {
 
 /**
  * Active on-demand tracker sound trigger (explicit user tap only — never runs automatically).
+ *
+ * This is the ONLY code path that writes to a third-party device. It is limited to the sound
+ * commands that the tracker protocols define for non-owners precisely so a person can find a tag
+ * that may be following them (IETF DULT "Sound_Start", Find My accessory / AirTag play-sound, as used
+ * by AirGuard and Android's own unknown-tracker alerts). It writes nothing else, never calls createBond(), stops
+ * the sound after ~5 s, and closes the GATT client on every exit path (14 s hard timeout).
+ * [supportsRing] gates the button to devices with a tracker signature ([TrackerRingPolicy]).
  * Implements the three open protocols verified from AirGuard (seemoo-lab):
  *  1. DULT (Google FMDN / Apple iOS 17.5+ / Chipolo / Pebblebee / Moto Tag)
  *  2. Apple Find My accessory sound service (0xFD44)
@@ -231,6 +257,7 @@ object TrackerRinger {
     private val DULT_STOP = byteArrayOf(0x01, 0x03)
 
     // 2. Apple Find My (0xFD44)
+    private val FINDMY_SVC = UUID.fromString("0000fd44-0000-1000-8000-00805f9b34fb")
     private val FINDMY_CHR = UUID.fromString("4f860003-943b-49ef-bed4-2f730304427a")
     private val FINDMY_START = byteArrayOf(0x01, 0x00, 0x03)
     private val FINDMY_STOP = byteArrayOf(0x01, 0x01, 0x03)
@@ -242,13 +269,9 @@ object TrackerRinger {
 
     private enum class Proto { DULT, FINDMY, AIRTAG }
 
-    fun supportsRing(isTracker: Boolean, label: String, rawAdvHex: String?): Boolean {
-        if (isTracker) return true
-        val adv = rawAdvHex.orEmpty().uppercase()
-        if ("B2FC" in adv || "AAFE" in adv || "44FD" in adv || "FCB2" in adv || "FEAA" in adv || "FD44" in adv) return true
-        val l = label.lowercase()
-        return "airtag" in l || "find my" in l || "chipolo" in l || "pebblebee" in l || "moto tag" in l
-    }
+    /** See [TrackerRingPolicy]: only tracker protocols with a sanctioned non-owner sound command qualify. */
+    fun supportsRing(isTracker: Boolean, label: String, rawAdvHex: String?): Boolean =
+        TrackerRingPolicy.supportsRing(isTracker, label, rawAdvHex)
 
     @SuppressLint("MissingPermission")
     fun ring(ctx: Context, addr: String, onStatus: (status: String, done: Boolean, ok: Boolean) -> Unit): () -> Unit {
@@ -294,9 +317,10 @@ object TrackerRinger {
             emit(msg, done = true, ok = ok)
         }
 
-        fun writeRaw(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+        /** Returns whether the write was queued by the stack (false = no callback will follow). */
+        fun writeRaw(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray): Boolean = runCatching {
             if (Build.VERSION.SDK_INT >= 33) {
-                gatt.writeCharacteristic(ch, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                gatt.writeCharacteristic(ch, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 ch.value = value
@@ -304,9 +328,9 @@ object TrackerRinger {
                 @Suppress("DEPRECATION")
                 gatt.writeCharacteristic(ch)
             }
-        }
+        }.getOrDefault(false)
 
-        fun writeWithCccd(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+        fun writeWithCccd(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray): Boolean = runCatching {
             gatt.setCharacteristicNotification(ch, true)
             val cccd = ch.getDescriptor(CCCD_UUID)
             if (cccd != null) {
@@ -316,7 +340,7 @@ object TrackerRinger {
                 pendingChar = ch
                 pendingPayload = value
                 if (Build.VERSION.SDK_INT >= 33) {
-                    gatt.writeDescriptor(cccd, enable)
+                    gatt.writeDescriptor(cccd, enable) == BluetoothStatusCodes.SUCCESS
                 } else {
                     @Suppress("DEPRECATION")
                     cccd.value = enable
@@ -326,7 +350,7 @@ object TrackerRinger {
             } else {
                 writeRaw(gatt, ch, value)
             }
-        }
+        }.getOrDefault(false)
 
         fun scheduleStop(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, stopBytes: ByteArray, label: String) {
             soundTriggered = true
@@ -369,23 +393,26 @@ object TrackerRinger {
                 gatt.getService(DULT_SVC)?.getCharacteristic(DULT_CHR)?.let { ch ->
                     proto = Proto.DULT
                     emit("Found DULT sound service — sending start command…")
-                    writeWithCccd(gatt, ch, DULT_START)
+                    if (!writeWithCccd(gatt, ch, DULT_START)) finish("Could not send the DULT sound command.", ok = false)
                     return
                 }
                 // Priority 2: Apple Find My (0xFD44)
-                gatt.services.firstOrNull { it.uuid.toString().lowercase().contains("fd44") }
+                gatt.getService(FINDMY_SVC)
                     ?.getCharacteristic(FINDMY_CHR)?.let { ch ->
                         proto = Proto.FINDMY
                         emit("Found Find My sound service — sending start command…")
-                        writeWithCccd(gatt, ch, FINDMY_START)
+                        if (!writeWithCccd(gatt, ch, FINDMY_START)) finish("Could not send the Find My sound command.", ok = false)
                         return
                     }
                 // Priority 3: AirTag 1st gen
                 gatt.getService(AIRTAG_SVC)?.getCharacteristic(AIRTAG_CHR)?.let { ch ->
                     proto = Proto.AIRTAG
+                    if (!writeRaw(gatt, ch, AIRTAG_START)) {
+                        finish("Could not send the AirTag sound command.", ok = false)
+                        return
+                    }
                     soundTriggered = true
                     emit("Playing sound on AirTag (listen nearby)…", done = false, ok = true)
-                    writeRaw(gatt, ch, AIRTAG_START)
                     return
                 }
                 finish("No ring service exposed (tag may be near its owner or an unsupported brand like Tile).", ok = false)
@@ -396,7 +423,8 @@ object TrackerRinger {
                 val ch = pendingChar ?: return
                 val payload = pendingPayload ?: return
                 pendingChar = null; pendingPayload = null
-                writeRaw(gatt, ch, payload)
+                // Some tags reject the CCCD write but still accept the command: try regardless.
+                if (!writeRaw(gatt, ch, payload)) finish("Could not send the sound command.", ok = false)
             }
 
             override fun onCharacteristicWrite(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
@@ -416,7 +444,7 @@ object TrackerRinger {
             }
         }
 
-        gattRef = runCatching { dev.connectGatt(ctx.applicationContext, false, cb, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
+        gattRef = connectLe(dev, ctx, cb, main)
         if (gattRef == null) finish("Could not open BLE connection.", ok = false)
         return { finish("Cancelled", ok = soundTriggered) }
     }

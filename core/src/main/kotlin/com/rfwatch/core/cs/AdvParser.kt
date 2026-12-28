@@ -59,8 +59,8 @@ object AdvParser {
                     manufacturer[company] = manufacturer[company]?.plus(body) ?: body
                 }
                 AD_FLAGS -> if (data.isNotEmpty()) flags = data[0].toInt() and 0xFF
-                AD_COMPLETE_NAME -> localName = data.decodeToString().trimEnd('\u0000').ifBlank { null } ?: localName
-                AD_SHORT_NAME -> if (localName == null) localName = data.decodeToString().trimEnd('\u0000').ifBlank { null }
+                AD_COMPLETE_NAME -> localName = cleanName(data) ?: localName
+                AD_SHORT_NAME -> if (localName == null) localName = cleanName(data)
                 AD_SERVICE_DATA_16 -> if (data.size >= 2) {
                     val uuid = (data[0].toInt() and 0xFF) or ((data[1].toInt() and 0xFF) shl 8)
                     serviceData[uuid] = data.copyOfRange(2, data.size)
@@ -98,6 +98,18 @@ object AdvParser {
         )
     }
 
+    /**
+     * Decodes an advertised Local Name (Core Spec Supplement Part A §1.2: UTF-8, may be truncated mid-character).
+     * The name is attacker-chosen and ends up in notifications, logs and CSV/KML exports, so malformed UTF-8 becomes
+     * U+FFFD (decodeToString never throws), and C0/C1 control characters (newlines, ESC) and Unicode bidi overrides
+     * (which can visually reverse the name, e.g. "‮gaTriA") are dropped.
+     */
+    fun cleanName(data: ByteArray): String? =
+        data.decodeToString().substringBefore('\u0000')
+            .filterNot { it.isISOControl() || it in BIDI_CONTROLS }.trim().ifEmpty { null }
+
+    private const val BIDI_CONTROLS = "\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069"
+
     /** Formats a 16-byte little-endian BLE UUID at [offset] as canonical lowercase RFC 4122 text. */
     fun uuid128Le(data: ByteArray, offset: Int): String {
         val hex = CharArray(36)
@@ -113,12 +125,22 @@ object AdvParser {
 
     private const val HEX_LOWER = "0123456789abcdef"
 
-    /** Parse a hex string ("1cff4c00…", whitespace allowed) into bytes. */
+    /**
+     * Parse a hex string ("1cff4c00…", whitespace allowed) into bytes.
+     * @throws IllegalArgumentException on odd length or a non-hex character (previously a non-hex character
+     *   silently became a garbage byte via Character.digit's -1).
+     */
     fun hex(s: String): ByteArray {
         val clean = s.filter { !it.isWhitespace() }
         require(clean.length % 2 == 0) { "odd hex length" }
         return ByteArray(clean.length / 2) {
-            ((Character.digit(clean[it * 2], 16) shl 4) or Character.digit(clean[it * 2 + 1], 16)).toByte()
+            val hi = Character.digit(clean[it * 2], 16)
+            val lo = Character.digit(clean[it * 2 + 1], 16)
+            require(hi >= 0 && lo >= 0) { "non-hex character near offset ${it * 2}" }
+            ((hi shl 4) or lo).toByte()
         }
     }
+
+    /** [hex] that returns null instead of throwing on malformed input (stored / imported advert hex). */
+    fun hexOrNull(s: String): ByteArray? = try { hex(s) } catch (_: IllegalArgumentException) { null }
 }

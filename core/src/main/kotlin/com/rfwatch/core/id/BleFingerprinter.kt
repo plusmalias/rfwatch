@@ -179,7 +179,7 @@ object BleFingerprinter {
     // ---- Apple Continuity: a sequence of [type][length][payload] messages ----
 
     internal fun ipv4(p: ByteArray, at: Int): String? {
-        if (p.size < at + 4) return null
+        if (at < 0 || p.size - at < 4) return null
         val o = (0 until 4).map { p[at + it].toInt() and 0xFF }
         return if (o.all { it == 0 }) null else o.joinToString(".")
     }

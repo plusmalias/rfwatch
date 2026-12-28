@@ -131,10 +131,11 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
         repo.recentObservations(deviceId)
 
     suspend fun refreshMapEstimates() = repo.refreshMapEstimates()
-    fun logRadarReport(ids: List<String>) { viewModelScope.launch { runCatching { repo.logRadarReport(ids) }.onFailure { android.util.Log.e("RFWatchRadar", "report failed", it) } } }
+    // Debug diagnostics write device addresses and GPS-tagged hearings to logcat: never in release builds.
+    fun logRadarReport(ids: List<String>) { if (!com.rfwatch.app.BuildConfig.DEBUG) return; viewModelScope.launch { runCatching { repo.logRadarReport(ids) }.onFailure { android.util.Log.e("RFWatchRadar", "report failed", it) } } }
     suspend fun sameDeviceHints(id: String) = runCatching { repo.sameDeviceHints(id) }.getOrDefault(emptyList())
-    fun logDuplicateReport() { viewModelScope.launch { runCatching { repo.logDuplicateReport() } } }
-    fun logIdReport() { viewModelScope.launch { runCatching { repo.logIdReport() }.onFailure { android.util.Log.e("RFWatchId", "report failed", it) } } }
+    fun logDuplicateReport() { if (!com.rfwatch.app.BuildConfig.DEBUG) return; viewModelScope.launch { runCatching { repo.logDuplicateReport() } } }
+    fun logIdReport() { if (!com.rfwatch.app.BuildConfig.DEBUG) return; viewModelScope.launch { runCatching { repo.logIdReport() }.onFailure { android.util.Log.e("RFWatchId", "report failed", it) } } }
 
     fun startScanSession() {
         viewModelScope.launch { repo.startScanSession() }

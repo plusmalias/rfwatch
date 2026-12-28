@@ -71,39 +71,42 @@ internal val HuntMono = FontFamily.Monospace
 /** Every strict category shown in Radar/Map pickers (threats first, then everyday devices & infrastructure). */
 internal val AllHuntCategories: List<Category> = Category.entries.filter { it != Category.OTHER }
 
-/** Bold, solid colour of a category: matches Hunt across Radar, Map, and Category Picker. */
+/**
+ * Bold, solid colour of a category: matches Hunt across Radar, Map, and Category Picker.
+ * Every entry is also used as text colour, so each keeps >= 4.5:1 contrast on ConsolePanel (WCAG AA).
+ */
 internal fun categoryColor(c: Category): Color = when (c) {
     Category.FIRE_RESCUE -> Color(0xFFFF5722)
     Category.AMBULANCE -> Color(0xFF00E676)
     Category.MILITARY -> Color(0xFF7CB342)
-    Category.SURVEILLANCE_HUB -> Color(0xFFD500F9)
+    Category.SURVEILLANCE_HUB -> Color(0xFFDD4DFF)
     Category.MARINE -> Color(0xFF00B0FF)
     Category.AGRICULTURE -> Color(0xFF9CCC65)
     Category.ENVIRONMENT -> Color(0xFF00ACC1)
     Category.INFRASTRUCTURE -> Color(0xFFFFB300)
     else -> when (c.tile) {
         Tile.DRONES -> Color(0xFFFF1744)
-        Tile.TRACKERS -> Color(0xFFE6007E)
-        Tile.CAMERAS -> Color(0xFF8E24FF)
-        Tile.POLICE -> Color(0xFF1E5BFF)
+        Tile.TRACKERS -> Color(0xFFFF338F)
+        Tile.CAMERAS -> Color(0xFFB266FF)
+        Tile.POLICE -> Color(0xFF5C8DFF)
         Tile.RADIO -> Color(0xFF00BCD4)
         Tile.CELL -> Color(0xFFFF9100)
         Tile.JAMMING -> Color(0xFFFF3D00)
         Tile.HACKING -> Color(0xFFFFD600)
         null -> when (c) {
             Category.PHONES -> Color(0xFF1E9BFF)
-            Category.COMPUTERS -> Color(0xFF5C6BFF)
+            Category.COMPUTERS -> Color(0xFF7380FF)
             Category.AUDIO -> Color(0xFFFFC400)
             Category.WEARABLES -> Color(0xFFFF6D00)
             Category.MEDICAL -> Color(0xFFFF4081)
-            Category.TV -> Color(0xFFAA00FF)
+            Category.TV -> Color(0xFFBF5CFF)
             Category.SMART_HOME -> Color(0xFF00A88F)
-            Category.LOCKS -> Color(0xFFAB47BC)
+            Category.LOCKS -> Color(0xFFC77DD4)
             Category.VEHICLES -> Color(0xFFC77700)
             Category.ENERGY -> Color(0xFF76FF03)
             Category.TOOLS -> Color(0xFFFFA000)
             Category.RETAIL -> Color(0xFF26A69A)
-            Category.INPUT -> Color(0xFFD500A0)
+            Category.INPUT -> Color(0xFFE64DBA)
             Category.BEACONS -> Color(0xFF8BC400)
             Category.NAMED -> Color(0xFFF5F5F5)
             Category.ROUTERS -> Color(0xFF00C853)

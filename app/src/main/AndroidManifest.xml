@@ -5,8 +5,10 @@
     <!-- NOTE: no INTERNET permission here. The default (offline) flavor ships without it;
          only the mapsOnline flavor adds INTERNET (src/mapsOnline/AndroidManifest.xml). -->
 
-    <!-- Bluetooth LE scanning. We DO derive location from scans, so BLUETOOTH_SCAN is not
-         flagged neverForLocation. -->
+    <!-- Bluetooth LE scanning. Scan results ARE used to derive physical location (drive-by
+         localisation, follower geography, direction finding), so BLUETOOTH_SCAN is deliberately
+         NOT flagged neverForLocation; ACCESS_FINE_LOCATION is requested alongside it.
+         BLUETOOTH_CONNECT: device names + the user-initiated GATT inspection tools. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Legacy BT permissions for API < 31. -->
@@ -20,21 +22,23 @@
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="33" />
 
-    <!-- Cellular monitoring (IMSI-catcher heuristics): serving + neighbour cell info. -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Cellular monitoring (IMSI-catcher heuristics) uses TelephonyManager.getAllCellInfo(),
+         which needs ACCESS_FINE_LOCATION only. READ_PHONE_STATE was removed: nothing reads
+         phone state / identifiers, and it is an extra "Phone" permission for users and Play. -->
 
-    <!-- Location for drive-by localisation, follower geography and Wi-Fi scan results. -->
+    <!-- Location for drive-by localisation, follower geography, BLE/Wi-Fi/cell scan results.
+         No ACCESS_BACKGROUND_LOCATION: background monitoring runs in a `location` foreground
+         service that is only started from the visible app, which keeps while-in-use access for
+         as long as it runs (see monitor/MonitorService.kt, docs/play/policy-declarations.md). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
-    <!-- Foreground monitoring service, notifications, haptics, biometric lock. -->
+    <!-- Foreground monitoring service (type location only), notifications, haptics, biometric lock. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <uses-feature android:name="android.hardware.wifi" android:required="true" />
@@ -43,20 +47,33 @@
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
-    <!-- Stalkerware check: list every installed app to compare against known indicators.
-         Never uploaded; the app is distributed outside Play, where this needs no special review. -->
     <!-- Camera finder (IR LED / lens-glint detection); requested only when that tool is opened. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Ultrasonic beacon check only: 20 s on demand while its screen is open, analysed in memory, never stored. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Stalkerware check (anti-malware core feature): enumerates every installed package and
+         hashes its signing certificate / inspects its granted permissions, accessibility, device-
+         admin and notification-listener status to match against known stalkerware indicators.
+         Stalkerware deliberately hides its launcher icon and declares no queryable intents, so a
+         <queries> element cannot find it. Results stay on the device and are never uploaded.
+         Requires the Play Console "QUERY_ALL_PACKAGES" permissions declaration (antivirus /
+         security use case) — text in docs/play/policy-declarations.md. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Strip storage permissions that map libraries may merge in: osmdroid's cache lives in
+         app-private cacheDir (RfWatchApp) and exports use the FileProvider/share sheet. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
 
     <application
         android:name=".RfWatchApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -64,14 +81,20 @@
         android:theme="@style/Theme.RFWatch"
         tools:targetApi="34">
 
+        <!-- Not exported: it has no intent filters and is only reached through the launcher
+             aliases below (an activity-alias carries its own exported flag) and our own
+             PendingIntents (notifications, widget, tile). -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTask"
             android:theme="@style/Theme.RFWatch" />
 
-        <!-- Launcher entries. Discreet mode swaps which alias is enabled so the app appears as
-             "Calculator" in the app drawer (see discreet/Discreet.kt). -->
+        <!-- Launcher entries. Exported because the launcher must start them. Discreet mode
+             (opt-in, off by default, PIN required) swaps which alias is enabled so the app appears
+             as a generic calculator in the app drawer (see discreet/Discreet.kt). The disguise
+             uses a plain unbranded label and glyph - it must never copy a specific vendor's
+             calculator name or icon (Play Impersonation policy). -->
         <activity-alias
             android:name=".LauncherDefault"
             android:enabled="true"
@@ -88,7 +111,7 @@
             android:name=".LauncherCalculator"
             android:enabled="false"
             android:exported="true"
-            android:label="Calculator"
+            android:label="@string/disguise_label"
             android:icon="@mipmap/ic_calc"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -111,6 +134,7 @@
             android:name=".alerts.MarkMineReceiver"
             android:exported="false" />
 
+        <!-- AppWidget updates are delivered by the system, so the provider needs no export. -->
         <receiver
             android:name=".widget.StatusWidget"
             android:exported="false">
@@ -122,17 +146,22 @@
                 android:resource="@xml/rfwatch_widget_info" />
         </receiver>
 
+        <!-- Exported (required for SystemUI to bind) but protected by BIND_QUICK_SETTINGS_TILE,
+             which only the system holds. The tile never starts the FGS itself. -->
         <service
             android:name=".widget.ScanTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_radar"
-            android:label="RF scan"
+            android:label="@string/tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
 
+        <!-- Only foreground-service type: location. BLE scanning inside a location FGS needs no
+             connectedDevice type (that type is for maintaining connections to external devices;
+             the GATT inspection tools are short, user-initiated and run in the foreground UI). -->
         <service
             android:name=".monitor.MonitorService"
             android:exported="false"
