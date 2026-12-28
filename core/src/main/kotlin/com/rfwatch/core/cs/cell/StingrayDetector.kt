@@ -27,8 +27,11 @@ class StingrayDetector(
     private val reselectionWindowMs: Long = 60_000,
     private val reselectionLimit: Int = 4,
 ) {
-    private val knownCells = HashSet<String>()
-    private val areaByCellId = HashMap<Long, Int>()
+    private val knownCells = LinkedHashSet<String>()
+    // Keyed by RAT + PLMN + cell id: a GSM CID and an LTE ECI, or two operators' cells, may share a
+    // number legitimately, and comparing their area codes raised false "area changed" findings.
+    // (Android's "unavailable" sentinels, Integer.MAX_VALUE / Long.MAX_VALUE, are ignored.)
+    private val areaByCellId = LinkedHashMap<String, Int>()
     private var highestGenSeen = 0
     private var scanCount = 0
     private var lastServingKey: String? = null
@@ -36,6 +39,7 @@ class StingrayDetector(
     // Rolling record of neighbour counts to learn what "normal" looks like here.
     private val neighborHistory = ArrayDeque<Int>()
 
+    @Synchronized
     fun analyze(scan: List<CellObservation>, nowMs: Long): CellAssessment {
         scanCount++
         val learning = scanCount <= learningScans
@@ -73,10 +77,11 @@ class StingrayDetector(
         }
 
         // 4. Area-code inconsistency for a known cell id.
-        val cid = serving.cellId
-        val area = serving.areaCode
-        if (cid != null && area != null) {
-            val prevArea = areaByCellId[cid]
+        val cid = serving.cellId?.takeIf { it >= 0 && it != Int.MAX_VALUE.toLong() && it != Long.MAX_VALUE }
+        val area = serving.areaCode?.takeIf { it >= 0 && it != Int.MAX_VALUE }
+        val areaKey = cid?.let { "${serving.radio.name}:${serving.mcc}:${serving.mnc}:$it" }
+        if (areaKey != null && area != null) {
+            val prevArea = areaByCellId[areaKey]
             if (prevArea != null && prevArea != area) {
                 findings.add(CellFinding(CellFindingType.AREA_INCONSISTENT, 0.4,
                     "Cell $cid changed area code $prevArea → $area"))
@@ -107,7 +112,11 @@ class StingrayDetector(
         // Update learned state AFTER assessing this scan.
         knownCells.add(servingKey)
         neighbors.forEach { knownCells.add(it.key()) }
-        if (cid != null && area != null) areaByCellId[cid] = area
+        if (areaKey != null && area != null) areaByCellId[areaKey] = area
+        // Bound the learned sets on long drives (thousands of cells); forgetting the oldest only means
+        // a cell may read as "not seen before" again.
+        if (knownCells.size > MAX_KNOWN) knownCells.iterator().let { repeat(knownCells.size - MAX_KNOWN) { _ -> it.next(); it.remove() } }
+        if (areaByCellId.size > MAX_KNOWN) areaByCellId.keys.iterator().let { repeat(areaByCellId.size - MAX_KNOWN) { _ -> it.next(); it.remove() } }
         highestGenSeen = maxOf(highestGenSeen, serving.radio.generation,
             neighbors.maxOfOrNull { it.radio.generation } ?: 0)
         neighborHistory.addLast(neighbors.size)
@@ -121,6 +130,10 @@ class StingrayDetector(
             servingSummary = "${serving.radio.name} cell ${serving.cellId} / area ${serving.areaCode} @ ${serving.signalDbm} dBm, ${neighbors.size} neighbours",
             learning = learning,
         )
+    }
+
+    private companion object {
+        const val MAX_KNOWN = 20_000
     }
 
     /** Combine finding weights with diminishing returns so one weak signal never reads HIGH. */

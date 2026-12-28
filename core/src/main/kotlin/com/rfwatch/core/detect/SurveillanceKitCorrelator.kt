@@ -17,6 +17,7 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
     private val recent = LinkedHashMap<String, Signal>()
     private val lastEmit = HashMap<String, Double>()
 
+    @Synchronized
     fun observe(f: Finding, now: Double): List<Finding> {
         if (f.kind == "surveillance_kit" || f.tier == Tier.QUIET) return emptyList()
         val domain = domainOf(f.kind) ?: return emptyList()
@@ -34,6 +35,7 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
     }
 
     /** Purge any signals belonging to a device the user marked as theirs or suppressed. */
+    @Synchronized
     fun purgeDevice(id: String) {
         val norm = id.trim().lowercase().substringAfter(':')
         if (norm.isEmpty()) return
@@ -217,6 +219,7 @@ class SurveillanceKitCorrelator(private val windowS: Double = 90.0) {
         return true
     }
 
+    @Synchronized
     fun clear() {
         recent.clear()
         lastEmit.clear()

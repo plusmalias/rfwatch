@@ -73,6 +73,9 @@ class LawEncounterTracker(
             hasEncounter = true
         }
         lastHitMs = nowMs
+        // A long encounter (parked near a station, stuck in traffic) hears many rotating addresses;
+        // keep only signatures heard within the quiet window so the map stays bounded.
+        signatures.values.removeAll { it.deviceId != deviceId && (nowMs - it.lastSeenMs > quietEndMs || nowMs < it.firstSeenMs) }
         val previous = signatures[deviceId]
         val newlyHeard = previous == null
         signatures[deviceId] = LawSignature(
@@ -96,7 +99,8 @@ class LawEncounterTracker(
     @Synchronized
     fun tick(nowMs: Long): LawAction {
         if (!active) return LawAction.NONE
-        if (nowMs - lastHitMs >= quietEndMs) {
+        // A clock stepped backwards would otherwise hold the encounter open until it caught up.
+        if (nowMs - lastHitMs >= quietEndMs || nowMs < lastHitMs - quietEndMs) {
             active = false
             return LawAction.ENDED
         }
