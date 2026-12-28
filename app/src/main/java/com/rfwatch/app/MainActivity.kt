@@ -213,6 +213,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
                 var mayScanBluetooth by remember { mutableStateOf(mayScanBluetoothNow()) }
+                var alertsHidden by remember { mutableStateOf(notificationsHidden()) }
                 var permissionsAnswered by remember { mutableStateOf(session.permissionsAsked) }
                 val permLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
@@ -220,6 +221,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     permissionsAnswered = true
                     mayMonitor = mayMonitorNow()
                     mayScanBluetooth = mayScanBluetoothNow()
+                    alertsHidden = notificationsHidden()
                     if (mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this)
                 }
 
@@ -268,6 +270,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             if (allowed && !mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this@MainActivity)
                             mayMonitor = allowed
                             mayScanBluetooth = mayScanBluetoothNow()
+                            alertsHidden = notificationsHidden()
                         }
                     }
                     // The Location switch in quick settings doesn't pause the activity.
@@ -384,6 +387,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 button = "Settings",
                             ) {
                                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+                            }
+                        } else if (permissionsAnswered && alertsHidden && tab == Tab.RADAR) {
+                            LocationNotice(
+                                title = "Notifications are off",
+                                text = "Scanning still works, but you will only see alerts while this app is open.",
+                                button = "Settings",
+                            ) {
+                                startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                                )
                             }
                         }
                         val historyUnreadable by vm.historyUnreadable.collectAsState()
@@ -545,6 +558,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         /** Same colour as the calculator lock screen, so the inset area doesn't show as a band. */
         private val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     }
+
+    /** Refused, or switched off later in system settings: alerts are then dropped without a word. */
+    private fun notificationsHidden() = !androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
 
     private fun mayScanBluetoothNow() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == android.content.pm.PackageManager.PERMISSION_GRANTED
