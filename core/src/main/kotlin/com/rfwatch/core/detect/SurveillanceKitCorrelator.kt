@@ -29,10 +29,14 @@ class SurveillanceKitCorrelator(
 
     private val recent = LinkedHashMap<String, Signal>()
     private val lastEmit = HashMap<String, Double>()
+    private var newest = -1e9
 
     fun observe(f: Finding, now: Double): List<Finding> {
         if (f.kind == "surveillance_kit" || f.tier == Tier.QUIET) return emptyList()
         val domain = domainOf(f.kind) ?: return emptyList()
+        // Clock set back: old signals would stay "recent" and hold back every kit until it caught up.
+        if (now < newest - CLOCK_TOLERANCE_S) clear()
+        newest = maxOf(newest, now)
         // Deduplicate by physical device identity so one Axon emitting both ble-police-<mac> and axon-burst-<mac>
         // counts as ONE unit, never falsely triggering "Multiple police / emergency units nearby (2)".
         val identity = f.deviceId.trim().lowercase()
@@ -286,5 +290,11 @@ class SurveillanceKitCorrelator(
     fun clear() {
         recent.clear()
         lastEmit.clear()
+        newest = -1e9
+    }
+
+    private companion object {
+        /** Wi-Fi results can be up to 120 s old when they arrive. */
+        const val CLOCK_TOLERANCE_S = 150.0
     }
 }

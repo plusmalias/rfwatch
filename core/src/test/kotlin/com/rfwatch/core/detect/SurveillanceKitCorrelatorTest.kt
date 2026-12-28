@@ -105,4 +105,14 @@ class SurveillanceKitCorrelatorTest {
         // Purging one device leaves the others: a second police unit still completes the kit.
         assertEquals(1, c.observe(f("p2", "police_ble", "Axon Body 4", Tier.LOUD, 110.0, deviceId = "00:25:DF:01:02:04"), 110.0).size)
     }
+
+    @Test
+    fun clockSetBackNeitherSilencesKitsNorPairsWithOldSignals() {
+        val c = SurveillanceKitCorrelator()
+        c.observe(f("p1", "police_ble", "Axon Body 3", Tier.LOUD, deviceId = "00:25:DF:01:02:03"), 10_000.0)
+        assertEquals(1, c.observe(f("a1", "alpr_camera", "Flock ALPR", deviceId = "02:00:00:01:02:03"), 10_005.0).size)
+        // Clock set back an hour: the police signal from before no longer counts, a fresh pair does.
+        assertTrue(c.observe(f("a1", "alpr_camera", "Flock ALPR", deviceId = "02:00:00:01:02:03"), 6_400.0).isEmpty())
+        assertEquals(1, c.observe(f("p1", "police_ble", "Axon Body 3", Tier.LOUD, deviceId = "00:25:DF:01:02:03"), 6_405.0).size)
+    }
 }
