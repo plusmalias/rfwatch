@@ -67,6 +67,21 @@ class EvidenceExporterTest {
         gpsAccuracyM = 6.5,
     )
 
+    private fun devicesCsv(rows: List<DeviceEntity>) = buildString { EvidenceExporter.writeDevicesCsv(this, rows) }
+
+    private fun kml(devices: List<DeviceEntity>, sightings: List<ObservationEntity>, events: List<EventEntity>) =
+        buildString { EvidenceExporter.writeKml(this, devices, sightings, events) }
+
+    private fun <T> inZone(id: String, block: () -> T): T {
+        val before = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(id))
+            return block()
+        } finally {
+            java.util.TimeZone.setDefault(before)
+        }
+    }
+
     private fun sampleAlert() = AlertEntity(
         rowId = 1L,
         type = "FOLLOWER_DETECTED",
@@ -121,7 +136,7 @@ class EvidenceExporterTest {
 
     @Test
     fun `devicesCsv includes header and escapes quotes`() {
-        val csv = EvidenceExporter.devicesCsv(listOf(sampleDevice()))
+        val csv = devicesCsv(listOf(sampleDevice()))
         val lines = csv.trim().lines()
         assertEquals(2, lines.size)
         assertTrue(lines[0].startsWith("id,last_mac,band,display_name,nickname,brand,model,category,kind,classification"))
@@ -154,7 +169,7 @@ class EvidenceExporterTest {
     fun `kml outputs valid KML 2_2 placemarks with lon lat coordinate order and XML escaping`() {
         val sightingWithCoords = sampleSighting(rowId = 1L, lat = -27.4705, lon = 153.0260)
         val sightingNoCoords = sampleSighting(rowId = 2L, lat = null, lon = null)
-        val kml = EvidenceExporter.kml(
+        val kml = kml(
             devices = listOf(sampleDevice()),
             sightings = listOf(sightingWithCoords, sightingNoCoords),
             events = listOf(sampleEvent()),
@@ -170,7 +185,7 @@ class EvidenceExporterTest {
 
     @Test
     fun `kml stays well-formed when a broadcast name holds control characters`() {
-        val kml = EvidenceExporter.kml(listOf(sampleDevice(displayName = "Tag\u0000\u0007 <x>")), emptyList(), emptyList())
+        val kml = kml(listOf(sampleDevice(displayName = "Tag\u0000\u0007 <x>")), emptyList(), emptyList())
         val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(kml.byteInputStream())
         assertEquals(1, doc.getElementsByTagName("Placemark").length)
     }
@@ -178,14 +193,14 @@ class EvidenceExporterTest {
     @Test
     fun `kml keeps the latest sightings and says when it is cut`() {
         val rows = (1..2_600L).map { sampleSighting(rowId = it).copy(timestampMs = it, rssi = if (it == 2_600L) -11 else -99) }
-        val kml = EvidenceExporter.kml(emptyList(), rows, emptyList())
+        val kml = kml(emptyList(), rows, emptyList())
         assertTrue(kml.contains("(-11 dBm)"))
         assertTrue(kml.contains("Sightings (latest 2500; full list in the CSV)"))
     }
 
     @Test
     fun `csv neutralises names a spreadsheet would run as a formula`() {
-        val csv = EvidenceExporter.devicesCsv(listOf(sampleDevice(displayName = "=HYPERLINK(\"x\")")))
+        val csv = devicesCsv(listOf(sampleDevice(displayName = "=HYPERLINK(\"x\")")))
         assertTrue(csv.contains("\"'=HYPERLINK(\"\"x\"\")\""))
         assertTrue("numbers stay numbers", csv.contains(",-58,-72,-54,-27.4705,"))
     }
@@ -197,5 +212,33 @@ class EvidenceExporterTest {
             val root = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
             assertEquals(n, (root.getValue("sightings") as kotlinx.serialization.json.JsonArray).size)
         }
+    }
+
+    @Test
+    fun `times follow the phone into another zone and carry the UTC offset`() {
+        // 2023-11-14 22:14:10 UTC. India and Ireland both call their zone IST.
+        assertTrue(inZone("Asia/Kolkata") { EvidenceExporter.alertCsv(listOf(sampleAlert()), emptyList()) }.contains("\"2023-11-15 03:44:10 +05:30\""))
+        assertTrue(inZone("America/New_York") { EvidenceExporter.alertCsv(listOf(sampleAlert()), emptyList()) }.contains("\"2023-11-14 17:14:10 -05:00\""))
+    }
+
+    @Test
+    fun `device report counts every sighting, day and square but lists the first 500`() {
+        val summary = EvidenceExporter.SightingSummary()
+        inZone("UTC") {
+            for (i in 0 until 1_200L) summary.add(sampleSighting(rowId = i, lat = if (i % 2 == 0L) 10.0 else null).copy(timestampMs = i * 3_600_000))
+        }
+        val html = EvidenceExporter.html(sampleDevice(), listOf(sampleDevice()), summary, emptyList(), emptyList())
+        assertTrue(html.contains("Sightings (1200) over 50 day(s)"))
+        assertTrue(html.contains("in 1 map square(s)"))
+        assertEquals(500, Regex("<td>-58</td>").findAll(html).count())
+        assertFalse("network fixes are used too", html.contains("own GPS"))
+    }
+
+    @Test
+    fun `a stored position carries the time it was taken`() {
+        val d = sampleDevice().copy(observedAtMs = 1_690_000_000_000L)
+        assertTrue(devicesCsv(listOf(d)).trimEnd().endsWith(",1690000000000"))
+        assertTrue(EvidenceExporter.jsonBackup(listOf(d), emptyList(), emptyList(), emptyList()).contains("\"observedAtMs\": 1690000000000"))
+        assertTrue(kml(listOf(d), emptyList(), emptyList()).contains("2023-07-2"))
     }
 }

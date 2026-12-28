@@ -174,6 +174,19 @@ internal fun mergeSightings(rows: List<ObservationEntity>): List<DeviceSighting>
 internal fun isAmbulanceCategory(category: String): Boolean = "ambulance" in category || EMS_WORD in category
 private val EMS_WORD = Regex("\\bems\\b") // not "Systems"
 
+/**
+ * Devices whose first signal can change the hints for [target]: only those that appeared around the time it
+ * appeared or went quiet, because every other link fails on time alone. Each one costs a database query.
+ */
+internal fun firstSignalsNeeded(target: com.rfwatch.core.cs.DeviceSummary, all: List<com.rfwatch.core.cs.DeviceSummary>): List<String> {
+    val hints = com.rfwatch.core.cs.SameDeviceHints
+    val reach = hints.MAX_ROTATION_GAP_MS + hints.OVERLAP_MS
+    val near = all.filter {
+        kotlin.math.abs(it.firstSeenMs - target.firstSeenMs) <= reach || kotlin.math.abs(it.firstSeenMs - target.lastSeenMs) <= reach
+    }
+    return hints.rotationCandidates(target, near)
+}
+
 /** True when a Home set at [lat], [lon] is still [old], so the devices learned there remain valid. */
 internal fun sameHome(old: com.rfwatch.app.data.GeofenceEntity?, lat: Double, lon: Double): Boolean =
     old != null && haversineM(old.lat, old.lon, lat, lon) <= old.radiusM
@@ -669,20 +682,24 @@ class RfWatchRepository(
 
     /** A home visit of ≥ [HOME_MIN_VISIT_MS] becomes one baseline session. */
     private suspend fun closeHomeVisit(now: Long) {
-        if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
-            homeVisits++
-            val rows = arrayListOf(com.rfwatch.app.data.BaselineEntity(HOME_ID, VISITS_KEY, homeVisits))
-            visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.forEach { id ->
-                val n = (homeBaseline[id] ?: 0) + 1
-                homeBaseline[id] = n
-                rows += com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)
+        try {
+            if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
+                val visits = homeVisits + 1
+                val seen = visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.associateWith { (homeBaseline[it] ?: 0) + 1 }
+                // All or nothing: a visit counted without its devices would make them look new at home.
+                database.withTransaction {
+                    (seen + (VISITS_KEY to visits)).forEach { (id, n) -> database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)) }
+                }
+                homeVisits = visits
+                homeBaseline.putAll(seen)
+                publishHome()
             }
-            // All or nothing: a visit counted without its devices would make them look new at home.
-            database.withTransaction { rows.forEach { database.baselineDao().upsert(it) } }
-            publishHome()
+        } finally {
+            // Also when it could not be saved: closing the same visit again at every location fix would
+            // count it over and over, and devices heard after leaving would be learned as home ones.
+            visitStartMs = now
+            visitDevices.clear()
         }
-        visitStartMs = now
-        visitDevices.clear()
     }
 
     private suspend fun onHomeDevice(id: String, device: DeviceEntity, rssi: Int, ts: Long, cooldownKey: String = id) {
@@ -930,13 +947,14 @@ class RfWatchRepository(
     /** "Probably the same device as …" hints for one device (display only — nothing is merged). */
     suspend fun sameDeviceHints(id: String): List<Pair<com.rfwatch.core.cs.SameDeviceHint, DeviceEntity>> {
         val devices = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); deviceCache.values.toList() }
-        val byId = devices.associateBy { it.id }
-        val target = byId[id]?.summary() ?: return emptyList()
-        val all = devices.map { it.summary() }
-        val firsts = com.rfwatch.core.cs.SameDeviceHints.rotationCandidates(target, all)
-            .associateWith { database.observationDao().firstRssi(it) }
-        return com.rfwatch.core.cs.SameDeviceHints.forDevice(target, all) { firsts[it] }
-            .mapNotNull { h -> byId[h.otherId]?.let { h to it } }
+        return withContext(Dispatchers.Default) {
+            val byId = devices.associateBy { it.id }
+            val target = byId[id]?.summary() ?: return@withContext emptyList()
+            val all = devices.map { it.summary() }
+            val firsts = firstSignalsNeeded(target, all).associateWith { database.observationDao().firstRssi(it) }
+            com.rfwatch.core.cs.SameDeviceHints.forDevice(target, all) { firsts[it] }
+                .mapNotNull { h -> byId[h.otherId]?.let { h to it } }
+        }
     }
 
     @Volatile private var sameDeviceCountLogged = false
@@ -1987,16 +2005,15 @@ class RfWatchRepository(
      * Skipped while the phone clock looks wrong.
      */
     suspend fun purgeExpired(nowMs: Long = System.currentTimeMillis()): Int = withContext(ingestDispatcher) {
-        flushPending()
+        flushOrRetryLater() // on a full phone the write fails, and deleting is what makes room
         if (!purgeClockTrusted(nowMs)) return@withContext 0
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
-        var removed = 0
-        database.withTransaction {
-            removed = database.observationDao().purgeOlderThan(cutoff) +
-                database.alertDao().purgeOlderThan(cutoff) +
-                database.eventDao().purgeOlderThan(cutoff)
-        }
+        var removed = database.alertDao().purgeOlderThan(cutoff) + database.eventDao().purgeOlderThan(cutoff)
+        do {
+            val n = database.observationDao().purgeOlderThan(cutoff, PURGE_CHUNK)
+            removed += n
+        } while (n == PURGE_CHUNK)
         if (removed > 0) {
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(kind = "RETENTION_PURGE", timestampMs = nowMs,
@@ -2169,8 +2186,9 @@ class RfWatchRepository(
         wipeGate.run { locateFromHistory(deviceId) }
             ?: DriveByEstimator.estimate(emptyList(), fixHolder.current, System.currentTimeMillis(), null) // being wiped
 
-    private suspend fun locateFromHistory(deviceId: String): EmitterEstimate {
-        val obs = database.observationDao().geoForDevice(deviceId).map { it.toRadioObservation() }
+    // Off the caller's (main) thread, and bounded: the fit compares every sighting with every other.
+    private suspend fun locateFromHistory(deviceId: String): EmitterEstimate = withContext(Dispatchers.Default) {
+        val obs = database.observationDao().recentGeoForDevice(deviceId, DRIVE_BY_SAMPLE_LIMIT).asReversed().map { it.toRadioObservation() }
         val estimate = DriveByEstimator.estimate(
             observations = obs,
             userFix = fixHolder.current,
@@ -2190,7 +2208,7 @@ class RfWatchRepository(
                 )
             )
         }
-        return estimate
+        estimate
     }
 
     private fun ObservationEntity.toRadioObservation() = RadioObservation(
@@ -2282,6 +2300,9 @@ class RfWatchRepository(
         private const val DRONE_ALERT_COOLDOWN_MS = 10 * 60_000L
         private const val POSITION_SAMPLE_LIMIT = 120
         private const val LOCATE_SAMPLE_LIMIT = 400
+        /** Over an hour of a device heard all the time, so a stop does not push out the walk before it. */
+        private const val DRIVE_BY_SAMPLE_LIMIT = 2_000
+        private const val PURGE_CHUNK = 20_000
         private const val CELL_SCAN_INTERVAL_MS = 6_000L
         private const val CELL_HISTORY_CAP = 60
         private const val CELL_HANDOVER_CAP = 20

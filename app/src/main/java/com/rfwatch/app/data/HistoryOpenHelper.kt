@@ -9,6 +9,9 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.rfwatch.app.data.crypto.KeystoreKeyManager
 import com.rfwatch.app.data.crypto.Unlock
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import net.zetetic.database.sqlcipher.SQLiteNotADatabaseException
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
@@ -38,7 +41,7 @@ internal class HistoryOpenHelper(
 
     override fun setWriteAheadLoggingEnabled(enabled: Boolean) = synchronized(this) {
         writeAheadLogging = enabled
-        if (!temporary) delegate?.setWriteAheadLoggingEnabled(enabled)
+        if (!temporary.value) delegate?.setWriteAheadLoggingEnabled(enabled)
     }
 
     override fun close() = synchronized(this) { delegate?.close() ?: Unit }
@@ -103,7 +106,7 @@ internal class HistoryOpenHelper(
 
     private fun openTemporary(): SupportSQLiteDatabase {
         Log.w(TAG, "Saved history is locked; using a temporary database for this run")
-        temporary = true
+        temporary.value = true
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(config.context).name(null).callback(config.callback).build(),
         )
@@ -126,11 +129,12 @@ internal class HistoryOpenHelper(
         private const val NOTICE_DUE = "set_aside_notice_due"
 
         /** True while this process runs on the in-memory database, so the file on disk is not open. */
-        @Volatile private var temporary = false
+        private val temporary = MutableStateFlow(false)
+        val locked: StateFlow<Boolean> = temporary.asStateFlow()
 
         /** Removes history the open database does not contain: set-aside files and, if locked, the main file. */
         fun deleteUnopened(context: Context, name: String) {
-            HistoryFiles.deleteUnopened(context.getDatabasePath(name), mainIsOpen = !temporary)
+            HistoryFiles.deleteUnopened(context.getDatabasePath(name), mainIsOpen = !temporary.value)
             KeystoreKeyManager(context).forgetArchived()
         }
     }
