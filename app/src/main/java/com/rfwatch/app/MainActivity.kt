@@ -391,7 +391,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         } else if (permissionsAnswered && alertsHidden && tab == Tab.RADAR) {
                             LocationNotice(
                                 title = "Notifications are off",
-                                text = "Scanning still works, but you will only see alerts while this app is open.",
+                                text = "Scanning still works, but Android won't show any alerts. Some appear as a banner while this app is open. " +
+                                    "Alerts about trackers or devices travelling with you don't: check Radar and Events for those.",
                                 button = "Settings",
                             ) {
                                 startActivity(
