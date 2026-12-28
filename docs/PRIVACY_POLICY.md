@@ -20,6 +20,7 @@ RFWatch is an offline-first personal privacy and radio-scanning utility.
 - **Camera (`CAMERA`, optional):** Accessed only when you open the Camera Finder tool to help visually inspect for IR LEDs or lens glints. No photos or videos are saved or uploaded.
 - **Microphone (`RECORD_AUDIO`, optional):** Accessed only when you run the 20-second Ultrasonic Check. Audio is analyzed in memory to measure high-frequency tones and is never recorded or stored.
 - **Notifications (`POST_NOTIFICATIONS`) & Biometric (`USE_BIOMETRIC`):** Used for local alerts and optional app lock.
+- **Start-up (`RECEIVE_BOOT_COMPLETED`):** Used only to remind you, after a phone restart, that monitoring is off. Nothing is scanned until you open the app.
 
 ## User Control & Deletion
 - You control retention inside **Settings** (1–90 days, 30 by default). Older sightings, alerts and log entries are deleted automatically while monitoring runs. The device list is kept until you wipe, including where each device was last observed, when it was seen, and your own marks and names.
