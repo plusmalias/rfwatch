@@ -32,20 +32,24 @@ class BleAdvertMerger(
     @Synchronized
     fun merge(address: String, rawBytes: ByteArray, rssi: Int, nowMs: Long): MergedAdvert {
         val key = address.uppercase()
-        var entry = entries[key]
+        // Remove + re-insert keeps the map's insertion order equal to recency, so eviction below drops the idlest.
+        var entry = entries.remove(key)
         if (entry == null || nowMs - entry.lastSeenMs > windowMs) {
             entry = Entry(nowMs)
-            entries[key] = entry
         } else {
             entry.lastSeenMs = nowMs
         }
+        entries[key] = entry
 
         // Parse AD structures from this packet and merge by semantic key.
         var i = 0
         while (i < rawBytes.size) {
             val len = rawBytes[i].toInt() and 0xFF
             if (len == 0 || i + 1 >= rawBytes.size) break
-            val end = (i + 1 + len).coerceAtMost(rawBytes.size)
+            val end = i + 1 + len
+            // A truncated structure (length byte overruns the packet) must not be stored: re-emitted with its
+            // original length byte it would swallow every structure merged after it. Core Spec Vol 3 Part C §11.
+            if (end > rawBytes.size) break
             val type = rawBytes[i + 1].toInt() and 0xFF
             val struct = rawBytes.copyOfRange(i, end)
             val structKey = adKey(type, struct)
@@ -54,9 +58,19 @@ class BleAdvertMerger(
                 // Don't overwrite a complete local name with a shorter name.
             } else {
                 if (type == 0x09) entry.structs.remove("08")
+                entry.structs.remove(structKey) // re-insert so the newest copy is last (LRU order)
                 entry.structs[structKey] = struct
             }
             i += len + 1
+        }
+
+        // Bound what one address can accumulate: an advertiser rotating service lists / payloads every packet
+        // (each a distinct key) would otherwise grow the merged payload, and every parse of it, without limit.
+        var total = entry.structs.values.sumOf { it.size }
+        val oldest = entry.structs.entries.iterator()
+        while ((entry.structs.size > MAX_STRUCTS || total > MAX_MERGED_BYTES) && oldest.hasNext()) {
+            total -= oldest.next().value.size
+            oldest.remove()
         }
 
         if (entries.size > maxEntries) {
@@ -68,7 +82,7 @@ class BleAdvertMerger(
             }
         }
 
-        val combined = if (entry.structs.isEmpty()) rawBytes else {
+        val combined = if (entry.structs.isEmpty()) rawBytes.copyOf(minOf(rawBytes.size, MAX_MERGED_BYTES)) else {
             val baos = ByteArrayOutputStream(64)
             for (s in entry.structs.values) baos.write(s)
             baos.toByteArray()
@@ -78,6 +92,13 @@ class BleAdvertMerger(
 
     @Synchronized
     fun clear() = entries.clear()
+
+    companion object {
+        /** Max AD structures kept per address (a real ADV_IND + SCAN_RSP pair carries well under 16). */
+        const val MAX_STRUCTS = 32
+        /** Max merged payload: one extended advertising report (Core Spec Vol 4 Part E §7.7.65.13) is ≤ 1650 bytes. */
+        const val MAX_MERGED_BYTES = 1650
+    }
 
     private fun adKey(type: Int, struct: ByteArray): String = when (type) {
         0xFF -> if (struct.size >= 4) {

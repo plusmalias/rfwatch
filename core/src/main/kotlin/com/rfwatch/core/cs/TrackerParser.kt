@@ -103,15 +103,19 @@ object TrackerParser {
 
     fun parse(adv: BleAdvertisement): TrackerMatch? {
         // Apple Find My via manufacturer data.
-        adv.manufacturerData[APPLE_COMPANY_ID]?.let { data ->
-            if (data.isNotEmpty() && (data[0].toInt() and 0xFF) == APPLE_TYPE_FIND_MY) {
+        adv.manufacturerData[APPLE_COMPANY_ID]?.let { all ->
+            // Apple manufacturer data is a [type][len][payload] TLV stream and the 0x12 message need not be first
+            // (other Continuity messages, or a merged scan-response record, can precede it): walk to it.
+            val at = appleTlvOffset(all, APPLE_TYPE_FIND_MY)
+            if (at >= 0) {
+                val data = all.copyOfRange(at, all.size)
                 val subLen = if (data.size >= 2) data[1].toInt() and 0xFF else 0
-                val status = if (data.size >= 3) data[2].toInt() and 0xFF else 0
+                val status = if (data.size >= 3) data[2].toInt() and 0xFF else -1
                 val separated = subLen == APPLE_FIND_MY_LEN_SEPARATED
                 return TrackerMatch(
                     type = TrackerType.APPLE_FIND_MY,
                     state = if (separated) TrackerState.SEPARATED else TrackerState.NEARBY,
-                    battery = appleBattery(status),
+                    battery = if (status < 0) BatteryHint.UNKNOWN else appleBattery(status),
                     registered = null,
                     confidence = if (separated) 0.95 else 0.8,
                     evidence = "Apple 0x004C type 0x12 len=0x${subLen.toString(16)} status=0x${status.toString(16)}",
@@ -159,6 +163,17 @@ object TrackerParser {
             }
         }
         return null
+    }
+
+    /** Offset of the first Apple Continuity TLV of [type] in [d], or -1. Every step advances ≥ 2 bytes. */
+    private fun appleTlvOffset(d: ByteArray, type: Int): Int {
+        var i = 0
+        while (i < d.size) {
+            if ((d[i].toInt() and 0xFF) == type) return i
+            if (i + 1 >= d.size) return -1
+            i += 2 + (d[i + 1].toInt() and 0xFF)
+        }
+        return -1
     }
 
     /**

@@ -65,7 +65,9 @@ object WifiIes {
             val len = ((b[i + 2].toInt() and 0xFF) shl 8) or (b[i + 3].toInt() and 0xFF)
             if (i + 4 + len > b.size) break // truncated / malformed: keep what parsed cleanly
             val v = b.copyOfRange(i + 4, i + 4 + len)
-            fun text() = v.decodeToString().trim { it <= ' ' }.takeIf { s -> s.isNotEmpty() && s.all { it.code >= 0x20 } }
+            // WPS text attributes are attacker-chosen and shown in the UI / exports: malformed UTF-8 decodes to U+FFFD,
+            // and a value containing any C0/C1 control character (incl. DEL) is rejected outright.
+            fun text() = v.decodeToString().trim { it <= ' ' }.takeIf { s -> s.isNotEmpty() && s.none(Char::isISOControl) }
             when (type) {
                 0x1021 -> info = info.copy(manufacturer = text())
                 0x1023 -> info = info.copy(modelName = text())

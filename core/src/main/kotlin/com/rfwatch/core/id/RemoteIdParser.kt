@@ -271,7 +271,7 @@ object RemoteIdParser {
 
     /** Parse one ASTM F3411 message (or a message pack) starting at [offset]. */
     fun parseMessage(b: ByteArray, offset: Int): RemoteIdInfo? {
-        if (b.size - offset < 2) return null
+        if (offset < 0 || b.size - offset < 2) return null
         return when ((b[offset].toInt() and 0xF0) ushr 4) {
             0xF -> {
                 val size = b[offset + 1].toInt() and 0xFF
@@ -298,7 +298,13 @@ object RemoteIdParser {
             val idType = (b[o + 1].toInt() and 0xF0) ushr 4
             val ua = b[o + 1].toInt() and 0x0F
             RemoteIdInfo(
-                serial = ascii(b, o + 2, 20),
+                // ASTM F3411-22a §5.4.5.6 Basic ID: types 1 (CTA-2063-A serial) and 2 (CAA registration) are ASCII;
+                // 3 (UTM-assigned UUID, 16 bytes) and 4 (specific session ID, 1-byte type + 19 bytes) are binary.
+                serial = when (idType) {
+                    3 -> hexId(b, o + 2, 16)
+                    4 -> hexId(b, o + 2, 20)
+                    else -> ascii(b, o + 2, 20)
+                },
                 idType = idType,
                 idTypeLabel = ID_TYPES[idType],
                 uaType = UA_TYPES.getOrNull(ua),
@@ -312,18 +318,25 @@ object RemoteIdParser {
             val speedMult = (flags and 0x01) != 0
             val rawDir = b[o + 2].toInt() and 0xFF
             val dir = if (rawDir > 180) null else (rawDir + if (ewDirection) 180 else 0).takeIf { it in 0..359 }
+            // ASTM F3411-22a Table 6 (Location/Vector): horizontal speed is raw × 0.25 m/s (multiplier flag clear) or
+            // raw × 0.75 + 63.75 m/s (flag set). "Unknown" (255 m/s) encodes as flag set + raw 254 (opendroneid
+            // encodeSpeedHorizontal); with the flag clear every raw value incl. 255 (63.75 m/s) is a real speed.
             val rawSpeed = b[o + 3].toInt() and 0xFF
-            val speed = if (rawSpeed == 255) null else if (speedMult) rawSpeed * 0.75 + 255 * 0.25 else rawSpeed * 0.25
+            val speed = if (speedMult) (if (rawSpeed >= 254) null else rawSpeed * 0.75 + 255 * 0.25) else rawSpeed * 0.25
+            // Vertical speed: signed int8 × 0.5 m/s, max ±62 m/s; "unknown" is 63 m/s, i.e. raw 126 — not raw 63
+            // (which is a valid +31.5 m/s climb). Raw values beyond ±124 are out of range.
             val rawVs = b[o + 4].toInt() // signed byte
-            val vertSpeed = if (rawVs == 63) null else rawVs * 0.5
+            val vertSpeed = if (rawVs >= 126 || rawVs < -124) null else rawVs * 0.5
             val lat = int32Le(b, o + 5) * 1e-7
             val lon = int32Le(b, o + 9) * 1e-7
             val valid = validCoord(lat, lon)
             val accByte = b[o + 19].toInt() and 0xFF
             val vAcc = VERT_ACC.getOrNull((accByte ushr 4) and 0x0F)
             val hAcc = HORIZ_ACC.getOrNull(accByte and 0x0F)
+            // Timestamp: tenths of a second since the top of the UTC hour (0..36000; 0 is a valid top-of-hour fix),
+            // 0xFFFF = unknown (ASTM F3411-22a Table 6).
             val rawTs = u16Le(b, o + 21)
-            val tsS = if (rawTs == 0xFFFF || rawTs == 0) null else rawTs * 0.1
+            val tsS = if (rawTs > 36_000) null else rawTs * 0.1
             RemoteIdInfo(
                 lat = if (valid) lat else null,
                 lon = if (valid) lon else null,
@@ -400,7 +413,7 @@ object RemoteIdParser {
             val t = body[i].toInt() and 0xFF
             val len = body[i + 1].toInt() and 0xFF
             val start = i + 2
-            if (len <= 0 || start + len > body.size) break
+            if (start + len > body.size) break // truncated TLV: keep what parsed cleanly (len 0 is legal, skipped)
             when (t) {
                 0x02 -> { if (serial == null) serial = ascii(body, start, len); fields++ }
                 0x03 -> { serial = ascii(body, start, len) ?: serial; fields++ }
@@ -424,7 +437,9 @@ object RemoteIdParser {
             lon = if (droneValid) lon else null,
             altitudeM = altM,
             heightAglM = heightAglM,
-            heightRef = if (heightAglM != null) "AGL" else null,
+            // Arrêté du 27 décembre 2019 (signalement électronique), annex: TLV 7 is height above the take-off
+            // point, not above ground; TLVs 8/9 are the take-off point itself.
+            heightRef = if (heightAglM != null) "Above Takeoff" else null,
             speedMps = speedMps,
             headingDeg = headingDeg,
             operatorLat = if (opValid) opLat else null,
@@ -505,6 +520,11 @@ object RemoteIdParser {
     private fun altitude(b: ByteArray, i: Int): Double? {
         val raw = u16Le(b, i)
         return if (raw == 0) null else raw * 0.5 - 1000.0
+    }
+
+    private fun hexId(b: ByteArray, i: Int, len: Int): String? {
+        val bytes = b.copyOfRange(i, minOf(i + len, b.size))
+        return if (bytes.all { it.toInt() == 0 }) null else com.rfwatch.core.math.Hex.upper(bytes)
     }
 
     private fun ascii(b: ByteArray, i: Int, len: Int): String? =
