@@ -5,6 +5,7 @@ import com.rfwatch.core.id.Makers
 import com.rfwatch.core.rules.DeviceFacts
 import com.rfwatch.core.rules.RuleEngine
 import com.rfwatch.core.rules.RulePacks
+import com.rfwatch.core.rules.Threat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,5 +49,8 @@ class AlertRulesTest {
         assertEquals(db.label, emergencyHit(hits, db.kind, db.label)?.label)
         assertNull("these radios are also used by security and transport", emergencyHit(hits, "public_safety", ""))
         assertNull(emergencyHit(hits, null, ""))
+        // A ventilator is common in hospitals: its rule only informs, and the database must not raise it.
+        val ventilator = engine.evaluate(DeviceFacts("48:91:53:00:00:01", null, null))
+        assertEquals(Threat.INFO, emergencyHit(ventilator, "ambulance", "Weinmann")?.threat)
     }
 }

@@ -20,8 +20,7 @@ internal fun isQuietAlert(type: AlertType): Boolean = type == AlertType.TRACKER_
  */
 internal fun emergencyHit(hits: List<RuleHit>, databaseKind: String?, label: String): RuleHit? {
     val rule = hits.filter { it.category == RuleCategory.EMERGENCY_SERVICES }.maxByOrNull { it.threat.ordinal }
-    if (rule != null && rule.threat != Threat.INFO) return rule
-    if (databaseKind != "ambulance" && databaseKind != "fire_rescue") return rule
+    if (rule != null || (databaseKind != "ambulance" && databaseKind != "fire_rescue")) return rule
     return RuleHit("fingerprints", RuleCategory.EMERGENCY_SERVICES, databaseKind, label, Threat.NOTABLE, "fingerprint database")
 }
 
