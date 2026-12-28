@@ -166,7 +166,7 @@ object EvidenceExporter {
         append("th{background:#eee}.note{color:#555;font-size:12px}h2{margin-top:28px}</style></head><body>")
         append("<h1>RFWatch evidence report</h1>")
         append("<p>Generated ${esc(text(System.currentTimeMillis()))} by RFWatch ${esc(BuildConfig.VERSION_NAME)} on this phone. ")
-        append("Times are the phone's local time, with the offset from UTC. ${esc(POSITION_NOTE)}</p>")
+        append("Times are shown in the time zone the phone was in when this report was made, with the offset from UTC. ${esc(POSITION_NOTE)}</p>")
         append("<p class=\"note\">This report records radio signals (Bluetooth / Wi-Fi) that this phone passively received, with time and the phone's location. ")
         append("Device types and brands are inferred from advertised identifiers and may be wrong; a signal being near you does not by itself show who owns it or why it was there. ")
         append("The phone does not hear every signal, and sightings, alerts and events older than the period chosen in Settings are deleted, so a gap does not show that a device was absent. ")
