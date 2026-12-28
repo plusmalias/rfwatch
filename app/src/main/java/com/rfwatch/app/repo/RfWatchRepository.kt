@@ -2031,12 +2031,12 @@ class RfWatchRepository(
 
     /**
      * Sets the user's own-device / trusted (allowlist) flags. Goes through the device cache so
-     * the next write-behind flush cannot overwrite the change with a stale row.
+     * the next write-behind flush cannot overwrite the change with a stale row. False when the device is not known.
      */
-    suspend fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null) {
+    suspend fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null): Boolean =
         withContext(ingestDispatcher + NonCancellable) {
             ensureDeviceCache()
-            val current = deviceCache[id] ?: return@withContext
+            val current = deviceCache[id] ?: return@withContext false
             val updated = current.copy(
                 isOwnDevice = own ?: current.isOwnDevice,
                 ownDeviceConfirmed = own ?: current.ownDeviceConfirmed,
@@ -2051,8 +2051,8 @@ class RfWatchRepository(
             deviceCache[id] = updated
             pendingWrites.put(updated)
             flushPending()
+            true
         }
-    }
 
     /** Names a device (blank clears). Goes through the cache like [setDeviceFlags]. */
     suspend fun setNickname(id: String, nickname: String?) {
