@@ -7,5 +7,4 @@
 <resources>
     <bool name="disguise_launcher_available">true</bool>
     <string name="disguise_label" translatable="false">Calculator</string>
-    <string name="tile_label">RF scan</string>
 </resources>
