@@ -2,6 +2,7 @@ package com.rfwatch.app.ui.screens
 
 import com.rfwatch.app.scan.BleScanState
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -36,5 +37,10 @@ class ToolGuardsTest {
         assertFalse(clockMoved(wallMs = 60_250, elapsedMs = 60_000))
         assertTrue(clockMoved(wallMs = -3_540_000, elapsedMs = 60_000))
         assertTrue(clockMoved(wallMs = 3_660_000, elapsedMs = 60_000))
+    }
+
+    @Test fun `a purge that removed nothing does not claim it did or that nothing is old`() {
+        assertEquals("12 older record(s) deleted.", purgeResultText(12))
+        assertTrue("Nothing was deleted" in purgeResultText(0) && "date looks wrong" in purgeResultText(0))
     }
 }

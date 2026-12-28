@@ -56,6 +56,7 @@ import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.core.data.RetentionPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -93,6 +94,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     var pinRepeat by remember { mutableStateOf("") }
     var savedRetentionDays by remember { mutableIntStateOf(retentionDays.toInt()) }
     var confirmRetention by remember { mutableStateOf(false) }
+    var purging by remember { mutableStateOf(false) }
+    var purgeMessage by remember { mutableStateOf<String?>(null) }
     var confirmClearHome by remember { mutableStateOf(false) }
     var clearHomeFailed by remember { mutableStateOf(false) }
     // MainActivity re-applies this on every start; set it here too so the very next Recents preview is already blocked.
@@ -119,7 +122,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Data retention: ${retentionDays.toInt()} days", fontSize = 14.sp)
                 Text(
-                    "Sightings, alerts and log entries older than this are deleted automatically (checked every 6 h). The device list and your mine / trusted marks are kept.",
+                    "Sightings, alerts and log entries older than this are deleted automatically (checked every 6 h while monitoring is on). The device list and your mine / trusted marks are kept.",
                     fontSize = 12.sp,
                     color = ConsoleMuted,
                 )
@@ -133,7 +136,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         else { savedRetentionDays = days; prefs.edit().putInt("retention_days", days).apply() }
                     },
                     valueRange = 1f..90f,
+                    enabled = !purging,
                 )
+                (if (purging) "Deleting older records…" else purgeMessage)?.let { Text(it, fontSize = 12.sp, color = ConsoleMuted) }
             }
             HorizontalDivider(color = ConsoleOutline.copy(alpha = 0.6f))
             SettingsToggleRow(
@@ -337,6 +342,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             ) { Text("Export all data (JSON / CSV / KML)") }
             OutlinedButton(
                 onClick = { confirmWipe = true },
+                enabled = !purging,
                 border = BorderStroke(1.dp, DangerRed),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
             ) { Text("Wipe all data") }
@@ -364,6 +370,27 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         savedRetentionDays = days
                         prefs.edit().putInt("retention_days", days).apply()
                         confirmRetention = false
+                        purging = true
+                        scope.launch {
+                            withContext(NonCancellable) {
+                                purgeMessage = try {
+                                    // Before the first scheduled purge there is no trusted date to check the clock against,
+                                    // and with a wrong one everything would look old.
+                                    val clockKnown = withContext(Dispatchers.IO) {
+                                        context.getSharedPreferences("rfwatch_retention", Context.MODE_PRIVATE).contains("purge_clock")
+                                    }
+                                    if (clockKnown) purgeResultText(repo.purgeExpired()) else PURGE_LATER
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    android.util.Log.e("RFWatchDb", "purge failed", e)
+                                    if (!scope.isActive) android.widget.Toast.makeText(context.applicationContext, PURGE_FAILED, android.widget.Toast.LENGTH_LONG).show()
+                                    PURGE_FAILED
+                                } finally {
+                                    purging = false
+                                }
+                            }
+                        }
                     },
                 ) { Text("Delete older") }
             },
@@ -498,3 +525,11 @@ private fun SettingsToggleRow(
         Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
+
+private const val PURGE_LATER = "Period saved. Older records will be deleted once monitoring is running."
+private const val PURGE_FAILED = "Period saved, but not all older records could be deleted. RF Watch tries again while monitoring is on."
+
+/** The purge also returns 0 when it was skipped because the phone's date looks wrong, so 0 can't be called "all clear". */
+internal fun purgeResultText(removed: Int): String =
+    if (removed > 0) "$removed older record(s) deleted."
+    else "Period saved. Nothing was deleted now: either no records are that old, or the phone's date looks wrong and they are kept until it can be trusted."
