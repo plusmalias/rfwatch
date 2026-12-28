@@ -45,8 +45,10 @@ import com.rfwatch.app.alerts.AlertManager
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsolePanelRaised
 import com.rfwatch.app.ui.theme.ConsoleText
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 
 /**
  * Calm dismissible alert banner shown at the top edge over every tab when an alert fires,
@@ -68,11 +70,17 @@ fun AlertFlashOverlay(flashes: SharedFlow<AlertManager.FlashRequest>) {
             glowAlpha.snapTo(0f)
             return@LaunchedEffect
         }
-        repeat(GLOW_PULSES) {
-            glowAlpha.animateTo(0.42f, tween(550))
-            glowAlpha.animateTo(0.14f, tween(650))
+        coroutineScope {
+            val glow = launch {
+                repeat(GLOW_PULSES) {
+                    glowAlpha.animateTo(0.42f, tween(550))
+                    glowAlpha.animateTo(0.14f, tween(650))
+                }
+            }
+            // Timed on its own: with animations turned off in Android, the pulses finish at once.
+            delay(GLOW_PULSES * 1_200L + 1_200L)
+            glow.cancel()
         }
-        delay(1200)
         glowAlpha.animateTo(0f, tween(400))
         current = null
     }

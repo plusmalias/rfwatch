@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -209,10 +210,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         )
                     }
                 } else {
-                val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
+                val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo, applicationContext))
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
                 var mayScanBluetooth by remember { mutableStateOf(mayScanBluetoothNow()) }
+                var alertsHidden by remember { mutableStateOf(notificationsHidden()) }
                 var permissionsAnswered by remember { mutableStateOf(session.permissionsAsked) }
                 val permLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
@@ -220,6 +222,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     permissionsAnswered = true
                     mayMonitor = mayMonitorNow()
                     mayScanBluetooth = mayScanBluetoothNow()
+                    alertsHidden = notificationsHidden()
                     if (mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this)
                 }
 
@@ -259,6 +262,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
                 var locationEnabled by remember { mutableStateOf(isLocationEnabled()) }
                 val lifecycleOwner = LocalLifecycleOwner.current
+                LaunchedEffect(lifecycleOwner) {
+                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.recheckHistory() }
+                }
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
@@ -268,6 +274,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             if (allowed && !mayMonitor && monitorChoice.mayAutoStart) MonitorService.start(this@MainActivity)
                             mayMonitor = allowed
                             mayScanBluetooth = mayScanBluetoothNow()
+                            alertsHidden = notificationsHidden()
                         }
                     }
                     // The Location switch in quick settings doesn't pause the activity.
@@ -385,7 +392,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             ) {
                                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
                             }
+                        } else if (permissionsAnswered && alertsHidden && tab == Tab.RADAR) {
+                            LocationNotice(
+                                title = "Notifications are off",
+                                text = "Scanning still works, but Android won't show any alerts. Some appear as a banner while this app is open. " +
+                                    "Alerts about trackers or devices travelling with you don't: check Radar and the event log for those.",
+                                button = "Settings",
+                            ) {
+                                startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                                )
+                            }
                         }
+                        val historyProblems by vm.historyProblems.collectAsState()
+                        historyProblems.forEach { LocationNotice(title = it.title, text = it.text) }
                         if (!tab.primary) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             val contentModifier = Modifier.fillMaxSize()
@@ -538,6 +558,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         private val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     }
 
+    /** Refused, or switched off later in system settings: alerts are then dropped without a word. */
+    private fun notificationsHidden() = !androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+
     private fun mayScanBluetoothNow() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
@@ -579,7 +602,7 @@ internal fun runtimePermissions(sdk: Int): List<String> = buildList {
 internal fun canMonitor(isGranted: (String) -> Boolean): Boolean = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
 
 @androidx.compose.runtime.Composable
-private fun LocationNotice(title: String, text: String, button: String, onClick: () -> Unit) {
+private fun LocationNotice(title: String, text: String, button: String? = null, onClick: () -> Unit = {}) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -596,7 +619,7 @@ private fun LocationNotice(title: String, text: String, button: String, onClick:
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Button(onClick = onClick) { Text(button) }
+            if (button != null) Button(onClick = onClick) { Text(button) }
         }
     }
 }

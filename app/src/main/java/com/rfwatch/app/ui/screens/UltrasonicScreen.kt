@@ -8,6 +8,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -102,8 +103,10 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    var refused by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) start() else message = "Microphone permission is needed for this check (choose \"Only this time\")."
+        refused = !granted
+        if (granted) start() else message = "Microphone permission is needed for this check (choose \"Only this time\"). If Android doesn't ask again, turn it on in this app's settings, under Permissions."
     }
 
     // Android silences the mic for apps in the background — stop rather than report a false all-clear.
@@ -138,6 +141,7 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Text("Tip: when Android asks, choose \"Only this time\" — the app never needs the mic otherwise.", fontSize = 10.sp, color = ConsoleMuted)
             }
             message?.let { Text(it, fontSize = 12.sp, color = WarnAmber, modifier = Modifier.padding(top = 6.dp)) }
+            if (refused && !running) OutlinedButton(onClick = { com.rfwatch.app.ui.openAppSettings(context) }) { Text("Open settings") }
         }
         if (usedVoiceFallback) {
             item {
@@ -234,16 +238,16 @@ private suspend fun listen(context: Context, onProgress: (Float) -> Unit): Liste
     val buf = ShortArray(4096)
     try {
         recorder.startRecording()
-        val start = System.currentTimeMillis()
+        val start = SystemClock.elapsedRealtime() // changing the phone's clock must not stretch or cut the check
         var samples = 0L
         var nonZero = 0L
-        while (isActive && System.currentTimeMillis() - start < LISTEN_MS) {
+        while (isActive && SystemClock.elapsedRealtime() - start < LISTEN_MS) {
             val n = recorder.read(buf, 0, buf.size)
             if (n < 0) error("the microphone stopped (code $n)")
             samples += n
             for (i in 0 until n) if (buf[i] != 0.toShort()) nonZero++
             if (n > 0) detector.feedPcm16(buf, n)
-            withContext(Dispatchers.Main) { onProgress(((System.currentTimeMillis() - start).toFloat() / LISTEN_MS).coerceAtMost(1f)) }
+            withContext(Dispatchers.Main) { onProgress(((SystemClock.elapsedRealtime() - start).toFloat() / LISTEN_MS).coerceAtMost(1f)) }
         }
         if (!isActive) return@withContext null
         recordingProblem(samples, nonZero, LISTEN_MS * rate / 1000)?.let { error(it) }

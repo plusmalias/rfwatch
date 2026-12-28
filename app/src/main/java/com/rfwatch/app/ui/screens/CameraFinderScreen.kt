@@ -88,7 +88,8 @@ private enum class FinderMode(val label: String) { IR("IR finder (front camera)"
 fun CameraFinderScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var refused by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; refused = !it }
     var camera by remember { mutableStateOf(CameraState.STARTING) }
     var attempt by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -105,6 +106,7 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
     var spots by remember { mutableStateOf<List<Spot>>(emptyList()) }
     var brightness by remember { mutableStateOf(0) }
     var busyScene by remember { mutableStateOf(false) }
+    var blank by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("CAMERA FINDER", fontSize = 10.sp, color = DangerRed, letterSpacing = 1.2.sp)
@@ -126,16 +128,22 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
         if (!granted) {
             Text("Camera access is needed for this tool only. Frames are analysed live and never saved.", fontSize = 12.sp)
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+            // After two refusals Android stops asking and the button above does nothing.
+            if (refused) {
+                Text("Camera access was refused. If Android doesn't ask again, turn it on in this app's settings, under Permissions.", fontSize = 12.sp, color = WarnAmber)
+                Button(onClick = { com.rfwatch.app.ui.openAppSettings(context) }) { Text("Open settings") }
+            }
         } else {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
                 key(attempt) {
                     CameraPreview(
                         mode,
                         onState = { camera = it; if (it != CameraState.RUNNING) { spots = emptyList(); busyScene = false } },
-                    ) { found, mean, busy ->
-                        spots = found
-                        brightness = mean
-                        busyScene = busy
+                    ) { a ->
+                        spots = a.spots
+                        brightness = a.meanBrightness
+                        busyScene = a.busy
+                        blank = a.blank
                     }
                 }
                 Canvas(Modifier.fillMaxSize()) {
@@ -150,6 +158,7 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
                 when {
                     camera == CameraState.FAILED -> "The camera isn't running, so nothing is being checked. Another app may be using it, or camera access is turned off."
                     camera == CameraState.STARTING -> "Starting the camera…"
+                    blank -> "The picture is completely black. If it stays black with a light on, camera access is turned off in Android's quick settings and nothing is being checked."
                     mode == FinderMode.IR && brightness > 90 -> "Room is too bright (${brightness}/255) — turn the lights off for the IR finder."
                     busyScene -> "Busy scene — multiple bright points detected (screens or lights). Findings downgraded to info; dim them and sweep again."
                     steady > 0 -> "$steady steady bright spot(s) (≥700 ms) circled red — look closely at what's there. Amber = brief / flickering."
@@ -158,7 +167,7 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
                 },
                 fontSize = 13.sp,
                 color = when {
-                    camera == CameraState.FAILED || busyScene -> WarnAmber
+                    camera == CameraState.FAILED || (blank && camera == CameraState.RUNNING) || busyScene -> WarnAmber
                     steady > 0 -> DangerRed
                     else -> ConsoleMuted
                 },
@@ -169,11 +178,37 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
     }
 }
 
+private data class Analysis(val spots: List<Spot>, val meanBrightness: Int, val busy: Boolean, val blank: Boolean)
+
+/**
+ * True when every sampled pixel is practically the same black. That is what Android sends while camera access is
+ * turned off in quick settings (Android 12+); it reports no error. A working sensor in a dark room usually shows more noise.
+ */
+internal fun frameIsBlank(lum: IntArray): Boolean {
+    if (lum.isEmpty()) return false
+    val darkest = lum.min()
+    return darkest <= VIDEO_BLACK && lum.max() - darkest <= BLANK_SPREAD
+}
+
+/** Reports a black picture only once it has lasted: a camera's first frames, or a hand over it, can be black too. */
+internal class BlankWatch(private val holdMs: Long = 1_000L) {
+    private var sinceMs: Long? = null
+
+    fun update(blank: Boolean, nowMs: Long): Boolean {
+        if (!blank) { sinceMs = null; return false }
+        val since = sinceMs ?: nowMs.also { sinceMs = it }
+        return nowMs - since >= holdMs
+    }
+}
+
+private const val VIDEO_BLACK = 16
+private const val BLANK_SPREAD = 2
+
 private enum class CameraState { STARTING, RUNNING, FAILED }
 
 @SuppressLint("MissingPermission")
 @Composable
-private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAnalysis: (List<Spot>, Int, Boolean) -> Unit) {
+private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAnalysis: (Analysis) -> Unit) {
     val context = LocalContext.current
     val textureView = remember { TextureView(context) }
     // Released in the lifecycle callback itself: recomposition is paused once the app is stopped, so it can't be left to that.
@@ -203,7 +238,7 @@ private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAn
                 main.post {
                     if (disposed) return@post // a late frame from the previous mode
                     onState(CameraState.RUNNING)
-                    onAnalysis(analysis.spots, analysis.meanBrightness, analysis.busy)
+                    onAnalysis(analysis)
                 }
             }
         }, handler)
@@ -269,6 +304,7 @@ private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAn
  */
 private class SpotTracker(private val sensorOrientation: Int, private val mirrored: Boolean) {
     private var previous: List<Spot> = emptyList()
+    private val blankWatch = BlankWatch()
     /** True when the frame has many bright pin-points (screens, fairy lights) — results are less reliable. */
     @Volatile var busy = false
 
@@ -278,8 +314,6 @@ private class SpotTracker(private val sensorOrientation: Int, private val mirror
         const val MIN_CONTRAST = 90
         const val BUSY_SCENE_SPOTS = 6
     }
-
-    data class Analysis(val spots: List<Spot>, val meanBrightness: Int, val busy: Boolean)
 
     fun analyse(
         buf: java.nio.ByteBuffer,
@@ -346,7 +380,7 @@ private class SpotTracker(private val sensorOrientation: Int, private val mirror
             }
         }
         previous = tracked
-        return Analysis(tracked, mean, busy)
+        return Analysis(tracked, mean, busy, blank = blankWatch.update(frameIsBlank(lum), nowMs))
     }
 
     /** Rotate sensor-normalised coordinates into the portrait preview. */

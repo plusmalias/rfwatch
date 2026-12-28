@@ -70,21 +70,27 @@ internal fun radarVerdict(
     }
 }
 
+/** Whether a car sweep can hear trackers now: with Location off, Android keeps the scan running but delivers nothing. */
+internal fun carSweepHearing(state: BleScanState, locationOn: Boolean): Boolean = locationOn && state == BleScanState.SCANNING
+
+/** Whether the phone's clock was changed during a check, given how long it ran by that clock and by one nobody can set. */
+internal fun clockMoved(wallMs: Long, elapsedMs: Long): Boolean = kotlin.math.abs(wallMs - elapsedMs) > 3_000L
+
 /**
- * Car sweep result. [scanOk] is false when the Bluetooth scanner was not running for the whole sweep.
+ * Car sweep result. [scanOk] is false when Bluetooth could not be heard for the whole sweep or the clock was changed.
  * [bleHeard] is the Bluetooth part of [heard]: a stalled scan still says it is running, and Wi-Fi alone can't clear a car.
  */
 internal fun carSweepVerdict(heard: Int, bleHeard: Int, toCheck: Int, trackers: Int, scanOk: Boolean): Verdict = when {
     toCheck > 0 -> Verdict(
         "$toCheck device(s) to check, out of $heard heard. Use Hunt to walk to the strongest point." +
             when {
-                !scanOk -> " Bluetooth scanning stopped during the sweep, so there may be more — run it again."
+                !scanOk -> " The sweep was interrupted, so there may be more — run it again."
                 bleHeard == 0 -> " No Bluetooth signals were heard, so there may be more — run it again."
                 else -> ""
             },
         if (trackers > 0) VerdictTone.DANGER else VerdictTone.WARN,
     )
-    !scanOk -> Verdict("Sweep incomplete: Bluetooth scanning wasn't running the whole time. Check that Bluetooth is on and monitoring is started, then run it again.", VerdictTone.WARN)
+    !scanOk -> Verdict("Sweep incomplete: Bluetooth scanning was interrupted, Location was off or the phone's clock changed. Check that Bluetooth and Location are on and monitoring is started, then run it again.", VerdictTone.WARN)
     heard == 0 -> Verdict("No result: no signals at all were heard. Check that Bluetooth, permissions and monitoring are on, then run it again.", VerdictTone.WARN)
     bleHeard == 0 -> Verdict("No result: only Wi-Fi was heard, no Bluetooth, so trackers can't be ruled out. Turn Bluetooth off and on, then run it again.", VerdictTone.WARN)
     else -> Verdict(
@@ -97,7 +103,7 @@ internal fun carSweepVerdict(heard: Int, bleHeard: Int, toCheck: Int, trackers: 
 internal fun skimmerVerdict(heard: Int, high: Int, medium: Int, completed: Boolean): Verdict = when {
     high > 0 -> Verdict("$high HIGH-likelihood skimmer module(s). Don't use this terminal; tell staff and report it.", VerdictTone.DANGER)
     medium > 0 -> Verdict("$medium device(s) worth a closer look — see the evidence below.", VerdictTone.WARN)
-    !completed -> Verdict("Check didn't run properly — no result. Make sure Bluetooth is on and Nearby devices / Location permission is allowed, then try again.", VerdictTone.WARN)
+    !completed -> Verdict("Check didn't run properly — no result. Make sure Bluetooth and Location are on and Nearby devices / Location permission is allowed, then try again.", VerdictTone.WARN)
     heard == 0 -> Verdict("No Classic Bluetooth devices heard. Note: some skimmers use no radio at all (they're collected physically) — still check for loose or bulky card readers.", VerdictTone.UNKNOWN)
     else -> Verdict("Nothing skimmer-like among $heard device(s). Physical checks still matter.", VerdictTone.GOOD)
 }

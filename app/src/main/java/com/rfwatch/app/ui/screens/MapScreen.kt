@@ -452,6 +452,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var drawerExpanded by remember { mutableStateOf(false) }
     var inspectedId by remember { mutableStateOf<String?>(null) }
     var loadedPeriod by remember { mutableStateOf<MapPeriod?>(null) }
+    var unreadable by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
     val mapRef = remember { arrayOfNulls<MapView>(1) }
@@ -466,9 +467,13 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val sinceMs = loading.ms?.let { System.currentTimeMillis() - it } ?: 0L
-                rawItems = withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) }
-                loadedPeriod = loading
-                refreshTick++
+                val loaded = com.rfwatch.app.ui.historyOrNull { withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) } }
+                unreadable = loaded == null
+                if (loaded != null) { // otherwise the last captures stay up until a read works
+                    rawItems = loaded
+                    loadedPeriod = loading
+                    refreshTick++
+                }
                 delay(6_000)
             }
         }
@@ -742,7 +747,8 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
 
         // Calm empty GPS notice when there is no location fix and no saved captures yet.
-        if (userLocation == null && rawItems.isEmpty()) {
+        val notLoaded = unreadable && loadedPeriod != period
+        if (notLoaded || (userLocation == null && rawItems.isEmpty())) {
             Column(
                 Modifier.align(Alignment.Center)
                     .padding(horizontal = 28.dp)
@@ -753,9 +759,10 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Filled.MyLocation, contentDescription = null, tint = RadarCyan, modifier = Modifier.size(22.dp))
-                Text("Waiting for GPS fix", color = ConsoleText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (notLoaded) "Saved captures not loaded" else "Waiting for GPS fix", color = ConsoleText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Move near a window or outdoors so captures can be placed on the map.",
+                    if (notLoaded) "They couldn't be read, so captures may be missing here. Trying again. Check that the phone has free storage."
+                    else "Move near a window or outdoors so captures can be placed on the map.",
                     color = ConsoleMuted,
                     fontSize = 12.sp,
                 )

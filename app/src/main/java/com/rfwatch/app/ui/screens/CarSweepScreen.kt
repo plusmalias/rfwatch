@@ -1,5 +1,7 @@
 package com.rfwatch.app.ui.screens
 
+import android.location.LocationManager
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,9 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.location.LocationManagerCompat
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.ui.RfWatchViewModel
@@ -61,6 +65,7 @@ private enum class CarConcern(val label: String) { TRACKER("Item tracker"), GPS(
  */
 @Composable
 fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: (String) -> Unit) {
+    val location = LocalContext.current.getSystemService(LocationManager::class.java)
     val contacts by vm.contacts.collectAsState()
     val devices by vm.devices.collectAsState()
     val followers by vm.followers.collectAsState()
@@ -73,6 +78,7 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
         val start = System.currentTimeMillis()
+        val startElapsed = SystemClock.elapsedRealtime() // changing the phone's clock must not stretch or cut the sweep
         coroutineScope {
             val job = launch {
                 // Only signals heard since the sweep started, and each reading once.
@@ -84,9 +90,11 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
                     }
                 }
             }
-            while (System.currentTimeMillis() - start < CAR_SWEEP_MS) {
-                if (vm.bleScanState.value != BleScanState.SCANNING) scanOk = false
-                progress = (System.currentTimeMillis() - start).toFloat() / CAR_SWEEP_MS
+            while (SystemClock.elapsedRealtime() - startElapsed < CAR_SWEEP_MS) {
+                if (!carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))) scanOk = false
+                // Signals are matched to the sweep by clock time, so after a change some no longer count.
+                if (clockMoved(System.currentTimeMillis() - start, SystemClock.elapsedRealtime() - startElapsed)) scanOk = false
+                progress = (SystemClock.elapsedRealtime() - startElapsed).toFloat() / CAR_SWEEP_MS
                 delay(250)
             }
             job.cancel()

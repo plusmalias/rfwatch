@@ -124,7 +124,8 @@ fun StalkerwareScreen(modifier: Modifier = Modifier) {
                         // Every phone has other apps, so an empty list means the check failed, not that it is clean.
                         if (assessed.isEmpty()) { failed = true; return@launch }
                         results = assessed
-                        withContext(NonCancellable) { container.repository.logStalkerwareScan(assessed) }
+                        val saved = com.rfwatch.app.ui.historyOrNull { withContext(NonCancellable) { container.repository.logStalkerwareScan(assessed) } }
+                        if (saved == null) android.widget.Toast.makeText(context, "Result not saved to the event log. Check that the phone has free storage.", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }) { Text(if (running) "Checking apps…" else "Scan this phone") }
                 FilterChip(selected = showAll, onClick = { showAll = !showAll }, label = { Text("Show all apps") })

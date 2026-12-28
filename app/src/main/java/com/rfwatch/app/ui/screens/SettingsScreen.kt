@@ -301,7 +301,11 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 Button(
                     onClick = {
                         scope.launch {
-                            homeMessage = if (repo.setHomeHere()) "Home set here." else "Need a GPS fix (±100 m) — go outside or wait a moment."
+                            homeMessage = when (com.rfwatch.app.ui.historyOrNull { repo.setHomeHere() }) {
+                                true -> "Home set here."
+                                false -> "Need a GPS fix (±100 m) — go outside or wait a moment."
+                                null -> "Home was not changed: it couldn't be saved. Check that the phone has free storage."
+                            }
                         }
                     },
                 ) {
