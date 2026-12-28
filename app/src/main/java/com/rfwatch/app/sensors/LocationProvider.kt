@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import com.rfwatch.app.scan.LocationFixHolder
 import com.rfwatch.core.cs.GnssConstellationSnapshot
 import com.rfwatch.core.cs.GnssFixSample
@@ -51,6 +52,12 @@ class LocationProvider(private val context: Context) {
             lastWifiBssidsMs = SystemClock.elapsedRealtime()
         }
     }
+
+    /** Whether the phone's Location switch is on. Off, Android withholds BLE, Wi-Fi and cell results. */
+    fun isLocationOn(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) lm.isLocationEnabled
+    else @Suppress("DEPRECATION") (Settings.Secure.getInt(
+        context.contentResolver, Settings.Secure.LOCATION_MODE, Settings.Secure.LOCATION_MODE_OFF,
+    ) != Settings.Secure.LOCATION_MODE_OFF)
 
     @SuppressLint("MissingPermission") // caller gates on ACCESS_FINE_LOCATION
     fun fixes(

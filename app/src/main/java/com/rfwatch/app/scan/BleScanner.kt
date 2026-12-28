@@ -91,7 +91,7 @@ class BleScanner(private val context: Context) {
     }
 
     /** "Nearby devices" (Android 12+); before that the scan permission is granted at install. */
-    private fun mayScan(): Boolean = Build.VERSION.SDK_INT < 31 ||
+    fun mayScan(): Boolean = Build.VERSION.SDK_INT < 31 ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission") // caller gates on BLUETOOTH_SCAN

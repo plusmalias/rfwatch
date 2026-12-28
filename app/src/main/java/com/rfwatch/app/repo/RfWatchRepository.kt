@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import com.rfwatch.app.sensors.HeadingProvider
 import com.rfwatch.app.sensors.LocationProvider
+import com.rfwatch.app.ui.screens.isLiveNow
 import com.rfwatch.core.alerts.AlertType
 import com.rfwatch.core.cs.TrackerMatch
 import com.rfwatch.core.cs.TrackerParser
@@ -1057,6 +1058,17 @@ class RfWatchRepository(
     }
 
     private suspend fun runMonitoring(scope: CoroutineScope) {
+        // First: it must also report a start that is held up below.
+        _scanProblem.value = null
+        val problemHold = com.rfwatch.app.monitor.ProblemHold()
+        scope.launch {
+            while (isActive) {
+                val problem = com.rfwatch.app.monitor.monitorProblem(locationProvider.isLocationOn(), bleScanner.mayScan(), bleScanner.state.value)
+                _scanProblem.value = problemHold.update(problem, android.os.SystemClock.elapsedRealtime())
+                publishStatus()
+                delay(SCAN_PROBLEM_CHECK_MS)
+            }
+        }
         // Without the saved "mine" and "trusted" marks scanning would raise false alarms, so it waits for them.
         retryStorage(STORAGE_RETRY_MS) { ensureDeviceCache() }
         // Seed the evil-twin detector only with Wi-Fi networks that have known security. Most recently
@@ -1110,7 +1122,6 @@ class RfWatchRepository(
             while (isActive) {
                 delay(LAW_TICK_MS)
                 skipStorageErrors { wipeGate.run { handleLawAction(lawTracker.tick(System.currentTimeMillis())) } }
-                publishStatus()
             }
         }
         scope.launch {
@@ -1741,6 +1752,10 @@ class RfWatchRepository(
     /** Whether BLE scanning is actually running (Bluetooth off / failed are shown on Radar). */
     val bleScanState get() = bleScanner.state
 
+    private val _scanProblem = MutableStateFlow<String?>(null)
+    /** Why running monitoring can't hear trackers, for the notification, widget and tile. */
+    val scanProblem: StateFlow<String?> = _scanProblem.asStateFlow()
+
     /** Builds the one-glance status for the home-screen widget and quick-settings tile. */
     fun publishStatus() {
         val now = System.currentTimeMillis()
@@ -1749,20 +1764,24 @@ class RfWatchRepository(
         val followers = _followers.value
         val drones = _drones.value.values.filter { now - it.lastSeenMs < 5 * 60_000L }
         val home = _home.value
+        val problem = _scanProblem.value?.takeIf { running }
+        val live = _contacts.value.values.filter { it.isLiveNow(now) } // contacts are kept long after they were last heard
         val headline = when {
             !running -> "Not monitoring"
             law != null -> "Possible public-safety equipment nearby"
             followers.isNotEmpty() -> "${followers.size} persistent nearby"
             drones.isNotEmpty() -> "Possible drone signal nearby"
             home.inside && home.newDevices.isNotEmpty() -> "New device at home"
-            else -> "Monitoring · ${_contacts.value.size} signals"
+            problem != null -> problem
+            else -> "Monitoring · ${live.size} signals"
         }
         val lines = buildList {
+            problem?.let { add("• $it: trackers can't be heard") }
             law?.signatures?.take(2)?.forEach { add("• ${it.label.substringBefore(" (")} ${it.lastRssi} dBm") }
             if (followers.isNotEmpty()) add("• Travelling with you: ${followers.size}")
             if (drones.isNotEmpty()) add("• Drones: " + drones.joinToString { it.info.serial ?: "unidentified" })
             if (home.isSet) add("• Home watch: " + if (home.mature) "on" else "learning ${home.visitsLearned}/${com.rfwatch.core.cs.Baseline.MIN_SESSIONS}")
-            if (running) add("• ${_contacts.value.count { it.value.kind == com.rfwatch.core.id.DeviceKind.TRACKER }} trackers in range")
+            if (running && problem == null) add("• ${live.count { it.kind == com.rfwatch.core.id.DeviceKind.TRACKER }} trackers in range")
         }
         runCatching {
             onStatus(com.rfwatch.app.widget.StatusSummary(running, headline, lines, law != null || followers.isNotEmpty() || drones.isNotEmpty()))
@@ -2226,6 +2245,7 @@ class RfWatchRepository(
         private const val LIVE_PRUNE_INTERVAL_MS = 60_000L
         /** Longer than any screen shows a contact as live, and as long as the follower check looks back. */
         private const val LIVE_KEEP_MS = 3 * 60 * 60_000L
+        private const val SCAN_PROBLEM_CHECK_MS = 5_000L
         private const val LAW_TICK_MS = 5_000L
         private const val POSITION_DEVICE_LIMIT = 80
         private const val DRONE_TTL_MS = 5 * 60_000L

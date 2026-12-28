@@ -2,6 +2,7 @@ package com.rfwatch.app.monitor
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,9 +12,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.rfwatch.app.MainActivity
 import com.rfwatch.app.RfWatchApp
 import com.rfwatch.app.alerts.AlertManager
+import com.rfwatch.app.canMonitor
 import com.rfwatch.app.discreet.Discreet
+import kotlinx.coroutines.launch
 
 /**
  * Foreground service that keeps BLE/Wi-Fi/location monitoring alive while the app is
@@ -22,17 +26,28 @@ import com.rfwatch.app.discreet.Discreet
  */
 class MonitorService : LifecycleService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        lifecycleScope.launch {
+            (application as RfWatchApp).container.repository.scanProblem.collect { refreshNotification(this@MonitorService) }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (!startForegroundCompat()) {
+        // Foreground first: Android kills an app that asked for a foreground service and never shows it.
+        if (!startForegroundCompat() || !mayMonitor(this)) {
             // Android 14 refuses a location-type foreground service started from the background
-            // (e.g. a sticky restart) unless background location is granted. Stop instead of
-            // crashing; the activity starts monitoring again when it is next opened.
+            // (e.g. a sticky restart) unless background location is granted, and without precise
+            // location nothing would be heard. Stop instead of crashing, and say so: otherwise the
+            // running notification just disappears. The activity starts monitoring again when opened.
+            getSystemService(NotificationManager::class.java).notify(STOPPED_NOTIF_ID, stoppedNotification(this))
             stopSelf()
             return START_NOT_STICKY
         }
         // onStartCommand runs again for every start request; the repository ignores repeats
         // while its collectors on this service's scope are still active.
+        getSystemService(NotificationManager::class.java).cancel(STOPPED_NOTIF_ID)
         val repo = (application as RfWatchApp).container.repository
         running.value = true // first: the police notification is only posted while this is set
         repo.startMonitoring(lifecycleScope)
@@ -70,32 +85,43 @@ class MonitorService : LifecycleService() {
         /** Whether monitoring is running (read by the quick-settings tile and widget). */
         val running = kotlinx.coroutines.flow.MutableStateFlow(false)
         private const val NOTIF_ID = 42
-        private val LOCATION_PERMISSIONS = listOf(
-            android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION,
-        )
+        private const val STOPPED_NOTIF_ID = 43
+
+        private fun mayMonitor(context: Context) =
+            canMonitor { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
         private fun notification(context: Context): Notification {
             val discreet = Discreet.neutralNotifications(context)
-            return NotificationCompat.Builder(context, AlertManager.MONITOR_CHANNEL)
-                .setSmallIcon(if (discreet) android.R.drawable.ic_dialog_info else android.R.drawable.ic_menu_mylocation)
-                .setContentTitle(if (discreet) "Reminders" else "RFWatch monitoring")
-                .setContentText(if (discreet) "Running in the background" else "Scanning for trackers and priority devices")
-                .setOngoing(true)
+            val problem = (context.applicationContext as RfWatchApp).container.repository.scanProblem.value
+            return builder(context, runningNote(discreet, problem), discreet).setOngoing(true).build()
+        }
+
+        /** Shown when Android refuses to restart monitoring. Tapping it opens the app, which starts it again. */
+        private fun stoppedNotification(context: Context): Notification {
+            val discreet = Discreet.neutralNotifications(context)
+            val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.EXTRA_START_MONITORING, true)
+            return builder(context, stoppedNote(discreet), discreet).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 .build()
         }
 
-        /** Rewrites the running notification after a discreet setting changes. */
+        private fun builder(context: Context, note: MonitorNote, discreet: Boolean) =
+            NotificationCompat.Builder(context, AlertManager.MONITOR_CHANNEL)
+                .setSmallIcon(if (discreet) android.R.drawable.ic_dialog_info else android.R.drawable.ic_menu_mylocation)
+                .setContentTitle(note.title)
+                .setContentText(note.text)
+                .setOnlyAlertOnce(true)
+
+        /** Rewrites the running notification after a discreet setting or the scan state changes. */
         fun refreshNotification(context: Context) {
             if (running.value) context.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(context))
         }
 
         fun start(context: Context) {
-            // Android 14 refuses a location service without location access, and the app is then killed
-            // for not having gone to the foreground. Don't start one that cannot.
-            if (Build.VERSION.SDK_INT >= 34 && LOCATION_PERMISSIONS.none {
-                    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-                }
-            ) return
+            // Without precise location Android gives no scan results, and Android 14 refuses the service
+            // and kills the app for not having gone to the foreground. Don't start one that cannot work.
+            if (!mayMonitor(context)) return
             val i = Intent(context, MonitorService::class.java)
             try {
                 context.startForegroundService(i)
