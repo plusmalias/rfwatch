@@ -67,10 +67,36 @@ class EvidenceExporterTest {
         gpsAccuracyM = 6.5,
     )
 
-    private fun devicesCsv(rows: List<DeviceEntity>) = buildString { EvidenceExporter.writeDevicesCsv(this, rows) }
+    @get:org.junit.Rule val folder = org.junit.rules.TemporaryFolder()
+
+    /** The whole report as the app writes it; files by name after the dash, the page as "html". Fails if anything is read unpaged. */
+    private fun report(
+        devices: List<DeviceEntity> = emptyList(), sightings: List<ObservationEntity> = emptyList(),
+        alerts: List<AlertEntity> = emptyList(), events: List<EventEntity> = emptyList(), about: DeviceEntity? = null,
+    ): Map<String, String> {
+        fun <T> List<T>.page(limit: Int): List<T> { assertTrue("page of $limit", limit <= 5_000); return take(limit) }
+        val rows = object : EvidenceExporter.Rows {
+            override suspend fun device() = about
+            override suspend fun devices(afterId: String, limit: Int) = devices.sortedBy { it.id }.filter { it.id > afterId }.page(limit)
+            override suspend fun lastHeard(limit: Int) = devices.sortedByDescending { it.lastSeenMs }.page(limit)
+            override suspend fun sightings(afterRowId: Long, limit: Int) = sightings.filter { it.rowId > afterRowId }.page(limit)
+            override suspend fun latestLocated(limit: Int) = sightings.filter { it.lat != null }.sortedByDescending { it.timestampMs }.page(limit)
+            override suspend fun alerts(beforeRowId: Long, limit: Int) = alerts.sortedByDescending { it.rowId }.filter { it.rowId < beforeRowId }.page(limit)
+            override suspend fun events(beforeRowId: Long, limit: Int) = events.sortedByDescending { it.rowId }.filter { it.rowId < beforeRowId }.page(limit)
+        }
+        val dir = folder.newFolder()
+        val files = kotlinx.coroutines.runBlocking { EvidenceExporter.writeFiles(dir, "r", rows) }
+        assertEquals("nothing left behind", files.toSet(), dir.listFiles()!!.toSet())
+        return files.associate { (if (it.name == "r.html") "html" else it.name.removePrefix("r-")) to it.readText() }
+    }
+
+    private fun json(text: String) = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+    private fun kotlinx.serialization.json.JsonObject.size(name: String) = (getValue(name) as kotlinx.serialization.json.JsonArray).size
+
+    private fun devicesCsv(rows: List<DeviceEntity>) = report(devices = rows).getValue("devices.csv")
 
     private fun kml(devices: List<DeviceEntity>, sightings: List<ObservationEntity>, events: List<EventEntity>) =
-        buildString { EvidenceExporter.writeKml(this, devices, sightings, events) }
+        report(devices, sightings, events = events).getValue("map.kml")
 
     private fun <T> inZone(id: String, block: () -> T): T {
         val before = java.util.TimeZone.getDefault()
@@ -148,15 +174,13 @@ class EvidenceExporterTest {
 
     @Test
     fun `jsonBackup serializes devices sightings alerts and events with valid escaping`() {
-        val json = EvidenceExporter.jsonBackup(
+        val json = report(
             devices = listOf(sampleDevice()),
             sightings = listOf(sampleSighting()),
             alerts = listOf(sampleAlert()),
             events = listOf(sampleEvent()),
-            exportedAtMs = 1_700_000_100_000L,
-        )
+        ).getValue("backup.json")
         assertTrue(json.contains("\"schemaVersion\": 1"))
-        assertTrue(json.contains("\"exportedAtMs\": 1700000100000"))
         assertTrue(json.contains("\"id\": \"AA:BB:CC:11:22:33\""))
         assertTrue(json.contains("\"displayName\": \"Tracker \\\"Alpha\\\"\""))
         assertTrue(json.contains("\"message\": \"Device \\\"Alpha\\\" heard across 3 zones\""))
@@ -208,26 +232,22 @@ class EvidenceExporterTest {
     @Test
     fun `json backup parses with several and with no sightings`() {
         for (n in listOf(0, 1, 3)) {
-            val json = EvidenceExporter.jsonBackup(listOf(sampleDevice()), (1..n).map { sampleSighting(it.toLong()) }, listOf(sampleAlert()), listOf(sampleEvent()))
-            val root = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
-            assertEquals(n, (root.getValue("sightings") as kotlinx.serialization.json.JsonArray).size)
+            val root = json(report(listOf(sampleDevice()), (1..n).map { sampleSighting(it.toLong()) }, listOf(sampleAlert()), listOf(sampleEvent())).getValue("backup.json"))
+            assertEquals(listOf(1, n, 1, 1), listOf("devices", "sightings", "alerts", "events").map { root.size(it) })
         }
     }
 
     @Test
     fun `times follow the phone into another zone and carry the UTC offset`() {
         // 2023-11-14 22:14:10 UTC. India and Ireland both call their zone IST.
-        assertTrue(inZone("Asia/Kolkata") { EvidenceExporter.alertCsv(listOf(sampleAlert()), emptyList()) }.contains("\"2023-11-15 03:44:10 +05:30\""))
-        assertTrue(inZone("America/New_York") { EvidenceExporter.alertCsv(listOf(sampleAlert()), emptyList()) }.contains("\"2023-11-14 17:14:10 -05:00\""))
+        assertTrue(inZone("Asia/Kolkata") { report(alerts = listOf(sampleAlert())).getValue("alerts.csv") }.contains("\"2023-11-15 03:44:10 +05:30\""))
+        assertTrue(inZone("America/New_York") { report(alerts = listOf(sampleAlert())).getValue("alerts.csv") }.contains("\"2023-11-14 17:14:10 -05:00\""))
     }
 
     @Test
     fun `device report counts every sighting, day and square but lists the first 500`() {
-        val summary = EvidenceExporter.SightingSummary()
-        inZone("UTC") {
-            for (i in 0 until 1_200L) summary.add(sampleSighting(rowId = i, lat = if (i % 2 == 0L) 10.0 else null).copy(timestampMs = i * 3_600_000))
-        }
-        val html = EvidenceExporter.html(sampleDevice(), listOf(sampleDevice()), summary, emptyList(), emptyList())
+        val sightings = (1..1_200L).map { i -> sampleSighting(rowId = i, lat = if (i % 2 == 0L) 10.0 else null).copy(timestampMs = (i - 1) * 3_600_000) }
+        val html = inZone("UTC") { report(listOf(sampleDevice()), sightings, about = sampleDevice()).getValue("html") }
         assertTrue(html.contains("Sightings (1200) over 50 day(s)"))
         assertTrue(html.contains("in 1 map square(s)"))
         assertEquals(500, Regex("<td>-58</td>").findAll(html).count())
@@ -238,7 +258,34 @@ class EvidenceExporterTest {
     fun `a stored position carries the time it was taken`() {
         val d = sampleDevice().copy(observedAtMs = 1_690_000_000_000L)
         assertTrue(devicesCsv(listOf(d)).trimEnd().endsWith(",1690000000000"))
-        assertTrue(EvidenceExporter.jsonBackup(listOf(d), emptyList(), emptyList(), emptyList()).contains("\"observedAtMs\": 1690000000000"))
+        assertTrue(report(listOf(d)).getValue("backup.json").contains("\"observedAtMs\": 1690000000000"))
         assertTrue(kml(listOf(d), emptyList(), emptyList()).contains("2023-07-2"))
+    }
+
+    @Test
+    fun `a long history is read in pages, complete in the files and cut in the page with a note`() {
+        val devices = (1..1_234).map { sampleDevice(id = "id%05d".format(it)).copy(lastSeenMs = it.toLong()) }
+        val alerts = (1..6_000L).map { sampleAlert().copy(rowId = it, message = "alert $it.") }
+        val events = (1..5_000L).map { sampleEvent().copy(rowId = it, detail = "event $it.") }
+        val files = report(devices, (1..10_000L).map { sampleSighting(rowId = it) }, alerts, events)
+        val root = json(files.getValue("backup.json"))
+        assertEquals(listOf(1_234, 10_000, 6_000, 5_000), listOf("devices", "sightings", "alerts", "events").map { root.size(it) })
+        assertEquals(1_235, files.getValue("devices.csv").trim().lines().size)
+        assertEquals(10_001, files.getValue("sightings.csv").trim().lines().size)
+        assertEquals(11_001, files.getValue("alerts.csv").trim().lines().size)
+        val html = files.getValue("html")
+        assertTrue(html.contains("<h2>Alerts (6000)</h2><p>Latest 1000 shown; full list in the attached CSV/JSON.</p>"))
+        assertTrue(html.contains("alert 6000.") && html.contains("alert 5001.") && !html.contains("alert 5000."))
+        assertTrue(html.contains("Devices (1234)") && html.contains("id01234") && html.contains("id00935") && !html.contains("id00934"))
+        assertTrue(files.getValue("map.kml").contains("Events (latest 1000; full list in the CSV)"))
+    }
+
+    @Test
+    fun `an empty history gives a page and a valid backup only`() {
+        val files = report()
+        assertEquals(setOf("html", "backup.json"), files.keys)
+        assertEquals(0, json(files.getValue("backup.json")).size("events"))
+        assertFalse(files.getValue("html").contains("Latest"))
+        assertTrue(files.getValue("html").contains("the time zone the phone was in when this report was made"))
     }
 }

@@ -12,6 +12,9 @@ interface DeviceDao {
     @Upsert suspend fun upsert(device: DeviceEntity)
     @Upsert suspend fun upsertAll(devices: List<DeviceEntity>)
     @Query("SELECT * FROM devices") suspend fun all(): List<DeviceEntity>
+    /** By id, one page at a time: pass the last id seen ("" to start). The order must not change while scanning goes on. */
+    @Query("SELECT * FROM devices WHERE id > :afterId ORDER BY id LIMIT :limit") suspend fun pageAfter(afterId: String, limit: Int): List<DeviceEntity>
+    @Query("SELECT * FROM devices ORDER BY lastSeenMs DESC LIMIT :limit") suspend fun lastHeard(limit: Int): List<DeviceEntity>
     // Keep rows in discovery order: lastSeenMs changes on every scan and makes a live list jump under taps.
     @Query("SELECT * FROM devices ORDER BY firstSeenMs DESC, id ASC") fun observeAll(): Flow<List<DeviceEntity>>
     @Query("SELECT * FROM devices WHERE id = :id") suspend fun byId(id: String): DeviceEntity?
@@ -87,8 +90,9 @@ interface AlertDao {
     @Insert suspend fun insert(alert: AlertEntity): Long
     @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = 200): Flow<List<AlertEntity>>
     @Query("UPDATE alerts SET acknowledged = 1 WHERE rowId = :id") suspend fun acknowledge(id: Long)
-    @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") suspend fun list(limit: Int): List<AlertEntity>
-    @Query("SELECT * FROM alerts WHERE deviceId = :id ORDER BY timestampMs DESC") suspend fun forDevice(id: String): List<AlertEntity>
+    /** Newest first, of one device or all, one page at a time: pass the last rowId seen (Long.MAX_VALUE to start). */
+    @Query("SELECT * FROM alerts WHERE rowId < :beforeRowId AND (:deviceId IS NULL OR deviceId = :deviceId) ORDER BY rowId DESC LIMIT :limit")
+    suspend fun pageBefore(beforeRowId: Long, deviceId: String?, limit: Int): List<AlertEntity>
     @Query("DELETE FROM alerts WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
 }
 
@@ -96,7 +100,9 @@ interface AlertDao {
 interface EventDao {
     @Insert suspend fun insert(event: EventEntity): Long
     @Query("SELECT * FROM events ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = 500): Flow<List<EventEntity>>
-    @Query("SELECT * FROM events WHERE (:kind IS NULL OR kind = :kind) ORDER BY timestampMs DESC") suspend fun filtered(kind: String?): List<EventEntity>
+    /** As [AlertDao.pageBefore]. */
+    @Query("SELECT * FROM events WHERE rowId < :beforeRowId AND (:deviceId IS NULL OR deviceId = :deviceId) ORDER BY rowId DESC LIMIT :limit")
+    suspend fun pageBefore(beforeRowId: Long, deviceId: String?, limit: Int): List<EventEntity>
     @Query("DELETE FROM events WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
 }
 
