@@ -40,7 +40,9 @@ internal object ObservationSql {
     /** The + keeps SQLite from grouping by walking the deviceId index over the whole table instead of just the time window. */
     const val FOLLOWER_CANDIDATES = "SELECT deviceId, COUNT(*) AS hits, MIN(timestampMs) AS firstMs, MAX(timestampMs) AS lastMs FROM observations " +
         "WHERE $HAS_FIX AND timestampMs >= :since GROUP BY +deviceId " +
-        "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs ORDER BY hits DESC LIMIT :limit"
+        "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs " +
+        // Two places 500 m apart, which the scorer needs, always differ by more than this. Without it, devices left at home fill the limit.
+        "AND (MAX(lat) - MIN(lat) > 0.003 OR MAX(lon) - MIN(lon) > 0.003) ORDER BY hits DESC LIMIT :limit"
 }
 
 @Dao

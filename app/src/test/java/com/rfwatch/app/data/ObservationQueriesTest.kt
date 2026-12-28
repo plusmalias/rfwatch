@@ -28,11 +28,11 @@ class ObservationQueriesTest {
 
     @After fun close() = db.close()
 
-    private fun add(device: String, t: Long, rssi: Int = -60, fix: Boolean = true) = db.prepareStatement(
+    private fun add(device: String, t: Long, rssi: Int = -60, fix: Boolean = true, lat: Double = 1.0, lon: Double = 2.0) = db.prepareStatement(
         "INSERT INTO observations (deviceId, band, rssi, timestampMs, lat, lon) VALUES (?, 'BLE', ?, ?, ?, ?)",
     ).use {
         it.setString(1, device); it.setInt(2, rssi); it.setLong(3, t)
-        it.setObject(4, if (fix) 1.0 else null); it.setObject(5, if (fix) 2.0 else null)
+        it.setObject(4, if (fix) lat else null); it.setObject(5, if (fix) lon else null)
         it.executeUpdate()
     }
 
@@ -87,10 +87,24 @@ class ObservationQueriesTest {
     }
 
     @Test fun followerCandidatesAreCountedInTheWindowOnly() {
-        for (i in 0L..9L) { add("old", i * 100_000); add("a", 5_000_000 + i * 100_000); if (i < 5) add("brief", 5_000_000 + i) }
+        for (i in 0L..9L) { add("old", i * 100_000, lat = 1.0 + i * 0.001); add("a", 5_000_000 + i * 100_000, lat = 1.0 + i * 0.001); if (i < 5) add("brief", 5_000_000 + i) }
         val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 5_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
         assertEquals(listOf("a"), rows(sql, "deviceId"))
         assertEquals(listOf("10"), rows(sql, "hits"))
+    }
+
+    /** 60 devices left at home, heard far more often, used to fill the 40 places. */
+    @Test fun devicesHeardInOnePlaceDoNotCrowdOutTheOneThatMoved() {
+        for (d in 0 until 60) for (i in 0L..30L) add("home$d", i * 100_000)
+        for (i in 0L..9L) { add("north", i * 100_000, lat = 1.0 + i * 0.0005); add("east", i * 100_000, lon = 2.0 + i * 0.0005) }
+        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
+        assertEquals(setOf("north", "east"), rows(sql, "deviceId").toSet())
+    }
+
+    /** The filter may drop only devices the scorer could never flag: at the equator a degree is longest. */
+    @Test fun placesFarEnoughApartForTheScorerAlwaysPassTheMovementFilter() {
+        val corner = com.rfwatch.core.geo.haversineM(0.0, 0.0, 0.003, 0.003)
+        assertTrue("$corner", corner < com.rfwatch.core.cs.FollowerScorer.MIN_SEPARATION_M)
     }
 
     @Test fun noQueryReadsMoreThanItNeeds() {
