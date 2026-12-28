@@ -228,7 +228,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                vm.refreshPositions(currentLive.map { it.id })
+                com.rfwatch.app.ui.historyOrNull { vm.refreshPositions(currentLive.map { it.id }) }
                 kotlinx.coroutines.delay(5_000)
             }
         }

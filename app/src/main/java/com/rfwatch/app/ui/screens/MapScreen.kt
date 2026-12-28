@@ -466,9 +466,12 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val sinceMs = loading.ms?.let { System.currentTimeMillis() - it } ?: 0L
-                rawItems = withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) }
-                loadedPeriod = loading
-                refreshTick++
+                val loaded = com.rfwatch.app.ui.historyOrNull { withContext(Dispatchers.Default) { vm.buildMapItems(sinceMs) } }
+                if (loaded != null) { // otherwise the last captures stay up until a read works
+                    rawItems = loaded
+                    loadedPeriod = loading
+                    refreshTick++
+                }
                 delay(6_000)
             }
         }

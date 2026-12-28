@@ -112,7 +112,8 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
                             SkimmerScorer.score(it.address, it.name, it.deviceClass, it.rssi, it.type == android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC)
                         }
                         if (completed || results.any { it.level != SkimmerLevel.LOW }) {
-                            withContext(NonCancellable) { container.repository.logSkimmerCheck(results, found.size) }
+                            val saved = com.rfwatch.app.ui.historyOrNull { withContext(NonCancellable) { container.repository.logSkimmerCheck(results, found.size) } }
+                            if (saved == null) android.widget.Toast.makeText(context, "Result not saved to the event log. Check that the phone has free storage.", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
                 },

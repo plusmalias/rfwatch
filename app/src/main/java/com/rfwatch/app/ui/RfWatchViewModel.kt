@@ -20,12 +20,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Exposes repository state to Compose and forwards user-driven DF actions. */
-class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
+class RfWatchViewModel(private val repo: RfWatchRepository, private val appContext: android.content.Context) : ViewModel() {
 
     val heading = repo.heading
     val userLocation = repo.userLocation
@@ -97,8 +98,18 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
     /** Map shows only what the Devices filters let through (shared filter) when true. */
     val mapUsesDeviceFilter = MutableStateFlow(false)
 
-    fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) { viewModelScope.launch { repo.logUltrasonicCheck(r) } }
-    fun logCarSweep(lines: List<String>, heard: Int) { viewModelScope.launch { repo.logCarSweep(lines, heard) } }
+    /** Runs a history action for a button: if storage fails, says [failed] instead of closing the app. */
+    private fun launchHistory(failed: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            historyOrNull({ e ->
+                android.util.Log.e("RFWatchDb", failed, e)
+                android.widget.Toast.makeText(appContext, "$failed. Check that the phone has free storage.", android.widget.Toast.LENGTH_LONG).show()
+            }) { block() }
+        }
+    }
+
+    fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) = launchHistory(CHECK_NOT_SAVED) { repo.logUltrasonicCheck(r) }
+    fun logCarSweep(lines: List<String>, heard: Int) = launchHistory(CHECK_NOT_SAVED) { repo.logCarSweep(lines, heard) }
 
     /** Build an evidence report and hand back the share-sheet intent. */
     fun exportEvidence(context: android.content.Context, deviceId: String?, onReady: (android.content.Intent) -> Unit) {
@@ -117,7 +128,14 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
     suspend fun locateData(deviceId: String) = repo.locateData(deviceId)
     val scanSession = repo.scanSession
 
-    val devices = repo.deviceFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** True while the saved history can't be read, so its empty lists don't pass for "nothing found". */
+    private val unreadable = MutableStateFlow<Set<String>>(emptySet())
+    val historyUnreadable: StateFlow<Boolean> = unreadable.map { it.isNotEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private fun <T> kotlinx.coroutines.flow.Flow<T>.guarded(name: String) =
+        retryingHistory { failing -> unreadable.update { if (failing) it + name else it - name } }
+
+    val devices = repo.deviceFlow.guarded("devices").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Devices-tab filter; lives here so it survives tab switches. */
     private val _deviceFilter = MutableStateFlow(DeviceFilter())
@@ -136,15 +154,15 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DeviceListView())
 
-    val alerts = repo.alertFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val events = repo.eventFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val alerts = repo.alertFlow.guarded("alerts").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val events = repo.eventFlow.guarded("events").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun startSweep(deviceId: String, guided: Boolean = false) = repo.startSweep(deviceId, guided)
     fun setGuidedHeading(deg: Double) = repo.setGuidedHeading(deg)
     fun finishSweep(): SweepResult? = repo.finishSweep()
 
     fun estimate(deviceId: String, onResult: (EmitterEstimate) -> Unit) {
-        viewModelScope.launch { onResult(repo.estimatePosition(deviceId)) }
+        launchHistory("Couldn't work out a position") { onResult(repo.estimatePosition(deviceId)) }
     }
 
     fun contactList(): List<LiveContact> = contacts.value.values.sortedByDescending { it.lastRssi }
@@ -159,31 +177,33 @@ class RfWatchViewModel(private val repo: RfWatchRepository) : ViewModel() {
     fun logIdReport() { viewModelScope.launch { runCatching { repo.logIdReport() }.onFailure { android.util.Log.e("RFWatchId", "report failed", it) } } }
 
     fun startScanSession() {
-        viewModelScope.launch { repo.startScanSession() }
+        launchHistory("Session not started") { repo.startScanSession() }
     }
 
     fun saveScanSession(onSaved: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onSaved(repo.saveScanSession()) }
+        launchHistory("Session not saved") { onSaved(repo.saveScanSession()) }
     }
 
     fun clearScanSession(onCleared: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onCleared(repo.clearScanSession()) }
+        launchHistory("Session not cleared") { onCleared(repo.clearScanSession()) }
     }
 
     fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null) {
-        viewModelScope.launch { repo.setDeviceFlags(id, own, trusted) }
+        launchHistory("Change not saved yet") { repo.setDeviceFlags(id, own, trusted) }
     }
 
     fun setNickname(id: String, nickname: String?) {
-        viewModelScope.launch { repo.setNickname(id, nickname) }
+        launchHistory("Name not saved yet") { repo.setNickname(id, nickname) }
     }
 
     fun analyzeFollower(deviceId: String, onResult: (FollowerScore) -> Unit) {
-        viewModelScope.launch { onResult(repo.analyzeFollower(deviceId)) }
+        launchHistory("Couldn't check movement") { onResult(repo.analyzeFollower(deviceId)) }
     }
 
-    class Factory(private val repo: RfWatchRepository) : ViewModelProvider.Factory {
+    private companion object { const val CHECK_NOT_SAVED = "Result not saved to the event log" }
+
+    class Factory(private val repo: RfWatchRepository, private val appContext: android.content.Context) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = RfWatchViewModel(repo) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = RfWatchViewModel(repo, appContext) as T
     }
 }

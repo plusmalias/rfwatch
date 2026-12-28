@@ -209,7 +209,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         )
                     }
                 } else {
-                val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
+                val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo, applicationContext))
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
                 var mayScanBluetooth by remember { mutableStateOf(mayScanBluetoothNow()) }
@@ -385,6 +385,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             ) {
                                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
                             }
+                        }
+                        val historyUnreadable by vm.historyUnreadable.collectAsState()
+                        if (historyUnreadable) {
+                            LocationNotice(
+                                title = "Saved history can't be read",
+                                text = "Devices, alerts and events may be missing from these screens. RF Watch keeps trying. " +
+                                    "Check that the phone has free storage.",
+                            )
                         }
                         if (!tab.primary) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -579,7 +587,7 @@ internal fun runtimePermissions(sdk: Int): List<String> = buildList {
 internal fun canMonitor(isGranted: (String) -> Boolean): Boolean = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
 
 @androidx.compose.runtime.Composable
-private fun LocationNotice(title: String, text: String, button: String, onClick: () -> Unit) {
+private fun LocationNotice(title: String, text: String, button: String? = null, onClick: () -> Unit = {}) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -596,7 +604,7 @@ private fun LocationNotice(title: String, text: String, button: String, onClick:
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Button(onClick = onClick) { Text(button) }
+            if (button != null) Button(onClick = onClick) { Text(button) }
         }
     }
 }

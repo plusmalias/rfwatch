@@ -229,7 +229,7 @@ private fun DeviceCard(d: com.rfwatch.app.data.DeviceEntity, selected: Boolean, 
     LaunchedEffect(d.id, selected) {
         if (selected) {
             while (isActive) {
-                rssiHistory = vm.recentObservations(d.id).map { it.rssi }.reversed()
+                com.rfwatch.app.ui.historyOrNull { vm.recentObservations(d.id) }?.let { rows -> rssiHistory = rows.map { it.rssi }.reversed() }
                 delay(2_000)
             }
         } else {

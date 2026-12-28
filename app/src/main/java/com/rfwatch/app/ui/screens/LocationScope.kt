@@ -492,9 +492,12 @@ private fun compassWord(deg: Double): String =
 @Composable
 internal fun DeviceLocateChart(vm: RfWatchViewModel, contact: LiveContact, user: GpsFix?, onClose: () -> Unit) {
     var data by remember(contact.id) { mutableStateOf<LocateData?>(null) }
+    var unreadable by remember(contact.id) { mutableStateOf(false) }
     LaunchedEffect(contact.id) {
         while (true) {
-            data = vm.locateData(contact.id)
+            val read = com.rfwatch.app.ui.historyOrNull { vm.locateData(contact.id) }
+            if (read != null) data = read
+            unreadable = read == null
             delay(3_000)
         }
     }
@@ -515,7 +518,7 @@ internal fun DeviceLocateChart(vm: RfWatchViewModel, contact: LiveContact, user:
             }
             com.rfwatch.app.ui.DeviceLinks(vm, contact.id, here = com.rfwatch.app.ui.DeviceDest.LOCATE)
             val summary = when {
-                d == null -> "Loading sightings…"
+                d == null -> if (unreadable) "Couldn't read this device's saved sightings — trying again." else "Loading sightings…"
                 d.sightings.isEmpty() -> "No GPS-tagged hearings yet — keep Location on while scanning."
                 user != null && d.centroid != null && d.centroid.directional -> {
                     val frame = LocalFrame(user.lat, user.lon)
