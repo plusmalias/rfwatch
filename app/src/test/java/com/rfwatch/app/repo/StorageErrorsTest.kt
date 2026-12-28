@@ -47,4 +47,28 @@ class StorageErrorsTest {
         assertEquals(4, tries)
         assertEquals(30_000, testScheduler.currentTime)
     }
+
+    @Test
+    fun `a failed save is noted, still thrown, and cleared by the next good one`() = runTest {
+        val health = SaveHealth { it is IOException }
+        assertEquals(false, health.failing.value)
+        assertFailsWith<IOException> { health.track { throw IOException("disk full") } }
+        assertEquals(true, health.failing.value)
+        // Neither of these says that storage works again.
+        assertFailsWith<CancellationException> { health.track { throw CancellationException() } }
+        assertFailsWith<IllegalStateException> { health.track { error("bug") } }
+        assertEquals(true, health.failing.value)
+        assertEquals(7, health.track { 7 })
+        assertEquals(false, health.failing.value)
+        // Nor do they say that it stopped working.
+        assertFailsWith<CancellationException> { health.track { throw CancellationException() } }
+        assertEquals(false, health.failing.value)
+    }
+
+    @Test
+    fun `a skipped record still reports the failure`() = runTest {
+        val health = SaveHealth { it is IOException }
+        skipStorageErrors({}, { it is IOException }) { health.track { throw IOException("disk full") } }
+        assertEquals(true, health.failing.value)
+    }
 }

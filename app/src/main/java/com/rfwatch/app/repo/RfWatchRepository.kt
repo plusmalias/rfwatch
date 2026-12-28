@@ -713,8 +713,8 @@ class RfWatchRepository(
         val detail = "$what — new at home, heard ${hits + 1}× over ${(ts - first) / 60_000} min (${rssi} dBm). " +
             "Not seen in ${homeVisits} earlier home visits."
         alertManager.raise(AlertType.NEW_AT_HOME, titleFor(AlertType.NEW_AT_HOME), detail, null, 0.0, deviceId = id)
-        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail)) }
-        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon)) }
+        saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail)) }
+        saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon)) }
         publishHome(what)
     }
 
@@ -771,9 +771,9 @@ class RfWatchRepository(
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
                 "${score.spanMs / 60_000} min while you travelled ${"%.1f".format(score.userTravelM / 1000)} km. If it's yours, mark it Mine."
             alertManager.raise(type, titleFor(type), detail, null, score.score, deviceId = row.deviceId)
-            skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score)) }
+            saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score)) }
             val last = score.timeline.lastOrNull()
-            skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon)) }
+            saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon)) }
         }
         _followers.value = found
     }
@@ -813,12 +813,12 @@ class RfWatchRepository(
             "$rssi dBm",
         ).joinToString(" · ")
         if (loud) alertManager.raise(AlertType.DRONE_NEARBY, titleFor(AlertType.DRONE_NEARBY), detail, null, 0.0)
-        skipStorageErrors {
+        saveRecord {
             database.alertDao().insert(
                 com.rfwatch.app.data.AlertEntity(type = AlertType.DRONE_NEARBY.name, timestampMs = ts, deviceId = id, message = detail),
             )
         }
-        skipStorageErrors {
+        saveRecord {
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(kind = "DRONE", timestampMs = ts, deviceId = id, detail = detail, lat = merged.lat ?: me?.lat, lon = merged.lon ?: me?.lon),
             )
@@ -1382,7 +1382,7 @@ class RfWatchRepository(
         lastCellAlertMs = nowMs
         alertManager.raise(AlertType.IMSI_CATCHER, titleFor(AlertType.IMSI_CATCHER), a.servingSummary,
             relativeBearingDeg = null, confidence = a.score)
-        skipStorageErrors {
+        saveRecord {
             database.alertDao().insert(
                 com.rfwatch.app.data.AlertEntity(
                     type = AlertType.IMSI_CATCHER.name, timestampMs = nowMs, deviceId = null,
@@ -1390,7 +1390,7 @@ class RfWatchRepository(
                 )
             )
         }
-        skipStorageErrors {
+        saveRecord {
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(
                     kind = "IMSI_CATCHER", timestampMs = nowMs,
@@ -1661,7 +1661,7 @@ class RfWatchRepository(
         val confidence = contact?.estimate?.confidence ?: 0.0
         alertManager.raise(type, titleFor(type), contact?.label, relBearing, confidence, speak = type != AlertType.TRACKER_FOLLOWING, deviceId = id)
         lastAlertMs[cooldownKey] = now
-        skipStorageErrors {
+        saveRecord {
             database.alertDao().insert(
                 com.rfwatch.app.data.AlertEntity(
                     type = type.name, timestampMs = now, deviceId = id,
@@ -1685,9 +1685,9 @@ class RfWatchRepository(
         lastBleSpamAlertMs[cooldownKey] = ts
         lastBleSpamAlertMs["__ble_spam__"] = ts
         alertManager.raise(AlertType.BLE_SPAM, titleFor(AlertType.BLE_SPAM), "$title — $detail", null, 0.0)
-        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.BLE_SPAM.name, timestampMs = ts, deviceId = null, message = "$title — $detail")) }
+        saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.BLE_SPAM.name, timestampMs = ts, deviceId = null, message = "$title — $detail")) }
         val fix = fixHolder.current
-        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "BLE_SPAM", timestampMs = ts, detail = "$title — $detail", lat = fix?.lat, lon = fix?.lon)) }
+        saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "BLE_SPAM", timestampMs = ts, detail = "$title — $detail", lat = fix?.lat, lon = fix?.lon)) }
     }
 
     private suspend fun observeKitFinding(f: com.rfwatch.core.detect.Finding, ts: Long) {
@@ -1707,7 +1707,7 @@ class RfWatchRepository(
                     )
                 }
             }
-            skipStorageErrors {
+            saveRecord {
                 database.alertDao().insert(
                     com.rfwatch.app.data.AlertEntity(
                         type = AlertType.LAW_ENFORCEMENT_SIGNATURE.name, timestampMs = ts, deviceId = null,
@@ -1716,7 +1716,7 @@ class RfWatchRepository(
                 )
             }
             val fix = fixHolder.current
-            skipStorageErrors {
+            saveRecord {
                 database.eventDao().insert(
                     com.rfwatch.app.data.EventEntity(
                         kind = "SURVEILLANCE_KIT", timestampMs = ts, detail = "${kit.title}: ${kit.detail}",
@@ -1735,9 +1735,9 @@ class RfWatchRepository(
         lastEvilTwinAlertMs["__evil_twin__"] = ts
         val detail = d.describe() + " Signal $rssi dBm."
         alertManager.raise(AlertType.EVIL_TWIN, titleFor(AlertType.EVIL_TWIN), detail, null, 0.0)
-        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EVIL_TWIN.name, timestampMs = ts, deviceId = bssid, message = detail)) }
+        saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EVIL_TWIN.name, timestampMs = ts, deviceId = bssid, message = detail)) }
         val fix = fixHolder.current
-        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EVIL_TWIN", timestampMs = ts, deviceId = bssid, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
+        saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EVIL_TWIN", timestampMs = ts, deviceId = bssid, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
 
     /** Hacking-tool sighting: once per device per [TOOL_ALERT_COOLDOWN_MS], with the matched evidence. */
@@ -1748,9 +1748,9 @@ class RfWatchRepository(
         if (device?.isOwnDevice == true || device?.isAllowlisted == true) return
         val detail = "$label · $id · $rssi dBm (~${com.rfwatch.core.df.RssiCentroidLocator.rssiRangeM(rssi).toInt()} m) · matched on $evidence"
         alertManager.raise(AlertType.ATTACK_TOOL, titleFor(AlertType.ATTACK_TOOL), detail, null, 0.0, deviceId = id)
-        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.ATTACK_TOOL.name, timestampMs = ts, deviceId = id, message = detail)) }
+        saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.ATTACK_TOOL.name, timestampMs = ts, deviceId = id, message = detail)) }
         val fix = fixHolder.current
-        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "ATTACK_TOOL", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
+        saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "ATTACK_TOOL", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
 
     @Volatile private var lastEmergencyHitMs = 0L
@@ -1764,9 +1764,9 @@ class RfWatchRepository(
         lastEmergencyAlertMs[id] = ts
         val detail = "${hit.label} · ${device.displayName ?: id} · $rssi dBm (${hit.matchedOn})"
         alertManager.raise(AlertType.EMERGENCY_VEHICLE, titleFor(AlertType.EMERGENCY_VEHICLE), detail, null, 0.0, deviceId = id)
-        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EMERGENCY_VEHICLE.name, timestampMs = ts, deviceId = id, message = detail)) }
+        saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EMERGENCY_VEHICLE.name, timestampMs = ts, deviceId = id, message = detail)) }
         val fix = fixHolder.current
-        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EMERGENCY", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
+        saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EMERGENCY", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
 
     /** Whether BLE scanning is actually running (Bluetooth off / failed are shown on Radar). */
@@ -1824,7 +1824,7 @@ class RfWatchRepository(
             com.rfwatch.core.alerts.LawAction.ALERT -> {
                 alertManager.lawEncounter(encounter, loud = true, emergencyNearby = now - lastEmergencyHitMs < EMERGENCY_CONTEXT_MS)
                 val strongest = encounter.strongest
-                skipStorageErrors {
+                saveRecord {
                     database.alertDao().insert(
                         com.rfwatch.app.data.AlertEntity(
                             type = (if (ruleId == "axon" || ruleId == "taser") AlertType.AXON_SIGNATURE else AlertType.LAW_ENFORCEMENT_SIGNATURE).name,
@@ -1838,7 +1838,7 @@ class RfWatchRepository(
             com.rfwatch.core.alerts.LawAction.UPDATE -> alertManager.lawEncounter(encounter, loud = false, emergencyNearby = now - lastEmergencyHitMs < EMERGENCY_CONTEXT_MS)
             com.rfwatch.core.alerts.LawAction.ENDED -> {
                 alertManager.lawEncounterEnded(encounter)
-                skipStorageErrors {
+                saveRecord {
                     database.eventDao().insert(
                         com.rfwatch.app.data.EventEntity(
                             kind = "LAW_ENCOUNTER", timestampMs = now, deviceId = encounter.strongest?.deviceId,
@@ -1945,18 +1945,30 @@ class RfWatchRepository(
         try {
             // Stopping monitoring or leaving a screen mid-write must not roll the batch back.
             withContext(NonCancellable) {
-                database.withTransaction {
-                    if (batch.devices.isNotEmpty()) database.deviceDao().upsertAll(batch.devices)
-                    if (batch.observations.isNotEmpty()) database.observationDao().insertAll(batch.observations)
+                saveHealth.track {
+                    database.withTransaction {
+                        if (batch.devices.isNotEmpty()) database.deviceDao().upsertAll(batch.devices)
+                        if (batch.observations.isNotEmpty()) database.observationDao().insertAll(batch.observations)
+                    }
                 }
             }
         } catch (e: Exception) {
             pendingWrites.failed()
+            // The list shows what is heard now, saved or not.
+            if (batch.devices.isNotEmpty() && deviceCacheLoaded) publishDevices()
             throw e
         }
         pendingWrites.written(batch)
         if (batch.devices.isNotEmpty() && deviceCacheLoaded) publishDevices()
     }
+
+    private val saveHealth = SaveHealth()
+
+    /** True while the latest save failed because of storage: what is heard now may be missing after a restart. */
+    val historySaveFailing: StateFlow<Boolean> = saveHealth.failing
+
+    /** Saves one alert or log row while scanning; a storage failure is noted, not thrown (see [skipStorageErrors]). */
+    private suspend fun saveRecord(insert: suspend () -> Unit) = skipStorageErrors { saveHealth.track(insert) }
 
     /** [flushPending] for the background loop: a failed write is retried, not fatal to scanning. */
     private suspend fun flushOrRetryLater() {
@@ -2071,7 +2083,7 @@ class RfWatchRepository(
                 stingray = StingrayDetector(); rfEnvScorer = RfEnvironmentScorer(); gnssMonitor = GnssIntegrityMonitor()
                 liveRemoteIds.clear(); kitCorrelator.clear(); cadenceAnalyzer.clear()
                 try {
-                    database.clearAllTables()
+                    saveHealth.track { database.clearAllTables() }
                 } finally {
                     deleteOtherFiles()
                     newestAtStartMs = 0L; savePurgeClock(null)
