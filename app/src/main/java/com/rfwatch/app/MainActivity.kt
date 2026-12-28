@@ -137,6 +137,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
         setContent {
             RfWatchTheme {
+                // Onboarding / Play prominent disclosure (ui/onboarding): shown until completed; reopenable via OnboardingPrefs.reopen().
+                val onboardingDone by com.rfwatch.app.ui.onboarding.rememberOnboardingDone()
                 if (locked.value) {
                     val discreet = com.rfwatch.app.discreet.Discreet
                     val credential = discreet.biometricLock(this@MainActivity)
@@ -155,17 +157,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             onBiometric = if (credential) ({ promptDeviceCredential() }) else null,
                         )
                     }
+                } else if (!onboardingDone) {
+                    com.rfwatch.app.ui.onboarding.OnboardingFlow(onFinished = {})
                 } else {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo))
 
-                val permLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestMultiplePermissions()
-                ) { grants ->
-                    if (grants.values.any { it }) MonitorService.start(this)
-                }
-
+                // Permissions are requested only from the onboarding disclosure pages; start monitoring if allowed.
                 LaunchedEffect(Unit) {
-                    permLauncher.launch(requiredPermissions())
+                    if (com.rfwatch.app.ui.onboarding.OnboardingPermissions.canMonitor(this@MainActivity)) MonitorService.start(this@MainActivity)
                 }
 
                 val tabNav = remember { TabNav() }
@@ -395,21 +394,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         const val RELOCK_AFTER_MS = 30_000L
         const val SHAKE_G = 2.6f
     }
-
-    private fun requiredPermissions(): Array<String> = buildList {
-        // Android 12+ ignores a FINE request that does not also ask for COARSE (targetSdk 31+).
-        add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-        add(Manifest.permission.READ_PHONE_STATE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            add(Manifest.permission.BLUETOOTH_SCAN)
-            add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }.toTypedArray()
 }
 
 @androidx.compose.runtime.Composable
