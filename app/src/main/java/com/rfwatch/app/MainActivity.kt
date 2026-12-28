@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.rfwatch.app.monitor.MonitorAction
 import com.rfwatch.app.monitor.MonitorControl
 import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.monitor.monitorControl
@@ -355,21 +356,31 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             val running by MonitorService.running.collectAsState()
                             val bleState by vm.bleScanState.collectAsState()
                             val lasting by repo.scanProblem.collectAsState()
+                            val wanted by monitorChoice.state.collectAsState()
                             MonitorControlCard(
-                                monitorControl(running, mayMonitor, monitorProblem(locationEnabled, mayScanBluetooth, bleState), lasting),
-                                onStart = {
-                                    monitorChoice.startRequested()
-                                    if (!mayMonitorNow()) permLauncher.launch(runtimePermissions(Build.VERSION.SDK_INT).toTypedArray())
-                                    else if (monitorChoice.takeStartRequest()) MonitorService.start(this@MainActivity)
+                                monitorControl(running, wanted, mayMonitor, monitorProblem(locationEnabled, mayScanBluetooth, bleState), lasting),
+                                onAction = { action ->
+                                    when (action) {
+                                        MonitorAction.START -> {
+                                            monitorChoice.startRequested()
+                                            if (monitorChoice.takeStartRequest()) MonitorService.start(this@MainActivity)
+                                        }
+                                        MonitorAction.STOP -> {
+                                            monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
+                                            MonitorService.stop(this@MainActivity)
+                                        }
+                                        MonitorAction.ALLOW_LOCATION -> com.rfwatch.app.ui.openAppSettings(this@MainActivity)
+                                    }
                                 },
-                                onStop = {
-                                    monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
-                                    MonitorService.stop(this@MainActivity)
+                                onKeepOff = {
+                                    monitorChoice.stoppedByUser()
+                                    MonitorService.hideOff(this@MainActivity)
                                 },
                             )
                         }
                         if (permissionsAnswered && !mayMonitor) {
-                            LocationNotice(
+                            // On Radar the control above says it, with the same button.
+                            if (tab != Tab.RADAR) LocationNotice(
                                 title = "Not scanning: precise location isn't allowed",
                                 text = "Android hides nearby Bluetooth and Wi-Fi devices without it, so nothing is being checked and no alerts " +
                                     "will appear. In Permissions, set Location to \"While using the app\" with precise location on.",
@@ -641,16 +652,16 @@ private fun LocationNotice(title: String, text: String, button: String? = null, 
 
 /** The one place in the app to start and stop monitoring; says plainly when nothing is being watched. */
 @androidx.compose.runtime.Composable
-private fun MonitorControlCard(state: MonitorControl, onStart: () -> Unit, onStop: () -> Unit) {
+private fun MonitorControlCard(state: MonitorControl, onAction: (MonitorAction) -> Unit, onKeepOff: () -> Unit) {
     val accent = if (state.warn) WarnAmber else OkGreen
     Surface(
         color = accent.copy(alpha = 0.08f),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -658,8 +669,14 @@ private fun MonitorControlCard(state: MonitorControl, onStart: () -> Unit, onSto
                 Text(state.title, style = MaterialTheme.typography.titleSmall, color = accent)
                 Text(state.text, style = MaterialTheme.typography.bodySmall, color = ConsoleText)
             }
-            if (state.running) androidx.compose.material3.OutlinedButton(onClick = onStop) { Text("Stop") }
-            else Button(onClick = onStart) { Text("Start") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                when (state.action) {
+                    MonitorAction.START -> Button(onClick = { onAction(state.action) }) { Text("Start") }
+                    MonitorAction.STOP -> androidx.compose.material3.OutlinedButton(onClick = { onAction(state.action) }) { Text("Stop") }
+                    MonitorAction.ALLOW_LOCATION -> Button(onClick = { onAction(state.action) }) { Text("Settings") }
+                }
+                if (state.offerKeepOff) androidx.compose.material3.TextButton(onClick = onKeepOff) { Text("Keep off", color = ConsoleMuted) }
+            }
         }
     }
 }

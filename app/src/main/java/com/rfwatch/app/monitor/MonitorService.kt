@@ -41,7 +41,7 @@ class MonitorService : LifecycleService() {
         }
         // onStartCommand runs again for every start request; the repository ignores repeats
         // while its collectors on this service's scope are still active.
-        getSystemService(NotificationManager::class.java).cancel(STOPPED_NOTIF_ID)
+        hideOff(this)
         val container = (application as RfWatchApp).container
         container.monitorChoice.ran()
         val repo = container.repository
@@ -102,6 +102,9 @@ class MonitorService : LifecycleService() {
          */
         internal fun showOff(context: Context, reason: OffReason) =
             context.getSystemService(NotificationManager::class.java).notify(STOPPED_NOTIF_ID, stoppedNotification(context, reason))
+
+        internal fun hideOff(context: Context) =
+            context.getSystemService(NotificationManager::class.java).cancel(STOPPED_NOTIF_ID)
 
         private fun stoppedNotification(context: Context, reason: OffReason): Notification {
             val discreet = Discreet.neutralNotifications(context)

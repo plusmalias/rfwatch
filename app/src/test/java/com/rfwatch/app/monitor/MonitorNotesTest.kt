@@ -78,12 +78,17 @@ class MonitorNotesTest {
 
     @Test
     fun `the main screen control shows the true state`() {
-        fun control(running: Boolean, allowed: Boolean = true, now: String? = null, lasting: String? = null) = monitorControl(running, allowed, now, lasting)
+        fun control(running: Boolean, allowed: Boolean = true, now: String? = null, lasting: String? = null, wanted: Boolean? = true) =
+            monitorControl(running, wanted, allowed, now, lasting)
         val on = control(running = true)
-        assertTrue(on.running && !on.warn)
+        assertTrue(on.action == MonitorAction.STOP && !on.warn && !on.offerKeepOff)
         for (allowed in listOf(true, false)) {
             val off = control(running = false, allowed = allowed, now = "Bluetooth is off")
-            assertTrue(!off.running && off.warn)
+            assertTrue(off.warn)
+            assertEquals(if (allowed) MonitorAction.START else MonitorAction.ALLOW_LOCATION, off.action)
+            // Only someone who would be reminded needs a way to say no.
+            assertTrue(off.offerKeepOff)
+            for (wanted in listOf(false, null)) assertFalse(control(running = false, allowed = allowed, wanted = wanted).offerKeepOff)
             assertEquals("Monitoring is off", off.title)
             assertTrue("Nothing is being watched" in off.text)
         }
@@ -96,7 +101,7 @@ class MonitorNotesTest {
         assertEquals(listOf("Location is off", "Bluetooth isn't allowed", "Bluetooth is off"), blocked)
         for (reason in blocked) {
             val c = control(running = true, now = reason)
-            assertTrue(c.running && c.warn && reason!! in c.text, "$c")
+            assertTrue(c.action == MonitorAction.STOP && c.warn && reason!! in c.text, "$c")
         }
         // A scan that is only starting is no fault; one that stays silent is.
         assertFalse(control(running = true, now = SCAN_NOT_WORKING).warn)

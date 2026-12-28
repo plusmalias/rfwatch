@@ -70,18 +70,27 @@ internal fun offReminder(action: String?, wanted: Boolean?, running: Boolean, ma
 /** It is also sent late, once the phone is first unlocked; after this long the reminder just doesn't name a cause. */
 internal const val RECENT_BOOT_MS = 15 * 60_000L
 
-/** The start/stop control on the main screen. */
-internal data class MonitorControl(val title: String, val text: String, val running: Boolean, val warn: Boolean)
+internal enum class MonitorAction { START, STOP, ALLOW_LOCATION }
+
+/** The start/stop control on the main screen. [offerKeepOff]: it is off, but the user would be reminded to start it. */
+internal data class MonitorControl(
+    val title: String, val text: String, val warn: Boolean, val action: MonitorAction, val offerKeepOff: Boolean = false,
+)
 
 /** [now] is the current [monitorProblem]; [lasting] is the same once it has lasted (see [ProblemHold]). */
-internal fun monitorControl(running: Boolean, locationAllowed: Boolean, now: String?, lasting: String?): MonitorControl = when {
+internal fun monitorControl(running: Boolean, wanted: Boolean?, locationAllowed: Boolean, now: String?, lasting: String?): MonitorControl = when {
+    !running && locationAllowed -> MonitorControl(
+        "Monitoring is off", "Nothing is being watched while it is off.",
+        warn = true, MonitorAction.START, offerKeepOff = wanted == true,
+    )
+    // Settings, not a question: Android stops asking after two refusals, and a button that does nothing is worse.
     !running -> MonitorControl(
         "Monitoring is off",
-        if (locationAllowed) "Nothing is being watched while it is off." else "Nothing is being watched. It needs precise location to run.",
-        running = false, warn = true,
+        "Nothing is being watched. In Permissions, set Location to \"While using the app\" with precise location on.",
+        warn = true, MonitorAction.ALLOW_LOCATION, offerKeepOff = wanted == true,
     )
-    now == null -> MonitorControl("Monitoring is on", "Checking for trackers and priority devices.", running = true, warn = false)
+    now == null -> MonitorControl("Monitoring is on", "Checking for trackers and priority devices.", warn = false, MonitorAction.STOP)
     // The scan takes a moment to start; calling that a fault would alarm for nothing.
-    now == SCAN_NOT_WORKING && lasting == null -> MonitorControl("Monitoring is on", "Starting the Bluetooth scan…", running = true, warn = false)
-    else -> MonitorControl("Monitoring is on, but blocked", "$now, so trackers can't be heard.", running = true, warn = true)
+    now == SCAN_NOT_WORKING && lasting == null -> MonitorControl("Monitoring is on", "Starting the Bluetooth scan…", warn = false, MonitorAction.STOP)
+    else -> MonitorControl("Monitoring is on, but blocked", "$now, so trackers can't be heard.", warn = true, MonitorAction.STOP)
 }
