@@ -24,17 +24,35 @@ interface DeviceDao {
     @Query("SELECT id FROM devices WHERE isOwnDevice = 1") suspend fun ownDeviceIds(): List<String>
 }
 
+/**
+ * Queries whose plan matters once a device has a month of sightings; ObservationQueriesTest checks the plans.
+ * "Newest" means recorded last (rowId): SQLite can walk those straight off the deviceId index, while
+ * ordering by time makes it read and sort every sighting of the device first.
+ */
+internal object ObservationSql {
+    private const val HAS_FIX = "lat IS NOT NULL AND lon IS NOT NULL"
+    const val RECENT = "SELECT * FROM (SELECT * FROM observations WHERE deviceId = :id ORDER BY rowId DESC LIMIT :limit) ORDER BY timestampMs DESC, rowId DESC"
+    const val RECENT_GEO = "SELECT * FROM (SELECT * FROM observations WHERE deviceId = :id AND $HAS_FIX ORDER BY rowId DESC LIMIT :limit) " +
+        "ORDER BY timestampMs DESC, rowId DESC"
+    const val FIRST_RSSI = "SELECT rssi FROM observations WHERE deviceId = :id ORDER BY rowId LIMIT 1"
+    const val DEVICE_PAGE = "SELECT * FROM observations WHERE deviceId = :id AND rowId > :afterRowId ORDER BY rowId LIMIT :limit"
+    /** The + keeps SQLite from grouping by walking the deviceId index over the whole table instead of just the time window. */
+    const val FOLLOWER_CANDIDATES = "SELECT deviceId, COUNT(*) AS hits, MIN(timestampMs) AS firstMs, MAX(timestampMs) AS lastMs FROM observations " +
+        "WHERE $HAS_FIX AND timestampMs >= :since GROUP BY +deviceId " +
+        "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs ORDER BY hits DESC LIMIT :limit"
+}
+
 @Dao
 interface ObservationDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(obs: ObservationEntity): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertAll(obs: List<ObservationEntity>)
     @Query("SELECT * FROM observations WHERE deviceId = :id ORDER BY timestampMs") suspend fun forDevice(id: String): List<ObservationEntity>
-    @Query("SELECT * FROM observations WHERE deviceId = :id ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
+    @Query(ObservationSql.RECENT)
     suspend fun recentForDevice(id: String, limit: Int = 60): List<ObservationEntity>
     @Query("SELECT * FROM observations WHERE deviceId = :id AND lat IS NOT NULL ORDER BY timestampMs") suspend fun geoForDevice(id: String): List<ObservationEntity>
-    @Query("SELECT * FROM observations WHERE deviceId = :id AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY timestampMs DESC, rowId DESC LIMIT :limit")
+    @Query(ObservationSql.RECENT_GEO)
     suspend fun recentGeoForDevice(id: String, limit: Int = 500): List<ObservationEntity>
-    @Query("SELECT rssi FROM observations WHERE deviceId = :id ORDER BY timestampMs, rowId LIMIT 1")
+    @Query(ObservationSql.FIRST_RSSI)
     suspend fun firstRssi(id: String): Int?
     @Query("SELECT * FROM observations WHERE deviceId = :id AND lat IS NOT NULL AND lon IS NOT NULL AND timestampMs >= :since ORDER BY timestampMs")
     suspend fun geoForDeviceSince(id: String, since: Long): List<ObservationEntity>
@@ -51,11 +69,7 @@ interface ObservationDao {
     suspend fun countForSession(sessionId: Long): Int
     @Query("DELETE FROM observations WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
     /** Devices with enough GPS-tagged hearings since [since], spread over at least [minSpanMs] — follower candidates. */
-    @Query(
-        "SELECT deviceId, COUNT(*) AS hits, MIN(timestampMs) AS firstMs, MAX(timestampMs) AS lastMs FROM observations " +
-            "WHERE lat IS NOT NULL AND lon IS NOT NULL AND timestampMs >= :since GROUP BY deviceId " +
-            "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs ORDER BY hits DESC LIMIT :limit"
-    )
+    @Query(ObservationSql.FOLLOWER_CANDIDATES)
     suspend fun followerCandidates(since: Long, minHits: Int, minSpanMs: Long, limit: Int): List<FollowerCandidateRow>
     @Query("DELETE FROM observations WHERE sessionId = :sessionId") suspend fun deleteForSession(sessionId: Long): Int
 }
