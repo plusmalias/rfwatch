@@ -240,6 +240,9 @@ object TrackerRinger {
     private val AIRTAG_CHR = UUID.fromString("7dfc9001-7d1c-4951-86aa-8d9728f8d66c")
     private val AIRTAG_START = byteArrayOf(0xAF.toByte())
 
+    /** Time for the stop command to reach the tracker before the connection is closed. */
+    private const val STOP_WRITE_MS = 700L
+
     private enum class Proto { DULT, FINDMY, AIRTAG }
 
     fun supportsRing(isTracker: Boolean, label: String, rawAdvHex: String?): Boolean {
@@ -276,6 +279,7 @@ object TrackerRinger {
         var pendingChar: BluetoothGattCharacteristic? = null
         var pendingPayload: ByteArray? = null
         var stopRunnable: Runnable? = null
+        var sendStop: (() -> Unit)? = null // set while the tracker plays a sound it can be told to end
 
         fun closeGatt() {
             stopRunnable?.let { main.removeCallbacks(it) }; stopRunnable = null
@@ -331,10 +335,11 @@ object TrackerRinger {
         fun scheduleStop(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, stopBytes: ByteArray, label: String) {
             soundTriggered = true
             emit("Playing sound via $label (listen nearby)…", done = false, ok = true)
+            sendStop = { runCatching { writeRaw(gatt, ch, stopBytes) } }
             stopRunnable = Runnable {
                 if (finished.get()) return@Runnable
-                runCatching { writeRaw(gatt, ch, stopBytes) }
-                main.postDelayed({ finish("Sound triggered via $label.", ok = true) }, 700L)
+                sendStop?.invoke()
+                main.postDelayed({ finish("Sound triggered via $label.", ok = true) }, STOP_WRITE_MS)
             }.also { main.postDelayed(it, 5_000L) }
         }
 
@@ -419,6 +424,16 @@ object TrackerRinger {
         gattRef = runCatching { dev.connectGatt(ctx.applicationContext, false, cb, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
         if (gattRef == null) finish("Could not open BLE connection.", ok = false)
         else if (finished.get()) closeGatt() // failed before gattRef was set, so finish() had nothing to close
-        return { finish("Cancelled", ok = soundTriggered) }
+        return {
+            val stop = sendStop
+            if (stop == null) finish("Cancelled", ok = soundTriggered)
+            else if (finished.compareAndSet(false, true)) {
+                // Closing at once would drop the stop command and leave the tracker ringing.
+                main.removeCallbacks(timeoutTask)
+                stop()
+                main.postDelayed({ closeGatt() }, STOP_WRITE_MS)
+                emit("Cancelled", done = true, ok = true)
+            }
+        }
     }
 }
