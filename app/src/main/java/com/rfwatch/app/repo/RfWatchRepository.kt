@@ -667,20 +667,24 @@ class RfWatchRepository(
 
     /** A home visit of ≥ [HOME_MIN_VISIT_MS] becomes one baseline session. */
     private suspend fun closeHomeVisit(now: Long) {
-        if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
-            homeVisits++
-            val rows = arrayListOf(com.rfwatch.app.data.BaselineEntity(HOME_ID, VISITS_KEY, homeVisits))
-            visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.forEach { id ->
-                val n = (homeBaseline[id] ?: 0) + 1
-                homeBaseline[id] = n
-                rows += com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)
+        try {
+            if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
+                val visits = homeVisits + 1
+                val seen = visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.associateWith { (homeBaseline[it] ?: 0) + 1 }
+                // All or nothing: a visit counted without its devices would make them look new at home.
+                database.withTransaction {
+                    (seen + (VISITS_KEY to visits)).forEach { (id, n) -> database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)) }
+                }
+                homeVisits = visits
+                homeBaseline.putAll(seen)
+                publishHome()
             }
-            // All or nothing: a visit counted without its devices would make them look new at home.
-            database.withTransaction { rows.forEach { database.baselineDao().upsert(it) } }
-            publishHome()
+        } finally {
+            // Also when it could not be saved: closing the same visit again at every location fix would
+            // count it over and over, and devices heard after leaving would be learned as home ones.
+            visitStartMs = now
+            visitDevices.clear()
         }
-        visitStartMs = now
-        visitDevices.clear()
     }
 
     private suspend fun onHomeDevice(id: String, device: DeviceEntity, rssi: Int, ts: Long, cooldownKey: String = id) {
