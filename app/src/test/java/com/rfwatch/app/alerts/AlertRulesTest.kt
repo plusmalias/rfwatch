@@ -19,7 +19,8 @@ class AlertRulesTest {
         deviceAlertType(engine.evaluate(DeviceFacts(mac, ssid, null)), "PRIORITY", rssi, trackerAlertConfirmed = false, ownAlertPath = own)
 
     @Test fun matchWithItsOwnAlertDoesNotAlsoRaiseThePriorityAlertEveryMinute() {
-        // A police body camera or drone known only to the fingerprint database: no rule hit, class PRIORITY.
+        // A police body camera known only to the fingerprint database: no rule hit, class PRIORITY. The same goes for a
+        // drone known only by maker or name, which is listed and logged but by design raises no alert at all.
         assertNull(choose(null, own = true))
         // An attack tool from the rule pack.
         assertNull(choose("Pineapple_1234", own = true))

@@ -45,7 +45,8 @@ internal fun followerAlertDue(nowMs: Long, lastAlertMs: Long?, lastHeardMs: Long
 
 /**
  * Which alert, if any, one sighting of a device may raise.
- * [ownAlertPath]: police, drone and attack-tool matches have their own alerts, cooldowns and switches.
+ * [ownAlertPath]: police and attack-tool matches have their own alerts, cooldowns and switches; so do drones that
+ * broadcast Remote ID. A drone known only by maker or name is just listed and logged (see onDrone), never alerted.
  */
 internal fun deviceAlertType(
     hits: List<RuleHit>,
