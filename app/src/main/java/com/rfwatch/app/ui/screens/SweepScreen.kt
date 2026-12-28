@@ -28,7 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,15 +76,15 @@ import kotlin.math.sin
  */
 @Composable
 fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val contacts by vm.contacts.collectAsState()
-    val sweep by vm.sweep.collectAsState()
-    val live by vm.sweepLive.collectAsState()
+    val contacts by vm.contacts.collectAsStateWithLifecycle()
+    val sweep by vm.sweep.collectAsStateWithLifecycle()
+    val live by vm.sweepLive.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val hasCompass = vm.hasCompass
     var target by remember { mutableStateOf<String?>(null) }
     var targetQuery by remember { mutableStateOf("") }
     // Honour a hunt request from another screen (e.g. car sweep "Hunt this one").
-    val requested by vm.huntRequest.collectAsState()
+    val requested by vm.huntRequest.collectAsStateWithLifecycle()
     LaunchedEffect(requested) {
         requested?.let { target = it; vm.huntRequest.value = null }
     }
@@ -141,7 +141,7 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         if (target == null) {
             Text("TAP A DEVICE TO FIND IT  ·  trackers first", fontSize = 10.sp, color = ConsoleMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             // Trackers and flagged devices first, then BLE (updates faster), then strongest.
-            val stored = vm.devices.collectAsState().value.associateBy { it.id }
+            val stored = vm.devices.collectAsStateWithLifecycle().value.associateBy { it.id }
             val q = targetQuery.trim().lowercase()
             // Only devices heard recently: picking one that's gone (or a phone's old rotated address)
             // made Hunt wait forever. Contacts are kept for the whole session in the repository.
@@ -299,7 +299,7 @@ private fun DrawScope.drawPolar(sweep: SweepResult?) {
  */
 @Composable
 private fun HuntPanel(vm: RfWatchViewModel, targetId: String, onChange: () -> Unit) {
-    val sample by vm.hunt.collectAsState()
+    val sample by vm.hunt.collectAsStateWithLifecycle()
     var ewma by remember(targetId) { mutableStateOf<Double?>(null) }
     var reference by remember(targetId) { mutableStateOf<Double?>(null) }
     var lastHeardMs by remember(targetId) { mutableStateOf(0L) }

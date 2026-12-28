@@ -22,6 +22,12 @@ interface DeviceDao {
     suspend fun setOwnDevice(id: String, own: Boolean, confirmed: Boolean)
     @Query("SELECT id FROM devices WHERE isAllowlisted = 1") suspend fun allowlistedIds(): List<String>
     @Query("SELECT id FROM devices WHERE isOwnDevice = 1") suspend fun ownDeviceIds(): List<String>
+    /** Retention: forget the phone position a device was last heard at once it is older than [cutoff]. */
+    @Query(
+        "UPDATE devices SET observedLat = NULL, observedLon = NULL, observedAccuracyM = NULL, observedAtMs = NULL " +
+            "WHERE observedAtMs IS NOT NULL AND observedAtMs < :cutoff"
+    )
+    suspend fun clearObservedLocationOlderThan(cutoff: Long): Int
 }
 
 @Dao

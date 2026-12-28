@@ -18,14 +18,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -61,9 +60,9 @@ private enum class CarConcern(val label: String) { TRACKER("Item tracker"), GPS(
  */
 @Composable
 fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: (String) -> Unit) {
-    val contacts by vm.contacts.collectAsState()
-    val devices by vm.devices.collectAsState()
-    val followers by vm.followers.collectAsState()
+    val contacts by vm.contacts.collectAsStateWithLifecycle()
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val followers by vm.followers.collectAsStateWithLifecycle()
     val hits = remember { mutableStateMapOf<String, CarHit>() }
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -75,7 +74,8 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
         val start = System.currentTimeMillis()
         coroutineScope {
             val job = launch {
-                snapshotFlow { vm.contacts.value }.collect { map ->
+                // StateFlow, not Compose state: snapshotFlow { vm.contacts.value } emitted only once.
+                vm.contacts.collect { map ->
                     map.values.filter { System.currentTimeMillis() - it.lastSeenMs < 5_000 }.forEach { c ->
                         val prev = hits[c.id]
                         hits[c.id] = CarHit(c.id, maxOf(prev?.maxRssi ?: -127, c.lastRssi), (prev?.hits ?: 0) + 1)
