@@ -562,7 +562,7 @@ class RfWatchRepository(
     /** Analyze co-movement on demand; no notification is raised from a tracker signature alone. */
     suspend fun analyzeFollower(deviceId: String): FollowerScore = withContext(ingestDispatcher) {
         ensureDeviceCache()
-        flushPending()
+        flushOrRetryLater() // with storage full, judge by what is stored rather than not at all
         val device = deviceCache[deviceId] ?: database.deviceDao().byId(deviceId)
         val observations = database.observationDao().recentGeoForDevice(deviceId, FOLLOWER_DEVICE_HISTORY_LIMIT)
             .asReversed()
@@ -605,8 +605,9 @@ class RfWatchRepository(
     val homeStatus: StateFlow<HomeStatus> = _home.asStateFlow()
 
     private suspend fun loadHome() {
-        homeFence = database.geofenceDao().all().firstOrNull { it.id == HOME_ID }
+        val fence = database.geofenceDao().all().firstOrNull { it.id == HOME_ID }
         val rows = database.baselineDao().forGeofence(HOME_ID)
+        homeFence = fence // after both reads: a fence without its visits would start learning from zero
         homeVisits = rows.firstOrNull { it.deviceId == VISITS_KEY }?.sessionsPresent ?: 0
         homeBaseline = HashMap(rows.filter { it.deviceId != VISITS_KEY }.associate { it.deviceId to it.sessionsPresent })
         val earliestBaselineDeviceMs = homeBaseline.keys.mapNotNull { deviceCache[it]?.firstSeenMs }.minOrNull()
@@ -1093,7 +1094,10 @@ class RfWatchRepository(
         }
         // Taken before this run adds rows stamped with a clock that may be wrong.
         newestAtStartMs = deviceCache.values.maxOfOrNull { it.lastSeenMs } ?: 0L
-        runCatching { loadHome() }
+        // Not worth holding up scanning for, but one failed read must not leave Home watch off for the whole run.
+        if (runCatching { loadHome() }.isFailure) scope.launch {
+            do delay(STORAGE_RETRY_MS) while (runCatching { wipeGate.run { loadHome() } }.isFailure)
+        }
         retryStorage(STORAGE_RETRY_MS) { sessionMutex.withLock { loadActiveSession() } }
         scope.launch {
             try {
@@ -1930,12 +1934,10 @@ class RfWatchRepository(
             _scanSession.value = ScanSessionStatus()
             return
         }
+        // Read first: once the id is set, a retry after a failed read would skip showing the session.
+        val count = database.observationDao().countForSession(session.id)
         activeSessionId = session.id
-        _scanSession.value = ScanSessionStatus(
-            id = session.id,
-            startedAtMs = session.startMs,
-            observationCount = database.observationDao().countForSession(session.id),
-        )
+        _scanSession.value = ScanSessionStatus(id = session.id, startedAtMs = session.startMs, observationCount = count)
     }
 
     /** Writes cached device changes and buffered observations in one transaction. */
