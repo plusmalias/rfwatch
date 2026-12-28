@@ -1,0 +1,159 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "release/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Android platforms installed on top of the runner image. app/build.gradle.kts may be
+  # raised from compileSdk 34 to 35/36 at any time; installing all three keeps CI green.
+  ANDROID_PACKAGES: >-
+    platforms;android-34
+    platforms;android-35
+    platforms;android-36
+    build-tools;35.0.0
+  # build-tools 35+ is required for `zipalign -P 16` (16 KB page-size check).
+  BUILD_TOOLS_DIR_REL: build-tools/35.0.0
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  wrapper-validation:
+    name: Gradle wrapper validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/wrapper-validation@v4
+
+  core-test:
+    name: ":core unit tests (JVM)"
+    needs: wrapper-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # :core is pure JVM, but Gradle still configures :app, which needs an SDK
+      # location; the ubuntu-latest image ships one at $ANDROID_HOME.
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run :core:test
+        run: ./gradlew :core:test --stacktrace
+      - name: Upload :core test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-reports
+          path: |
+            core/build/reports/tests/
+            core/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  app-unit-test:
+    name: ":app unit tests (offlineDebug)"
+    needs: wrapper-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.ANDROID_PACKAGES }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run :app:testOfflineDebugUnitTest
+        run: ./gradlew :app:testOfflineDebugUnitTest --stacktrace
+      - name: Upload :app test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  lint:
+    name: Android lint (offlineDebug)
+    needs: wrapper-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.ANDROID_PACKAGES }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run :app:lintOfflineDebug
+        run: ./gradlew :app:lintOfflineDebug --stacktrace
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: |
+            app/build/reports/lint-results-*.html
+            app/build/reports/lint-results-*.xml
+            app/build/reports/lint-results-*.sarif
+            app/build/intermediates/lint_intermediate_text_report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  assemble:
+    name: Assemble debug APKs + verify (no INTERNET, 16 KB)
+    needs: wrapper-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.ANDROID_PACKAGES }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build offlineDebug and mapsOnlineDebug APKs
+        run: ./gradlew :app:assembleOfflineDebug :app:assembleMapsOnlineDebug --stacktrace
+      - name: Verify offline APK (no INTERNET permission, 16 KB native-lib alignment)
+        run: |
+          export BUILD_TOOLS_DIR="$ANDROID_HOME/$BUILD_TOOLS_DIR_REL"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/offline/debug/*.apk)
+          [ ${#apks[@]} -gt 0 ] || { echo "::error::no offline debug APK produced"; exit 1; }
+          for apk in "${apks[@]}"; do .github/scripts/verify-apk.sh "$apk" offline; done
+      - name: Verify mapsOnline APK (INTERNET expected, 16 KB native-lib alignment)
+        run: |
+          export BUILD_TOOLS_DIR="$ANDROID_HOME/$BUILD_TOOLS_DIR_REL"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/mapsOnline/debug/*.apk)
+          [ ${#apks[@]} -gt 0 ] || { echo "::error::no mapsOnline debug APK produced"; exit 1; }
+          for apk in "${apks[@]}"; do .github/scripts/verify-apk.sh "$apk" online; done
+      - name: Upload debug APKs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apks
+          path: app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 14
