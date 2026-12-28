@@ -1168,7 +1168,7 @@ class RfWatchRepository(
                     for (cf in cadenceFindings) {
                         when (cf.kind) {
                             "ble_spam" -> onCadenceBleSpam(cf.key, cf.title, cf.detail, adv.timestampMs)
-                            "police_ble" -> {
+                            "police_ble" -> if (deviceCache[adv.address]?.let { it.isOwnDevice || it.isAllowlisted } != true) {
                                 onLawHit(adv.address, cf.title, Threat.PRIORITY, adv.rssi, adv.timestampMs, "axon")
                                 observeKitFinding(cf, adv.timestampMs)
                             }
