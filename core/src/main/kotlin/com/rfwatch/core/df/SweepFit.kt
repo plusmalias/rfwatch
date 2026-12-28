@@ -1,5 +1,7 @@
 package com.rfwatch.core.df
 
+import com.rfwatch.core.geo.circularMeanDeg
+import com.rfwatch.core.geo.normalizeDeg
 import com.rfwatch.core.math.LinAlg
 import com.rfwatch.core.math.median
 import kotlin.math.atan2
@@ -7,7 +9,10 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** One 10° sector of a sweep: its centre bearing and the median RSSI seen there. */
+/**
+ * One 10° sector of a sweep: the circular mean heading of the samples that fell in it (not the
+ * nominal sector centre, which would bias the fit by up to ±5°), and their median RSSI.
+ */
 data class SweepBin(val centerDeg: Double, val medianRssi: Double, val count: Int)
 
 /**
@@ -40,6 +45,11 @@ data class SweepResult(
  * median (robust to multipath spikes). The model is linear in the unknowns once expanded
  * as `a + c·cosθ + d·sinθ`, so a 3×3 normal-equation solve recovers (a, c, d); then
  * `b = hypot(c, d)` and `φ = atan2(d, c)`.
+ *
+ * Coverage gate: a cosine fitted to a partial turn is an extrapolation (with exactly three
+ * sectors the fit is exact and R² = 1 whatever the data), so no bearing is given — and confidence
+ * is 0 — unless at least [MIN_BINS] sectors are populated and the largest unvisited arc is at most
+ * [MAX_GAP_DEG].
  */
 object SweepFit {
 
@@ -53,6 +63,12 @@ object SweepFit {
     /** Below this confidence the bearing is suppressed ("no clear direction"). */
     const val MIN_CONFIDENCE = 0.30
 
+    /** Minimum populated sectors before a bearing is trusted (3 parameters + 3 dof). */
+    const val MIN_BINS = 6
+
+    /** Largest arc of the circle (deg) that may go unvisited; same rule as the live radar. */
+    const val MAX_GAP_DEG = 150.0
+
     /**
      * @param headingsDeg user heading (deg, true north) at each sample.
      * @param rssi corresponding RSSI (dBm).
@@ -60,26 +76,29 @@ object SweepFit {
     fun fit(headingsDeg: DoubleArray, rssi: DoubleArray): SweepResult {
         require(headingsDeg.size == rssi.size) { "headings and rssi length mismatch" }
 
-        // Bin into sectors and take the median per populated sector.
-        val buckets = HashMap<Int, MutableList<Double>>()
+        // Bin into sectors and take the median per populated sector. Non-finite samples (sensor
+        // glitch) are dropped: a NaN heading would otherwise land in sector 0.
+        val buckets = HashMap<Int, Pair<MutableList<Double>, MutableList<Double>>>()
         for (i in headingsDeg.indices) {
-            val norm = ((headingsDeg[i] % 360.0) + 360.0) % 360.0
+            if (!headingsDeg[i].isFinite() || !rssi[i].isFinite()) continue
+            val norm = normalizeDeg(headingsDeg[i])
             val idx = (norm / SECTOR_DEG).toInt().coerceIn(0, (360.0 / SECTOR_DEG).toInt() - 1)
-            buckets.getOrPut(idx) { mutableListOf() }.add(rssi[i])
+            val b = buckets.getOrPut(idx) { mutableListOf<Double>() to mutableListOf() }
+            b.first.add(norm); b.second.add(rssi[i])
         }
         val bins = buckets.entries
-            .map { (idx, vals) ->
+            .map { (idx, hv) ->
                 SweepBin(
-                    centerDeg = (idx + 0.5) * SECTOR_DEG,
-                    medianRssi = median(vals),
-                    count = vals.size,
+                    centerDeg = circularMeanDeg(hv.first) ?: ((idx + 0.5) * SECTOR_DEG),
+                    medianRssi = median(hv.second),
+                    count = hv.second.size,
                 )
             }
             .sortedBy { it.centerDeg }
 
         // Need at least 3 distinct sectors to fit 3 parameters.
         if (bins.size < 3) {
-            return SweepResult(null, 0.0, rssi.toList().averageOrNaN(), 0.0, 0.0, bins)
+            return SweepResult(null, 0.0, rssi.filter { it.isFinite() }.averageOrNaN(), 0.0, 0.0, bins)
         }
 
         // Normal equations for y = a + c·cosθ + d·sinθ.
@@ -119,9 +138,20 @@ object SweepFit {
         // Confidence folds goodness-of-fit with a saturating depth term.
         val depthTerm = amplitude / (amplitude + DEPTH_HALF_DB)
         val confidence = (r2 * depthTerm).coerceIn(0.0, 1.0)
-        val bearing = if (confidence >= MIN_CONFIDENCE) phi else null
+        val covered = bins.size >= MIN_BINS && maxGapDeg(bins) <= MAX_GAP_DEG
+        val conf = if (covered) confidence else 0.0
+        val bearing = if (conf >= MIN_CONFIDENCE) phi else null
 
-        return SweepResult(bearing, amplitude, aCoef, r2, confidence, bins)
+        return SweepResult(bearing, amplitude, aCoef, r2, conf, bins)
+    }
+
+    /** Largest empty arc between consecutive populated bins, wrapping through 360°. */
+    private fun maxGapDeg(bins: List<SweepBin>): Double {
+        if (bins.isEmpty()) return 360.0
+        val hs = bins.map { it.centerDeg }.sorted()
+        var gap = 360.0 - hs.last() + hs.first()
+        for (i in 1 until hs.size) gap = maxOf(gap, hs[i] - hs[i - 1])
+        return gap
     }
 
     private fun List<Double>.averageOrNaN(): Double = if (isEmpty()) Double.NaN else average()

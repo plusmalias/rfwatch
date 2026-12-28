@@ -24,6 +24,7 @@ class RadarTracker(private val windowMs: Long = 40_000) {
     data class Bearing(val deg: Double, val spreadDb: Int, val samples: Int)
 
     @Synchronized fun observeHeading(headingDeg: Double, tMs: Long) {
+        if (!headingDeg.isFinite()) return                         // NaN would land in bin 0 (north)
         val h = ((headingDeg % 360.0) + 360.0) % 360.0
         val bin = (h / 30.0).toInt().coerceIn(0, 11)
         if (tMs > headingBinLastMs[bin]) headingBinLastMs[bin] = tMs
@@ -40,6 +41,7 @@ class RadarTracker(private val windowMs: Long = 40_000) {
     }
 
     @Synchronized fun observe(id: String, rssi: Int, headingDeg: Double, tMs: Long) {
+        if (!headingDeg.isFinite()) return
         val normH = ((headingDeg % 360) + 360) % 360
         observeHeading(normH, tMs)
         val q = samples.getOrPut(id) { ArrayDeque() }
