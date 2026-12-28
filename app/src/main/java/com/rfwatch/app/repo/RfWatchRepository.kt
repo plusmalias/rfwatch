@@ -1367,10 +1367,12 @@ class RfWatchRepository(
                 message = a.findings.joinToString("; ") { it.detail }, confidence = a.score,
             )
         )
+        val fix = fixHolder.current
         database.eventDao().insert(
             com.rfwatch.app.data.EventEntity(
                 kind = "IMSI_CATCHER", timestampMs = nowMs,
                 detail = "${a.servingSummary} — ${a.findings.joinToString { it.type.name }}",
+                lat = fix?.lat, lon = fix?.lon,
             )
         )
     }
