@@ -1948,12 +1948,11 @@ class RfWatchRepository(
         if (!purgeClockTrusted(nowMs)) return@withContext 0
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
-        var removed = 0
-        database.withTransaction {
-            removed = database.observationDao().purgeOlderThan(cutoff) +
-                database.alertDao().purgeOlderThan(cutoff) +
-                database.eventDao().purgeOlderThan(cutoff)
-        }
+        var removed = database.alertDao().purgeOlderThan(cutoff) + database.eventDao().purgeOlderThan(cutoff)
+        do {
+            val n = database.observationDao().purgeOlderThan(cutoff, PURGE_CHUNK)
+            removed += n
+        } while (n == PURGE_CHUNK)
         if (removed > 0) {
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(kind = "RETENTION_PURGE", timestampMs = nowMs,
@@ -2136,8 +2135,9 @@ class RfWatchRepository(
         wipeGate.run { locateFromHistory(deviceId) }
             ?: DriveByEstimator.estimate(emptyList(), fixHolder.current, System.currentTimeMillis(), null) // being wiped
 
-    private suspend fun locateFromHistory(deviceId: String): EmitterEstimate {
-        val obs = database.observationDao().geoForDevice(deviceId).map { it.toRadioObservation() }
+    // Off the caller's (main) thread, and bounded: the fit compares every sighting with every other.
+    private suspend fun locateFromHistory(deviceId: String): EmitterEstimate = withContext(Dispatchers.Default) {
+        val obs = database.observationDao().recentGeoForDevice(deviceId, DRIVE_BY_SAMPLE_LIMIT).asReversed().map { it.toRadioObservation() }
         val estimate = DriveByEstimator.estimate(
             observations = obs,
             userFix = fixHolder.current,
@@ -2157,7 +2157,7 @@ class RfWatchRepository(
                 )
             )
         }
-        return estimate
+        estimate
     }
 
     private fun ObservationEntity.toRadioObservation() = RadioObservation(
@@ -2239,6 +2239,9 @@ class RfWatchRepository(
         private const val DRONE_ALERT_COOLDOWN_MS = 10 * 60_000L
         private const val POSITION_SAMPLE_LIMIT = 120
         private const val LOCATE_SAMPLE_LIMIT = 400
+        /** Over an hour of a device heard all the time, so a stop does not push out the walk before it. */
+        private const val DRIVE_BY_SAMPLE_LIMIT = 2_000
+        private const val PURGE_CHUNK = 20_000
         private const val CELL_SCAN_INTERVAL_MS = 6_000L
         private const val CELL_HISTORY_CAP = 60
         private const val CELL_HANDOVER_CAP = 20

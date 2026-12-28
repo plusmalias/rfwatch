@@ -78,6 +78,14 @@ class ObservationQueriesTest {
         assertEquals(rows("SELECT rowId FROM observations WHERE deviceId = 'a' ORDER BY rowId", "rowId"), got)
     }
 
+    @Test fun purgingInChunksRemovesExactlyWhatIsTooOld() {
+        for (i in 1L..23L) add("a", i)
+        val sql = bind(ObservationSql.PURGE, "cutoff" to 18, "limit" to 5)
+        val removed = generateSequence { db.createStatement().use { it.executeUpdate(sql) } }.takeWhile { it > 0 }.toList()
+        assertEquals(listOf(5, 5, 5, 2), removed)
+        assertEquals((18L..23L).map { "$it" }, rows("SELECT timestampMs FROM observations ORDER BY timestampMs", "timestampMs"))
+    }
+
     @Test fun followerCandidatesAreCountedInTheWindowOnly() {
         for (i in 0L..9L) { add("old", i * 100_000); add("a", 5_000_000 + i * 100_000); if (i < 5) add("brief", 5_000_000 + i) }
         val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 5_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)

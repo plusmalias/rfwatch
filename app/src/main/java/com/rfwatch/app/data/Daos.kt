@@ -36,6 +36,7 @@ internal object ObservationSql {
         "ORDER BY timestampMs DESC, rowId DESC"
     const val FIRST_RSSI = "SELECT rssi FROM observations WHERE deviceId = :id ORDER BY rowId LIMIT 1"
     const val DEVICE_PAGE = "SELECT * FROM observations WHERE deviceId = :id AND rowId > :afterRowId ORDER BY rowId LIMIT :limit"
+    const val PURGE = "DELETE FROM observations WHERE rowId IN (SELECT rowId FROM observations WHERE timestampMs < :cutoff LIMIT :limit)"
     /** The + keeps SQLite from grouping by walking the deviceId index over the whole table instead of just the time window. */
     const val FOLLOWER_CANDIDATES = "SELECT deviceId, COUNT(*) AS hits, MIN(timestampMs) AS firstMs, MAX(timestampMs) AS lastMs FROM observations " +
         "WHERE $HAS_FIX AND timestampMs >= :since GROUP BY +deviceId " +
@@ -49,7 +50,6 @@ interface ObservationDao {
     @Query("SELECT * FROM observations WHERE deviceId = :id ORDER BY timestampMs") suspend fun forDevice(id: String): List<ObservationEntity>
     @Query(ObservationSql.RECENT)
     suspend fun recentForDevice(id: String, limit: Int = 60): List<ObservationEntity>
-    @Query("SELECT * FROM observations WHERE deviceId = :id AND lat IS NOT NULL ORDER BY timestampMs") suspend fun geoForDevice(id: String): List<ObservationEntity>
     @Query(ObservationSql.RECENT_GEO)
     suspend fun recentGeoForDevice(id: String, limit: Int = 500): List<ObservationEntity>
     @Query(ObservationSql.FIRST_RSSI)
@@ -65,9 +65,13 @@ interface ObservationDao {
     /** All observations in storage order, one page at a time: pass the last rowId seen (0 to start). */
     @Query("SELECT * FROM observations WHERE rowId > :afterRowId ORDER BY rowId LIMIT :limit")
     suspend fun pageAfter(afterRowId: Long, limit: Int): List<ObservationEntity>
+    /** As [pageAfter], for one device. */
+    @Query(ObservationSql.DEVICE_PAGE)
+    suspend fun pageForDevice(id: String, afterRowId: Long, limit: Int): List<ObservationEntity>
     @Query("SELECT COUNT(*) FROM observations WHERE sessionId = :sessionId")
     suspend fun countForSession(sessionId: Long): Int
-    @Query("DELETE FROM observations WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
+    /** Deletes up to [limit] rows; repeat while it returns [limit]. One big delete would hold up every other write. */
+    @Query(ObservationSql.PURGE) suspend fun purgeOlderThan(cutoff: Long, limit: Int): Int
     /** Devices with enough GPS-tagged hearings since [since], spread over at least [minSpanMs] — follower candidates. */
     @Query(ObservationSql.FOLLOWER_CANDIDATES)
     suspend fun followerCandidates(since: Long, minHits: Int, minSpanMs: Long, limit: Int): List<FollowerCandidateRow>
