@@ -32,4 +32,11 @@ class AlertRulesTest {
         assertEquals(AlertType.CAMERA_IOT_SIGNATURE, choose("lookcam_01", rssi = -88))
         assertEquals("spy-cam hotspot on Hikvision hardware", AlertType.CAMERA_IOT_SIGNATURE, choose("IPCAM-1", mac = hikvision, rssi = -88))
     }
+
+    @Test fun followerAlertsAreQuietAndEmergencyOnesAreNot() {
+        assertTrue(isQuietAlert(AlertType.TRACKER_FOLLOWING))
+        assertTrue(isQuietAlert(AlertType.POSSIBLE_FOLLOWER))
+        assertFalse(isQuietAlert(AlertType.LAW_ENFORCEMENT_SIGNATURE))
+        assertFalse(isQuietAlert(AlertType.EMERGENCY_VEHICLE))
+    }
 }

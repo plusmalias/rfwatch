@@ -10,7 +10,7 @@ private const val CAMERA_ALERT_MIN_RSSI = -75
 private val SPY_CAM_RULES = setOf("spycam_ssid", "spycam_app_ssid")
 
 /** Alerts about something that may be travelling with the user: no sound, vibration, flash or speech. */
-internal fun isQuietAlert(type: AlertType): Boolean = type == AlertType.TRACKER_FOLLOWING
+internal fun isQuietAlert(type: AlertType): Boolean = type == AlertType.TRACKER_FOLLOWING || type == AlertType.POSSIBLE_FOLLOWER
 
 /**
  * Which alert, if any, one sighting of a device may raise.
