@@ -1086,6 +1086,7 @@ class RfWatchRepository(
         scope.launch {
             while (isActive) {
                 delay(CONTACT_PUBLISH_INTERVAL_MS)
+                pruneLiveCaches(System.currentTimeMillis())
                 publishContacts()
                 publishRoom(System.currentTimeMillis())
             }
@@ -2060,6 +2061,18 @@ class RfWatchRepository(
         _room.value = roomMap.values.sortedByDescending { it.threat.ordinal }
     }
 
+    private var lastPruneMs: Long? = null
+
+    /** Keeps the live maps from growing for as long as monitoring runs. Stored devices are not touched. */
+    private fun pruneLiveCaches(nowMs: Long) {
+        if (!cooledDown(nowMs, lastPruneMs, LIVE_PRUNE_INTERVAL_MS)) return
+        lastPruneMs = nowMs
+        val keep = _followers.value.keys + setOfNotNull(huntTargetId, sweepTargetId)
+        if (liveContacts.dropUnheard(nowMs, LIVE_KEEP_MS, keep) { it.lastSeenMs } > 0) contactsDirty = true
+        lastObservationMs.dropUnheard(nowMs, LIVE_KEEP_MS) { it }
+        bleParseCache.keys.retainAll(liveContacts.keys)
+    }
+
     /** Publishes radar contacts, keeping any direction-finding estimate set from the UI side. */
     private fun publishContacts() {
         if (!contactsDirty) return
@@ -2210,6 +2223,9 @@ class RfWatchRepository(
         private val DISCOVERY_ORDER = compareByDescending<DeviceEntity> { it.firstSeenMs }.thenBy { it.id }
         private const val OBSERVATION_MIN_INTERVAL_MS = 2_000L
         private const val CONTACT_PUBLISH_INTERVAL_MS = 1_000L
+        private const val LIVE_PRUNE_INTERVAL_MS = 60_000L
+        /** Longer than any screen shows a contact as live, and as long as the follower check looks back. */
+        private const val LIVE_KEEP_MS = 3 * 60 * 60_000L
         private const val LAW_TICK_MS = 5_000L
         private const val POSITION_DEVICE_LIMIT = 80
         private const val DRONE_TTL_MS = 5 * 60_000L
