@@ -35,18 +35,48 @@ object Discreet {
         androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
     ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
 
-    /** Swap the launcher alias. The launcher may take a few seconds to refresh its icon. */
+    /**
+     * Whether this build offers the launcher disguise at all. Controlled by the
+     * `disguise_launcher_available` bool resource (res/values/discreet_config.xml) so a Play build
+     * can drop the disguise without code changes if review objects; see docs/play/policy-declarations.md.
+     */
+    fun disguiseAvailable(c: Context): Boolean = c.resources.getBoolean(com.rfwatch.app.R.bool.disguise_launcher_available)
+
+    /**
+     * Swap the launcher alias. Opt-in only: called from Settings when the user turns it on.
+     * The new alias is enabled before the old one is disabled so there is never a moment with no
+     * launcher entry. The launcher may take a few seconds to refresh its icon. Requests to turn the
+     * disguise ON are ignored when [disguiseAvailable] is false; turning it off always works.
+     */
     fun setDisguised(c: Context, on: Boolean) {
+        val enable = on && disguiseAvailable(c)
         val pm = c.packageManager
         fun set(alias: String, enabled: Boolean) = pm.setComponentEnabledSetting(
             ComponentName(c.packageName, "com.rfwatch.app.$alias"),
             if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
-        set("LauncherCalculator", on)
-        set("LauncherDefault", !on)
-        prefs(c).edit().putBoolean(PREF_DISGUISE, on).apply()
+        if (enable) {
+            set(ALIAS_DISGUISED, true)
+            set(ALIAS_DEFAULT, false)
+        } else {
+            set(ALIAS_DEFAULT, true)
+            set(ALIAS_DISGUISED, false)
+        }
+        prefs(c).edit().putBoolean(PREF_DISGUISE, enable).apply()
     }
+
+    /**
+     * Re-assert the alias state from prefs (e.g. after an update that set disguise_launcher_available
+     * to false, or a restore). Cheap; safe to call on every app start.
+     */
+    fun syncLauncherAlias(c: Context) {
+        val want = prefs(c).getBoolean(PREF_DISGUISE, false)
+        if (want && !disguiseAvailable(c)) setDisguised(c, false)
+    }
+
+    private const val ALIAS_DEFAULT = "LauncherDefault"
+    private const val ALIAS_DISGUISED = "LauncherCalculator"
 
     fun setPin(c: Context, pin: String?) {
         val e = prefs(c).edit()
