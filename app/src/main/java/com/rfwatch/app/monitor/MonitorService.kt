@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
@@ -34,7 +35,7 @@ class MonitorService : LifecycleService() {
             // (e.g. a sticky restart) unless background location is granted, and without precise
             // location nothing would be heard. Stop instead of crashing, and say so: otherwise the
             // running notification just disappears. The activity starts monitoring again when opened.
-            getSystemService(NotificationManager::class.java).notify(STOPPED_NOTIF_ID, stoppedNotification(this))
+            showOff(this, OffReason.REFUSED)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -81,8 +82,9 @@ class MonitorService : LifecycleService() {
         val running = kotlinx.coroutines.flow.MutableStateFlow(false)
         private const val NOTIF_ID = 42
         private const val STOPPED_NOTIF_ID = 43
+        private const val EXTRA_OFF_REASON = "off_reason"
 
-        private fun mayMonitor(context: Context) =
+        internal fun mayMonitor(context: Context) =
             canMonitor { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
         private fun notification(context: Context): Notification {
@@ -92,12 +94,18 @@ class MonitorService : LifecycleService() {
             return builder(context, runningNote(discreet, problem), discreet).setOngoing(true).build()
         }
 
-        /** Shown when Android refuses to restart monitoring. Tapping it opens the app, which starts it again. */
-        private fun stoppedNotification(context: Context): Notification {
+        /**
+         * Says that monitoring is off although the user wants it on. Tapping it opens the app, which starts it.
+         * Removed as soon as monitoring runs.
+         */
+        internal fun showOff(context: Context, reason: OffReason) =
+            context.getSystemService(NotificationManager::class.java).notify(STOPPED_NOTIF_ID, stoppedNotification(context, reason))
+
+        private fun stoppedNotification(context: Context, reason: OffReason): Notification {
             val discreet = Discreet.neutralNotifications(context)
-            val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(MainActivity.EXTRA_START_MONITORING, true)
-            return builder(context, stoppedNote(discreet), discreet).setAutoCancel(true)
+            val open = MainActivity.startMonitoringIntent(context)
+            return builder(context, stoppedNote(discreet, reason), discreet).setAutoCancel(true)
+                .addExtras(Bundle().apply { putString(EXTRA_OFF_REASON, reason.name) }) // to reword it later
                 .setContentIntent(PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 .build()
         }
@@ -113,7 +121,10 @@ class MonitorService : LifecycleService() {
         fun refreshNotification(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (running.value) nm.notify(NOTIF_ID, notification(context))
-            else if (nm.activeNotifications.any { it.id == STOPPED_NOTIF_ID }) nm.notify(STOPPED_NOTIF_ID, stoppedNotification(context))
+            else nm.activeNotifications.firstOrNull { it.id == STOPPED_NOTIF_ID }?.let { shown ->
+                val reason = shown.notification.extras.getString(EXTRA_OFF_REASON)
+                showOff(context, OffReason.entries.firstOrNull { it.name == reason } ?: OffReason.REFUSED)
+            }
         }
 
         fun start(context: Context) {

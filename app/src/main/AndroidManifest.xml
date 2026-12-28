@@ -35,6 +35,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Only to remind the user, after a phone restart, that monitoring is off (monitor/OffReminderReceiver). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <uses-feature android:name="android.hardware.wifi" android:required="true" />
@@ -110,6 +112,16 @@
         <receiver
             android:name=".alerts.MarkMineReceiver"
             android:exported="false" />
+
+        <!-- Not exported: Android itself can still reach it, other apps can't fake a restart. -->
+        <receiver
+            android:name=".monitor.OffReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".widget.StatusWidget"

@@ -1,5 +1,6 @@
 package com.rfwatch.app
 
+import com.rfwatch.app.monitor.MonitorChoice
 import com.rfwatch.app.scan.BleScanState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +34,23 @@ class MonitoringStateTest {
         assertTrue(choice.mayAutoStart)
         assertTrue(choice.takeStartRequest())
         assertFalse(choice.takeStartRequest())
+    }
+
+    @Test
+    fun `the user's choice outlives the process, and nothing else changes it`() {
+        var saved: Boolean? = null
+        fun newProcess() = MonitorChoice(saved) { saved = it }
+        // Starting by itself, crashing and being killed ask nothing of the user, so nothing is saved.
+        assertTrue(newProcess().mayAutoStart)
+        assertNull(saved)
+        newProcess().stoppedByUser()
+        assertEquals(false, newProcess().wanted)
+        assertFalse(newProcess().mayAutoStart)
+        assertFalse(newProcess().takeStartRequest())
+        newProcess().startRequested()
+        assertEquals(true, newProcess().wanted)
+        assertTrue(newProcess().mayAutoStart)
+        assertFalse(newProcess().takeStartRequest(), "a request is not repeated after a restart")
     }
 
     @Test

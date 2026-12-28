@@ -1,5 +1,6 @@
 package com.rfwatch.app.monitor
 
+import android.content.Intent
 import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.scanProblem
 
@@ -9,8 +10,10 @@ internal fun monitorProblem(locationOn: Boolean, bluetoothAllowed: Boolean, ble:
         null -> null
         "LOCATION OFF" -> "Location is off"
         "BLUETOOTH OFF" -> "Bluetooth is off"
-        else -> "Bluetooth scan not working"
+        else -> if (bluetoothAllowed) SCAN_NOT_WORKING else "Bluetooth isn't allowed"
     }
+
+internal const val SCAN_NOT_WORKING = "Bluetooth scan not working"
 
 /**
  * Reports a problem only once it has lasted [holdMs]: a scan start or retry takes a few seconds and must not make
@@ -35,6 +38,26 @@ internal fun runningNote(discreet: Boolean, problem: String?): MonitorNote = whe
     else -> MonitorNote("RFWatch can't hear trackers", problem)
 }
 
-internal fun stoppedNote(discreet: Boolean): MonitorNote =
-    if (discreet) MonitorNote("Reminders", "Paused. Tap to open")
-    else MonitorNote("RFWatch monitoring stopped", "Trackers aren't being checked. Tap to start again")
+/** Why monitoring that should be on is off. */
+internal enum class OffReason { REFUSED, RESTART, UPDATE }
+
+internal fun stoppedNote(discreet: Boolean, reason: OffReason): MonitorNote = when {
+    discreet -> MonitorNote("Reminders", "Paused. Tap to open")
+    reason == OffReason.RESTART -> MonitorNote("RF Watch is off since the restart", "Trackers aren't being checked. Tap to start")
+    reason == OffReason.UPDATE -> MonitorNote("RF Watch is off since the update", "Trackers aren't being checked. Tap to start")
+    else -> MonitorNote("RFWatch monitoring stopped", "Trackers aren't being checked. Tap to start again")
+}
+
+/**
+ * Which reminder the broadcast [action] calls for, or null for none. [wanted] is null when the user never
+ * pressed start or stop. The app then starts by itself once it is allowed to, so [mayMonitor] decides. A user who
+ * did ask for monitoring is also told when a permission has gone missing: opening the app explains it.
+ */
+internal fun offReminder(action: String?, wanted: Boolean?, running: Boolean, mayMonitor: Boolean): OffReason? {
+    val reason = when (action) {
+        Intent.ACTION_BOOT_COMPLETED -> OffReason.RESTART
+        Intent.ACTION_MY_PACKAGE_REPLACED -> OffReason.UPDATE
+        else -> return null
+    }
+    return reason.takeIf { !running && (wanted ?: mayMonitor) }
+}

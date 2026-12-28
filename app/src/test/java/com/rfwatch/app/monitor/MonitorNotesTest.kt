@@ -1,5 +1,6 @@
 package com.rfwatch.app.monitor
 
+import android.content.Intent
 import com.rfwatch.app.scan.BleScanState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MonitorNotesTest {
 
@@ -35,9 +37,32 @@ class MonitorNotesTest {
     fun `the notification stops claiming to scan, and discreet wording gives nothing away`() {
         assertNotEquals(runningNote(false, null), runningNote(false, "Bluetooth is off"))
         assertNotEquals(runningNote(true, null), runningNote(true, "Bluetooth is off"))
-        for (note in listOf(runningNote(true, null), runningNote(true, "Bluetooth is off"), stoppedNote(true))) {
+        for (note in listOf(runningNote(true, null), runningNote(true, "Bluetooth is off")) + OffReason.entries.map { stoppedNote(true, it) }) {
             val text = "${note.title} ${note.text}".lowercase()
             for (word in listOf("rf", "track", "monitor", "scan", "bluetooth", "location")) assertFalse(word in text, "$word in $text")
         }
+    }
+
+    @Test
+    fun `a restart or update reminds only a user who wants monitoring on`() {
+        for ((action, reason) in listOf(Intent.ACTION_BOOT_COMPLETED to OffReason.RESTART, Intent.ACTION_MY_PACKAGE_REPLACED to OffReason.UPDATE)) {
+            fun reminder(wanted: Boolean?, running: Boolean = false, mayMonitor: Boolean = true) = offReminder(action, wanted, running, mayMonitor)
+            assertEquals(reason, reminder(wanted = true))
+            assertEquals(reason, reminder(wanted = true, mayMonitor = false), "a permission taken away must not hide it")
+            for (allowed in listOf(true, false)) assertNull(reminder(wanted = false, mayMonitor = allowed), "stopped by the user")
+            for (wanted in listOf(true, false, null)) assertNull(reminder(wanted, running = true), "already running")
+            // Never pressed start or stop: it was on if the app could start it by itself.
+            assertEquals(reason, reminder(wanted = null))
+            assertNull(reminder(wanted = null, mayMonitor = false))
+        }
+        assertNull(offReminder("some.other.ACTION", wanted = true, running = false, mayMonitor = true))
+        assertNull(offReminder(null, wanted = true, running = false, mayMonitor = true))
+    }
+
+    @Test
+    fun `the reminder says what ended monitoring`() {
+        assertEquals("RF Watch is off since the restart", stoppedNote(false, OffReason.RESTART).title)
+        assertEquals("RF Watch is off since the update", stoppedNote(false, OffReason.UPDATE).title)
+        for (reason in OffReason.entries) assertTrue("Tap to start" in stoppedNote(false, reason).text)
     }
 }
