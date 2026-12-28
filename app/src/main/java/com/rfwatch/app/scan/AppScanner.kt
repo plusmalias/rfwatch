@@ -7,31 +7,65 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.os.Build
+import android.os.Looper
 import android.provider.Settings
 import com.rfwatch.core.cs.AppFacts
 import java.security.MessageDigest
 
-/** Gathers [AppFacts] for every installed app (needs QUERY_ALL_PACKAGES) for the stalkerware check. */
-class AppScanner(private val context: Context) {
+/**
+ * Gathers [AppFacts] for every installed app (needs QUERY_ALL_PACKAGES) for the stalkerware check.
+ *
+ * - Lists packages with flags = 0 and then fetches each package's permissions + signers with an
+ *   individual `getPackageInfo()`, so one huge binder reply (hundreds of packages × permission arrays
+ *   × certificates) cannot throw TransactionTooLargeException / DeadObjectException.
+ * - Signers: GET_SIGNING_CERTIFICATES + `signingInfo` on API 28+, GET_SIGNATURES + `signatures` on 26–27
+ *   (`signingInfo` does not exist there — touching it would be a NoSuchFieldError).
+ * - `PackageInfoFlags` overloads on API 33+.
+ * - APKs are hashed by the streaming, size-capped, cached [ApkHasher].
+ * Blocking: call from a background dispatcher (StalkerwareScreen uses Dispatchers.IO).
+ */
+class AppScanner(private val context: Context, private val hasher: ApkHasher = ApkHasher()) {
 
     @SuppressLint("QueryPermissionsNeeded")
     fun scan(): List<AppFacts> {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            android.util.Log.w("RFWatchApps", "AppScanner.scan() called on the main thread; this hashes APKs and will jank/ANR")
+        }
         val pm = context.packageManager
-        val flags = PackageManager.GET_PERMISSIONS.toLong() or PackageManager.GET_SIGNING_CERTIFICATES.toLong()
-        val packages: List<PackageInfo> = if (Build.VERSION.SDK_INT >= 33)
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags))
-        else @Suppress("DEPRECATION") pm.getInstalledPackages(flags.toInt())
+        val names: List<String> = runCatching {
+            val list: List<PackageInfo> = if (Build.VERSION.SDK_INT >= 33)
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+            else @Suppress("DEPRECATION") pm.getInstalledPackages(0)
+            list.map { it.packageName }
+        }.getOrDefault(emptyList())
 
-        val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.activityInfo.packageName }.toSet()
-        val accessibility = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        val listeners = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
-        val admins = (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).activeAdmins.orEmpty()
-            .map { it.packageName }.toSet()
+        val detailFlags: Long = PackageManager.GET_PERMISSIONS.toLong() or
+            (if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+            else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES.toLong())
 
-        return packages.filter { it.packageName != context.packageName }.map { p ->
-            val app = p.applicationInfo
+        val launchable = runCatching {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val res = if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+            else @Suppress("DEPRECATION") pm.queryIntentActivities(intent, 0)
+            res.mapNotNull { it.activityInfo?.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        val accessibility = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        }.getOrNull().orEmpty()
+        val listeners = runCatching {
+            Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+        }.getOrNull().orEmpty()
+        val admins = runCatching {
+            (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager)?.activeAdmins.orEmpty()
+                .map { it.packageName }.toSet()
+        }.getOrDefault(emptySet())
+
+        return names.filter { it != context.packageName }.mapNotNull { name ->
+            val p = packageInfo(pm, name, detailFlags) ?: return@mapNotNull null
+            val app: ApplicationInfo? = p.applicationInfo
+            val isSystem = app != null && (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             val granted = p.requestedPermissions.orEmpty().filterIndexed { i, _ ->
                 (p.requestedPermissionsFlags?.getOrNull(i) ?: 0) and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
             }.toSet()
@@ -41,10 +75,10 @@ class AppScanner(private val context: Context) {
             }.getOrNull()
             AppFacts(
                 packageName = p.packageName,
-                label = app?.loadLabel(pm)?.toString() ?: p.packageName,
+                label = runCatching { app?.loadLabel(pm)?.toString() }.getOrNull() ?: p.packageName,
                 certSha1 = signerSha1(p),
-                apkSha256 = if (app != null && (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0) apkSha256(app.sourceDir) else null,
-                isSystem = app != null && (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                apkSha256 = if (app != null && !isSystem) hasher.sha256(app.sourceDir) else null,
+                isSystem = isSystem,
                 installer = installer,
                 hasLauncherIcon = p.packageName in launchable,
                 accessibilityEnabled = accessibility.contains("${p.packageName}/"),
@@ -57,18 +91,22 @@ class AppScanner(private val context: Context) {
         }
     }
 
-    /** Streams the installed base.apk through SHA-256 (APK files are world-readable). */
-    private fun apkSha256(path: String?): String? = runCatching {
-        val md = MessageDigest.getInstance("SHA-256")
-        java.io.File(path ?: return null).inputStream().buffered(1 shl 16).use { input ->
-            val buf = ByteArray(1 shl 16)
-            while (true) { val n = input.read(buf); if (n <= 0) break; md.update(buf, 0, n) }
-        }
-        md.digest().joinToString("") { "%02x".format(it) }
-    }.getOrNull()
+    private fun packageInfo(pm: PackageManager, name: String, flags: Long): PackageInfo? = try {
+        if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(name, PackageManager.PackageInfoFlags.of(flags))
+        else @Suppress("DEPRECATION") pm.getPackageInfo(name, flags.toInt())
+    } catch (e: PackageManager.NameNotFoundException) {
+        null // uninstalled between listing and lookup
+    } catch (e: RuntimeException) {
+        null // binder failure for one package must not abort the whole scan
+    }
 
     private fun signerSha1(p: PackageInfo): List<String> = runCatching {
-        val signers = p.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }.orEmpty()
-        signers.map { sig -> MessageDigest.getInstance("SHA-1").digest(sig.toByteArray()).joinToString("") { "%02X".format(it) } }
+        val signers: List<Signature> = if (Build.VERSION.SDK_INT >= 28) {
+            p.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
+                ?.filterNotNull().orEmpty()
+        } else {
+            @Suppress("DEPRECATION") p.signatures?.filterNotNull().orEmpty()
+        }
+        signers.map { sig -> ApkHasher.toHex(MessageDigest.getInstance("SHA-1").digest(sig.toByteArray()), upper = true) }
     }.getOrDefault(emptyList())
 }
