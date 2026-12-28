@@ -1,6 +1,8 @@
 package com.rfwatch.core.df
 
 import com.rfwatch.core.geo.LocalFrame
+import com.rfwatch.core.geo.meanLonDeg
+import kotlin.math.floor
 import com.rfwatch.core.model.RadioObservation
 import kotlin.math.hypot
 import kotlin.math.max
@@ -44,7 +46,7 @@ object RssiCentroidLocator {
     const val MAX_FIX_ACCURACY_M = 20.0
 
     fun estimate(observations: List<RadioObservation>): CentroidEstimate? {
-        val all = observations.filter { it.fix != null }
+        val all = observations.filter { it.fix != null && it.fix.lat.isFinite() && it.fix.lon.isFinite() }
         if (all.size < MIN_SAMPLES) return null
         // Poor fixes (network location, GPS warm-up) land tens of metres off and would fake "spread"
         // on their own, so direction is judged from good fixes only. Without enough of them the
@@ -54,7 +56,7 @@ object RssiCentroidLocator {
         val geo = if (enoughGood) good else all
         val maxRssi = geo.maxOf { it.rssi }
         val near = geo.filter { it.rssi >= maxRssi - WINDOW_DB }
-        val frame = LocalFrame(near.map { it.fix!!.lat }.average(), near.map { it.fix!!.lon }.average())
+        val frame = LocalFrame(near.map { it.fix!!.lat }.average(), meanLonDeg(near.map { it.fix!!.lon }))
         val pts = near.map { o ->
             val e = frame.toEnu(o.fix!!.lat, o.fix.lon)
             Triple(e.east, e.north, 10.0.pow((o.rssi - maxRssi) / 10.0)) to o.fix.accuracyM
@@ -93,7 +95,10 @@ object RssiCentroidLocator {
         val cells = HashMap<Pair<Int, Int>, MutableList<Int>>()
         for (o in geo) {
             val e = frame.toEnu(o.fix!!.lat, o.fix.lon)
-            cells.getOrPut(Math.floorDiv(e.east.toInt(), CELL_M.toInt()) to Math.floorDiv(e.north.toInt(), CELL_M.toInt())) { ArrayList() }.add(o.rssi)
+            // floor() on the metre value itself: truncating to Int first put everything in
+            // (−1 m, 0) into cell 0 instead of cell −1, so the cells either side of the frame
+            // origin were the wrong size and quadrant tests near the estimate were skewed.
+            cells.getOrPut(floor(e.east / CELL_M).toInt() to floor(e.north / CELL_M).toInt()) { ArrayList() }.add(o.rssi)
         }
         if (cells.size < 4) return false
         val medians = cells.mapValues { (_, v) -> v.sorted()[v.size / 2] }

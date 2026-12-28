@@ -4,6 +4,8 @@ import com.rfwatch.core.geo.LocalFrame
 import com.rfwatch.core.geo.bearingDeg
 import com.rfwatch.core.geo.distanceM
 import com.rfwatch.core.geo.haversineM
+import com.rfwatch.core.geo.meanLonDeg
+import com.rfwatch.core.geo.normalizeDeg
 import com.rfwatch.core.model.GpsFix
 import com.rfwatch.core.model.RadioObservation
 import kotlin.math.exp
@@ -46,8 +48,11 @@ object DriveByEstimator {
     const val MIN_DISTINCT_HEADINGS = 2
     private const val HEADING_BUCKET_DEG = 45.0
 
-    /** Semi-major axis (m) at which positional confidence falls to 1/e. */
-    private const val CONF_SCALE_M = 120.0
+    /**
+     * Semi-major axis (m) at which positional confidence falls to 1/e. Defined as 120 m of the old
+     * per-axis 2σ ellipse, rescaled to the 95 % χ² ellipse so confidence values are unchanged.
+     */
+    private val CONF_SCALE_M = 120.0 * PathLossLocalizer.ELLIPSE_K / 2.0
 
     fun estimate(
         observations: List<RadioObservation>,
@@ -64,10 +69,19 @@ object DriveByEstimator {
             )
         }
 
-        // Spatial spread: diagonal of the bounding box of fix positions.
+        // Frame anchored at the mean fix. Circular mean of longitude so a drive across the
+        // antimeridian is not anchored on the far side of the planet.
         val lats = withFix.map { it.fix!!.lat }
         val lons = withFix.map { it.fix!!.lon }
-        val spread = haversineM(lats.min(), lons.min(), lats.max(), lons.max())
+        val frame = LocalFrame(lats.average(), meanLonDeg(lons))
+        val enu = withFix.map { frame.toEnu(it.fix!!.lat, it.fix.lon) }
+
+        // Spatial spread: diagonal of the ENU bounding box of fix positions (the lat/lon box
+        // was ~40 000 km wide for a drive across ±180°).
+        val spread = distanceM(
+            enu.maxOf { it.east } - enu.minOf { it.east },
+            enu.maxOf { it.north } - enu.minOf { it.north },
+        )
         if (spread < MIN_SPREAD_M) {
             return EmitterEstimate(
                 EstimateStatus.INSUFFICIENT,
@@ -84,10 +98,8 @@ object DriveByEstimator {
             )
         }
 
-        // Frame anchored at the mean fix.
-        val frame = LocalFrame(lats.average(), lons.average())
-        val samples = withFix.map {
-            val e = frame.toEnu(it.fix!!.lat, it.fix.lon)
+        val samples = withFix.mapIndexed { i, it ->
+            val e = enu[i]
             EnuSample(e.east, e.north, it.rssi.toDouble(), it.rttDistanceM, it.rttStdDevM)
         }
 
@@ -146,7 +158,7 @@ object DriveByEstimator {
                 prev != null -> courseBetween(prev!!, f)
                 else -> null
             }
-            if (h != null) buckets.add((((h % 360.0) + 360.0) % 360.0 / HEADING_BUCKET_DEG).toInt())
+            if (h != null && h.isFinite()) buckets.add((normalizeDeg(h) / HEADING_BUCKET_DEG).toInt())
             prev = f
         }
         return buckets.size

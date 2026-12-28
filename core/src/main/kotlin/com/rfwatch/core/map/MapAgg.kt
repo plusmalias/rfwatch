@@ -1311,14 +1311,30 @@ object MapAgg {
 
     private val compass8 = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
-    /** Flat-earth distance (metres) and true bearing (0..360 deg, 0=North) from one point to another. */
+    /**
+     * Distance (metres) and true bearing (0..360 deg, 0=North) from one point to another.
+     * Flat-earth (mid-latitude equirectangular) up to [FLAT_EARTH_MAX_M], which is exact to well under
+     * 0.1 % there; beyond that the distance is the haversine great-circle distance and the bearing the
+     * great-circle initial bearing, so "~1.6 km W" stays right for far-away pins. The longitude
+     * difference is wrapped, so points either side of the antimeridian are metres apart, not 40 000 km.
+     */
     fun distanceBearing(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Pair<Double, Double> {
+        val dLonDeg = com.rfwatch.core.geo.wrapLonDeltaDeg(toLon - fromLon)
         val north = (toLat - fromLat) * M_PER_DEG
-        val east = (toLon - fromLon) * M_PER_DEG * cos(Math.toRadians((fromLat + toLat) * 0.5))
-        val dist = hypot(east, north)
-        val deg = (Math.toDegrees(kotlin.math.atan2(east, north)) + 360.0) % 360.0
-        return dist to deg
+        val east = dLonDeg * M_PER_DEG * cos(Math.toRadians((fromLat + toLat) * 0.5))
+        val flat = hypot(east, north)
+        if (flat <= FLAT_EARTH_MAX_M) {
+            return flat to com.rfwatch.core.geo.normalizeDeg(Math.toDegrees(kotlin.math.atan2(east, north)))
+        }
+        val dist = com.rfwatch.core.geo.haversineM(fromLat, fromLon, toLat, toLon)
+        val p1 = Math.toRadians(fromLat); val p2 = Math.toRadians(toLat); val dl = Math.toRadians(dLonDeg)
+        val y = kotlin.math.sin(dl) * cos(p2)
+        val x = cos(p1) * kotlin.math.sin(p2) - kotlin.math.sin(p1) * cos(p2) * cos(dl)
+        return dist to com.rfwatch.core.geo.normalizeDeg(Math.toDegrees(kotlin.math.atan2(y, x)))
     }
+
+    /** Above this, [distanceBearing] switches from flat-earth to great-circle maths. */
+    const val FLAT_EARTH_MAX_M = 20_000.0
 
     /** Human-friendly distance + cardinal bearing for the map inspector card (e.g. "~42 m NE", "~1.6 km W", "<5 m"). */
     fun formatDistanceBearing(distM: Double, bearingDeg: Double): String {
