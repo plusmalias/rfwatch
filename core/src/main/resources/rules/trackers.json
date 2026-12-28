@@ -3,7 +3,7 @@
   "name": "Item trackers",
   "category": "TRACKER",
   "source": "Bluetooth SIG 16-bit UUID member registry, verified 2026-10-31. The rule engine only uses unambiguous accessory service UUIDs for broad UI labelling; TrackerParser is authoritative for manufacturer payloads and shared UUIDs, including Google FMDN versus Eddystone (state, battery, DULT).",
-  "version": 2,
+  "version": 3,
   "rules": [
     {
       "id": "apple_findmy",
@@ -32,6 +32,20 @@
       "threat": "NOTABLE",
       "serviceUuids": [65075, 65125],
       "note": "0xFE33, 0xFE65 (SIG → CHIPOLO d.o.o.)."
+    },
+    {
+      "id": "dult_tracker",
+      "label": "DULT location tracker",
+      "threat": "NOTABLE",
+      "serviceUuids": [64690],
+      "note": "0xFCB2 DULT location-enabled advertisement (SIG → Apple Inc.; draft-ietf-dult-accessory-protocol). Used by every DULT-conformant network; TrackerParser decodes the Network ID and near-owner bit."
+    },
+    {
+      "id": "pebblebee",
+      "label": "Pebblebee",
+      "threat": "NOTABLE",
+      "serviceUuids": [64037],
+      "note": "0xFA25 Pebblebee offline-finding service (AirGuard PebbleBee.offlineFindingServiceUUID; not in the SIG member list)."
     }
   ]
 }
