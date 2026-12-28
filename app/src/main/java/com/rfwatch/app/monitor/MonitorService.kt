@@ -138,6 +138,7 @@ class MonitorService : LifecycleService() {
                 context.startForegroundService(i)
             } catch (e: IllegalStateException) { // ForegroundServiceStartNotAllowedException: the app just left the screen
                 android.util.Log.w("RFWatchMonitor", "monitoring start refused: ${e.message}")
+                if (!running.value) showOff(context, OffReason.REFUSED)
             }
         }
         fun stop(context: Context) {
