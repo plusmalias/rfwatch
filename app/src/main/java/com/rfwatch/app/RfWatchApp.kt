@@ -55,5 +55,8 @@ class RfWatchApp : Application() {
         }.start()
         container = AppContainer(this)
         getSharedPreferences("rfwatch_settings", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(discreetListener)
+        // The launcher keeps the last picture: if Android ended the process (e.g. a permission was taken away),
+        // the widget would go on saying "Monitoring". Monitoring updates it again once it runs.
+        runCatching { StatusWidget.refresh(this) }
     }
 }
