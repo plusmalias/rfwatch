@@ -17,17 +17,17 @@ run on a phone. See section 3.
   (see [BUILD.md](../BUILD.md#release-signing)). Keystores and `keystore.properties` are git-ignored.
 - [x] **Edge-to-edge** (forced on Android 15+): the main screens and the lock screen pad for the system bars and cutout.
 - [x] **Back:** uses `BackHandler`, which works with predictive back.
-- [x] **Foreground service:** type `location` only. It has no Android 15 time limit and is never started at boot.
+- [x] **Foreground service:** type `location` only. It has no Android 15 time limit and is never started at boot;
+  after a restart the app only shows a reminder.
 - [x] **Spoken alerts:** the text-to-speech engine is declared in `<queries>`, because this flavor cannot see other apps.
 - [x] **Minified build:** Room, SQLCipher, the rule-pack serializers and the `:core` data files are present in the bundle.
 - [x] **16 KB pages:** all `arm64-v8a` libraries are 16 KB aligned.
 
 ## 2. App changes still needed before submitting
 - [ ] **Privacy policy inside the app.** Play requires a link or the text in the app as well as in Play Console. There is none yet.
-- [ ] **A visible start/stop control for monitoring.** Monitoring starts when the app opens with permissions granted, unless
-  the user stopped it from the Quick Settings tile since the app's process started. The tile is the only way to stop it, and
-  after that the only sure way to start it again. Play expects location use in a foreground service to follow a user action and end with
-  it, and the review video must show that.
+- [ ] **Show the start/stop control in the review video.** Radar has a Start / Stop card. Monitoring also starts when the app
+  opens with permissions granted, until the user stops it; a stop is kept across restarts. Play expects location use in a
+  foreground service to follow a user action and end with it, so decide whether opening the app is enough.
 - [ ] **Decide on the remaining "Calculator" parts.** The launcher disguise is gone, but with a PIN set the lock screen is still
   a working calculator, and with neutral notifications on the widget and tile are titled "Calculator". A reviewer may read
   this as deceptive.
@@ -63,6 +63,7 @@ Uninstalling deletes the saved history: **export evidence first.**
 | `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` | Find nearby trackers; connect to one only when the user taps to inspect it or make it ring |
 | `NEARBY_WIFI_DEVICES` | Wi-Fi access point scanning and ranging |
 | `READ_PHONE_STATE` | Serving and neighbour cell details for the fake-tower check |
+| `RECEIVE_BOOT_COMPLETED` | Reminds the user that monitoring is off after a phone restart; starts nothing |
 | `CAMERA` (on demand) | Hidden-camera lens-glint / IR LED finder |
 | `RECORD_AUDIO` (on demand) | 20-second ultrasonic check, analysed in memory, never saved |
 

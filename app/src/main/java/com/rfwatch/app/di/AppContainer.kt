@@ -5,6 +5,7 @@ import android.content.Context
 import com.rfwatch.app.alerts.AlertManager
 import com.rfwatch.app.data.RfWatchDatabase
 import com.rfwatch.app.export.EvidenceExporter
+import com.rfwatch.app.monitor.MonitorChoice
 import com.rfwatch.app.repo.RfWatchRepository
 import com.rfwatch.app.scan.BleScanner
 import com.rfwatch.app.scan.CellScanner
@@ -26,6 +27,15 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     private val retentionPrefs by lazy { appContext.getSharedPreferences("rfwatch_retention", Context.MODE_PRIVATE) }
+
+    /** Kept on the phone, so a stop or start by the user outlives the process. */
+    internal val monitorChoice: MonitorChoice by lazy {
+        val prefs = appContext.getSharedPreferences("rfwatch_settings", Context.MODE_PRIVATE)
+        MonitorChoice(
+            saved = if (prefs.contains(PREF_MONITORING_WANTED)) prefs.getBoolean(PREF_MONITORING_WANTED, true) else null,
+            save = { prefs.edit().putBoolean(PREF_MONITORING_WANTED, it).apply() },
+        )
+    }
 
     val database: RfWatchDatabase by lazy { RfWatchDatabase.create(appContext) }
 
@@ -76,4 +86,6 @@ class AppContainer(context: Context) {
             },
         )
     }
+
+    private companion object { const val PREF_MONITORING_WANTED = "monitoring_wanted" }
 }

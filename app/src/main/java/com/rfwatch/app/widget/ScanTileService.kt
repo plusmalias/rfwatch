@@ -1,13 +1,13 @@
 package com.rfwatch.app.widget
 
 import android.app.PendingIntent
-import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.rfwatch.app.MainActivity
 import com.rfwatch.app.R
+import com.rfwatch.app.RfWatchApp
 import com.rfwatch.app.discreet.Discreet
 import com.rfwatch.app.monitor.MonitorService
 
@@ -26,12 +26,11 @@ class ScanTileService : TileService() {
     override fun onClick() {
         super.onClick()
         if (MonitorService.running.value) {
-            MainActivity.monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
+            (application as RfWatchApp).container.monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
             MonitorService.stop(this)
             refresh()
         } else {
-            val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(MainActivity.EXTRA_START_MONITORING, true)
+            val intent = MainActivity.startMonitoringIntent(this)
             if (Build.VERSION.SDK_INT >= 34) {
                 startActivityAndCollapse(PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             } else {

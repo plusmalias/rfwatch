@@ -1,5 +1,6 @@
 package com.rfwatch.app.monitor
 
+import android.content.Intent
 import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.scanProblem
 
@@ -9,8 +10,10 @@ internal fun monitorProblem(locationOn: Boolean, bluetoothAllowed: Boolean, ble:
         null -> null
         "LOCATION OFF" -> "Location is off"
         "BLUETOOTH OFF" -> "Bluetooth is off"
-        else -> "Bluetooth scan not working"
+        else -> if (bluetoothAllowed) SCAN_NOT_WORKING else "Bluetooth isn't allowed"
     }
+
+internal const val SCAN_NOT_WORKING = "Bluetooth scan not working"
 
 /**
  * Reports a problem only once it has lasted [holdMs]: a scan start or retry takes a few seconds and must not make
@@ -35,6 +38,59 @@ internal fun runningNote(discreet: Boolean, problem: String?): MonitorNote = whe
     else -> MonitorNote("RFWatch can't hear trackers", problem)
 }
 
-internal fun stoppedNote(discreet: Boolean): MonitorNote =
-    if (discreet) MonitorNote("Reminders", "Paused. Tap to open")
-    else MonitorNote("RFWatch monitoring stopped", "Trackers aren't being checked. Tap to start again")
+/** Why monitoring that should be on is off. */
+internal enum class OffReason { REFUSED, RESTART, UPDATE, UNKNOWN }
+
+internal fun stoppedNote(discreet: Boolean, reason: OffReason): MonitorNote = when {
+    discreet -> MonitorNote("Reminders", "Paused. Tap to open")
+    reason == OffReason.RESTART -> MonitorNote("RF Watch is off since the restart", "Trackers aren't being checked. Tap to start")
+    reason == OffReason.UPDATE -> MonitorNote("RF Watch is off since the update", "Trackers aren't being checked. Tap to start")
+    reason == OffReason.UNKNOWN -> MonitorNote("RF Watch is off", "Trackers aren't being checked. Tap to start")
+    else -> MonitorNote("RFWatch monitoring stopped", "Trackers aren't being checked. Tap to start again")
+}
+
+/**
+ * Which reminder the broadcast [action] calls for, or null for none. [wanted] is null when monitoring
+ * has not run since this was first recorded (e.g. just updated from an older version). The app starts by itself once
+ * it is allowed to, so [mayMonitor] decides then. Otherwise a missing permission is no reason to stay quiet: opening
+ * the app explains it.
+ *
+ * Android 15+ also sends BOOT_COMPLETED when a force-stopped app is opened again, so the restart is only blamed
+ * when the phone started a short time ago ([sinceBootMs]).
+ */
+internal fun offReminder(action: String?, wanted: Boolean?, running: Boolean, mayMonitor: Boolean, sinceBootMs: Long): OffReason? {
+    val reason = when (action) {
+        Intent.ACTION_BOOT_COMPLETED -> if (sinceBootMs < RECENT_BOOT_MS) OffReason.RESTART else OffReason.UNKNOWN
+        Intent.ACTION_MY_PACKAGE_REPLACED -> OffReason.UPDATE
+        else -> return null
+    }
+    return reason.takeIf { !running && (wanted ?: mayMonitor) }
+}
+
+/** It is also sent late, once the phone is first unlocked; after this long the reminder just doesn't name a cause. */
+internal const val RECENT_BOOT_MS = 15 * 60_000L
+
+internal enum class MonitorAction { START, STOP, ALLOW_LOCATION }
+
+/** The start/stop control on the main screen. [offerKeepOff]: it is off, but the user would be reminded to start it. */
+internal data class MonitorControl(
+    val title: String, val text: String, val warn: Boolean, val action: MonitorAction, val offerKeepOff: Boolean = false,
+)
+
+/** [now] is the current [monitorProblem]; [lasting] is the same once it has lasted (see [ProblemHold]). */
+internal fun monitorControl(running: Boolean, wanted: Boolean?, locationAllowed: Boolean, now: String?, lasting: String?): MonitorControl = when {
+    !running && locationAllowed -> MonitorControl(
+        "Monitoring is off", "Nothing is being watched while it is off.",
+        warn = true, MonitorAction.START, offerKeepOff = wanted == true,
+    )
+    // Settings, not a question: Android stops asking after two refusals, and a button that does nothing is worse.
+    !running -> MonitorControl(
+        "Monitoring is off",
+        "Nothing is being watched. In Permissions, set Location to \"While using the app\" with precise location on.",
+        warn = true, MonitorAction.ALLOW_LOCATION, offerKeepOff = wanted == true,
+    )
+    now == null -> MonitorControl("Monitoring is on", "Checking for trackers and priority devices.", warn = false, MonitorAction.STOP)
+    // The scan takes a moment to start; calling that a fault would alarm for nothing.
+    now == SCAN_NOT_WORKING && lasting == null -> MonitorControl("Monitoring is on", "Starting the Bluetooth scan…", warn = false, MonitorAction.STOP)
+    else -> MonitorControl("Monitoring is on, but blocked", "$now, so trackers can't be heard.", warn = true, MonitorAction.STOP)
+}

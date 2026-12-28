@@ -63,7 +63,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.rfwatch.app.monitor.MonitorAction
+import com.rfwatch.app.monitor.MonitorControl
 import com.rfwatch.app.monitor.MonitorService
+import com.rfwatch.app.monitor.monitorControl
+import com.rfwatch.app.monitor.monitorProblem
 import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.CellScreen
@@ -158,30 +162,13 @@ private class Session(startLocked: Boolean) : androidx.lifecycle.ViewModel() {
     var handledDevicesRequest = 0L
 }
 
-/**
- * What the user last asked for with the Quick Settings tile. One instance for the life of the process, so
- * rotating, unlocking or reopening the app doesn't undo a stop.
- */
-internal class MonitorChoice {
-    @Volatile private var stopped = false
-    @Volatile private var startPending = false
-
-    /** Whether the app may start monitoring by itself. */
-    val mayAutoStart: Boolean get() = !stopped
-
-    fun stoppedByUser() { stopped = true; startPending = false }
-    fun startRequested() { stopped = false; startPending = true }
-
-    /** True once for each start request. */
-    fun takeStartRequest(): Boolean = startPending.also { startPending = false }
-}
-
 class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private val session: Session by viewModels {
         viewModelFactory { initializer { Session(com.rfwatch.app.discreet.Discreet.lockEnabled(this@MainActivity)) } }
     }
     private val locked get() = session.locked
+    private val monitorChoice get() = (application as RfWatchApp).container.monitorChoice
     private var shakeListener: android.hardware.SensorEventListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -365,8 +352,35 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 }
                             }
                         }
+                        if (tab == Tab.RADAR) {
+                            val running by MonitorService.running.collectAsState()
+                            val bleState by vm.bleScanState.collectAsState()
+                            val lasting by repo.scanProblem.collectAsState()
+                            val wanted by monitorChoice.state.collectAsState()
+                            MonitorControlCard(
+                                monitorControl(running, wanted, mayMonitor, monitorProblem(locationEnabled, mayScanBluetooth, bleState), lasting),
+                                onAction = { action ->
+                                    when (action) {
+                                        MonitorAction.START -> {
+                                            monitorChoice.startRequested()
+                                            if (monitorChoice.takeStartRequest()) MonitorService.start(this@MainActivity)
+                                        }
+                                        MonitorAction.STOP -> {
+                                            monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
+                                            MonitorService.stop(this@MainActivity)
+                                        }
+                                        MonitorAction.ALLOW_LOCATION -> com.rfwatch.app.ui.openAppSettings(this@MainActivity)
+                                    }
+                                },
+                                onKeepOff = {
+                                    monitorChoice.stoppedByUser()
+                                    MonitorService.hideOff(this@MainActivity)
+                                },
+                            )
+                        }
                         if (permissionsAnswered && !mayMonitor) {
-                            LocationNotice(
+                            // On Radar the control above says it, with the same button.
+                            if (tab != Tab.RADAR) LocationNotice(
                                 title = "Not scanning: precise location isn't allowed",
                                 text = "Android hides nearby Bluetooth and Wi-Fi devices without it, so nothing is being checked and no alerts " +
                                     "will appear. In Permissions, set Location to \"While using the app\" with precise location on.",
@@ -507,10 +521,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         readStartRequest(intent)
     }
 
-    /** Any app can send this extra, so it may only ever start monitoring. */
+    /** Any app can open this activity, so only an intent with our own key counts as the user's start. */
     private fun readStartRequest(intent: Intent) {
         // Reading extras from another app can throw on malformed data.
-        if (runCatching { intent.getBooleanExtra(EXTRA_START_MONITORING, false) }.getOrDefault(false)) monitorChoice.startRequested()
+        val key = runCatching { intent.getStringExtra(EXTRA_START_KEY) }.getOrNull() ?: return
+        if (key == startKey(this)) monitorChoice.startRequested()
     }
 
     override fun onPause() {
@@ -550,9 +565,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     companion object {
-        /** Boolean extra set by the Quick Settings tile when the user taps it to start monitoring. */
-        const val EXTRA_START_MONITORING = "com.rfwatch.app.START_MONITORING"
-        internal val monitorChoice = MonitorChoice()
+        private const val EXTRA_START_KEY = "com.rfwatch.app.START_KEY"
+        private const val PREF_START_KEY = "monitoring_start_key"
+
+        /** Opens the app and starts monitoring, for the tile and the "off" notification. */
+        internal fun startMonitoringIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_START_KEY, startKey(context))
+
+        /** A secret of this installation. Saved, because a notification outlives the process that posted it. */
+        private fun startKey(context: Context): String {
+            val prefs = context.getSharedPreferences("rfwatch_settings", MODE_PRIVATE)
+            return prefs.getString(PREF_START_KEY, null)
+                ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString(PREF_START_KEY, it).apply() }
+        }
+
         private const val SHAKE_G = 2.6f
         /** Same colour as the calculator lock screen, so the inset area doesn't show as a band. */
         private val LOCK_BACKGROUND = androidx.compose.ui.graphics.Color(0xFF1C1C1E)
@@ -620,6 +646,37 @@ private fun LocationNotice(title: String, text: String, button: String? = null, 
                 )
             }
             if (button != null) Button(onClick = onClick) { Text(button) }
+        }
+    }
+}
+
+/** The one place in the app to start and stop monitoring; says plainly when nothing is being watched. */
+@androidx.compose.runtime.Composable
+private fun MonitorControlCard(state: MonitorControl, onAction: (MonitorAction) -> Unit, onKeepOff: () -> Unit) {
+    val accent = if (state.warn) WarnAmber else OkGreen
+    Surface(
+        color = accent.copy(alpha = 0.08f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(state.title, style = MaterialTheme.typography.titleSmall, color = accent)
+                Text(state.text, style = MaterialTheme.typography.bodySmall, color = ConsoleText)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                when (state.action) {
+                    MonitorAction.START -> Button(onClick = { onAction(state.action) }) { Text("Start") }
+                    MonitorAction.STOP -> androidx.compose.material3.OutlinedButton(onClick = { onAction(state.action) }) { Text("Stop") }
+                    MonitorAction.ALLOW_LOCATION -> Button(onClick = { onAction(state.action) }) { Text("Settings") }
+                }
+                if (state.offerKeepOff) androidx.compose.material3.TextButton(onClick = onKeepOff) { Text("Keep off", color = ConsoleMuted) }
+            }
         }
     }
 }
