@@ -1,0 +1,53 @@
+RFWatch uses the Bluetooth, Wi-Fi and cellular radios in your phone to show what is transmitting around you, and warns you if something seems to be traveling with you. It is built for personal safety, for anyone worried about being tracked or monitored.
+
+RFWatch is honest about what a phone can detect. Every result has a confidence level, and weak evidence is labeled as weak.
+
+TRACKERS AND FOLLOWERS
+• Detects Apple AirTag and Find My accessories, Samsung SmartTag, Tile, Chipolo and Google Find My Device trackers by what they broadcast, even when they change address.
+• Follower detection: flags a device that keeps turning up with you in different places.
+• Home watch: learns the devices normally at home and alerts you when a new tracker, camera, drone or Wi-Fi network keeps showing up.
+• Make a supported tracker play a sound so you can find it (only when you tap the button).
+• GPS-tracker and drone Remote ID recognition.
+
+PROTECT: ON-DEMAND CHECKS
+• Room and car sweeps: guided checks for cameras, trackers and unknown transmitters.
+• Camera finder: spots infrared night-vision LEDs, or the glint of a hidden lens using the torch.
+• Stalkerware check: compares installed apps with public stalkerware and spyware indicators, and highlights apps with risky permissions.
+• Card-skimmer check for Bluetooth signatures common to skimmers.
+• Ultrasonic beacon check: listens for about 20 seconds for inaudible tracking beacons.
+• Cell check: a heuristic look for signs of a fake cell tower (IMSI catcher). A high result means worth checking, not proof.
+
+SITUATIONAL AWARENESS
+• Recognizes the radio signatures of ambulance, fire and police equipment and fleet vehicle Wi-Fi, so you know what is around you. These alerts can be turned off.
+• Spots evil-twin Wi-Fi (a fake copy of a network you trust) and common wireless attack tools.
+• Identifies cameras and smart-home devices by vendor and fingerprint.
+
+FIND IT
+• Live radar with distance rings and closer/further trends.
+• Hunt mode: a hotter/colder tone guides you to a device.
+• Heading sweep: turn slowly on the spot and RFWatch estimates the direction.
+• Drive-by locate: estimates where a fixed transmitter is, with an error ellipse.
+• Map and history of where each signal was heard.
+
+DISCREET MODE
+• Disguise the app as a working calculator. Type your PIN to open RFWatch.
+• Neutral notifications that do not say what the app is.
+• Shake to hide, and app lock with your phone's PIN, pattern or fingerprint.
+• Evidence export: an HTML report plus CSV, JSON and KML files to share with police, a lawyer or a support worker.
+
+PRIVATE BY DESIGN
+• No account, no ads, no analytics and no cloud.
+• No internet permission, so your data stays on your phone unless you export and share it.
+• The database is encrypted with SQLCipher, using a key protected by the Android Keystore.
+• Old records are deleted automatically (30 days by default), and you can wipe everything at any time.
+
+PERMISSIONS
+Location and Nearby devices are needed for Bluetooth and Wi-Fi scan results, and Phone for cell information. Background location keeps detection running while monitoring is on, with a notification showing. The installed-app list is used only by the stalkerware check. Camera and microphone are used only by the camera finder and ultrasonic check, while you use them, and nothing is recorded.
+
+GOOD TO KNOW
+A phone has no direction-finding antenna, so every direction is an estimate. No result is proof on its own, and the absence of an alert is not a guarantee. Use RFWatch to protect yourself and your property, and follow local laws.
+
+IF YOU ARE IN DANGER
+RFWatch can help you gather evidence, but it does not replace help from people. Removing a tracker or app may alert whoever placed it. In an emergency call 911 (US) or 000 (Australia). US National Domestic Violence Hotline 1-800-799-7233.
+
+RFWatch is free, open-source software (GPL-3.0).

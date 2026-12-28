@@ -17,7 +17,7 @@ stalkerware and surveillance gear**, and warns you when something seems to be
 ![Encrypted](https://img.shields.io/badge/data-SQLCipher%20encrypted-informational)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-[**⬇️ Download the APK**](../../releases/latest) · [Features](#-features) · [Install](#-install) · [Privacy](#-privacy--security) · [How it works](#-how-it-works-honestly) · [Build](#-build-from-source)
+[**⬇️ Download the APK**](../../releases/latest) · [Privacy policy](PRIVACY.md) · [Features](#-features) · [Install](#-install) · [Privacy](#-privacy--security) · [How it works](#-how-it-works-honestly) · [Build](#-build-from-source)
 
 </div>
 
@@ -103,7 +103,11 @@ says so rather than guessing.
 
 **Requirements:** Android 8.0 (API 26) or newer. Tested on Android 14.
 
-> These are early **test builds** (debug-signed), not Play Store releases. Expect rough edges, and please report what you find.
+> GitHub Release APKs are early **test builds**. Expect rough edges, and please report what you find.
+
+### Google Play
+
+**Coming soon.** <!-- When the listing is live, replace this line with: [Get it on Google Play](https://play.google.com/store/apps/details?id=com.rfwatch.app) --> The Play version is the **offline** build (no internet permission). See [docs/play/release-checklist.md](docs/play/release-checklist.md).
 
 ---
 
@@ -115,6 +119,8 @@ says so rather than guessing.
 - **Encrypted at rest** with SQLCipher. The key is wrapped by the Android Keystore (hardware-backed where available).
 - **Automatic retention purge** (default 30 days) and a **wipe-all-data** button.
 - Excluded from cloud backup and device transfer.
+
+Read the full [**privacy policy**](PRIVACY.md).
 
 ---
 

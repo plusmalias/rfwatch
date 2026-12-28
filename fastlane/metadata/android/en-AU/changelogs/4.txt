@@ -1,0 +1,6 @@
+First Google Play release of RFWatch.
+• Detects item trackers (AirTag/Find My, SmartTag, Tile, Chipolo, Google Find My Device) and devices that follow you.
+• Room and car sweeps, camera finder, stalkerware, skimmer, ultrasonic and cell checks.
+• Radar, Hunt mode, heading sweep and drive-by locate.
+• Discreet mode and evidence export.
+• No internet permission, no account, no ads, no analytics. Data is encrypted on your phone.
