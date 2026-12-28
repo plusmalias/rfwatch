@@ -28,6 +28,13 @@ class AppContainer(context: Context) {
     private val retentionPrefs by lazy { appContext.getSharedPreferences("rfwatch_retention", Context.MODE_PRIVATE) }
 
     val database: RfWatchDatabase by lazy { RfWatchDatabase.create(appContext) }
+
+    /**
+     * True when saved history could not be opened, so this run shows and records into a temporary, empty
+     * database that is lost when the app closes. False until the database is first used; once true, it stays
+     * so until the app restarts. Reading this does not open the database.
+     */
+    val historyLocked: kotlinx.coroutines.flow.StateFlow<Boolean> get() = RfWatchDatabase.historyLocked
     val alertManager: AlertManager by lazy { AlertManager(appContext) }
     val headingProvider: HeadingProvider by lazy { HeadingProvider(appContext) }
     val locationProvider: LocationProvider by lazy { LocationProvider(appContext) }

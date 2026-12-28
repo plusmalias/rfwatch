@@ -81,6 +81,9 @@ abstract class RfWatchDatabase : RoomDatabase() {
                 .addMigrations(*ALL_MIGRATIONS)
                 .build()
 
+        /** See [com.rfwatch.app.di.AppContainer.historyLocked]. */
+        val historyLocked: kotlinx.coroutines.flow.StateFlow<Boolean> get() = HistoryOpenHelper.locked
+
         /** For "wipe all data": deletes history files that are not part of the open database. */
         fun deleteUnopenedHistory(context: Context) = HistoryOpenHelper.deleteUnopened(context, FILE_NAME)
     }
