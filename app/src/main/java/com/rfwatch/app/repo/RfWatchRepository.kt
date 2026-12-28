@@ -558,7 +558,10 @@ class RfWatchRepository(
     }
 
     /** Analyze co-movement on demand; no notification is raised from a tracker signature alone. */
-    suspend fun analyzeFollower(deviceId: String): FollowerScore = withContext(ingestDispatcher) {
+    suspend fun analyzeFollower(deviceId: String): FollowerScore = analyzeFollower(deviceId, null)
+
+    /** [knownTrack]: the user's own track when the caller already has it; else it is read for the device's history. */
+    private suspend fun analyzeFollower(deviceId: String, knownTrack: List<UserPoint>?): FollowerScore = withContext(ingestDispatcher) {
         ensureDeviceCache()
         flushPending()
         val device = deviceCache[deviceId] ?: database.deviceDao().byId(deviceId)
@@ -570,24 +573,20 @@ class RfWatchRepository(
         }
         val timeStart = sightings.firstOrNull()?.timestampMs ?: 0L
         val timeEnd = sightings.lastOrNull()?.timestampMs ?: 0L
-        val rawTrack = if (sightings.isEmpty()) emptyList() else database.observationDao()
-            .recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
-            .asReversed()
-            .filter { it.timestampMs in timeStart..timeEnd && (it.gpsAccuracyM ?: 100.0) <= MAX_FIX_ACCURACY_M }
-            .mapNotNull { row ->
-                val lat = row.lat ?: return@mapNotNull null
-                val lon = row.lon ?: return@mapNotNull null
-                UserPoint(lat, lon, row.timestampMs)
-            }
-        val userTrack = reduceUserTrack(rawTrack)
+        val rawTrack = if (sightings.isEmpty()) emptyList()
+            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: userTrack(timeStart, timeEnd)
+        val reducedTrack = FollowerScorer.reduceUserTrack(rawTrack)
         val exclusion = when {
             device?.isAllowlisted == true -> FollowerExclusion.ALLOWLISTED
             device?.isOwnDevice == true -> FollowerExclusion.OWN_DEVICE
             device?.mobility == "STATIONARY" -> FollowerExclusion.STATIONARY_INFRASTRUCTURE
             else -> FollowerExclusion.NONE
         }
-        FollowerScorer.score(deviceId, sightings, userTrack, exclusion)
+        FollowerScorer.score(deviceId, sightings, reducedTrack, exclusion)
     }
+
+    private suspend fun userTrack(from: Long, to: Long): List<UserPoint> =
+        database.observationDao().userTrack(from, to, MAX_FIX_ACCURACY_M).map { UserPoint(it.lat, it.lon, it.timestampMs) }
 
     // ---- Home watch: learn the devices normally around home, flag concerning newcomers ----
     private var homeFence: com.rfwatch.app.data.GeofenceEntity? = null
@@ -747,17 +746,14 @@ class RfWatchRepository(
      */
     private suspend fun checkFollowers(nowMs: Long) {
         val since = nowMs - FOLLOWER_WINDOW_MS
-        val track = database.observationDao().recentGeoTrack(FOLLOWER_USER_TRACK_LIMIT)
-            .filter { it.timestampMs >= since && it.lat != null && it.lon != null && (it.gpsAccuracyM ?: 100.0) <= MAX_FIX_ACCURACY_M }
-            .asReversed()
-            .map { UserPoint(it.lat!!, it.lon!!, it.timestampMs) }
-        val reduced = reduceUserTrack(track)
+        val track = userTrack(since, nowMs)
+        val reduced = FollowerScorer.reduceUserTrack(track)
         val travelled = reduced.zipWithNext().sumOf { (a, b) -> haversineM(a.lat, a.lon, b.lat, b.lon) }
         if (travelled < FollowerScorer.MIN_USER_TRAVEL_M) { _followers.value = emptyMap(); return }
         val candidates = database.observationDao().followerCandidates(since, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
         val found = HashMap<String, FollowerScore>()
         for (row in candidates) {
-            val score = analyzeFollower(row.deviceId)
+            val score = analyzeFollower(row.deviceId, track)
             if (!score.isFollower) continue
             found[row.deviceId] = score
             if (!cooledDown(nowMs, lastFollowerAlertMs[row.deviceId], FOLLOWER_ALERT_COOLDOWN_MS)) continue
@@ -2060,28 +2056,6 @@ class RfWatchRepository(
         }
     }
 
-    /** Collapse duplicate per-device GPS fixes and ignore sub-100 m jitter before path scoring. */
-    private fun reduceUserTrack(points: List<UserPoint>): List<UserPoint> {
-        val minuteAverages = points.groupBy { it.timestampMs / USER_TRACK_BUCKET_MS }
-            .toSortedMap()
-            .values
-            .map { bucket ->
-                UserPoint(
-                    lat = bucket.map { it.lat }.average(),
-                    lon = bucket.map { it.lon }.average(),
-                    timestampMs = bucket.map { it.timestampMs }.average().toLong(),
-                )
-            }
-        val reduced = ArrayList<UserPoint>()
-        for (point in minuteAverages) {
-            val previous = reduced.lastOrNull()
-            if (previous == null || haversineM(previous.lat, previous.lon, point.lat, point.lon) >= USER_TRACK_MIN_STEP_M) {
-                reduced += point
-            }
-        }
-        return reduced
-    }
-
     // ---- Sweep (step 2) ----
 
     /**
@@ -2242,8 +2216,5 @@ class RfWatchRepository(
         private const val MAP_ESTIMATE_DEVICE_LIMIT = 24
         private const val MAP_ESTIMATE_SAMPLE_LIMIT = 240
         private const val FOLLOWER_DEVICE_HISTORY_LIMIT = 500
-        private const val FOLLOWER_USER_TRACK_LIMIT = 10_000
-        private const val USER_TRACK_BUCKET_MS = 60_000L
-        private const val USER_TRACK_MIN_STEP_M = 100.0
     }
 }

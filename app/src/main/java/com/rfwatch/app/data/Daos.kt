@@ -57,8 +57,17 @@ interface ObservationDao {
             "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs ORDER BY hits DESC LIMIT :limit"
     )
     suspend fun followerCandidates(since: Long, minHits: Int, minSpanMs: Long, limit: Int): List<FollowerCandidateRow>
+    /** Where the user was: one averaged point a minute, so a busy place cannot push the start of the journey out. */
+    @Query(
+        "SELECT AVG(lat) AS lat, AVG(lon) AS lon, CAST(AVG(timestampMs) AS INTEGER) AS timestampMs FROM observations " +
+            "WHERE lat IS NOT NULL AND lon IS NOT NULL AND IFNULL(gpsAccuracyM, 100) <= :maxAccuracyM " +
+            "AND timestampMs BETWEEN :from AND :to GROUP BY timestampMs / 60000 ORDER BY 3"
+    )
+    suspend fun userTrack(from: Long, to: Long, maxAccuracyM: Double): List<UserTrackRow>
     @Query("DELETE FROM observations WHERE sessionId = :sessionId") suspend fun deleteForSession(sessionId: Long): Int
 }
+
+data class UserTrackRow(val lat: Double, val lon: Double, val timestampMs: Long)
 
 data class FollowerCandidateRow(val deviceId: String, val hits: Int, val firstMs: Long, val lastMs: Long)
 
