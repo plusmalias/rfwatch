@@ -173,6 +173,19 @@ internal fun mergeSightings(rows: List<ObservationEntity>): List<DeviceSighting>
 internal fun isAmbulanceCategory(category: String): Boolean = "ambulance" in category || EMS_WORD in category
 private val EMS_WORD = Regex("\\bems\\b") // not "Systems"
 
+/**
+ * Devices whose first signal can change the hints for [target]: only those that appeared around the time it
+ * appeared or went quiet, because every other link fails on time alone. Each one costs a database query.
+ */
+internal fun firstSignalsNeeded(target: com.rfwatch.core.cs.DeviceSummary, all: List<com.rfwatch.core.cs.DeviceSummary>): List<String> {
+    val hints = com.rfwatch.core.cs.SameDeviceHints
+    val reach = hints.MAX_ROTATION_GAP_MS + hints.OVERLAP_MS
+    val near = all.filter {
+        kotlin.math.abs(it.firstSeenMs - target.firstSeenMs) <= reach || kotlin.math.abs(it.firstSeenMs - target.lastSeenMs) <= reach
+    }
+    return hints.rotationCandidates(target, near)
+}
+
 /** True when a Home set at [lat], [lon] is still [old], so the devices learned there remain valid. */
 internal fun sameHome(old: com.rfwatch.app.data.GeofenceEntity?, lat: Double, lon: Double): Boolean =
     old != null && haversineM(old.lat, old.lon, lat, lon) <= old.radiusM
@@ -922,13 +935,14 @@ class RfWatchRepository(
     /** "Probably the same device as …" hints for one device (display only — nothing is merged). */
     suspend fun sameDeviceHints(id: String): List<Pair<com.rfwatch.core.cs.SameDeviceHint, DeviceEntity>> {
         val devices = withContext(ingestDispatcher) { flushPending(); ensureDeviceCache(); deviceCache.values.toList() }
-        val byId = devices.associateBy { it.id }
-        val target = byId[id]?.summary() ?: return emptyList()
-        val all = devices.map { it.summary() }
-        val firsts = com.rfwatch.core.cs.SameDeviceHints.rotationCandidates(target, all)
-            .associateWith { database.observationDao().firstRssi(it) }
-        return com.rfwatch.core.cs.SameDeviceHints.forDevice(target, all) { firsts[it] }
-            .mapNotNull { h -> byId[h.otherId]?.let { h to it } }
+        return withContext(Dispatchers.Default) {
+            val byId = devices.associateBy { it.id }
+            val target = byId[id]?.summary() ?: return@withContext emptyList()
+            val all = devices.map { it.summary() }
+            val firsts = firstSignalsNeeded(target, all).associateWith { database.observationDao().firstRssi(it) }
+            com.rfwatch.core.cs.SameDeviceHints.forDevice(target, all) { firsts[it] }
+                .mapNotNull { h -> byId[h.otherId]?.let { h to it } }
+        }
     }
 
     @Volatile private var sameDeviceCountLogged = false
