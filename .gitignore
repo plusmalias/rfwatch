@@ -10,3 +10,12 @@ captures/
 
 # Internal agent work log (kept local, not published)
 HANDOFF.md
+
+# Release signing material — never commit (see app/build.gradle.kts for how it is read)
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pepk
+# Play Console service-account credentials
+play-service-account*.json
