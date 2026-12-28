@@ -72,8 +72,9 @@ class TravellingSimulationTest {
             if (user(since, now).zipWithNext().sumOf { (a, b) -> haversineM(a.lat, a.lon, b.lat, b.lon) } < FollowerScorer.MIN_USER_TRAVEL_M) continue
             byId.entries.mapNotNull { (id, all) ->
                 val recent = all.filter { it.t >= since }
-                if (recent.size >= 3 && recent.last().t - recent.first().t >= FollowerScorer.MIN_SPAN_MS) id to recent.size else null
-            }.sortedByDescending { it.second }.take(40).forEach { (id, _) ->
+                if (recent.size >= 3 && recent.last().t - recent.first().t >= FollowerScorer.MIN_SPAN_MS) Triple(id, recent.size, recent) else null
+            }.filter { (_, _, recent) -> recent.maxOf { it.lat } - recent.minOf { it.lat } > 0.003 }
+                .sortedWith(compareByDescending<Triple<String, Int, List<Row>>> { it.third.last().t }.thenByDescending { it.second }).take(40).forEach { (id, _, _) ->
                 val s = byId.getValue(id).takeLast(500).map { Sighting(it.lat, 144.0, it.t, it.rssi) }
                 val score = FollowerScorer.score(id, s, user(s.first().timestampMs, s.last().timestampMs))
                 if (score.isFollower && followerAlertDue(now, lastFollower[id], byId.getValue(id).last().t, 30 * MIN)) { lastFollower[id] = now; follower += t to id }
@@ -92,6 +93,9 @@ class TravellingSimulationTest {
     /** Roadside radios, each heard for about 12 s while moving. */
     private fun passing(r: Random, count: Int, moving: (Long) -> Boolean) =
         List(count) { i -> Radio(4_000, null, { t -> "road-$i-${t / 12_000}" }) { t -> if (moving(t)) -70 - r.nextInt(25) else null } }
+
+    private fun phone(r: Random, i: Int, payload: String?) =
+        Radio(10_000, payload, rotating("phone$i", 15 * MIN, r.nextLong(15 * MIN)), near(r, -60 - r.nextInt(30)))
 
     // ---- False alarms ----
 
@@ -121,10 +125,12 @@ class TravellingSimulationTest {
         for (people in listOf(20, 60, 150)) {
             val r = Random(people)
             // 40 min ride; every phone takes a new address each 15 min at its own moment and is stored about every 10 s.
-            val radios = List(people) { i -> Radio(10_000, null, rotating("phone$i", 15 * MIN, r.nextLong(15 * MIN)), near(r, -60 - r.nextInt(30))) }
-            val res = run(50 * MIN, radios, trip(5 * MIN, 45 * MIN, 17.0))
-            report("train, $people phones, 40 min: ${res.follower.size} follower, ${res.tracker.size} tracker alerts")
-            assertEquals(0, res.tracker.size)
+            for (earbuds in listOf(0, people / 5)) {
+                val radios = List(people) { i -> phone(r, i, NEAR_FIND_MY.takeIf { i < earbuds }) }
+                val res = run(50 * MIN, radios, trip(5 * MIN, 45 * MIN, 17.0))
+                report("train, $people people of whom $earbuds with AirPods in use, 40 min: ${res.follower.size} follower, ${res.tracker.size} tracker alerts")
+                assertEquals(0, res.tracker.size)
+            }
         }
     }
 
@@ -171,6 +177,31 @@ class TravellingSimulationTest {
             val tag = Radio(8_000, TILE, { "tag" }) { t -> if (t >= leave) -70 - r.nextInt(8) else null }
             val res = run(end, home + tag + passing(r, 10) { it >= leave }, trip(leave, end, 14.0))
             report("Tile in the car after 2 h among $n home devices: follower alert ${mins(res.firstFollower("tag")?.minus(leave))} into the drive")
+        }
+    }
+
+    @Test fun oneStrayFixAtHomeDoesNotHideTheTileInTheCar() {
+        val leave = 2 * HOUR; val end = leave + 40 * MIN
+        for (off in listOf(300.0, 400.0)) {
+            val r = Random(5)
+            val home = List(60) { i -> Radio(4_000, null, { "home-$i" }) { t -> if (t < leave) -70 else null } }
+            val tag = Radio(8_000, TILE, { "tag" }) { t -> if (t >= leave) -70 - r.nextInt(8) else null }
+            val drive = trip(leave, end, 14.0)
+            val res = run(end, home + tag + passing(r, 10) { it >= leave }, { t -> drive(t) + if (t in HOUR..HOUR + MIN) off else 0.0 })
+            val found = res.firstFollower("tag")?.minus(leave)
+            report("Tile in the car after 2 h among 60 home devices, one minute of fixes $off m off: follower alert ${mins(found)} into the drive")
+            assertTrue("$off m: ${mins(found)}", found != null && found <= 12 * MIN)
+        }
+    }
+
+    @Test fun tagsOnACrowdedTrain() {
+        for (people in listOf(60, 150)) for ((name, payload, life) in listOf(Triple("Tile", TILE, 24 * HOUR), Triple("Google tag, normal frame", GOOGLE_NORMAL, 1_024_000L))) {
+            for (every in listOf(10_000L, 60_000L)) {
+                val r = Random(people)
+                val phones = List(people) { i -> phone(r, i, null) }
+                val res = run(50 * MIN, phones + Radio(every, payload, rotating("tag", life), near(r, -70)), trip(5 * MIN, 45 * MIN, 17.0))
+                report("$name heard every ${every / 1000} s on a train with $people phones: follower alert ${mins(res.firstFollower("tag")?.minus(5 * MIN))} into the ride")
+            }
         }
     }
 

@@ -42,7 +42,7 @@ internal object ObservationSql {
         "WHERE $HAS_FIX AND timestampMs >= :since GROUP BY +deviceId " +
         "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs " +
         // Two places 500 m apart, which the scorer needs, always differ by more than this. Without it, devices left at home fill the limit.
-        "AND (MAX(lat) - MIN(lat) > 0.003 OR MAX(lon) - MIN(lon) > 0.003) ORDER BY hits DESC LIMIT :limit"
+        "AND (MAX(lat) - MIN(lat) > 0.003 OR MAX(lon) - MIN(lon) > 0.003) ORDER BY lastMs DESC, hits DESC LIMIT :limit"
 }
 
 @Dao

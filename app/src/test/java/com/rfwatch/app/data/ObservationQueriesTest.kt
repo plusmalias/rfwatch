@@ -121,4 +121,12 @@ class ObservationQueriesTest {
             assertFalse(inner, "TEMP B-TREE" in inner)
         }
     }
+
+    /** One stray fix gives every home device a wide spread; the device still being heard comes first. */
+    @Test fun devicesStillHeardComeBeforeOnesLeftBehind() {
+        for (d in 0 until 60) for (i in 0L..30L) add("home$d", i * 100_000, lat = if (i == 5L) 1.004 else 1.0)
+        for (i in 0L..9L) add("tag", 4_000_000 + i * 100_000, lat = 1.0 + i * 0.001)
+        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
+        assertEquals("tag", rows(sql, "deviceId").first())
+    }
 }
