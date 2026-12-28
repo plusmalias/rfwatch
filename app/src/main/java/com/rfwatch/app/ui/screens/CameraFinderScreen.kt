@@ -181,12 +181,28 @@ fun CameraFinderScreen(modifier: Modifier = Modifier) {
 private data class Analysis(val spots: List<Spot>, val meanBrightness: Int, val busy: Boolean, val blank: Boolean)
 
 /**
- * True when every sampled pixel is the same black. That is what Android sends while camera access is turned off
- * in quick settings (Android 12+); it reports no error. A working sensor in a dark room usually shows some noise.
+ * True when every sampled pixel is practically the same black. That is what Android sends while camera access is
+ * turned off in quick settings (Android 12+); it reports no error. A working sensor in a dark room usually shows more noise.
  */
-internal fun frameIsBlank(lum: IntArray): Boolean = lum.isNotEmpty() && lum[0] <= VIDEO_BLACK && lum.all { it == lum[0] }
+internal fun frameIsBlank(lum: IntArray): Boolean {
+    if (lum.isEmpty()) return false
+    val darkest = lum.min()
+    return darkest <= VIDEO_BLACK && lum.max() - darkest <= BLANK_SPREAD
+}
+
+/** Reports a black picture only once it has lasted: a camera's first frames, or a hand over it, can be black too. */
+internal class BlankWatch(private val holdMs: Long = 1_000L) {
+    private var sinceMs: Long? = null
+
+    fun update(blank: Boolean, nowMs: Long): Boolean {
+        if (!blank) { sinceMs = null; return false }
+        val since = sinceMs ?: nowMs.also { sinceMs = it }
+        return nowMs - since >= holdMs
+    }
+}
 
 private const val VIDEO_BLACK = 16
+private const val BLANK_SPREAD = 2
 
 private enum class CameraState { STARTING, RUNNING, FAILED }
 
@@ -288,6 +304,7 @@ private fun CameraPreview(mode: FinderMode, onState: (CameraState) -> Unit, onAn
  */
 private class SpotTracker(private val sensorOrientation: Int, private val mirrored: Boolean) {
     private var previous: List<Spot> = emptyList()
+    private val blankWatch = BlankWatch()
     /** True when the frame has many bright pin-points (screens, fairy lights) — results are less reliable. */
     @Volatile var busy = false
 
@@ -363,7 +380,7 @@ private class SpotTracker(private val sensorOrientation: Int, private val mirror
             }
         }
         previous = tracked
-        return Analysis(tracked, mean, busy, blank = frameIsBlank(lum))
+        return Analysis(tracked, mean, busy, blank = blankWatch.update(frameIsBlank(lum), nowMs))
     }
 
     /** Rotate sensor-normalised coordinates into the portrait preview. */

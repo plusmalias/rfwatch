@@ -92,6 +92,8 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
             }
             while (SystemClock.elapsedRealtime() - startElapsed < CAR_SWEEP_MS) {
                 if (!carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))) scanOk = false
+                // Signals are matched to the sweep by clock time, so after a change some no longer count.
+                if (clockMoved(System.currentTimeMillis() - start, SystemClock.elapsedRealtime() - startElapsed)) scanOk = false
                 progress = (SystemClock.elapsedRealtime() - startElapsed).toFloat() / CAR_SWEEP_MS
                 delay(250)
             }

@@ -90,9 +90,11 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
                     val started = android.os.SystemClock.elapsedRealtime()
                     scope.launch {
                         var discoveryRan = false
+                        var locationStayedOn = true
                         val ticker = launch {
                             while (true) {
                                 if (discovering(context)) discoveryRan = true
+                                if (!locationOn(context)) locationStayedOn = false
                                 progress = ((android.os.SystemClock.elapsedRealtime() - started).toFloat() / CHECK_MS).coerceAtMost(1f)
                                 kotlinx.coroutines.delay(250)
                             }
@@ -106,7 +108,7 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
                         }
                         ticker.cancel()
                         // discover() ends at once, without an error, when Bluetooth is off or the scan is refused.
-                        completed = discoveryRan && bluetoothOn(context) && locationOn(context) && android.os.SystemClock.elapsedRealtime() - started >= CHECK_MS - 1_000
+                        completed = discoveryRan && bluetoothOn(context) && locationStayedOn && android.os.SystemClock.elapsedRealtime() - started >= CHECK_MS - 1_000
                         running = false; progress = 1f; finishedAt = System.currentTimeMillis()
                         val results = found.values.map {
                             SkimmerScorer.score(it.address, it.name, it.deviceClass, it.rssi, it.type == android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC)
@@ -147,7 +149,7 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
     }
 }
 
-/** With Location off, Android runs the discovery but reports no devices. */
+/** With Location off, Android can withhold the devices it discovers without giving an error. */
 private fun locationOn(context: Context): Boolean =
     androidx.core.location.LocationManagerCompat.isLocationEnabled(context.getSystemService(android.location.LocationManager::class.java))
 
