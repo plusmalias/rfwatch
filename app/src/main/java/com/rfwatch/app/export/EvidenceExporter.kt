@@ -1,5 +1,6 @@
 package com.rfwatch.app.export
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -22,11 +23,32 @@ import java.util.Locale
  *
  * The report documents what the phone's radios heard, when and where. It does not prove who owns a
  * device or why it was there, and it says so.
+ *
+ * Every text value is encoded through [ExportFormat] (HTML/XML escaping, CSV formula-injection
+ * guard, strict JSON escaping) because device names and SSIDs are attacker-controlled. Exported
+ * files are plaintext copies of evidence outside the encrypted database: only the most recent
+ * export is kept, and [purgeExports] removes it (call it on app start / when leaving the app).
  */
 object EvidenceExporter {
 
-    private val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss zzz", Locale.US)
-    private val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+    private const val EXPORT_DIR = "exports"
+
+    // SimpleDateFormat is not thread-safe; exports may run concurrently on dispatcher threads.
+    private val timeFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd HH:mm:ss zzz", Locale.US) }
+    private val stampFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US) }
+    private val dayFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    private fun fmtTime(ms: Long): String = timeFmt.get()!!.format(Date(ms))
+
+    /**
+     * Deletes exported files older than [maxAgeMs] (0 = all). The share target reads the files
+     * asynchronously, so they can't be deleted the moment the chooser returns; instead the app
+     * should call this on start and when it goes to the background with a grace period.
+     */
+    fun purgeExports(context: Context, maxAgeMs: Long = 0L) {
+        val dir = File(context.cacheDir, EXPORT_DIR)
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        dir.listFiles()?.forEach { f -> if (maxAgeMs <= 0L || f.lastModified() < cutoff) f.delete() }
+    }
 
     suspend fun export(context: Context, database: RfWatchDatabase, deviceId: String?): Intent {
         val device = deviceId?.let { database.deviceDao().byId(it) }
@@ -39,9 +61,12 @@ object EvidenceExporter {
         val alerts = database.alertDao().list(2_000).filter { deviceId == null || it.deviceId == deviceId }
         val events = database.eventDao().filtered(null).filter { deviceId == null || it.deviceId == deviceId }
 
-        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() } // keep only the latest export on disk
-        val base = "rfwatch-evidence-" + (deviceId?.replace(":", "")?.take(12)?.let { "$it-" } ?: "full-") + stamp.format(Date())
+        val dir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
+        purgeExports(context) // keep only the latest export on disk
+        // deviceId comes from radio data; never let it shape the path (no '/', '..').
+        val base = "rfwatch-evidence-" +
+            (deviceId?.let { ExportFormat.safeFileComponent(it.replace(":", ""), 12) + "-" } ?: "full-") +
+            stampFmt.get()!!.format(Date())
         val htmlFile = File(dir, "$base.html").apply { writeText(html(device, devices, sightings, alerts, events)) }
         val files = mutableListOf(htmlFile)
         if (devices.isNotEmpty()) files += File(dir, "$base-devices.csv").apply { writeText(devicesCsv(devices)) }
@@ -59,6 +84,10 @@ object EvidenceExporter {
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            // Explicit ClipData so the read grant reliably reaches the chosen app (and only it).
+            clipData = ClipData.newRawUri("", uris.first()).also { clip ->
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+            }
             putExtra(Intent.EXTRA_SUBJECT, "RFWatch evidence report" + (device?.let { " — ${label(it)}" } ?: " — Full backup"))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -67,24 +96,28 @@ object EvidenceExporter {
 
     private fun label(d: DeviceEntity) = listOfNotNull(d.nickname, d.displayName, d.brand, d.model ?: d.category).distinct().joinToString(" · ").ifBlank { d.id }
 
-    private fun esc(s: String?) = (s ?: "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    private fun esc(s: String?) = ExportFormat.xml(s)
 
     private fun osm(lat: Double?, lon: Double?) = if (lat == null || lon == null) "" else
         "<a href=\"https://www.openstreetmap.org/?mlat=%.6f&amp;mlon=%.6f#map=18/%.6f/%.6f\">%.6f, %.6f</a>".format(Locale.US, lat, lon, lat, lon, lat, lon)
 
-    private fun html(
+    internal fun html(
         device: DeviceEntity?,
         devices: List<DeviceEntity>,
         sightings: List<ObservationEntity>,
         alerts: List<AlertEntity>,
         events: List<EventEntity>,
+        generatedAtMs: Long = System.currentTimeMillis(),
     ): String = buildString {
         append("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">")
+        // Defence in depth on top of escaping: no scripts, frames, forms, or remote loads.
+        append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">")
+        append("<meta name=\"referrer\" content=\"no-referrer\">")
         append("<title>RFWatch evidence report</title><style>body{font-family:sans-serif;max-width:900px;margin:auto;padding:12px;color:#111}")
         append("table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #bbb;padding:4px;text-align:left}")
         append("th{background:#eee}.note{color:#555;font-size:12px}h2{margin-top:28px}</style></head><body>")
         append("<h1>RFWatch evidence report</h1>")
-        append("<p>Generated ${esc(time.format(Date()))} by RFWatch ${esc(BuildConfig.VERSION_NAME)} on this phone. ")
+        append("<p>Generated ${esc(fmtTime(generatedAtMs))} by RFWatch ${esc(BuildConfig.VERSION_NAME)} on this phone. ")
         append("Times are the phone's local time; positions are the phone's own GPS fixes when it heard each signal.</p>")
         append("<p class=\"note\">This report records radio signals (Bluetooth / Wi-Fi) that this phone passively received, with time and the phone's location. ")
         append("Device types and brands are inferred from advertised identifiers and may be wrong; a signal being near you does not by itself show who owns it or why it was there. ")
@@ -100,8 +133,8 @@ object EvidenceExporter {
             row("Type (inferred)", listOfNotNull(device.kind, device.model, device.category).distinct().joinToString(" · "))
             row("Radio", device.band)
             row("Classification", device.classification + (device.trackerType?.let { " · $it" } ?: ""))
-            row("First seen", time.format(Date(device.firstSeenMs)))
-            row("Last seen", time.format(Date(device.lastSeenMs)))
+            row("First seen", fmtTime(device.firstSeenMs))
+            row("Last seen", fmtTime(device.lastSeenMs))
             row("Times heard (stored)", device.seenCount.toString())
             row("Signal range", if (device.rssiMin != null) "${device.rssiMin} … ${device.rssiMax} dBm" else null)
             row("Wi-Fi", listOfNotNull(device.wifiBand, device.wifiSecurity).joinToString(" · "))
@@ -109,13 +142,13 @@ object EvidenceExporter {
             row("Raw radio details", device.radioDetails)
             append("</table>")
 
-            val days = sightings.groupBy { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it.timestampMs)) }
+            val days = sightings.groupBy { dayFmt.get()!!.format(Date(it.timestampMs)) }
             append("<h2>Sightings (${sightings.size}) over ${days.size} day(s)</h2>")
             val places = sightings.filter { it.lat != null }.map { "%.3f,%.3f".format(Locale.US, it.lat, it.lon) }.toSet()
             append("<p>Heard at ${places.size} distinct ~100 m areas. Full list in the attached CSV; first 500 rows below.</p>")
             append("<table><tr><th>Time</th><th>Signal (dBm)</th><th>Phone position</th><th>GPS ±m</th></tr>")
             sightings.take(500).forEach { o ->
-                append("<tr><td>${esc(time.format(Date(o.timestampMs)))}</td><td>${o.rssi}</td><td>${osm(o.lat, o.lon)}</td><td>${o.gpsAccuracyM?.toInt() ?: ""}</td></tr>")
+                append("<tr><td>${esc(fmtTime(o.timestampMs))}</td><td>${o.rssi}</td><td>${osm(o.lat, o.lon)}</td><td>${o.gpsAccuracyM?.toInt() ?: ""}</td></tr>")
             }
             append("</table>")
         } else if (devices.isNotEmpty()) {
@@ -124,7 +157,7 @@ object EvidenceExporter {
             append("<table><tr><th>Identifier</th><th>Name / Brand</th><th>Band</th><th>Classification</th><th>Seen</th><th>Last seen</th><th>Last position</th></tr>")
             devices.take(300).forEach { d ->
                 append("<tr><td>${esc(d.lastMac ?: d.id)}</td><td>${esc(label(d))}</td><td>${esc(d.band)}</td>")
-                append("<td>${esc(d.classification)}</td><td>${d.seenCount}</td><td>${esc(time.format(Date(d.lastSeenMs)))}</td>")
+                append("<td>${esc(d.classification)}</td><td>${d.seenCount}</td><td>${esc(fmtTime(d.lastSeenMs))}</td>")
                 append("<td>${osm(d.observedLat, d.observedLon)}</td></tr>")
             }
             append("</table>")
@@ -132,16 +165,17 @@ object EvidenceExporter {
 
         append("<h2>Alerts (${alerts.size})</h2><table><tr><th>Time</th><th>Type</th><th>Detail</th><th>Device</th></tr>")
         alerts.forEach { a ->
-            append("<tr><td>${esc(time.format(Date(a.timestampMs)))}</td><td>${esc(a.type)}</td><td>${esc(a.message)}</td><td>${esc(a.deviceId)}</td></tr>")
+            append("<tr><td>${esc(fmtTime(a.timestampMs))}</td><td>${esc(a.type)}</td><td>${esc(a.message)}</td><td>${esc(a.deviceId)}</td></tr>")
         }
         append("</table><h2>Events (${events.size})</h2><table><tr><th>Time</th><th>Kind</th><th>Detail</th><th>Position</th></tr>")
         events.take(1_000).forEach { e ->
-            append("<tr><td>${esc(time.format(Date(e.timestampMs)))}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td><td>${osm(e.lat, e.lon)}</td></tr>")
+            append("<tr><td>${esc(fmtTime(e.timestampMs))}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td><td>${osm(e.lat, e.lon)}</td></tr>")
         }
         append("</table></body></html>")
     }
 
-    private fun csvField(s: String?) = "\"" + (s ?: "").replace("\"", "\"\"") + "\""
+    private fun csvField(s: String?) = ExportFormat.csv(s)
+    private fun num(n: Number?) = n?.toString() ?: ""
 
     internal fun devicesCsv(rows: List<DeviceEntity>): String = buildString {
         append("id,last_mac,band,display_name,nickname,brand,model,category,kind,classification,tracker_type,first_seen_ms,last_seen_ms,seen_count,last_rssi,rssi_min,rssi_max,observed_lat,observed_lon,observed_accuracy_m,is_own_device,is_allowlisted,wifi_band,wifi_security,radio_details\n")
@@ -182,32 +216,19 @@ object EvidenceExporter {
     internal fun csv(rows: List<ObservationEntity>) = buildString {
         append("time_local,time_unix_ms,device_id,band,rssi_dbm,phone_lat,phone_lon,gps_accuracy_m\n")
         rows.forEach { o ->
-            append(listOf(csvField(time.format(Date(o.timestampMs))), o.timestampMs, csvField(o.deviceId), o.band, o.rssi, o.lat ?: "", o.lon ?: "", o.gpsAccuracyM ?: "").joinToString(","))
+            append(listOf(csvField(fmtTime(o.timestampMs)), o.timestampMs, csvField(o.deviceId), csvField(o.band), o.rssi, o.lat ?: "", o.lon ?: "", o.gpsAccuracyM ?: "").joinToString(","))
             append('\n')
         }
     }
 
     internal fun alertCsv(alerts: List<AlertEntity>, events: List<EventEntity>) = buildString {
         append("source,time_local,time_unix_ms,type,device_id,detail,lat,lon\n")
-        alerts.forEach { a -> append(listOf("alert", csvField(time.format(Date(a.timestampMs))), a.timestampMs, a.type, csvField(a.deviceId), csvField(a.message), "", "").joinToString(",")).append('\n') }
-        events.forEach { e -> append(listOf("event", csvField(time.format(Date(e.timestampMs))), e.timestampMs, e.kind, csvField(e.deviceId), csvField(e.detail), e.lat ?: "", e.lon ?: "").joinToString(",")).append('\n') }
+        alerts.forEach { a -> append(listOf("alert", csvField(fmtTime(a.timestampMs)), a.timestampMs, csvField(a.type), csvField(a.deviceId), csvField(a.message), "", "").joinToString(",")).append('\n') }
+        events.forEach { e -> append(listOf("event", csvField(fmtTime(e.timestampMs)), e.timestampMs, csvField(e.kind), csvField(e.deviceId), csvField(e.detail), e.lat ?: "", e.lon ?: "").joinToString(",")).append('\n') }
     }
 
-    private fun jsonStr(s: String?): String {
-        if (s == null) return "null"
-        val sb = StringBuilder(s.length + 2).append('"')
-        for (ch in s) {
-            when (ch) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> if (ch.code < 0x20) sb.append("\\u%04x".format(Locale.US, ch.code)) else sb.append(ch)
-            }
-        }
-        return sb.append('"').toString()
-    }
+    private fun jsonStr(s: String?): String = ExportFormat.jsonString(s)
+    private fun jn(n: Number?): String = ExportFormat.jsonNumber(n)
 
     internal fun jsonBackup(
         devices: List<DeviceEntity>,
@@ -237,11 +258,11 @@ object EvidenceExporter {
             append("\"lastSeenMs\": ").append(d.lastSeenMs).append(", ")
             append("\"seenCount\": ").append(d.seenCount).append(", ")
             append("\"lastRssi\": ").append(d.lastRssi).append(", ")
-            append("\"rssiMin\": ").append(d.rssiMin ?: "null").append(", ")
-            append("\"rssiMax\": ").append(d.rssiMax ?: "null").append(", ")
-            append("\"observedLat\": ").append(d.observedLat ?: "null").append(", ")
-            append("\"observedLon\": ").append(d.observedLon ?: "null").append(", ")
-            append("\"observedAccuracyM\": ").append(d.observedAccuracyM ?: "null").append(", ")
+            append("\"rssiMin\": ").append(jn(d.rssiMin)).append(", ")
+            append("\"rssiMax\": ").append(jn(d.rssiMax)).append(", ")
+            append("\"observedLat\": ").append(jn(d.observedLat)).append(", ")
+            append("\"observedLon\": ").append(jn(d.observedLon)).append(", ")
+            append("\"observedAccuracyM\": ").append(jn(d.observedAccuracyM)).append(", ")
             append("\"isOwnDevice\": ").append(d.isOwnDevice).append(", ")
             append("\"isAllowlisted\": ").append(d.isAllowlisted).append(", ")
             append("\"wifiBand\": ").append(jsonStr(d.wifiBand)).append(", ")
@@ -258,9 +279,9 @@ object EvidenceExporter {
             append("\"band\": ").append(jsonStr(o.band)).append(", ")
             append("\"rssi\": ").append(o.rssi).append(", ")
             append("\"timestampMs\": ").append(o.timestampMs).append(", ")
-            append("\"lat\": ").append(o.lat ?: "null").append(", ")
-            append("\"lon\": ").append(o.lon ?: "null").append(", ")
-            append("\"gpsAccuracyM\": ").append(o.gpsAccuracyM ?: "null")
+            append("\"lat\": ").append(jn(o.lat)).append(", ")
+            append("\"lon\": ").append(jn(o.lon)).append(", ")
+            append("\"gpsAccuracyM\": ").append(jn(o.gpsAccuracyM))
             append("}").append(if (idx < sightings.lastIndex) ",\n" else "\n")
         }
         append("  ],\n")
@@ -272,7 +293,7 @@ object EvidenceExporter {
             append("\"timestampMs\": ").append(a.timestampMs).append(", ")
             append("\"deviceId\": ").append(jsonStr(a.deviceId)).append(", ")
             append("\"message\": ").append(jsonStr(a.message)).append(", ")
-            append("\"confidence\": ").append(a.confidence).append(", ")
+            append("\"confidence\": ").append(jn(a.confidence)).append(", ")
             append("\"acknowledged\": ").append(a.acknowledged)
             append("}").append(if (idx < alerts.lastIndex) ",\n" else "\n")
         }
@@ -285,8 +306,8 @@ object EvidenceExporter {
             append("\"timestampMs\": ").append(e.timestampMs).append(", ")
             append("\"deviceId\": ").append(jsonStr(e.deviceId)).append(", ")
             append("\"detail\": ").append(jsonStr(e.detail)).append(", ")
-            append("\"lat\": ").append(e.lat ?: "null").append(", ")
-            append("\"lon\": ").append(e.lon ?: "null")
+            append("\"lat\": ").append(jn(e.lat)).append(", ")
+            append("\"lon\": ").append(jn(e.lon))
             append("}").append(if (idx < events.lastIndex) ",\n" else "\n")
         }
         append("  ]\n")
@@ -326,7 +347,7 @@ object EvidenceExporter {
                 val lon = o.lon ?: return@forEach
                 append("      <Placemark>\n")
                 append("        <name>${esc("${o.deviceId} (${o.rssi} dBm)")}</name>\n")
-                append("        <description>${esc("${o.band} at ${time.format(Date(o.timestampMs))}")}</description>\n")
+                append("        <description>${esc("${o.band} at ${fmtTime(o.timestampMs)}")}</description>\n")
                 append("        <Point><coordinates>").append("%.6f,%.6f,0".format(Locale.US, lon, lat)).append("</coordinates></Point>\n")
                 append("      </Placemark>\n")
             }

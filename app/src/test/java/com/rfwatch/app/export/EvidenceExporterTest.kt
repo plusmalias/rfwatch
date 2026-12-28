@@ -167,4 +167,72 @@ class EvidenceExporterTest {
         // XML special chars in event detail must be escaped
         assertTrue(kml.contains("RemoteID &lt;UAV-1&gt; &amp; telemetry"))
     }
+
+    private val xss = "<img src=x onerror=alert(1)>\"'&"
+
+    @Test
+    fun `html report escapes attacker controlled device names in every view`() {
+        val evil = sampleDevice(displayName = xss).copy(nickname = null, radioDetails = "</td><script>x()</script>")
+        val alert = sampleAlert().copy(message = "<b>$xss</b>")
+        val event = sampleEvent().copy(detail = "<iframe src=//evil>")
+        val single = EvidenceExporter.html(evil, listOf(evil), listOf(sampleSighting()), listOf(alert), listOf(event), generatedAtMs = 0L)
+        val full = EvidenceExporter.html(null, listOf(evil), emptyList(), listOf(alert), listOf(event), generatedAtMs = 0L)
+        for (html in listOf(single, full)) {
+            assertFalse(html.contains("<img"))
+            assertFalse(html.contains("<script"))
+            assertFalse(html.contains("<iframe"))
+            assertFalse(html.contains("<b>"))
+            assertTrue(html.contains("&lt;img src=x onerror=alert(1)&gt;&quot;&#39;&amp;"))
+            assertTrue(html.contains("Content-Security-Policy"))
+        }
+    }
+
+    @Test
+    fun `devicesCsv guards formula injection in names and details`() {
+        val evil = sampleDevice(displayName = "=HYPERLINK(\"http://evil\")").copy(nickname = "@cmd", radioDetails = "+1")
+        val line = EvidenceExporter.devicesCsv(listOf(evil)).trim().lines()[1]
+        assertTrue(line.contains("\"'=HYPERLINK(\"\"http://evil\"\")\""))
+        assertTrue(line.contains("\"'@cmd\""))
+        assertTrue(line.contains("\"'+1\""))
+        // Numeric columns stay numeric (negative RSSI / coordinates are not prefixed).
+        assertTrue(line.contains(",-58,"))
+        assertTrue(line.contains(",-27.4705,"))
+    }
+
+    @Test
+    fun `alertCsv quotes and guards type and detail columns`() {
+        val csv = EvidenceExporter.alertCsv(
+            listOf(sampleAlert().copy(message = "-1+2")),
+            listOf(sampleEvent().copy(kind = "=EVIL()", detail = "ok")),
+        )
+        assertTrue(csv.contains("\"'-1+2\""))
+        assertTrue(csv.contains("\"'=EVIL()\""))
+        assertFalse(csv.contains(",=EVIL()"))
+    }
+
+    @Test
+    fun `jsonBackup stays valid with control characters and non finite numbers`() {
+        val json = EvidenceExporter.jsonBackup(
+            devices = listOf(sampleDevice(displayName = "a\u0000b\u001b").copy(observedLat = Double.NaN)),
+            sightings = listOf(sampleSighting().copy(gpsAccuracyM = Double.POSITIVE_INFINITY)),
+            alerts = listOf(sampleAlert().copy(confidence = Double.NaN)),
+            events = emptyList(),
+            exportedAtMs = 0L,
+        )
+        assertTrue(json.contains("\"displayName\": \"a\\u0000b\\u001b\""))
+        assertTrue(json.contains("\"observedLat\": null"))
+        assertTrue(json.contains("\"gpsAccuracyM\": null"))
+        assertTrue(json.contains("\"confidence\": null"))
+        assertFalse(json.contains("NaN"))
+        assertFalse(json.contains("Infinity"))
+    }
+
+    @Test
+    fun `kml escapes device names and strips XML-illegal characters`() {
+        val evil = sampleDevice(displayName = "</name><script/>\u0001").copy(nickname = null)
+        val kml = EvidenceExporter.kml(listOf(evil), emptyList(), emptyList())
+        assertFalse(kml.contains("<script"))
+        assertFalse(kml.contains("\u0001"))
+        assertTrue(kml.contains("&lt;/name&gt;&lt;script/&gt;\uFFFD"))
+    }
 }

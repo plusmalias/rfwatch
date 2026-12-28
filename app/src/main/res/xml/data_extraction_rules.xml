@@ -1,15 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The database holds bystanders' device records; never allow it off the device via
-     cloud backup or device-to-device transfer. -->
+<!-- Android 12+ (API 31+) backup rules. Nothing may leave the device: the database holds
+     bystanders' device records and the user's own movement history, SharedPreferences hold the
+     Keystore-wrapped database key, PIN verifier and discreet-mode flags, and files/ holds
+     DataStore preferences. A cloud backup or a device-to-device transfer would also restore
+     the wrapped key without the Keystore key that unwraps it, so restored data would be
+     unreadable anyway.
+
+     Every domain is excluded explicitly. android:allowBackup="false" in the manifest already
+     disables cloud backup (and fullBackupContent="false" covers API <= 30), but on API 31+
+     allowBackup does NOT stop device-to-device transfer; these rules do. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="file" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="file" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </device-transfer>
 </data-extraction-rules>

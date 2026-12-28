@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.MathContext
 
@@ -32,24 +36,51 @@ import java.math.MathContext
  * Lock screen that is a working calculator. Typing the PIN digits and pressing "=" unlocks
  * ([checkPin]); any other input simply calculates, so someone else opening "Calculator" sees an
  * ordinary calculator. [onBiometric] (if non-null) offers fingerprint / device-credential unlock.
+ *
+ * [checkPin] runs a deliberately slow KDF and records failed attempts, so it is called off the main
+ * thread; key presses are ignored while a check is in flight. Typed digits are kept only in plain
+ * `remember` state (never `rememberSaveable`), so the PIN is not written to the saved-state Bundle.
+ * During a PIN lockout [checkPin] simply returns false and the screen keeps acting as a calculator,
+ * which reveals nothing to someone else holding the phone.
  */
 @Composable
 fun CalculatorLockScreen(checkPin: (String) -> Boolean, onUnlocked: () -> Unit, onBiometric: (() -> Unit)?) {
     var display by remember { mutableStateOf("0") }
     var raw by remember { mutableStateOf("") } // exactly what was typed since the last clear / result
     var justEvaluated by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun showResult(expr: String) {
+        display = evaluate(expr) ?: "Error"
+        raw = display.takeIf { it != "Error" }.orEmpty()
+        justEvaluated = true
+    }
 
     fun press(k: String) {
+        if (checking) return
         when (k) {
             "C" -> { display = "0"; raw = ""; justEvaluated = false }
             "⌫" -> { raw = raw.dropLast(1); display = raw.ifEmpty { "0" } }
             "=" -> {
-                if (raw.isNotEmpty() && raw.all { it.isDigit() } && checkPin(raw)) {
-                    display = "0"; raw = ""; onUnlocked(); return
+                val candidate = raw
+                if (candidate.isNotEmpty() && candidate.all { it.isDigit() }) {
+                    checking = true
+                    scope.launch {
+                        val ok = try {
+                            withContext(Dispatchers.Default) { checkPin(candidate) }
+                        } finally {
+                            checking = false
+                        }
+                        if (ok) {
+                            display = "0"; raw = ""; justEvaluated = false; onUnlocked()
+                        } else {
+                            showResult(candidate)
+                        }
+                    }
+                    return
                 }
-                display = evaluate(raw) ?: "Error"
-                raw = display.takeIf { it != "Error" }.orEmpty()
-                justEvaluated = true
+                showResult(candidate)
             }
             else -> {
                 if (justEvaluated && k.first().isDigit()) raw = ""
