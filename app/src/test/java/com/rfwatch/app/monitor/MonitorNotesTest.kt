@@ -65,4 +65,31 @@ class MonitorNotesTest {
         assertEquals("RF Watch is off since the update", stoppedNote(false, OffReason.UPDATE).title)
         for (reason in OffReason.entries) assertTrue("Tap to start" in stoppedNote(false, reason).text)
     }
+
+    @Test
+    fun `the main screen control shows the true state`() {
+        fun control(running: Boolean, allowed: Boolean = true, now: String? = null, lasting: String? = null) = monitorControl(running, allowed, now, lasting)
+        val on = control(running = true)
+        assertTrue(on.running && !on.warn)
+        for (allowed in listOf(true, false)) {
+            val off = control(running = false, allowed = allowed, now = "Bluetooth is off")
+            assertTrue(!off.running && off.warn)
+            assertEquals("Monitoring is off", off.title)
+            assertTrue("Nothing is being watched" in off.text)
+        }
+        // On but blocked, with the reason the notification, widget and tile also give.
+        val blocked = listOf(
+            monitorProblem(locationOn = false, bluetoothAllowed = true, ble = BleScanState.SCANNING),
+            monitorProblem(true, false, BleScanState.STOPPED),
+            monitorProblem(true, true, BleScanState.BLUETOOTH_OFF),
+        )
+        assertEquals(listOf("Location is off", "Bluetooth isn't allowed", "Bluetooth is off"), blocked)
+        for (reason in blocked) {
+            val c = control(running = true, now = reason)
+            assertTrue(c.running && c.warn && reason!! in c.text, "$c")
+        }
+        // A scan that is only starting is no fault; one that stays silent is.
+        assertFalse(control(running = true, now = SCAN_NOT_WORKING).warn)
+        assertTrue(control(running = true, now = SCAN_NOT_WORKING, lasting = SCAN_NOT_WORKING).warn)
+    }
 }

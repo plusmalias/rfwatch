@@ -63,7 +63,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.rfwatch.app.monitor.MonitorControl
 import com.rfwatch.app.monitor.MonitorService
+import com.rfwatch.app.monitor.monitorControl
+import com.rfwatch.app.monitor.monitorProblem
 import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.CellScreen
@@ -348,6 +351,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 }
                             }
                         }
+                        if (tab == Tab.RADAR) {
+                            val running by MonitorService.running.collectAsState()
+                            val bleState by vm.bleScanState.collectAsState()
+                            val lasting by repo.scanProblem.collectAsState()
+                            MonitorControlCard(
+                                monitorControl(running, mayMonitor, monitorProblem(locationEnabled, mayScanBluetooth, bleState), lasting),
+                                onStart = {
+                                    monitorChoice.startRequested()
+                                    if (!mayMonitorNow()) permLauncher.launch(runtimePermissions(Build.VERSION.SDK_INT).toTypedArray())
+                                    else if (monitorChoice.takeStartRequest()) MonitorService.start(this@MainActivity)
+                                },
+                                onStop = {
+                                    monitorChoice.stoppedByUser() // before the stop, so the app cannot restart it
+                                    MonitorService.stop(this@MainActivity)
+                                },
+                            )
+                        }
                         if (permissionsAnswered && !mayMonitor) {
                             LocationNotice(
                                 title = "Not scanning: precise location isn't allowed",
@@ -615,6 +635,31 @@ private fun LocationNotice(title: String, text: String, button: String? = null, 
                 )
             }
             if (button != null) Button(onClick = onClick) { Text(button) }
+        }
+    }
+}
+
+/** The one place in the app to start and stop monitoring; says plainly when nothing is being watched. */
+@androidx.compose.runtime.Composable
+private fun MonitorControlCard(state: MonitorControl, onStart: () -> Unit, onStop: () -> Unit) {
+    val accent = if (state.warn) WarnAmber else OkGreen
+    Surface(
+        color = accent.copy(alpha = 0.08f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(state.title, style = MaterialTheme.typography.titleSmall, color = accent)
+                Text(state.text, style = MaterialTheme.typography.bodySmall, color = ConsoleText)
+            }
+            if (state.running) androidx.compose.material3.OutlinedButton(onClick = onStop) { Text("Stop") }
+            else Button(onClick = onStart) { Text("Start") }
         }
     }
 }
