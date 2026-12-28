@@ -43,7 +43,7 @@ object EvidenceExporter {
     private const val HTML_EVENTS = 1_000
     private const val HTML_SIGHTINGS = 500
 
-    private const val POSITION_NOTE = "Positions are where the phone was, not where the device was: its latest GPS or network location, up to 2 minutes old. " +
+    private const val POSITION_NOTE = "Positions are where the phone was, not where the device was: a GPS or network location taken within about 2 minutes of the time shown. " +
         "Sightings use only locations accurate to 100 m or better; events may be rougher. Exceptions: a LOCATE event gives an estimated device position, NEW_AT_HOME your Home, and DRONE the drone's own broadcast position when it sent one."
 
     // One at a time: exports share the folder, and a wipe must not overlap one.
