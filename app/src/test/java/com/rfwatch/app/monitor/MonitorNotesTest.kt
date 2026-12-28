@@ -46,7 +46,7 @@ class MonitorNotesTest {
     @Test
     fun `a restart or update reminds only a user who wants monitoring on`() {
         for ((action, reason) in listOf(Intent.ACTION_BOOT_COMPLETED to OffReason.RESTART, Intent.ACTION_MY_PACKAGE_REPLACED to OffReason.UPDATE)) {
-            fun reminder(wanted: Boolean?, running: Boolean = false, mayMonitor: Boolean = true) = offReminder(action, wanted, running, mayMonitor)
+            fun reminder(wanted: Boolean?, running: Boolean = false, mayMonitor: Boolean = true) = offReminder(action, wanted, running, mayMonitor, sinceBootMs = 60_000)
             assertEquals(reason, reminder(wanted = true))
             assertEquals(reason, reminder(wanted = true, mayMonitor = false), "a permission taken away must not hide it")
             for (allowed in listOf(true, false)) assertNull(reminder(wanted = false, mayMonitor = allowed), "stopped by the user")
@@ -55,8 +55,18 @@ class MonitorNotesTest {
             assertEquals(reason, reminder(wanted = null))
             assertNull(reminder(wanted = null, mayMonitor = false))
         }
-        assertNull(offReminder("some.other.ACTION", wanted = true, running = false, mayMonitor = true))
-        assertNull(offReminder(null, wanted = true, running = false, mayMonitor = true))
+        assertNull(offReminder("some.other.ACTION", wanted = true, running = false, mayMonitor = true, sinceBootMs = 0))
+        assertNull(offReminder(null, wanted = true, running = false, mayMonitor = true, sinceBootMs = 0))
+    }
+
+    @Test
+    fun `a restart is blamed only when the phone has just started`() {
+        fun reason(action: String, sinceBootMs: Long) = offReminder(action, wanted = true, running = false, mayMonitor = true, sinceBootMs = sinceBootMs)
+        assertEquals(OffReason.RESTART, reason(Intent.ACTION_BOOT_COMPLETED, RECENT_BOOT_MS - 1))
+        // Android 15+ sends the same broadcast when a force-stopped app is opened days later.
+        assertEquals(OffReason.UNKNOWN, reason(Intent.ACTION_BOOT_COMPLETED, RECENT_BOOT_MS))
+        assertEquals("RF Watch is off", stoppedNote(false, OffReason.UNKNOWN).title)
+        assertEquals(OffReason.UPDATE, reason(Intent.ACTION_MY_PACKAGE_REPLACED, 100 * RECENT_BOOT_MS))
     }
 
     @Test

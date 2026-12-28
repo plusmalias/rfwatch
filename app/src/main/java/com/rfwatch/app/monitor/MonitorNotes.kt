@@ -39,12 +39,13 @@ internal fun runningNote(discreet: Boolean, problem: String?): MonitorNote = whe
 }
 
 /** Why monitoring that should be on is off. */
-internal enum class OffReason { REFUSED, RESTART, UPDATE }
+internal enum class OffReason { REFUSED, RESTART, UPDATE, UNKNOWN }
 
 internal fun stoppedNote(discreet: Boolean, reason: OffReason): MonitorNote = when {
     discreet -> MonitorNote("Reminders", "Paused. Tap to open")
     reason == OffReason.RESTART -> MonitorNote("RF Watch is off since the restart", "Trackers aren't being checked. Tap to start")
     reason == OffReason.UPDATE -> MonitorNote("RF Watch is off since the update", "Trackers aren't being checked. Tap to start")
+    reason == OffReason.UNKNOWN -> MonitorNote("RF Watch is off", "Trackers aren't being checked. Tap to start")
     else -> MonitorNote("RFWatch monitoring stopped", "Trackers aren't being checked. Tap to start again")
 }
 
@@ -53,15 +54,21 @@ internal fun stoppedNote(discreet: Boolean, reason: OffReason): MonitorNote = wh
  * has not run since this was first recorded (e.g. just updated from an older version). The app starts by itself once
  * it is allowed to, so [mayMonitor] decides then. Otherwise a missing permission is no reason to stay quiet: opening
  * the app explains it.
+ *
+ * Android 15+ also sends BOOT_COMPLETED when a force-stopped app is opened again, so the restart is only blamed
+ * when the phone started a short time ago ([sinceBootMs]).
  */
-internal fun offReminder(action: String?, wanted: Boolean?, running: Boolean, mayMonitor: Boolean): OffReason? {
+internal fun offReminder(action: String?, wanted: Boolean?, running: Boolean, mayMonitor: Boolean, sinceBootMs: Long): OffReason? {
     val reason = when (action) {
-        Intent.ACTION_BOOT_COMPLETED -> OffReason.RESTART
+        Intent.ACTION_BOOT_COMPLETED -> if (sinceBootMs < RECENT_BOOT_MS) OffReason.RESTART else OffReason.UNKNOWN
         Intent.ACTION_MY_PACKAGE_REPLACED -> OffReason.UPDATE
         else -> return null
     }
     return reason.takeIf { !running && (wanted ?: mayMonitor) }
 }
+
+/** It is also sent late, once the phone is first unlocked; after this long the reminder just doesn't name a cause. */
+internal const val RECENT_BOOT_MS = 15 * 60_000L
 
 /** The start/stop control on the main screen. */
 internal data class MonitorControl(val title: String, val text: String, val running: Boolean, val warn: Boolean)
