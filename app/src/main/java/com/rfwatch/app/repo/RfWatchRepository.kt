@@ -713,8 +713,8 @@ class RfWatchRepository(
         val detail = "$what — new at home, heard ${hits + 1}× over ${(ts - first) / 60_000} min (${rssi} dBm). " +
             "Not seen in ${homeVisits} earlier home visits."
         alertManager.raise(AlertType.NEW_AT_HOME, titleFor(AlertType.NEW_AT_HOME), detail, null, 0.0, deviceId = id)
-        database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail))
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon))
+        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail)) }
+        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon)) }
         publishHome(what)
     }
 
@@ -771,9 +771,9 @@ class RfWatchRepository(
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
                 "${score.spanMs / 60_000} min while you travelled ${"%.1f".format(score.userTravelM / 1000)} km. If it's yours, mark it Mine."
             alertManager.raise(type, titleFor(type), detail, null, score.score, deviceId = row.deviceId)
-            database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score))
+            skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score)) }
             val last = score.timeline.lastOrNull()
-            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon))
+            skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon)) }
         }
         _followers.value = found
     }
@@ -813,12 +813,16 @@ class RfWatchRepository(
             "$rssi dBm",
         ).joinToString(" · ")
         if (loud) alertManager.raise(AlertType.DRONE_NEARBY, titleFor(AlertType.DRONE_NEARBY), detail, null, 0.0)
-        database.alertDao().insert(
-            com.rfwatch.app.data.AlertEntity(type = AlertType.DRONE_NEARBY.name, timestampMs = ts, deviceId = id, message = detail),
-        )
-        database.eventDao().insert(
-            com.rfwatch.app.data.EventEntity(kind = "DRONE", timestampMs = ts, deviceId = id, detail = detail, lat = merged.lat ?: me?.lat, lon = merged.lon ?: me?.lon),
-        )
+        skipStorageErrors {
+            database.alertDao().insert(
+                com.rfwatch.app.data.AlertEntity(type = AlertType.DRONE_NEARBY.name, timestampMs = ts, deviceId = id, message = detail),
+            )
+        }
+        skipStorageErrors {
+            database.eventDao().insert(
+                com.rfwatch.app.data.EventEntity(kind = "DRONE", timestampMs = ts, deviceId = id, detail = detail, lat = merged.lat ?: me?.lat, lon = merged.lon ?: me?.lon),
+            )
+        }
     }
 
     private val _positions = MutableStateFlow<Map<String, com.rfwatch.core.df.CentroidEstimate>>(emptyMap())
@@ -846,11 +850,15 @@ class RfWatchRepository(
                 results.filter { it.level != com.rfwatch.core.cs.SkimmerLevel.LOW }.joinToString(" | ") {
                     "${it.level} ${it.score}/100 ${it.address} \"${it.name ?: "(no name)"}\": ${it.reasons.joinToString("; ")}"
                 }
+            fun detailOf(a: com.rfwatch.core.cs.SkimmerAssessment) =
+                "${a.address} \"${a.name ?: "(no name)"}\" scored ${a.score}/100 — ${a.reasons.joinToString("; ")}"
+            // Alerts first: a full phone must not cost the user the warning. The caller reports a failed save.
+            high.forEach { a ->
+                alertManager.raise(AlertType.SKIMMER_SUSPECTED, titleFor(AlertType.SKIMMER_SUSPECTED), detailOf(a), null, a.score / 100.0)
+            }
             database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "SKIMMER_CHECK", timestampMs = now, detail = summary, lat = fix?.lat, lon = fix?.lon))
             high.forEach { a ->
-                val detail = "${a.address} \"${a.name ?: "(no name)"}\" scored ${a.score}/100 — ${a.reasons.joinToString("; ")}"
-                alertManager.raise(AlertType.SKIMMER_SUSPECTED, titleFor(AlertType.SKIMMER_SUSPECTED), detail, null, a.score / 100.0)
-                database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.SKIMMER_SUSPECTED.name, timestampMs = now, deviceId = a.address, message = detail))
+                database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.SKIMMER_SUSPECTED.name, timestampMs = now, deviceId = a.address, message = detailOf(a)))
             }
         }
     }
@@ -864,10 +872,12 @@ class RfWatchRepository(
                 "${results.count { it.risk == com.rfwatch.core.cs.AppRisk.MEDIUM }} medium. " + flagged.joinToString(" | ") {
                 "${it.risk} ${it.score} ${it.facts.label} (${it.facts.packageName})${it.family?.let { f -> " = ${f.name}" } ?: ""}: ${it.reasons.joinToString("; ")}"
             }
-            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = now, detail = summary))
             if (flagged.isNotEmpty()) {
                 val detail = flagged.joinToString { "${it.facts.label} (${it.risk})" }
                 alertManager.raise(AlertType.STALKERWARE, titleFor(AlertType.STALKERWARE), detail, null, 1.0, speak = false)
+            }
+            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = now, detail = summary))
+            if (flagged.isNotEmpty()) {
                 database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.STALKERWARE.name, timestampMs = now, deviceId = null, message = summary))
             }
         }
@@ -1372,18 +1382,22 @@ class RfWatchRepository(
         lastCellAlertMs = nowMs
         alertManager.raise(AlertType.IMSI_CATCHER, titleFor(AlertType.IMSI_CATCHER), a.servingSummary,
             relativeBearingDeg = null, confidence = a.score)
-        database.alertDao().insert(
-            com.rfwatch.app.data.AlertEntity(
-                type = AlertType.IMSI_CATCHER.name, timestampMs = nowMs, deviceId = null,
-                message = a.findings.joinToString("; ") { it.detail }, confidence = a.score,
+        skipStorageErrors {
+            database.alertDao().insert(
+                com.rfwatch.app.data.AlertEntity(
+                    type = AlertType.IMSI_CATCHER.name, timestampMs = nowMs, deviceId = null,
+                    message = a.findings.joinToString("; ") { it.detail }, confidence = a.score,
+                )
             )
-        )
-        database.eventDao().insert(
-            com.rfwatch.app.data.EventEntity(
-                kind = "IMSI_CATCHER", timestampMs = nowMs,
-                detail = "${a.servingSummary} — ${a.findings.joinToString { it.type.name }}",
+        }
+        skipStorageErrors {
+            database.eventDao().insert(
+                com.rfwatch.app.data.EventEntity(
+                    kind = "IMSI_CATCHER", timestampMs = nowMs,
+                    detail = "${a.servingSummary} — ${a.findings.joinToString { it.type.name }}",
+                )
             )
-        )
+        }
     }
 
     private suspend fun onDevice(
@@ -1647,14 +1661,16 @@ class RfWatchRepository(
         val confidence = contact?.estimate?.confidence ?: 0.0
         alertManager.raise(type, titleFor(type), contact?.label, relBearing, confidence, speak = type != AlertType.TRACKER_FOLLOWING, deviceId = id)
         lastAlertMs[cooldownKey] = now
-        database.alertDao().insert(
-            com.rfwatch.app.data.AlertEntity(
-                type = type.name, timestampMs = now, deviceId = id,
-                message = if (type == AlertType.TRACKER_FOLLOWING) {
-                    "Persistent item-tracker-like BLE signature; this does not establish that it is following you."
-                } else titleFor(type), bearingDeg = relBearing, confidence = confidence,
+        skipStorageErrors {
+            database.alertDao().insert(
+                com.rfwatch.app.data.AlertEntity(
+                    type = type.name, timestampMs = now, deviceId = id,
+                    message = if (type == AlertType.TRACKER_FOLLOWING) {
+                        "Persistent item-tracker-like BLE signature; this does not establish that it is following you."
+                    } else titleFor(type), bearingDeg = relBearing, confidence = confidence,
+                )
             )
-        )
+        }
     }
 
     private var evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
@@ -1669,9 +1685,9 @@ class RfWatchRepository(
         lastBleSpamAlertMs[cooldownKey] = ts
         lastBleSpamAlertMs["__ble_spam__"] = ts
         alertManager.raise(AlertType.BLE_SPAM, titleFor(AlertType.BLE_SPAM), "$title — $detail", null, 0.0)
-        database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.BLE_SPAM.name, timestampMs = ts, deviceId = null, message = "$title — $detail"))
+        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.BLE_SPAM.name, timestampMs = ts, deviceId = null, message = "$title — $detail")) }
         val fix = fixHolder.current
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "BLE_SPAM", timestampMs = ts, detail = "$title — $detail", lat = fix?.lat, lon = fix?.lon))
+        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "BLE_SPAM", timestampMs = ts, detail = "$title — $detail", lat = fix?.lat, lon = fix?.lon)) }
     }
 
     private suspend fun observeKitFinding(f: com.rfwatch.core.detect.Finding, ts: Long) {
@@ -1691,19 +1707,23 @@ class RfWatchRepository(
                     )
                 }
             }
-            database.alertDao().insert(
-                com.rfwatch.app.data.AlertEntity(
-                    type = AlertType.LAW_ENFORCEMENT_SIGNATURE.name, timestampMs = ts, deviceId = null,
-                    message = "${kit.title}: ${kit.detail}", confidence = kit.confidence,
+            skipStorageErrors {
+                database.alertDao().insert(
+                    com.rfwatch.app.data.AlertEntity(
+                        type = AlertType.LAW_ENFORCEMENT_SIGNATURE.name, timestampMs = ts, deviceId = null,
+                        message = "${kit.title}: ${kit.detail}", confidence = kit.confidence,
+                    )
                 )
-            )
+            }
             val fix = fixHolder.current
-            database.eventDao().insert(
-                com.rfwatch.app.data.EventEntity(
-                    kind = "SURVEILLANCE_KIT", timestampMs = ts, detail = "${kit.title}: ${kit.detail}",
-                    lat = fix?.lat, lon = fix?.lon,
+            skipStorageErrors {
+                database.eventDao().insert(
+                    com.rfwatch.app.data.EventEntity(
+                        kind = "SURVEILLANCE_KIT", timestampMs = ts, detail = "${kit.title}: ${kit.detail}",
+                        lat = fix?.lat, lon = fix?.lon,
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -1715,9 +1735,9 @@ class RfWatchRepository(
         lastEvilTwinAlertMs["__evil_twin__"] = ts
         val detail = d.describe() + " Signal $rssi dBm."
         alertManager.raise(AlertType.EVIL_TWIN, titleFor(AlertType.EVIL_TWIN), detail, null, 0.0)
-        database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EVIL_TWIN.name, timestampMs = ts, deviceId = bssid, message = detail))
+        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EVIL_TWIN.name, timestampMs = ts, deviceId = bssid, message = detail)) }
         val fix = fixHolder.current
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EVIL_TWIN", timestampMs = ts, deviceId = bssid, detail = detail, lat = fix?.lat, lon = fix?.lon))
+        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EVIL_TWIN", timestampMs = ts, deviceId = bssid, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
 
     /** Hacking-tool sighting: once per device per [TOOL_ALERT_COOLDOWN_MS], with the matched evidence. */
@@ -1728,9 +1748,9 @@ class RfWatchRepository(
         if (device?.isOwnDevice == true || device?.isAllowlisted == true) return
         val detail = "$label · $id · $rssi dBm (~${com.rfwatch.core.df.RssiCentroidLocator.rssiRangeM(rssi).toInt()} m) · matched on $evidence"
         alertManager.raise(AlertType.ATTACK_TOOL, titleFor(AlertType.ATTACK_TOOL), detail, null, 0.0, deviceId = id)
-        database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.ATTACK_TOOL.name, timestampMs = ts, deviceId = id, message = detail))
+        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.ATTACK_TOOL.name, timestampMs = ts, deviceId = id, message = detail)) }
         val fix = fixHolder.current
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "ATTACK_TOOL", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon))
+        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "ATTACK_TOOL", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
 
     @Volatile private var lastEmergencyHitMs = 0L
@@ -1744,9 +1764,9 @@ class RfWatchRepository(
         lastEmergencyAlertMs[id] = ts
         val detail = "${hit.label} · ${device.displayName ?: id} · $rssi dBm (${hit.matchedOn})"
         alertManager.raise(AlertType.EMERGENCY_VEHICLE, titleFor(AlertType.EMERGENCY_VEHICLE), detail, null, 0.0, deviceId = id)
-        database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EMERGENCY_VEHICLE.name, timestampMs = ts, deviceId = id, message = detail))
+        skipStorageErrors { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EMERGENCY_VEHICLE.name, timestampMs = ts, deviceId = id, message = detail)) }
         val fix = fixHolder.current
-        database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EMERGENCY", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon))
+        skipStorageErrors { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EMERGENCY", timestampMs = ts, deviceId = id, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
 
     /** Whether BLE scanning is actually running (Bluetooth off / failed are shown on Radar). */
@@ -1804,26 +1824,30 @@ class RfWatchRepository(
             com.rfwatch.core.alerts.LawAction.ALERT -> {
                 alertManager.lawEncounter(encounter, loud = true, emergencyNearby = now - lastEmergencyHitMs < EMERGENCY_CONTEXT_MS)
                 val strongest = encounter.strongest
-                database.alertDao().insert(
-                    com.rfwatch.app.data.AlertEntity(
-                        type = (if (ruleId == "axon" || ruleId == "taser") AlertType.AXON_SIGNATURE else AlertType.LAW_ENFORCEMENT_SIGNATURE).name,
-                        timestampMs = now, deviceId = strongest?.deviceId,
-                        message = "Possible law-enforcement equipment: " + encounter.signatures.joinToString { it.label },
-                        confidence = 0.0,
+                skipStorageErrors {
+                    database.alertDao().insert(
+                        com.rfwatch.app.data.AlertEntity(
+                            type = (if (ruleId == "axon" || ruleId == "taser") AlertType.AXON_SIGNATURE else AlertType.LAW_ENFORCEMENT_SIGNATURE).name,
+                            timestampMs = now, deviceId = strongest?.deviceId,
+                            message = "Possible law-enforcement equipment: " + encounter.signatures.joinToString { it.label },
+                            confidence = 0.0,
+                        )
                     )
-                )
+                }
             }
             com.rfwatch.core.alerts.LawAction.UPDATE -> alertManager.lawEncounter(encounter, loud = false, emergencyNearby = now - lastEmergencyHitMs < EMERGENCY_CONTEXT_MS)
             com.rfwatch.core.alerts.LawAction.ENDED -> {
                 alertManager.lawEncounterEnded(encounter)
-                database.eventDao().insert(
-                    com.rfwatch.app.data.EventEntity(
-                        kind = "LAW_ENCOUNTER", timestampMs = now, deviceId = encounter.strongest?.deviceId,
-                        detail = "Possible law-enforcement equipment for ${(encounter.lastSeenMs - encounter.startedMs) / 1000} s: " +
-                            encounter.signatures.joinToString { "${it.label} (max ${it.maxRssi} dBm)" },
-                        lat = fix?.lat, lon = fix?.lon,
+                skipStorageErrors {
+                    database.eventDao().insert(
+                        com.rfwatch.app.data.EventEntity(
+                            kind = "LAW_ENCOUNTER", timestampMs = now, deviceId = encounter.strongest?.deviceId,
+                            detail = "Possible law-enforcement equipment for ${(encounter.lastSeenMs - encounter.startedMs) / 1000} s: " +
+                                encounter.signatures.joinToString { "${it.label} (max ${it.maxRssi} dBm)" },
+                            lat = fix?.lat, lon = fix?.lon,
+                        )
                     )
-                )
+                }
             }
             com.rfwatch.core.alerts.LawAction.NONE -> Unit
         }
