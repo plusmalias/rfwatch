@@ -51,7 +51,7 @@ class MonitorNotesTest {
             assertEquals(reason, reminder(wanted = true, mayMonitor = false), "a permission taken away must not hide it")
             for (allowed in listOf(true, false)) assertNull(reminder(wanted = false, mayMonitor = allowed), "stopped by the user")
             for (wanted in listOf(true, false, null)) assertNull(reminder(wanted, running = true), "already running")
-            // Never pressed start or stop: it was on if the app could start it by itself.
+            // Not recorded yet: it was on if the app could start it by itself.
             assertEquals(reason, reminder(wanted = null))
             assertNull(reminder(wanted = null, mayMonitor = false))
         }

@@ -49,9 +49,10 @@ internal fun stoppedNote(discreet: Boolean, reason: OffReason): MonitorNote = wh
 }
 
 /**
- * Which reminder the broadcast [action] calls for, or null for none. [wanted] is null when the user never
- * pressed start or stop. The app then starts by itself once it is allowed to, so [mayMonitor] decides. A user who
- * did ask for monitoring is also told when a permission has gone missing: opening the app explains it.
+ * Which reminder the broadcast [action] calls for, or null for none. [wanted] is null when monitoring
+ * has not run since this was first recorded (e.g. just updated from an older version). The app starts by itself once
+ * it is allowed to, so [mayMonitor] decides then. Otherwise a missing permission is no reason to stay quiet: opening
+ * the app explains it.
  */
 internal fun offReminder(action: String?, wanted: Boolean?, running: Boolean, mayMonitor: Boolean): OffReason? {
     val reason = when (action) {

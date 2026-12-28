@@ -40,13 +40,18 @@ class MonitoringStateTest {
     fun `the user's choice outlives the process, and nothing else changes it`() {
         var saved: Boolean? = null
         fun newProcess() = MonitorChoice(saved) { saved = it }
-        // Starting by itself, crashing and being killed ask nothing of the user, so nothing is saved.
         assertTrue(newProcess().mayAutoStart)
         assertNull(saved)
+        // The first run counts as wanting it, so losing a permission later is not passed over in silence.
+        newProcess().ran()
+        assertEquals(true, newProcess().wanted)
         newProcess().stoppedByUser()
         assertEquals(false, newProcess().wanted)
         assertFalse(newProcess().mayAutoStart)
         assertFalse(newProcess().takeStartRequest())
+        // A stop made while monitoring was starting stands.
+        newProcess().ran()
+        assertEquals(false, newProcess().wanted)
         newProcess().startRequested()
         assertEquals(true, newProcess().wanted)
         assertTrue(newProcess().mayAutoStart)

@@ -42,7 +42,9 @@ class MonitorService : LifecycleService() {
         // onStartCommand runs again for every start request; the repository ignores repeats
         // while its collectors on this service's scope are still active.
         getSystemService(NotificationManager::class.java).cancel(STOPPED_NOTIF_ID)
-        val repo = (application as RfWatchApp).container.repository
+        val container = (application as RfWatchApp).container
+        container.monitorChoice.ran()
+        val repo = container.repository
         val firstStart = !running.value
         running.value = true // first: the police notification is only posted while this is set
         repo.startMonitoring(lifecycleScope)
