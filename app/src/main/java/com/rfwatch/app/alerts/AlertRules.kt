@@ -39,9 +39,19 @@ internal fun followerHeardLongEnough(band: String, address: String, known: Boole
     return (address.substringBefore(':').toIntOrNull(16) ?: 0) >= 0xC0 || VendorDb.ouiVendor(address) != null
 }
 
-/** A device travelling with the user is reported again only after the cooldown and only if it was heard again since. */
+/**
+ * The part of the user's own track to read for a device heard from [firstMs] to [lastMs]: at most [maxMs] back,
+ * counted from now when the last time lies ahead because the clock once ran fast.
+ */
+internal fun followerTrackSpan(firstMs: Long, lastMs: Long, nowMs: Long, maxMs: Long): LongRange =
+    maxOf(firstMs, minOf(lastMs, nowMs) - maxMs)..lastMs
+
+/** How recently a follower must have been heard to be reported again. */
+private const val FOLLOWER_STILL_HEARD_MS = 5 * 60_000L
+
+/** A device travelling with the user is reported again only after the cooldown and only while it is still heard. */
 internal fun followerAlertDue(nowMs: Long, lastAlertMs: Long?, lastHeardMs: Long, cooldownMs: Long): Boolean =
-    cooledDown(nowMs, lastAlertMs, cooldownMs) && (lastAlertMs == null || lastHeardMs > lastAlertMs || nowMs < lastAlertMs)
+    cooledDown(nowMs, lastAlertMs, cooldownMs) && (lastAlertMs == null || nowMs - lastHeardMs <= FOLLOWER_STILL_HEARD_MS)
 
 /**
  * Which alert, if any, one sighting of a device may raise.

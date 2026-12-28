@@ -65,4 +65,22 @@ class AlertRulesTest {
         assertTrue("maker address", followerHeardLongEnough("BLE", "50:C7:BF:00:00:01", known = false, spanMs = 10 * min))
         assertTrue("Wi-Fi", followerHeardLongEnough("WIFI", phone, known = false, spanMs = 10 * min))
     }
+
+    @Test fun aFollowerIsRepeatedOnlyWhileItIsStillHeard() {
+        val min = 60_000L
+        fun due(now: Long, last: Long?, heard: Long) = followerAlertDue(now, last, heard, 30 * min)
+        assertTrue("first alert", due(100 * min, null, 90 * min))
+        assertFalse("within the cooldown", due(110 * min, 100 * min, 110 * min))
+        assertFalse("last heard a minute after the alert", due(130 * min, 100 * min, 101 * min))
+        assertTrue("still with the user", due(130 * min, 100 * min, 128 * min))
+    }
+
+    @Test fun trackIsReadUpToADayBackEvenWhenSomeTimesLieAhead() {
+        val h = 3_600_000L
+        assertEquals(990 * h..1_000 * h, followerTrackSpan(990 * h, 1_000 * h, nowMs = 1_000 * h, maxMs = 24 * h))
+        assertEquals(976 * h..1_000 * h, followerTrackSpan(100 * h, 1_000 * h, nowMs = 1_000 * h, maxMs = 24 * h))
+        // Heard three days ahead while the clock ran fast, then again after it was put right.
+        val ahead = followerTrackSpan(100 * h, 1_072 * h, nowMs = 1_000 * h, maxMs = 24 * h)
+        assertTrue("today's journey is read: $ahead", 999 * h in ahead)
+    }
 }

@@ -589,7 +589,8 @@ class RfWatchRepository(
         val timeStart = sightings.firstOrNull()?.timestampMs ?: 0L
         val timeEnd = sightings.lastOrNull()?.timestampMs ?: 0L
         val rawTrack = if (sightings.isEmpty()) emptyList()
-            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: userTrack(maxOf(timeStart, timeEnd - FOLLOWER_TRACK_MAX_MS), timeEnd)
+            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: com.rfwatch.app.alerts.followerTrackSpan(timeStart, timeEnd, System.currentTimeMillis(), FOLLOWER_TRACK_MAX_MS)
+                .let { userTrack(it.first, it.last) }
         val reducedTrack = FollowerScorer.reduceUserTrack(rawTrack)
         val exclusion = when {
             device?.isAllowlisted == true -> FollowerExclusion.ALLOWLISTED
@@ -774,7 +775,7 @@ class RfWatchRepository(
         val reduced = FollowerScorer.reduceUserTrack(track)
         val travelled = reduced.zipWithNext().sumOf { (a, b) -> haversineM(a.lat, a.lon, b.lat, b.lon) }
         if (travelled < FollowerScorer.MIN_USER_TRAVEL_M) { _followers.value = emptyMap(); return }
-        val candidates = database.observationDao().followerCandidates(since, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
+        val candidates = database.observationDao().followerCandidates(since, nowMs, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
         val found = HashMap<String, FollowerScore>()
         for (row in candidates) {
             val score = analyzeFollower(row.deviceId, track)

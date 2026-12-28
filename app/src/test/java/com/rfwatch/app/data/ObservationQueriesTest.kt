@@ -88,7 +88,7 @@ class ObservationQueriesTest {
 
     @Test fun followerCandidatesAreCountedInTheWindowOnly() {
         for (i in 0L..9L) { add("old", i * 100_000, lat = 1.0 + i * 0.001); add("a", 5_000_000 + i * 100_000, lat = 1.0 + i * 0.001); if (i < 5) add("brief", 5_000_000 + i) }
-        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 5_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
+        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 5_000_000, "until" to 9_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
         assertEquals(listOf("a"), rows(sql, "deviceId"))
         assertEquals(listOf("10"), rows(sql, "hits"))
     }
@@ -97,7 +97,7 @@ class ObservationQueriesTest {
     @Test fun devicesHeardInOnePlaceDoNotCrowdOutTheOneThatMoved() {
         for (d in 0 until 60) for (i in 0L..30L) add("home$d", i * 100_000)
         for (i in 0L..9L) { add("north", i * 100_000, lat = 1.0 + i * 0.0005); add("east", i * 100_000, lon = 2.0 + i * 0.0005) }
-        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
+        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "until" to 9_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
         assertEquals(setOf("north", "east"), rows(sql, "deviceId").toSet())
     }
 
@@ -108,7 +108,7 @@ class ObservationQueriesTest {
     }
 
     @Test fun noQueryReadsMoreThanItNeeds() {
-        val follower = plan(bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 5, "minHits" to 3, "minSpanMs" to 6, "limit" to 40))
+        val follower = plan(bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 5, "until" to 9, "minHits" to 3, "minSpanMs" to 6, "limit" to 40))
         assertTrue(follower, "SEARCH observations USING INDEX index_observations_timestampMs" in follower)
         for (sql in listOf(ObservationSql.FIRST_RSSI, ObservationSql.DEVICE_PAGE)) {
             val p = plan(bind(sql, "id" to "a", "afterRowId" to 7, "limit" to 5))
@@ -126,7 +126,16 @@ class ObservationQueriesTest {
     @Test fun devicesStillHeardComeBeforeOnesLeftBehind() {
         for (d in 0 until 60) for (i in 0L..30L) add("home$d", i * 100_000, lat = if (i == 5L) 1.004 else 1.0)
         for (i in 0L..9L) add("tag", 4_000_000 + i * 100_000, lat = 1.0 + i * 0.001)
-        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
+        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "until" to 9_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
         assertEquals("tag", rows(sql, "deviceId").first())
+    }
+
+    /** The user's own track ends now, so a time the clock set while it ran fast must not count either. */
+    @Test fun followerCandidatesIgnoreTimesThatLieAhead() {
+        for (i in 0L..9L) { add("now", i * 100_000, lat = 1.0 + i * 0.001); add("ahead", 5_000_000 + i * 100_000, lat = 1.0 + i * 0.001) }
+        add("now", 8_000_000)
+        val sql = bind(ObservationSql.FOLLOWER_CANDIDATES, "since" to 0, "until" to 1_000_000, "minHits" to 3, "minSpanMs" to 600_000, "limit" to 40)
+        assertEquals(listOf("now"), rows(sql, "deviceId"))
+        assertEquals(listOf("900000"), rows(sql, "lastMs"))
     }
 }
