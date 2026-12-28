@@ -74,7 +74,7 @@ import com.rfwatch.app.ui.theme.WarnAmber
 @Composable
 fun OnboardingFlow(onFinished: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val planner = remember { OnboardingPermissions.planner() }
+    val planner = remember { OnboardingPermissions.planner(context) }
     var granted by remember { mutableStateOf(OnboardingPermissions.granted(context, planner)) }
     var pageName by rememberSaveable { mutableStateOf(planner.first(granted).name) }
     // Background-location request already made this session and not granted → offer app settings.

@@ -71,18 +71,29 @@ object StalkerwareConsent {
 
 /** Runtime-permission queries backed by [OnboardingPlanner]. */
 object OnboardingPermissions {
-    fun planner(): OnboardingPlanner = OnboardingPlanner(Build.VERSION.SDK_INT)
+    fun planner(c: Context): OnboardingPlanner = OnboardingPlanner(Build.VERSION.SDK_INT, declaredPermissions(c))
+
+    /** Permissions declared in this build's merged manifest, or null if they can't be read. */
+    fun declaredPermissions(c: Context): Set<String>? = runCatching {
+        @Suppress("DEPRECATION")
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            c.packageManager.getPackageInfo(c.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+        } else {
+            c.packageManager.getPackageInfo(c.packageName, PackageManager.GET_PERMISSIONS)
+        }
+        info.requestedPermissions?.toSet()
+    }.getOrNull()
 
     fun isGranted(c: Context, permission: String): Boolean =
         ContextCompat.checkSelfPermission(c, permission) == PackageManager.PERMISSION_GRANTED
 
     /** The subset of the onboarding permissions currently granted. */
-    fun granted(c: Context, planner: OnboardingPlanner = planner()): Set<String> =
+    fun granted(c: Context, planner: OnboardingPlanner = planner(c)): Set<String> =
         planner.allPermissions().filter { isGranted(c, it) }.toSet()
 
     /** Enough of the nearby-scanning group is granted to run the monitor service (reduced mode otherwise). */
     fun canMonitor(c: Context): Boolean {
-        val p = planner()
+        val p = planner(c)
         return p.canMonitor(granted(c, p))
     }
 }

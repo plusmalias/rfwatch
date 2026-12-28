@@ -44,7 +44,13 @@ object OnboardingPerms {
     const val READ_PHONE_STATE = "android.permission.READ_PHONE_STATE"
 }
 
-class OnboardingPlanner(val sdkInt: Int) {
+/**
+ * @param declared runtime permissions declared in the merged manifest, or null to assume all are.
+ *   A page whose permissions are not declared is skipped: requesting an undeclared permission is
+ *   denied instantly by the system, so its disclosure page would be a dead end. (The Play build
+ *   does not declare ACCESS_BACKGROUND_LOCATION or READ_PHONE_STATE.)
+ */
+class OnboardingPlanner(val sdkInt: Int, val declared: Set<String>? = null) {
 
     /** Runtime permissions requested from [page]'s system prompt on this SDK (empty for info pages). */
     fun permissionsFor(page: OnboardingPage): List<String> = when (page) {
@@ -72,9 +78,12 @@ class OnboardingPlanner(val sdkInt: Int) {
         // Below Android 13 notifications need no runtime permission.
         OnboardingPage.NOTIFICATIONS -> sdkInt >= TIRAMISU
         // Below Android 10 foreground location already covers background use.
-        OnboardingPage.BACKGROUND_LOCATION -> sdkInt >= Q
+        OnboardingPage.BACKGROUND_LOCATION -> sdkInt >= Q && isDeclared(OnboardingPerms.BACKGROUND_LOCATION)
+        OnboardingPage.PHONE_STATE -> isDeclared(OnboardingPerms.READ_PHONE_STATE)
         else -> true
     }
+
+    private fun isDeclared(permission: String): Boolean = declared == null || permission in declared
 
     fun hasForegroundLocation(granted: Set<String>): Boolean =
         OnboardingPerms.FINE_LOCATION in granted || OnboardingPerms.COARSE_LOCATION in granted

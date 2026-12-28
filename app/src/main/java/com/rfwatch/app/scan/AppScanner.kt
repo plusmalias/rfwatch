@@ -30,6 +30,8 @@ class AppScanner(private val context: Context, private val hasher: ApkHasher = A
 
     @SuppressLint("QueryPermissionsNeeded")
     fun scan(): List<AppFacts> {
+        // Backstop for the UI gate: never enumerate installed apps without the user's consent.
+        if (!com.rfwatch.app.ui.onboarding.StalkerwareConsent.isGranted(context)) return emptyList()
         if (Looper.myLooper() == Looper.getMainLooper()) {
             android.util.Log.w("RFWatchApps", "AppScanner.scan() called on the main thread; this hashes APKs and will jank/ANR")
         }

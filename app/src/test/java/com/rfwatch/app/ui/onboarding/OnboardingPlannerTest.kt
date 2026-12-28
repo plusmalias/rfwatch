@@ -145,4 +145,19 @@ class OnboardingPlannerTest {
             assertTrue(p.permissionsFor(STALKERWARE).isEmpty())
         }
     }
+
+    @Test fun undeclaredPermissionPagesAreSkipped() {
+        val declared = setOf(
+            OnboardingPerms.FINE_LOCATION, OnboardingPerms.COARSE_LOCATION,
+            OnboardingPerms.BLUETOOTH_SCAN, OnboardingPerms.BLUETOOTH_CONNECT,
+            OnboardingPerms.NEARBY_WIFI_DEVICES, OnboardingPerms.POST_NOTIFICATIONS,
+        )
+        val p = OnboardingPlanner(34, declared)
+        val granted = setOf(OnboardingPerms.FINE_LOCATION, OnboardingPerms.COARSE_LOCATION)
+        assertFalse(p.shouldShow(OnboardingPage.BACKGROUND_LOCATION, granted))
+        assertFalse(p.shouldShow(OnboardingPage.PHONE_STATE, granted))
+        assertFalse(OnboardingPage.BACKGROUND_LOCATION in p.visiblePages(granted))
+        // Without manifest info the planner keeps its original behaviour.
+        assertTrue(OnboardingPlanner(34).shouldShow(OnboardingPage.BACKGROUND_LOCATION, granted))
+    }
 }

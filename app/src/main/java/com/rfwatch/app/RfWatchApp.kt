@@ -27,6 +27,10 @@ class RfWatchApp : Application() {
         Thread {
             runCatching { Vendors.loadClasspath() }
             runCatching { VendorDb.company(0x004C) }
+            // Plaintext evidence exports in cache/exports are only meant to live long enough to be shared.
+            runCatching { com.rfwatch.app.export.EvidenceExporter.purgeExports(this, 60 * 60_000L) }
+            // Re-assert the launcher alias (e.g. a build that disabled the disguise via resources).
+            runCatching { com.rfwatch.app.discreet.Discreet.syncLauncherAlias(this) }
         }.start()
         container = AppContainer(this)
     }

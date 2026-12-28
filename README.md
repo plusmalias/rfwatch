@@ -76,7 +76,7 @@ says so rather than guessing.
 - **Hunt mode**: a hotter/colder tone guides you to a device.
 - **Heading sweep**: turn slowly on the spot and RFWatch estimates the direction.
 - **Drive-by locate**: GPS-tagged readings estimate a fixed transmitter's position, with an error ellipse.
-- **Map and history**: where each signal was heard over time (MapLibre + OpenStreetMap in the maps build).
+- **Map and history**: where each signal was heard over time (osmdroid + OpenStreetMap tiles in the maps build).
 
 ### 🗂️ Organised and easy to use
 - **Devices list** with filters (time window, threats, new, named, hide mine), multi-kind selection, sorting and nicknames.
@@ -170,7 +170,7 @@ Detection rules ship as JSON rule packs (`trackers`, `law_enforcement`, `emergen
 
 ## 🛠️ Build from source
 
-You'll need **JDK 17** and the **Android SDK** (platform 34). See [BUILD.md](BUILD.md) for the full guide.
+You'll need **JDK 17** and the **Android SDK** (platform 36). See [BUILD.md](BUILD.md) for the full guide.
 
 ```bash
 ./gradlew :core:test                 # detection logic tests (JDK only)
