@@ -24,6 +24,7 @@ import com.rfwatch.core.cs.cell.CellHistoryEntry
 import com.rfwatch.core.cs.cell.CellThreatLevel
 import com.rfwatch.core.cs.cell.StingrayDetector
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import com.rfwatch.app.sensors.HeadingProvider
 import com.rfwatch.app.sensors.LocationProvider
@@ -589,7 +590,8 @@ class RfWatchRepository(
         val timeStart = sightings.firstOrNull()?.timestampMs ?: 0L
         val timeEnd = sightings.lastOrNull()?.timestampMs ?: 0L
         val rawTrack = if (sightings.isEmpty()) emptyList()
-            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: userTrack(maxOf(timeStart, timeEnd - FOLLOWER_TRACK_MAX_MS), timeEnd)
+            else knownTrack?.filter { it.timestampMs in timeStart..timeEnd } ?: com.rfwatch.app.alerts.followerTrackSpan(timeStart, timeEnd, System.currentTimeMillis(), FOLLOWER_TRACK_MAX_MS)
+                .let { userTrack(it.first, it.last) }
         val reducedTrack = FollowerScorer.reduceUserTrack(rawTrack)
         val exclusion = when {
             device?.isAllowlisted == true -> FollowerExclusion.ALLOWLISTED
@@ -774,24 +776,25 @@ class RfWatchRepository(
         val reduced = FollowerScorer.reduceUserTrack(track)
         val travelled = reduced.zipWithNext().sumOf { (a, b) -> haversineM(a.lat, a.lon, b.lat, b.lon) }
         if (travelled < FollowerScorer.MIN_USER_TRAVEL_M) { _followers.value = emptyMap(); return }
-        val candidates = database.observationDao().followerCandidates(since, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
+        val candidates = database.observationDao().followerCandidates(since, nowMs, FOLLOWER_MIN_HITS, FollowerScorer.MIN_SPAN_MS, FOLLOWER_CANDIDATE_LIMIT)
         val found = HashMap<String, FollowerScore>()
         for (row in candidates) {
             val score = analyzeFollower(row.deviceId, track)
             if (!score.isFollower) continue
-            found[row.deviceId] = score
-            if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
-            lastFollowerAlertMs[row.deviceId] = nowMs
+            found[row.deviceId] = score // the screen lists all; alerts and the log leave out passers-by
             val device = deviceCache[row.deviceId]
             val law = device?.kind == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT.name
-            val type = if (law) AlertType.LAW_VEHICLE_FOLLOWING else AlertType.POSSIBLE_FOLLOWER
-            val what = listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
+            val known = law || device?.trackerType != null || device?.classification == "TRACKER"
+            if (!com.rfwatch.app.alerts.followerHeardLongEnough(device?.band ?: "", row.deviceId, known, row.lastMs - row.firstMs)) continue
+            if (!com.rfwatch.app.alerts.followerAlertDue(nowMs, lastFollowerAlertMs[row.deviceId], row.lastMs, FOLLOWER_ALERT_COOLDOWN_MS)) continue
+            lastFollowerAlertMs[row.deviceId] = nowMs
+            val type = com.rfwatch.app.alerts.followerAlertType(law, alertManager.lawAlertsEnabled())
+            // With police alerts off, name such a device by its address only: its name and type may say police.
+            val what = if (law && type == AlertType.POSSIBLE_FOLLOWER) "Device ${row.deviceId}"
+                else listOfNotNull(device?.displayName, device?.brand, device?.model ?: device?.category).distinct().joinToString(" · ").ifBlank { row.deviceId }
             val detail = "$what — heard at ${score.distinctLocations} places ${"%.1f".format(score.maxSeparationM / 1000)} km apart over " +
                 "${score.spanMs / 60_000} min while you travelled ${"%.1f".format(score.userTravelM / 1000)} km. If it's yours, mark it Mine."
-            // Still listed and logged with police alerts switched off.
-            if (!law || alertManager.lawAlertsEnabled()) {
-                alertManager.raise(type, titleFor(type), detail, null, score.score, speak = alertManager.lawSpeakEnabled(), deviceId = row.deviceId)
-            }
+            alertManager.raise(type, titleFor(type), detail, null, score.score, speak = alertManager.lawSpeakEnabled(), deviceId = row.deviceId)
             saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = type.name, timestampMs = nowMs, deviceId = row.deviceId, message = detail, confidence = score.score)) }
             val last = score.timeline.lastOrNull()
             saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "FOLLOWER", timestampMs = nowMs, deviceId = row.deviceId, detail = detail, lat = last?.lat, lon = last?.lon)) }
@@ -2013,28 +2016,38 @@ class RfWatchRepository(
         if (!purgeClockTrusted(nowMs)) return@withContext 0
         val days = retentionDays().coerceIn(1, 365)
         val cutoff = com.rfwatch.core.data.RetentionPolicy.cutoffMs(nowMs, days)
-        var removed = database.alertDao().purgeOlderThan(cutoff) + database.eventDao().purgeOlderThan(cutoff)
-        do {
-            val n = database.observationDao().purgeOlderThan(cutoff, PURGE_CHUNK)
-            removed += n
-        } while (n == PURGE_CHUNK)
-        if (removed > 0) {
-            database.eventDao().insert(
-                com.rfwatch.app.data.EventEntity(kind = "RETENTION_PURGE", timestampMs = nowMs,
-                    detail = "Removed $removed records older than $days days (devices and your marks kept)"),
-            )
+        var removed = 0
+        // Stops between steps, never inside one: a step could delete its rows and still not be counted.
+        suspend fun step(delete: suspend () -> Int): Int {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            return withContext(NonCancellable) { delete() }.also { removed += it }
+        }
+        try {
+            step { database.alertDao().purgeOlderThan(cutoff) }
+            step { database.eventDao().purgeOlderThan(cutoff) }
+            while (step { database.observationDao().purgeOlderThan(cutoff, PURGE_CHUNK) } == PURGE_CHUNK) Unit
+        } finally {
+            // Also when stopped partway: what is already gone must be in the log. Failing to log must not hide why it stopped.
+            if (removed > 0) withContext(NonCancellable) {
+                runCatching {
+                    database.eventDao().insert(
+                        com.rfwatch.app.data.EventEntity(kind = "RETENTION_PURGE", timestampMs = nowMs,
+                            detail = "Removed $removed records older than $days days (devices and your marks kept)"),
+                    )
+                }.onFailure { android.util.Log.w("RFWatchDb", "Could not log the removal of old records", it) }
+            }
         }
         removed
     }
 
     /**
      * Sets the user's own-device / trusted (allowlist) flags. Goes through the device cache so
-     * the next write-behind flush cannot overwrite the change with a stale row.
+     * the next write-behind flush cannot overwrite the change with a stale row. False when the device is not known.
      */
-    suspend fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null) {
+    suspend fun setDeviceFlags(id: String, own: Boolean? = null, trusted: Boolean? = null): Boolean =
         withContext(ingestDispatcher + NonCancellable) {
             ensureDeviceCache()
-            val current = deviceCache[id] ?: return@withContext
+            val current = deviceCache[id] ?: return@withContext false
             val updated = current.copy(
                 isOwnDevice = own ?: current.isOwnDevice,
                 ownDeviceConfirmed = own ?: current.ownDeviceConfirmed,
@@ -2049,8 +2062,8 @@ class RfWatchRepository(
             deviceCache[id] = updated
             pendingWrites.put(updated)
             flushPending()
+            true
         }
-    }
 
     /** Names a device (blank clears). Goes through the cache like [setDeviceFlags]. */
     suspend fun setNickname(id: String, nickname: String?) {
