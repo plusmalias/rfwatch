@@ -17,8 +17,9 @@ class MarkMineReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                (context.applicationContext as RfWatchApp).container.repository.setDeviceFlags(id, own = true)
-                if (notificationId >= 0) (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(notificationId)
+                // Not a device the app still knows: nothing was marked, so the alert stays.
+                val marked = (context.applicationContext as RfWatchApp).container.repository.setDeviceFlags(id, own = true)
+                if (marked && notificationId >= 0) (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(notificationId)
             } catch (e: Exception) {
                 // Not saved: the alert stays, so the user can try again.
                 android.util.Log.w("RFWatchAlerts", "Could not mark the device as the user's own", e)

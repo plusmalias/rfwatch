@@ -42,10 +42,10 @@ internal object ObservationSql {
     const val PURGE = "DELETE FROM observations WHERE rowId IN (SELECT rowId FROM observations WHERE timestampMs < :cutoff LIMIT :limit)"
     /** The + keeps SQLite from grouping by walking the deviceId index over the whole table instead of just the time window. */
     const val FOLLOWER_CANDIDATES = "SELECT deviceId, COUNT(*) AS hits, MIN(timestampMs) AS firstMs, MAX(timestampMs) AS lastMs FROM observations " +
-        "WHERE $HAS_FIX AND timestampMs >= :since GROUP BY +deviceId " +
+        "WHERE $HAS_FIX AND timestampMs BETWEEN :since AND :until GROUP BY +deviceId " +
         "HAVING hits >= :minHits AND (lastMs - firstMs) >= :minSpanMs " +
         // Two places 500 m apart, which the scorer needs, always differ by more than this. Without it, devices left at home fill the limit.
-        "AND (MAX(lat) - MIN(lat) > 0.003 OR MAX(lon) - MIN(lon) > 0.003) ORDER BY hits DESC LIMIT :limit"
+        "AND (MAX(lat) - MIN(lat) > 0.003 OR MAX(lon) - MIN(lon) > 0.003) ORDER BY lastMs DESC, hits DESC LIMIT :limit"
 }
 
 @Dao
@@ -77,9 +77,9 @@ interface ObservationDao {
     suspend fun countForSession(sessionId: Long): Int
     /** Deletes up to [limit] rows; repeat while it returns [limit]. One big delete would hold up every other write. */
     @Query(ObservationSql.PURGE) suspend fun purgeOlderThan(cutoff: Long, limit: Int): Int
-    /** Devices with enough GPS-tagged hearings since [since], spread over at least [minSpanMs] — follower candidates. */
+    /** Devices with enough GPS-tagged hearings from [since] to [until], spread over at least [minSpanMs] — follower candidates. */
     @Query(ObservationSql.FOLLOWER_CANDIDATES)
-    suspend fun followerCandidates(since: Long, minHits: Int, minSpanMs: Long, limit: Int): List<FollowerCandidateRow>
+    suspend fun followerCandidates(since: Long, until: Long, minHits: Int, minSpanMs: Long, limit: Int): List<FollowerCandidateRow>
     /** Where the user was: one averaged point a minute, so a busy place cannot push the start of the journey out. */
     @Query(
         "SELECT AVG(lat) AS lat, AVG(lon) AS lon, CAST(AVG(timestampMs) AS INTEGER) AS timestampMs FROM observations " +

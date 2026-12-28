@@ -2,6 +2,7 @@ package com.rfwatch.app.alerts
 
 import com.rfwatch.app.repo.cooledDown
 import com.rfwatch.core.alerts.AlertType
+import com.rfwatch.core.id.VendorDb
 import com.rfwatch.core.rules.RuleCategory
 import com.rfwatch.core.rules.RuleHit
 import com.rfwatch.core.rules.Threat
@@ -24,13 +25,42 @@ internal fun emergencyHit(hits: List<RuleHit>, databaseKind: String?, label: Str
     return RuleHit("fingerprints", RuleCategory.EMERGENCY_SERVICES, databaseKind, label, Threat.NOTABLE, "fingerprint database")
 }
 
-/** A device travelling with the user is reported again only after the cooldown and only if it was heard again since. */
+/** Phones and watches take a new address about every 15 min, so one heard for less says nothing about who it is. */
+private const val ROTATING_ADDRESS_MIN_SPAN_MS = 20 * 60_000L
+
+/**
+ * Whether a device has been heard long enough to be reported as travelling with the user. Most phones on a train are
+ * there for the whole of one address's life; what keeps an address longer, or is [known] as a tracker or police gear,
+ * needs only the scorer's own minimum.
+ */
+internal fun followerHeardLongEnough(band: String, address: String, known: Boolean, spanMs: Long): Boolean {
+    if (known || band != "BLE" || spanMs >= ROTATING_ADDRESS_MIN_SPAN_MS) return true
+    // Random addresses starting with 11 are kept until a restart; a registered maker prefix means a real, fixed address.
+    return (address.substringBefore(':').toIntOrNull(16) ?: 0) >= 0xC0 || VendorDb.ouiVendor(address) != null
+}
+
+/**
+ * The part of the user's own track to read for a device heard from [firstMs] to [lastMs]: at most [maxMs] back,
+ * counted from now when the last time lies ahead because the clock once ran fast.
+ */
+internal fun followerTrackSpan(firstMs: Long, lastMs: Long, nowMs: Long, maxMs: Long): LongRange =
+    maxOf(firstMs, minOf(lastMs, nowMs) - maxMs)..lastMs
+
+/** With police alerts off, a match that may be police gear is still a device travelling with the user. */
+internal fun followerAlertType(law: Boolean, lawAlertsOn: Boolean): AlertType =
+    if (law && lawAlertsOn) AlertType.LAW_VEHICLE_FOLLOWING else AlertType.POSSIBLE_FOLLOWER
+
+/** How recently a follower must have been heard to be reported again. */
+private const val FOLLOWER_STILL_HEARD_MS = 5 * 60_000L
+
+/** A device travelling with the user is reported again only after the cooldown and only while it is still heard. */
 internal fun followerAlertDue(nowMs: Long, lastAlertMs: Long?, lastHeardMs: Long, cooldownMs: Long): Boolean =
-    cooledDown(nowMs, lastAlertMs, cooldownMs) && (lastAlertMs == null || lastHeardMs > lastAlertMs || nowMs < lastAlertMs)
+    cooledDown(nowMs, lastAlertMs, cooldownMs) && (lastAlertMs == null || nowMs - lastHeardMs <= FOLLOWER_STILL_HEARD_MS)
 
 /**
  * Which alert, if any, one sighting of a device may raise.
- * [ownAlertPath]: police, drone and attack-tool matches have their own alerts, cooldowns and switches.
+ * [ownAlertPath]: police and attack-tool matches have their own alerts, cooldowns and switches; so do drones that
+ * broadcast Remote ID. A drone known only by maker or name is just listed and logged (see onDrone), never alerted.
  */
 internal fun deviceAlertType(
     hits: List<RuleHit>,
