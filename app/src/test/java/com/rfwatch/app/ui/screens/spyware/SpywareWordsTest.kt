@@ -54,6 +54,15 @@ class SpywareWordsTest {
         assertTrue(words.filter { it.contains("danger", ignoreCase = true) }.all { "get advice first" in it })
     }
 
+    @Test fun `rounded-up minutes say up to, and a use still going says so`() {
+        val day = LocalDate.of(2026, 12, 29)
+        fun mic(ms: Long, running: Boolean = false) = SpywareWords.use(SensorUse("a.b", SensorKind.MICROPHONE, at(29, 3, 12), ms, UseState.BACKGROUND, running), day, times)
+        assertTrue(" for up to 1 min, in the background." in mic(60_000), mic(60_000))
+        assertTrue(" for 3 h" in mic(10_800_500), mic(10_800_500))
+        assertTrue(mic(300_500, running = true).endsWith("Still in use when this phone was scanned."))
+        assertTrue("last used" in SpywareWords.sensorPeriod(null, times))
+    }
+
     @Test fun `every sentence is in SpywareWords, so the check above sees all of them`() {
         val sentence = Regex("[A-Za-z']{2,} [A-Za-z']")
         folder.listFiles()!!.filter { it.name != "SpywareWords.kt" }.forEach { f ->

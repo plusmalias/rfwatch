@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.DeepPart
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.valueOrNull
@@ -118,6 +119,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
             By.NOW, By.WAKES -> {
                 val read = if (way == By.NOW) deep?.running else deep?.wakes
                 if (read is Reading.NotRead) block("deep-not-read") { Note(SpywareWords.activityNotRead(read.why)) } else {
+                    if ((if (way == By.NOW) DeepPart.RUNNING else DeepPart.WAKES) in deep?.incomplete.orEmpty()) block("part-missing") { Note(SpywareWords.PART_MISSING, color = WarnAmber) }
                     val rows = if (way == By.NOW) runningNow(v, deep?.running?.valueOrNull().orEmpty(), builtIn) else selfWakers(v, deep?.wakes?.valueOrNull().orEmpty(), builtIn)
                     if (rows.isEmpty()) block("empty") { Note(SpywareWords.NO_RUNS) }
                     group("deep", rows, { it.packageName }) { a ->
@@ -140,6 +142,8 @@ internal fun RunningPage(vm: SpywareViewModel) {
                             .forEach { f -> Choice(SpywareWords.timelineFilter(f), filter == f) { filter = f } }
                     }
                 }
+                if (sensors && filter == TimelineFilter.SENSORS) block("sensor-period") { Note(SpywareWords.sensorPeriod(deep?.sensorUseFromMs, times)) }
+                if (sensors && DeepPart.SENSOR_USE in deep?.incomplete.orEmpty()) block("part-missing") { Note(SpywareWords.PART_MISSING, color = WarnAmber) }
                 val t = timeline ?: return@PageList
                 if (t.items.isEmpty()) block("empty") { Note(SpywareWords.NO_RUNS) }
                 // One card for each day.
