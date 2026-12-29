@@ -136,6 +136,8 @@ data class AppProfile(
     val selfStart: SelfStart = SelfStart(),
     /** base.apk and splits; readable by any app. */
     val apkPaths: List<String> = emptyList(),
+    /** What its launcher icons are called, where that differs from [label]. Disguised apps often use two names. */
+    val iconLabels: List<String> = emptyList(),
 ) {
     fun has(p: Power): Boolean = powers[p] == PowerState.ON
 }
