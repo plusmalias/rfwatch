@@ -1,0 +1,220 @@
+package com.rfwatch.core.cs.spy
+
+import com.rfwatch.core.cs.spy.InstallSource.*
+import com.rfwatch.core.cs.spy.VerdictLevel.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SpyScorerTest {
+
+    private val now = 1_800_000_000_000L
+    private val day = 24 * 3600_000L
+    private val testKey = "61ED377E85D386A8DFEE6B864BD85B0BFAA5AF81"
+    private val net = arrayOf("INTERNET", "RECEIVE_BOOT_COMPLETED")
+    private val readsAll = setOf(AccessibilityAbility.READS_SCREEN, AccessibilityAbility.SEES_KEYS)
+
+    private fun app(
+        label: String = "Example", source: InstallSource = PLAY, installer: String? = null, icon: IconState = IconState.VISIBLE, on: Set<Power> = emptySet(),
+        perms: Array<String> = net, pkg: String = "com.example.app", days: Int = 200, a11y: Set<AccessibilityAbility> = if (Power.ACCESSIBILITY in on) readsAll else emptySet(),
+    ) = AppProfile(
+        pkg, label, icon = icon, install = InstallInfo(source, installer, firstInstallMs = now - days * day), hashes = Reading.Read(ApkHashes("a", "b", "c")),
+        requested = perms.map { "android.permission.$it" }.toSet(), granted = perms.map { "android.permission.$it" }.toSet(),
+        powers = Power.entries.associateWith { if (it in on) PowerState.ON else PowerState.OFF }, accessibility = a11y,
+    )
+
+    private fun match(c: ThreatCategory, s: MatchStrength = MatchStrength.STRONG, k: IndicatorKind = IndicatorKind.PACKAGE, name: String = "ExampleSpy") =
+        IndicatorMatch(k, "x", FamilyInfo(name, c), s)
+
+    private fun judge(a: AppProfile, vararg m: IndicatorMatch, cert: CertCheck = CertCheck.NO_RECORD, imitates: String? = null) =
+        SpyScorer.assess(a, m.toList(), AppIdentity(cert = cert, imitates = imitates), now)
+
+    private val everything = Power.entries.toSet() - Power.DEVICE_OWNER - Power.PROFILE_OWNER
+    private val allPerms = net + arrayOf("READ_SMS", "RECEIVE_SMS", "READ_CALL_LOG", "READ_CONTACTS", "RECORD_AUDIO", "CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "PROCESS_OUTGOING_CALLS")
+
+    // ---- Known apps
+
+    @Test fun strongMatchIsKnownSpywareWhateverTheAppLooksLike() {
+        ThreatCategory.entries.filterNot { it.honest }.forEach { c ->
+            IndicatorKind.entries.forEach { k -> assertEquals("$c $k", KNOWN_SPYWARE, judge(app(), match(c, k = k)).level) }
+        }
+        assertEquals("Known spyware", judge(app(), match(ThreatCategory.STALKERWARE)).headline)
+        assertEquals("Steals bank logins", judge(app(), match(ThreatCategory.BANKER)).headline)
+    }
+
+    @Test fun honestAppsAreNeverCalledSpyware() {
+        ThreatCategory.entries.filter { it.honest }.forEach { c ->
+            val v = judge(app(on = everything, perms = allPerms, source = FILE, icon = IconState.SWITCHED_OFF), match(c, name = "Family Finder"))
+            assertEquals(KNOWN_DUAL_USE, v.level)
+            assertTrue(v.evidence.any { "someone may be using this to follow you" in it.text })
+            assertFalse((v.evidence.map { it.text } + v.headline).any { "spyware" in it.lowercase() || "malware" in it.lowercase() })
+        }
+    }
+
+    @Test fun spywareWinsOverDualUse() {
+        val v = judge(app(), match(ThreatCategory.PARENTAL), match(ThreatCategory.STALKERWARE, k = IndicatorKind.CERT_SHA1))
+        assertEquals(KNOWN_SPYWARE, v.level)
+        assertEquals("Known spyware", v.headline)
+    }
+
+    @Test fun weakMatchNeverGoesAboveLook() {
+        val worst = app(on = everything, perms = allPerms, source = FILE, icon = IconState.SWITCHED_OFF)
+        ThreatCategory.entries.forEach { c -> IndicatorKind.entries.forEach { k ->
+            assertEquals("$c $k", LOOK, judge(worst, match(c, MatchStrength.WEAK, k), imitates = "It copies Android").level)
+        } }
+    }
+
+    @Test fun sharedNameIsAskedAboutOnlyWhenItMeansSomething() {
+        val file = app(source = FILE); val play = app(); val weak = MatchStrength.WEAK
+        assertEquals(LOOK, judge(file, match(ThreatCategory.STALKERWARE, weak)).level)
+        assertEquals("Same name as known spyware, not confirmed", judge(file, match(ThreatCategory.STALKERWARE, weak)).headline)
+        assertEquals("a store's own app with a common name", ORDINARY, judge(play, match(ThreatCategory.STALKERWARE, weak)).level)
+        assertEquals("a location tracker is worth asking about from anywhere", LOOK, judge(play, match(ThreatCategory.TRACKING, weak)).level)
+        assertEquals("a call recorder isn't", ORDINARY, judge(play, match(ThreatCategory.OTHER, weak)).level)
+        assertEquals("a shared signature proves little", ORDINARY, judge(file, match(ThreatCategory.STALKERWARE, weak, IndicatorKind.CERT_SHA1)).level)
+    }
+
+    @Test fun realMakersSignatureClearsACopiedNameButNotACopiedFile() {
+        val whatsapp = app("WhatsApp", pkg = "com.whatsapp", perms = net + arrayOf("READ_CONTACTS", "RECORD_AUDIO", "CAMERA", "RECEIVE_SMS"))
+        MatchStrength.entries.forEach { assertEquals(ORDINARY, judge(whatsapp, match(ThreatCategory.BANKER, it), cert = CertCheck.MATCHES).level) }
+        assertEquals(KNOWN_SPYWARE, judge(whatsapp, match(ThreatCategory.BANKER, k = IndicatorKind.APK_SHA256), cert = CertCheck.MATCHES).level)
+        assertEquals("the signature proves it really is the tracking app", KNOWN_DUAL_USE, judge(app(), match(ThreatCategory.TRACKING), cert = CertCheck.MATCHES).level)
+        assertEquals("Google's own Find Hub is on the tracking list", ORDINARY, judge(app(), match(ThreatCategory.TRACKING, MatchStrength.WEAK), cert = CertCheck.MATCHES).level)
+    }
+
+    // ---- Ordinary phones
+
+    @Test fun appsPeopleRelyOnAreOrdinary() {
+        val ordinary = mapOf(
+            "keyboard" to app(on = setOf(Power.KEYBOARD), perms = net + arrayOf("RECORD_AUDIO", "READ_CONTACTS")),
+            "keyboard from F-Droid" to app(on = setOf(Power.KEYBOARD), source = OTHER_STORE, installer = "org.fdroid.fdroid", perms = arrayOf("READ_CONTACTS")),
+            "password manager" to app(on = setOf(Power.ACCESSIBILITY, Power.AUTOFILL, Power.OVERLAY), perms = net + "CAMERA"),
+            "password manager from its website" to app(on = setOf(Power.ACCESSIBILITY, Power.AUTOFILL, Power.OVERLAY), source = FILE, perms = net + "CAMERA", days = 3),
+            "watch app" to app(
+                on = setOf(Power.NOTIFICATIONS, Power.BATTERY_EXEMPT),
+                perms = net + arrayOf("READ_SMS", "RECEIVE_SMS", "SEND_SMS", "READ_CALL_LOG", "READ_CONTACTS", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA", "REQUEST_COMPANION_RUN_IN_BACKGROUND"),
+            ),
+            "bank" to app(perms = net + arrayOf("CAMERA", "ACCESS_FINE_LOCATION", "READ_CONTACTS", "READ_PHONE_STATE", "RECEIVE_SMS")),
+            "home screen" to app(on = setOf(Power.LAUNCHER, Power.NOTIFICATIONS, Power.USAGE_ACCESS), perms = net + "READ_CONTACTS"),
+            "messages app" to app(on = setOf(Power.DEFAULT_SMS), source = OTHER_STORE, perms = net + arrayOf("READ_SMS", "RECEIVE_SMS", "SEND_SMS", "READ_CONTACTS", "CAMERA", "RECORD_AUDIO")),
+            "phone app" to app(on = setOf(Power.DEFAULT_PHONE, Power.OVERLAY), source = OTHER_STORE, perms = net + arrayOf("READ_CALL_LOG", "READ_CONTACTS", "RECORD_AUDIO")),
+            "add-on without an icon" to app(icon = IconState.NONE, days = 2, perms = net + "CAMERA"),
+            "moved from an old phone" to app(source = UNKNOWN, installer = "com.sec.android.easyMover", days = 1, perms = net + arrayOf("CAMERA", "RECORD_AUDIO", "READ_CONTACTS", "ACCESS_FINE_LOCATION")),
+        )
+        ordinary.forEach { (what, a) -> judge(a).let { assertEquals("$what ${it.score} ${it.headline}", ORDINARY, it.level) } }
+    }
+
+    @Test fun oneThingAloneIsNeverEnough() {
+        (Power.entries - Power.DEVICE_OWNER).forEach { p -> assertEquals("$p", ORDINARY, judge(app(on = setOf(p))).level) }
+        allPerms.forEach { p -> listOf(PLAY, OTHER_STORE, FILE, COMPUTER, UNKNOWN).forEach { s -> assertEquals("$p $s", ORDINARY, judge(app(source = s, perms = arrayOf("INTERNET", p))).level) } }
+        assertEquals("no icon", ORDINARY, judge(app(source = FILE, icon = IconState.NONE)).level)
+    }
+
+    @Test fun jobsExplainPowersOnlyForAppsThatDontHide() {
+        val a = app(on = setOf(Power.DEFAULT_SMS), perms = net + arrayOf("READ_SMS", "READ_CONTACTS"), source = FILE)
+        assertEquals(ORDINARY, judge(a).level)
+        assertEquals(LOOK, judge(a.copy(icon = IconState.SWITCHED_OFF)).level)
+        assertEquals(LOOK, judge(a, imitates = "It calls itself \"System Service\", like a part of Android").level)
+    }
+
+    // ---- Unknown spies
+
+    @Test fun hiddenAppThatReadsYouIsWorthALook() {
+        val v = judge(app("Sync", source = FILE, icon = IconState.SWITCHED_OFF, on = setOf(Power.ACCESSIBILITY)))
+        assertEquals(LOOK, v.level)
+        assertEquals("Hidden, and reads your screen", v.headline)
+        assertTrue(v.evidence.first().group == EvidenceGroup.HIDING)
+    }
+
+    @Test fun storeDoesNotExcuseAnAppThatHides() {
+        val v = judge(app(icon = IconState.SWITCHED_OFF, on = setOf(Power.NOTIFICATIONS)))
+        assertEquals(LOOK, v.level)
+        assertTrue(v.evidence.any { it.group == EvidenceGroup.REASSURING && it.points == 0 && "Google Play" in it.text })
+    }
+
+    @Test fun wrongSignatureOnAnAppFromAFileIsWorthALook() {
+        assertEquals("Not from its real maker", judge(app("WhatsApp", source = FILE), cert = CertCheck.DIFFERENT).headline)
+        assertEquals("our record is more likely out of date", ORDINARY, judge(app("WhatsApp"), cert = CertCheck.DIFFERENT).level)
+    }
+
+    @Test fun whoeverControlsTheWholePhoneIsAlwaysShown() {
+        val v = judge(app(on = setOf(Power.DEVICE_OWNER, Power.DEVICE_ADMIN)), cert = CertCheck.MATCHES)
+        assertEquals(LOOK, v.level)
+        assertEquals("Controls this whole phone", v.headline)
+    }
+
+    @Test fun installingRecentlyTipsOnlyAnAppThatWasAlreadyUnusual() {
+        val a = app(source = FILE, icon = IconState.NONE, perms = net + "ACCESS_FINE_LOCATION")
+        fun score(days: Int) = judge(a.copy(install = a.install.copy(firstInstallMs = now - days * day))).score
+        assertTrue(score(5) > score(90))
+        assertEquals("a clock set back must not count as recent", score(90), score(-5))
+    }
+
+    // ---- Built-in apps
+
+    private fun builtIn(platform: Boolean, updated: Boolean = false, icon: IconState = IconState.NONE, on: Set<Power> = emptySet(), key: String = "AA") =
+        app("Settings Helper", BUILT_IN, icon = icon, on = on, perms = allPerms).copy(isSystem = true, isUpdatedSystem = updated, signedByPlatform = platform, certSha1 = listOf(key))
+
+    @Test fun builtInAppsAreHeldToADifferentBar() {
+        assertEquals("maker's own", ORDINARY, judge(builtIn(true, on = everything)).level)
+        assertEquals("maker's own, updated", ORDINARY, judge(builtIn(true, updated = true, on = setOf(Power.ACCESSIBILITY, Power.NOTIFICATIONS))).level)
+        assertEquals("no icon and every permission is normal here", ORDINARY, judge(builtIn(false)).level)
+        assertEquals("Google's own hidden parts", ORDINARY, judge(builtIn(false, updated = true, on = setOf(Power.DEVICE_ADMIN, Power.NOTIFICATIONS, Power.USAGE_ACCESS)), cert = CertCheck.MATCHES).level)
+        assertEquals("sample keys on a custom Android", ORDINARY, judge(builtIn(true, on = everything, key = testKey)).level)
+    }
+
+    @Test fun builtInAppsCanStillBeWorthALook() {
+        assertEquals("not the maker's, hidden, reads the screen", LOOK, judge(builtIn(false, on = setOf(Power.ACCESSIBILITY))).level)
+        assertEquals("replaced, signed with a key anyone has", LOOK, judge(builtIn(true, updated = true, on = setOf(Power.ACCESSIBILITY), key = testKey)).level)
+        assertEquals("maker's key, but hiding and reading", LOOK, judge(builtIn(true, updated = true, icon = IconState.SWITCHED_OFF, on = setOf(Power.ACCESSIBILITY))).level)
+    }
+
+    // ---- What couldn't be read
+
+    @Test fun missingFactsAreSaidButNeverCounted() {
+        val base = app(source = FILE, icon = IconState.NONE, perms = net + "READ_SMS")
+        val gaps = base.copy(powers = Power.entries.associateWith { PowerState.UNKNOWN }, hashes = Reading.NotRead(WhyNot.FAILED))
+        assertEquals(judge(base).score, judge(gaps).score)
+        assertEquals(judge(base).level, judge(gaps).level)
+        val said = judge(gaps).evidence.filter { it.points == 0 }.joinToString { it.text }
+        assertTrue(said, "Android wouldn't say whether it can read your screen" in said && "Its file wasn't read" in said)
+        assertEquals("no record of the installer", judge(app(source = UNKNOWN)).score, judge(app(source = UNKNOWN, installer = null)).score)
+        assertEquals("an empty permission list may be a failed read", 0, judge(app(source = FILE, perms = emptyArray())).evidence.count { "internet" in it.text })
+    }
+
+    // ---- Apps that bring others in
+
+    @Test fun whatBroughtASpyInIsWorthALookToo() {
+        fun report(a: AppProfile, vararg m: IndicatorMatch, cert: CertCheck = CertCheck.NO_RECORD) = AppReport(a, AppIdentity(cert = cert), m.toList(), judge(a, *m, cert = cert))
+        val spy = report(app("Wi-Fi Service", FILE, "com.example.dropper", pkg = "com.example.spy"), match(ThreatCategory.STALKERWARE))
+        val dropper = report(app("Pulse", FILE, pkg = "com.example.dropper"))
+        val fine = report(app("Notes", FILE, "com.example.shop", pkg = "com.example.notes"))
+        val shop = report(app("Shop", FILE, pkg = "com.example.shop"))
+        val out = SpyScorer.withInstallers(listOf(spy, dropper, fine, shop)).associate { it.app.label to it.verdict }
+        assertEquals(LOOK, out.getValue("Pulse").level)
+        assertTrue(out.getValue("Pulse").evidence.any { "Wi-Fi Service" in it.text })
+        assertEquals(ORDINARY, out.getValue("Shop").level)
+        assertEquals(KNOWN_SPYWARE, out.getValue("Wi-Fi Service").level)
+        val known = SpyScorer.withInstallers(listOf(spy, report(app("Browser", pkg = "com.example.dropper"), cert = CertCheck.MATCHES)))
+        assertEquals("a browser from a known maker installs what it is told to", ORDINARY, known[1].verdict.level)
+    }
+
+    // ---- Words
+
+    @Test fun everySentenceReadsWellAndPromisesNothing() {
+        val never = Regex("(?i)\\b(clean|safe|safely|protected|all clear|infected|hacked|threat|danger|dangerous)\\b|!|\u2014|\\b(null|true|false)\\b|[A-Z]+_[A-Z]+")
+        val seen = ArrayList<SpyVerdict>()
+        for (source in InstallSource.entries) for (icon in IconState.entries) for (cert in CertCheck.entries) for (system in listOf(false, true)) for (on in listOf(emptySet(), everything, Power.entries.toSet())) {
+            val a = app(source = source, icon = icon, on = on, perms = allPerms, days = 3).copy(isSystem = system, isUpdatedSystem = system, certSha1 = listOf(testKey), hashes = Reading.NotRead(WhyNot.FAILED))
+            seen += judge(a, cert = cert, imitates = "It calls itself \"Settings\"")
+        }
+        for (c in ThreatCategory.entries) for (k in IndicatorKind.entries) for (s in MatchStrength.entries) for (cert in CertCheck.entries) seen += judge(app(source = FILE), match(c, s, k), cert = cert)
+        seen.forEach { v ->
+            assertTrue(v.headline, v.headline.isNotBlank() && v.headline.length <= 75 && !never.containsMatchIn(v.headline))
+            v.evidence.forEach { assertTrue(it.text, (it.text.endsWith(".") || it.text.endsWith("?")) && !never.containsMatchIn(it.text) && ".." !in it.text) }
+            assertEquals("no sentence twice", v.evidence.size, v.evidence.map { it.text }.toSet().size)
+            assertEquals("evidence adds up to the score", v.score, v.evidence.sumOf { it.points }.coerceAtLeast(0))
+        }
+    }
+}
