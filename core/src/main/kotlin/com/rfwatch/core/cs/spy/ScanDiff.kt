@@ -70,8 +70,9 @@ object ScanDiff {
             else add(ChangeType.POWER_OFF, ChangeLevel.LISTED, wordsFor(p), null)
         }
 
-        // An app that asked for nothing before and has a new version now really did ask for nothing before.
-        val accessBefore = o.access ?: if (a.version != o.version) emptySet() else null
+        // An app that asked for nothing before and has a new version now really did ask for nothing before. Not so if its
+        // certificate is missing too: then none of its details were read.
+        val accessBefore = o.access ?: if (a.version != o.version && o.certs.isNotEmpty()) emptySet() else null
         if (a.access != null && accessBefore != null) for (s in SensitiveAccess.entries) {
             if (s !in old.accessKnown || s !in new.accessKnown) continue
             val isOn = s in a.access

@@ -329,7 +329,7 @@ fun timeline(view: ReportView, filter: TimelineFilter, showBuiltIn: Boolean, zon
     val background = view.report.background.valueOrNull()
     val runs = if (filter == TimelineFilter.SENSORS || background == null) emptyList() else background.apps.flatMap { it.runs }
         .filter { filter != TimelineFilter.SCREEN_OFF || it.screenOffMs > 0 }
-        .map { run -> (run.startMs ?: background.fromMs) to run }
+        .map { run -> (run.startMs ?: if (run.startUnclear) run.endMs ?: background.toMs else background.fromMs) to run }
     val uses = view.report.deep.valueOrNull()?.sensorUse?.valueOrNull().orEmpty()
         .filter { filter != TimelineFilter.SCREEN_OFF || it.state == com.rfwatch.core.cs.spy.UseState.BACKGROUND || it.state == com.rfwatch.core.cs.spy.UseState.SERVICE }
 
@@ -377,6 +377,8 @@ data class RunningApp(
     val lastOpenedMs: Long?,
     val maybeRunning: Boolean,
     val dataBytes: Long?,
+    /** Other apps counted in [dataBytes]. */
+    val dataSharedWith: Int = 0,
 )
 
 /** One line per app that ran in the background, longest with the screen off first. */
@@ -388,7 +390,7 @@ fun runningApps(view: ReportView, showBuiltIn: Boolean): List<RunningApp> =
             RunningApp(
                 a.packageName, view.labelOf(a.packageName), view.app(a.packageName)?.tone ?: Tone.PLAIN, a.runs.size,
                 // Services overlap, so adding them up would claim more time than passed.
-                a.runs.maxOf { it.screenOffMs }, a.lastOpenedMs, a.runs.any { it.endMs == null }, a.dataBytes,
+                a.runs.maxOf { it.screenOffMs }, a.lastOpenedMs, a.runs.any { it.endMs == null }, a.dataBytes, a.dataSharedWith,
             )
         }
         .sortedWith(compareBy({ -it.tone.ordinal }, { -it.longestScreenOffMs }, { it.label.lowercase() }))

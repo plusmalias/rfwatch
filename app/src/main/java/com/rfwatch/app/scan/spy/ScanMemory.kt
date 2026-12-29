@@ -10,6 +10,7 @@ import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
 import com.rfwatch.core.cs.spy.ChangeReport
+import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HealthCheck
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanDiff
@@ -59,12 +60,14 @@ class ScanMemory internal constructor(
      * If the last record can't be read, the answer is [WhyNot.FORMAT_NOT_RECOGNISED], its detail says that this scan is
      * the new starting point, and it is. With [remember] off it is [WhyNot.NEEDS_PERMISSION]. If the phone's storage only
      * fails for now, nothing is overwritten, so the next scan can still compare.
+     *
+     * [gaps]: what the reader of [apps] couldn't read, so that it isn't taken for a change.
      */
-    suspend fun compareAndSave(apps: List<AppProfile>, health: List<HealthCheck>, atMs: Long): Reading<ChangeReport> = withContext(io) {
-        synchronized(lock) { compare(apps, health, atMs) { ensureActive() } }
+    suspend fun compareAndSave(apps: List<AppProfile>, health: List<HealthCheck>, atMs: Long, gaps: List<Gap> = emptyList()): Reading<ChangeReport> = withContext(io) {
+        synchronized(lock) { compare(apps, health, atMs, gaps) { ensureActive() } }
     }
 
-    private inline fun compare(apps: List<AppProfile>, health: List<HealthCheck>, atMs: Long, stillWanted: () -> Unit): Reading<ChangeReport> {
+    private inline fun compare(apps: List<AppProfile>, health: List<HealthCheck>, atMs: Long, gaps: List<Gap>, stillWanted: () -> Unit): Reading<ChangeReport> {
         if (unlocked() && !switch.on) return Reading.NotRead(WhyNot.NEEDS_PERMISSION, SWITCHED_OFF)
         // No phone has no apps. Saving this would make every app look new next time.
         if (apps.isEmpty()) return Reading.NotRead(WhyNot.FAILED, NO_APPS)
@@ -72,7 +75,7 @@ class ScanMemory internal constructor(
         if (loaded is Reading.NotRead && loaded.why != WhyNot.FORMAT_NOT_RECOGNISED) return loaded
 
         val before = loaded.valueOrNull() ?: ScanFile()
-        val scan = ScanSnapshot.of(apps, health, atMs, scanner, system)
+        val scan = ScanSnapshot.of(apps, health, atMs, scanner, system, gaps)
         val now = before.last?.let { scan.fillGapsFrom(it, installed) } ?: scan
         val report = ScanDiff.diff(before.last, now)
         stillWanted()

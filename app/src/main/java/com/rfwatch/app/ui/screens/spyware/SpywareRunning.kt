@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.BackgroundWords
 import com.rfwatch.core.cs.spy.DeepPart
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.TrackerSummary
@@ -87,7 +88,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
             group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
         } else if (background is Reading.Read) {
             block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
-            if (background.value.clockChanged) block("clock") { Note(SpywareWords.CLOCK_CHANGED, color = WarnAmber) }
+            if (background.value.clockChanged) block("clock") { Note("${BackgroundWords.CLOCK_CHANGED}.", color = WarnAmber) }
             if (!v.runsRecorded) block("no-runs") { Note(SpywareWords.RUNS_NOT_RECORDED, color = WarnAmber) }
         }
 

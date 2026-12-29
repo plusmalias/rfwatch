@@ -163,6 +163,21 @@ class SpywareRecordTest {
         assertTrue("Svc1<" in page && "Svc250<" !in page)
     }
 
+    @Test fun sharedDataAMovedClockAndPhoneSettingsAreNamedForWhatTheyAre() {
+        val moved = ServiceRun("com.example.spy", "Svc", null, summer, true, 0, startUnclear = true)
+        val r = report(
+            app(activity = AppActivity("com.example.spy", listOf(moved), summer, 2, 5_400_000, dataSharedWith = 3)),
+            background = Reading.Read(BackgroundReport(winter, summer, emptyList(), clockChanged = true)),
+        )
+        val changed = AppChange(ScanDiff.PHONE + "patch", "Security update", ChangeType.PHONE_SETTING, "Off", "On", ChangeLevel.WORTH_A_LOOK, summer)
+        val page = html(r.copy(changes = Reading.Read(ChangeReport(winter, listOf(changed)))))
+        assertTrue("5.4 MB, counted together with 3 other apps" in page)
+        assertTrue(BackgroundWords.CLOCK_CHANGED in page)
+        assertFalse("Before the records begin" in page)
+        assertTrue("Not known, the clock was changed" in page)
+        assertTrue("Security update" in page && ":phone:" !in page)
+    }
+
     @Test fun ownWordsStayWithinTheHouseStyle() {
         val levels = VerdictLevel.entries.map { app("App", "a.b", it) }.toTypedArray()
         val full = html(report(*levels), RecordScope.EVERY_APP) + html(report()) + WhyNot.entries.joinToString { SpywareRecord.whyWords(it) }

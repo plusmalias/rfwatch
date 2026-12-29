@@ -65,7 +65,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             background = { background.read(it) },
             deep = { deep.read(it) },
             health = { health.read(it) },
-            changes = { list, checks, at -> memory.compareAndSave(list, checks, at) },
+            changes = { list, checks, at -> memory.compareAndSave(list, checks, at, apps.gaps) },
             log = { repository().logSpywareScan(it) },
             save = { repository().unlessWiping(it) },
         ),

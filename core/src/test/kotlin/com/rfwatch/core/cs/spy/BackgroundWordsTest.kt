@@ -60,6 +60,17 @@ class BackgroundWordsTest {
             recorded(app("a"), activity(run(null, at(22, 14, 10), 90 * hour, known = false))))
     }
 
+    @Test fun aRunWhoseStartTheClockHidIsNotCalledAlreadyRunning() {
+        val moved = report.copy(clockChanged = true)
+        for (end in listOf(null, at(28, 9))) {
+            val lines = BackgroundWords.recorded(app("a"), activity(run(null, end, 0).copy(startUnclear = true)), moved, zone)
+            assertTrue(lines.toString(), lines.none { "already running" in it })
+            assertTrue(lines.toString(), lines.any { it.startsWith("When it started isn't known, because the phone's clock was changed.") && ("may still be running" in it) == (end == null) })
+            assertTrue(lines.toString(), BackgroundWords.CLOCK_CHANGED in lines)
+        }
+        assertFalse(BackgroundWords.CLOCK_CHANGED in recorded(app("a"), activity(run(1, 2, 0))))
+    }
+
     @Test fun shortRunsWithTheScreenOnClaimNothingAboutTheScreen() {
         assertEquals("Ran in the background 2 times", recorded(app("a"), activity(run(1, 2, 0), run(3, 4, 0)))[0])
     }
