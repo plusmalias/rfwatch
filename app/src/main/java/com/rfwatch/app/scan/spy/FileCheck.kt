@@ -44,6 +44,9 @@ class FileCheck(context: Context) {
     private val pm: PackageManager get() = context.packageManager
     private val folder get() = File(context.cacheDir, "spy_file_check")
 
+    /** For "delete everything": a copy left behind because Android stopped the app in the middle of a check. */
+    fun wipe() { folder.deleteRecursively() }
+
     suspend fun check(uri: Uri): Reading<AppProfile> = withContext(Dispatchers.IO) {
         oneAtATime.withLock {
             // A copy can only be left behind if Android stopped the app in the middle of a check.

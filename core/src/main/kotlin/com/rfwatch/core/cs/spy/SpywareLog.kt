@@ -10,7 +10,8 @@ object SpywareLog {
     fun line(report: ScanReport): String = buildString {
         append("Spyware check: ${report.apps.size} apps, ${report.known.size} known spyware, ${report.toLookAt.size} to look at, ${NotChecked.all(report).size} not checked")
         if (report.partlyChecked) append(", only partly done")
-        append(". List built ${SpywareRecord.visible(report.db.builtOn, 20)}.")
+        // "0 known spyware" in the log must not stand alone when nothing could be compared.
+        append(if (report.db.builtOn.isBlank()) ". The list of known spyware couldn't be used." else ". List built ${SpywareRecord.visible(report.db.builtOn, 20)}.")
         fun name(r: AppReport) = "\"${SpywareRecord.visible(r.app.label, 40)}\" (${r.app.packageName})"
         if (report.known.isNotEmpty()) append(" Known spyware: ").append(
             report.known.joinToString("; ") { r ->

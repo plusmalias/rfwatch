@@ -1,6 +1,7 @@
 package com.rfwatch.app.scan.spy
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -103,16 +104,19 @@ class TrackerScanner internal constructor(
             names?.metaData?.forEach(matcher::metaData)
             val read = TrackerFiles.read(files, matcher, memoryBytes) { context.ensureActive() }
             val hits = matcher.hits()
-            TrackerFiles.answer(hits, read, hasCode = names?.hasCode ?: true).also {
+            // Without the manifest some trackers can't be seen, so finding none would prove nothing.
+            if (names == null && hits.isEmpty() && read.problem == null) return Reading.NotRead(WhyNot.FAILED, "Android didn't give this app's details.")
+            TrackerFiles.answer(hits, read, hasCode = names?.hasCode ?: true, codeIsElsewhere = matcher.codeIsElsewhere).also {
                 // An app read only in part is tried again next time.
-                if (it is Reading.Read && read.problem == null && copy != null) cache.put(copy, hits, ticket)
+                if (it is Reading.Read && read.problem == null && names != null && copy != null) cache.put(copy, hits, ticket)
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            Reading.NotRead(WhyNot.FAILED, "Something went wrong while reading this app.")
         } catch (_: OutOfMemoryError) {
             Reading.NotRead(WhyNot.FAILED, "The app is too big to read on this phone.")
+        } catch (_: Throwable) {
+            // Errors too: older Androids answer a damaged zip with one, and no app may end the check for the rest.
+            Reading.NotRead(WhyNot.FAILED, "Something went wrong while reading this app.")
         }
     }
 }
@@ -135,7 +139,8 @@ private class ManifestReader(private val pm: PackageManager) {
         // The entries under this provider are class names, one for each library that starts with the app.
         val startup = components.firstOrNull { it.name == "androidx.startup.InitializationProvider" }?.metaData.keys()
         ManifestNames(
-            components = components.mapNotNull { it.name } + startup,
+            // A second icon's name is made up; the class it opens is the real one.
+            components = components.mapNotNull { (it as? ActivityInfo)?.targetActivity ?: it.name } + startup,
             metaData = app?.metaData.keys().toList() + components.flatMap { it.metaData.keys() },
             hasCode = app == null || app.flags and ApplicationInfo.FLAG_HAS_CODE != 0,
         )

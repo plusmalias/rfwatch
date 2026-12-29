@@ -30,6 +30,7 @@ class ScanMemoryTest {
         var key: ByteArray? = null
         var down = false
         var sealFails = false
+        var stuck = false
         private fun cipher(mode: Int, iv: ByteArray) = Cipher.getInstance("AES/GCM/NoPadding").apply { init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv)) }
         override fun seal(plain: ByteArray): ByteArray {
             if (down || sealFails) throw ProviderException("down")
@@ -43,7 +44,7 @@ class ScanMemoryTest {
             if (key == null) throw KeyMissingException()
             return cipher(Cipher.DECRYPT_MODE, sealed.copyOf(12)).doFinal(sealed, 12, sealed.size - 12)
         }
-        override fun forget() { key = null }
+        override fun forget() { if (stuck) Thread.sleep(60_000); key = null }
         override fun isTransient(e: Throwable) = false
     }
 
@@ -190,6 +191,14 @@ class ScanMemoryTest {
         assertTrue("nothing there to wipe", memory().wipe())
         m.remember = false; m.wipe()
         assertFalse(m.remember)
+    }
+
+    @Test(timeout = 20_000) fun aStuckSecurityChipDoesNotHoldUpAWipe() {
+        val m = memory()
+        m.scan(app("a.a"))
+        seal.stuck = true
+        assertTrue("the file itself is gone", m.wipe())
+        assertEquals(0, folder.root.list()!!.size)
     }
 
     @Test fun aCancelledScanSavesNothing() = runBlocking {

@@ -53,6 +53,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private val background by lazy { BackgroundReader(context) }
     private val deep by lazy { DeepScanner(context) }
     private val pages by lazy { AppPages(context) }
+    private val files by lazy { FileCheck(context) }
     private val identities by lazy { AppIdentityDb() }
 
     private val scan = SpywareScan(
@@ -92,7 +93,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
     }
 
     private fun isInstalled(pkg: String): Boolean = try {
@@ -115,7 +116,6 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     }
 
     private inner class Links : LinkPart {
-        private val files by lazy { FileCheck(context) }
         override suspend fun checkText(text: String) = CheckAnswers.text(text, IndicatorDb::domainMatch)
         override suspend fun checkFile(file: Uri): Reading<CheckAnswer> = when (val r = files.check(file)) {
             is Reading.NotRead -> r
@@ -127,12 +127,13 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
         override fun lastScanMs() = memory.lastScanMs()
         override var remember: Boolean
             get() = memory.remember
-            set(on) { memory.remember = on; if (!on) health.forget() }
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe() } }
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
         override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
-        override fun wipe() = memory.wipe().also { health.forget() }
+        /** The saved tracker results go too: they name the apps that were on this phone. */
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe() }
     }
 
     private object Record : RecordPart {

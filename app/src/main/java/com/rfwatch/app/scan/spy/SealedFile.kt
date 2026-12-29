@@ -13,6 +13,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyStore
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -85,14 +86,21 @@ internal class SealedFile(path: () -> File, private val seal: Seal, private val 
     /** True when nothing readable is left: the files are gone, or at least the key to them is. */
     fun delete(): Boolean {
         val filesGone = attempt { listOf(half, file).onEach { it.delete() }.none { it.exists() } }
-        val keyGone = attempt { seal.forget(); true }
-        return filesGone || keyGone
+        return forgetKey() || filesGone
+    }
+
+    /** A security chip that hangs must not hold up the rest of "delete everything". The files are already gone by then. */
+    private fun forgetKey(): Boolean {
+        val gone = AtomicBoolean()
+        Thread { if (attempt { seal.forget(); true }) gone.set(true) }.apply { isDaemon = true; start(); join(FORGET_WAIT_MS) }
+        return gone.get()
     }
 
     private inline fun attempt(block: () -> Boolean) = try { block() } catch (_: Exception) { false }
 
     private companion object {
         val RETRY_DELAYS_MS = longArrayOf(100, 300, 600)
+        const val FORGET_WAIT_MS = 2_000L
     }
 }
 

@@ -8,18 +8,23 @@ import com.rfwatch.core.cs.spy.BackgroundReport
 import com.rfwatch.core.cs.spy.ChangeReport
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.DeepReport
+import com.rfwatch.core.cs.spy.Evidence
+import com.rfwatch.core.cs.spy.EvidenceGroup
 import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HealthCheck
 import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.IndicatorMatch
+import com.rfwatch.core.cs.spy.MatchStrength
 import com.rfwatch.core.cs.spy.NotChecked
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
 import com.rfwatch.core.cs.spy.SpyScorer
+import com.rfwatch.core.cs.spy.SpyVerdict
+import com.rfwatch.core.cs.spy.VerdictLevel
 import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.valueOrNull
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -28,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 
@@ -41,6 +47,7 @@ class SpywareScanParts(
     val match: (AppProfile) -> List<IndicatorMatch>,
     /** Given the whole list first, because what came with the phone helps to tell who made the rest. */
     val identifier: (List<AppProfile>) -> (AppProfile) -> AppIdentity,
+    val judge: (AppProfile, List<IndicatorMatch>, AppIdentity, Long) -> SpyVerdict = SpyScorer::assess,
     val background: suspend (nowMs: Long) -> Reading<BackgroundReport>,
     val deep: suspend (nowMs: Long) -> Reading<DeepReport>,
     val health: suspend (List<AppProfile>) -> List<HealthCheck>,
@@ -50,6 +57,8 @@ class SpywareScanParts(
     /** Runs what saves to disk, unless everything is being wiped. False: it didn't run. */
     val save: suspend (suspend () -> Unit) -> Boolean = { it(); true },
     val now: () -> Long = System::currentTimeMillis,
+    /** The length of a second when a part's time limit is counted. For tests. */
+    val secondMs: Long = 1_000,
 )
 
 /**
@@ -72,7 +81,16 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
     /** The owner said a change was theirs: the report kept here stops asking too. One already wiped stays gone. */
     fun wasMe(checkId: String) { last.updateAndGet { r -> r?.let { HealthMemory.wasMe(it, checkId) } } }
 
-    override suspend fun scan(onProgress: (step: ScanStep, done: Int, total: Int) -> Unit): Reading<ScanReport> = withContext(Dispatchers.Default) {
+    private class Wiped : Exception()
+
+    override suspend fun scan(onProgress: (step: ScanStep, done: Int, total: Int) -> Unit): Reading<ScanReport> = try {
+        check(onProgress)
+    } catch (_: Wiped) {
+        // An answer, not a cancellation: nobody stopped the scan, and a screen that waits for it would wait for ever.
+        Reading.NotRead(WhyNot.FAILED, "Everything was wiped during the scan.")
+    }
+
+    private suspend fun check(onProgress: (step: ScanStep, done: Int, total: Int) -> Unit): Reading<ScanReport> = withContext(Dispatchers.Default) {
         val at = parts.now()
         val before = _wipes.value
         onProgress(ScanStep.APP_LIST, 0, 0)
@@ -87,22 +105,28 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         val list = orNull { parts.list() }
         if (list == null) gaps += Gap("The list of known spyware", WhyNot.FAILED)
         val unmatched = ArrayList<String>()
-        val identify = orNull { parts.identifier(apps) } ?: { AppIdentity() }
+        val unknown = ArrayList<String>()
+        val unjudged = ArrayList<String>()
+        val identify = orNull { parts.identifier(apps) }
+        if (identify == null) gaps += Gap("What these apps are, and whether one copies another", WhyNot.FAILED)
         val judged = apps.mapIndexed { i, app ->
             coroutineContext.ensureActive()
             val matches = if (list == null) emptyList() else orNull { parts.match(app) } ?: emptyList<IndicatorMatch>().also { unmatched += app.packageName }
-            val identity = orNull { identify(app) } ?: AppIdentity()
+            val identity = if (identify == null) AppIdentity() else orNull { identify(app) } ?: AppIdentity().also { unknown += app.packageName }
+            val verdict = orNull { parts.judge(app, matches, identity, at) } ?: notJudged(matches).also { unjudged += app.packageName }
             onProgress(ScanStep.KNOWN_SPYWARE, i + 1, apps.size)
-            AppReport(app, identity, matches, SpyScorer.assess(app, matches, identity, at))
+            AppReport(app, identity, matches, verdict)
         }
         if (unmatched.isNotEmpty()) gaps += Gap("Some apps against the list of known spyware", WhyNot.FAILED, unmatched)
+        if (unknown.isNotEmpty()) gaps += Gap("What these apps are, and whether one copies another", WhyNot.FAILED, unknown)
+        if (unjudged.isNotEmpty()) gaps += Gap("Everything these apps can do", WhyNot.FAILED, unjudged)
 
         onProgress(ScanStep.WHATS_RUNNING, 0, 0)
-        val (background, deep, health) = coroutineScope {
-            val b = async { attempt { parts.background(at) } }
+        val (background, deep, healthRead) = coroutineScope {
+            val b = async { within(60) { parts.background(at) } }
             // Not [at]: reading the apps can take a minute, and Android's "4 minutes ago" counts from now.
-            val d = async { attempt { parts.deep(parts.now()) } }
-            val h = async { orNull { parts.health(apps) } }
+            val d = async { within(DEEP_S) { parts.deep(parts.now()) } }
+            val h = async { within(60) { Reading.Read(parts.health(apps)) } }
             val ran = b.await() to d.await()
             onProgress(ScanStep.PHONE_HEALTH, 0, 0)
             Triple(ran.first, ran.second, h.await())
@@ -111,49 +135,82 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         gaps += background.valueOrNull()?.gaps.orEmpty()
         gaps.addFailure(NotChecked.DEEP, deep)
         gaps += deep.valueOrNull()?.gaps.orEmpty()
-        if (health == null) gaps += Gap(NotChecked.HEALTH, WhyNot.FAILED)
+        gaps.addFailure(NotChecked.HEALTH, healthRead)
+        val health = healthRead.valueOrNull().orEmpty()
 
         val activity = background.valueOrNull()?.apps.orEmpty().associateBy { it.packageName }
         val used = deep.valueOrNull()?.sensorUse?.valueOrNull().orEmpty().groupBy { it.packageName }
-        val reports = SpyScorer.withInstallers(judged).map { it.copy(activity = activity[it.app.packageName], sensorUse = used[it.app.packageName].orEmpty()) }
+        val linked = orNull { SpyScorer.withInstallers(judged) }
+        if (linked == null) gaps += Gap("Which app installed which", WhyNot.FAILED)
+        val reports = (linked ?: judged).map { it.copy(activity = activity[it.app.packageName], sensorUse = used[it.app.packageName].orEmpty()) }
 
         onProgress(ScanStep.CHANGES, 0, 0)
         var changes: Reading<ChangeReport> = Reading.NotRead(WhyNot.FAILED)
-        onlyIfNotWiped(before) { changes = attempt { parts.changes(apps, health.orEmpty(), at) } }
+        onlyIfNotWiped(before) { changes = within(30) { parts.changes(apps, health, at) } }
         // A saved scan that can't be read is replaced by this one and says so on its own row; nothing in this check was missed.
         if ((changes as? Reading.NotRead)?.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure(NotChecked.CHANGES, changes)
 
-        val report = ScanReport(at, list ?: NO_LIST, reports, health.orEmpty(), background, deep, changes, gaps)
+        val report = ScanReport(at, list ?: NO_LIST, reports, health, background, deep, changes, gaps)
         onlyIfNotWiped(before) { orNull { parts.log(report) }; coroutineContext.ensureActive(); last.set(report) }
         Reading.Read(report)
     }
 
     private suspend fun onlyIfNotWiped(before: Int, block: suspend () -> Unit) {
         val ran = parts.save { if (_wipes.value == before) block() }
-        if (!ran || _wipes.value != before) throw CancellationException("Everything was wiped during the scan")
+        if (!ran || _wipes.value != before) throw Wiped()
+    }
+
+    /** One app that breaks the scoring mustn't pass as ordinary, or hide what the list says about it. */
+    private fun notJudged(matches: List<IndicatorMatch>): SpyVerdict {
+        val sure = matches.filter { it.strength == MatchStrength.STRONG }.map { it.family }
+        val spyware = sure.firstOrNull { !it.category.honest }
+        val found = (spyware ?: sure.firstOrNull())?.let { Evidence(EvidenceGroup.KNOWN_MATCH, "It matches ${it.name} on the list of apps RF Watch knows.", 0) }
+        return SpyVerdict(
+            level = if (spyware != null) VerdictLevel.KNOWN_SPYWARE else if (found != null) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.LOOK,
+            score = 0,
+            headline = if (found != null) "On the list of known apps" else "Couldn't be checked fully",
+            evidence = listOfNotNull(found, Evidence(EvidenceGroup.ORIGIN, "RF Watch couldn't finish checking this app. That doesn't mean something is wrong with it.", 0)),
+        )
+    }
+
+    /**
+     * Runs one part on its own, so that one stuck inside Android can't keep the rest of the result from the person: the scan goes
+     * on and the stray call ends unseen. Counted second by second, because Android may freeze this app for a while in the background.
+     */
+    private suspend fun <T> within(seconds: Int, part: suspend () -> Reading<T>): Reading<T> {
+        val work = CoroutineScope(Dispatchers.Default).async { attempt { part() } }
+        try {
+            repeat(seconds) { if (withTimeoutOrNull(parts.secondMs) { work.join() } != null) return work.await() }
+            return Reading.NotRead(WhyNot.TIMED_OUT)
+        } finally {
+            work.cancel()
+        }
     }
 
     private fun MutableList<Gap>.addFailure(what: String, r: Reading<*>) {
         if (r is Reading.NotRead) Gap(what, r.why).takeIf { it.isFailure }?.let { add(it) }
     }
 
-    private inline fun <T> attempt(block: () -> Reading<T>): Reading<T> = try {
+    /** Errors as well as exceptions: a class the phone's maker left out, or a file that eats the memory, costs one part. */
+    private suspend inline fun <T> attempt(block: () -> Reading<T>): Reading<T> = try {
         block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
+        // A part's own time limit looks like a cancellation too. Only a scan that was really stopped ends here.
+        coroutineContext.ensureActive()
         Reading.NotRead(WhyNot.FAILED, e.javaClass.simpleName)
     }
 
-    private inline fun <T> orNull(block: () -> T?): T? = try {
+    private suspend inline fun <T> orNull(block: () -> T?): T? = try {
         block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+        coroutineContext.ensureActive()
         null
     }
 
     companion object {
+        /** It runs up to eight programs, each with a limit of its own. */
+        private const val DEEP_S = 240
+
         /** A total of 0 means the list couldn't be used, so nobody may read the result as "none found". */
         val NO_LIST = DbInfo("", emptyMap(), 0)
     }

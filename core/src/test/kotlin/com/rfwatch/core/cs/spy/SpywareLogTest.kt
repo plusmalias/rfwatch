@@ -31,6 +31,12 @@ class SpywareLogTest {
         assertNull(SpywareLog.read("Stalkerware check: 210 apps, 0 critical/high, 0 medium. "))
     }
 
+    @Test fun aListThatCouldNotBeUsedIsSaidInTheLog() {
+        val line = SpywareLog.line(report(listOf(app("Mail", VerdictLevel.ORDINARY)), listOf(Gap("The list of known spyware", WhyNot.FAILED))).copy(db = DbInfo("", emptyMap(), 0)))
+        assertTrue(line, "The list of known spyware couldn't be used." in line && "List built" !in line)
+        assertTrue(SpywareLog.read(line)!!.partly)
+    }
+
     @Test fun manyAppsToLookAtDoNotFillTheLog() {
         val line = SpywareLog.line(report(List(400) { app("L".repeat(5_000), VerdictLevel.LOOK) }))
         assertTrue(line.length < 1_500)

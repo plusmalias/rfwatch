@@ -99,6 +99,13 @@ class TrackerDbTest {
         assertNotNull(TrackerDb.bundled.byId("exodus-57"))
     }
 
+    @Test fun sentencesSayWhatTheCodeIsForNotWhatItDid() {
+        // Only the code was seen. "Uses the microphone" would read as something the app has done to this person.
+        val asFact = Regex("^(Uses|Tracks|Listens|Watches|Collects|Builds|Reports|Sends (location|crash)|Works out|Maps|Measures (mobile|where)|Turns|Links|Gives)\\b")
+        val bad = TrackerDb.bundled.trackers.filter { asFact.containsMatchIn(it.whatItDoes) }.map { "${it.name}: ${it.whatItDoes}" }
+        assertEquals(emptyList<String>(), bad)
+    }
+
     @Test fun aSignatureTooBroadToMeanAnythingIsIgnored() {
         assertEquals(emptyList<String>(), db(row("a", "com.")).inClasses("com.foo.Bar"))
     }

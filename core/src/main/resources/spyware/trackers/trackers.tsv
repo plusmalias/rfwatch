@@ -4,20 +4,20 @@
 # id	name	company	category	invasiveness	class_prefixes	component_prefixes	native_libs	what_it_does	source
 exodus-1	Teemo	Teemo	location_broker	5	com.databerries.|com.geolocstation.			Collected location inside apps to aim adverts. France's privacy regulator formally warned the company in 2018.	exodus:1 cnil
 exodus-2	FidZup	Fidzup	location_broker	5	com.fidzup.			Tracked shop visits through phones for adverts. France's privacy regulator formally warned the company in 2018.	exodus:2 cnil
-exodus-3	Audience Studio (Krux)	Salesforce (Krux)	data_broker	4	com.krux.androidsdk.			Builds a profile of you by combining data from many apps and sites.	exodus:3
+exodus-3	Audience Studio (Krux)	Salesforce (Krux)	data_broker	4	com.krux.androidsdk.			Made to build a profile of you by combining data from many apps and sites.	exodus:3
 exodus-4	Ad4Screen	Ad4Screen	advertising	3	com.ad4screen.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:4
 exodus-6	Weborama	Weborama	advertising	3	com.weborama.			Shows adverts, and can use an ID that links your activity across apps.	exodus:6
 exodus-7	Smart	Smart	advertising	3	com.smartadserver.			Shows adverts, and can use an ID that links your activity across apps.	exodus:7
 exodus-8	JW Player	JW Player	utility	1	com.longtailvideo.jwplayer.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:8
 exodus-9	Loggly	Loggly	crash	1	com.github.tony19.loggly.|com.github.tony19.timber.loggly.|com.visiware.sync2ad.logger.loggly.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:9
 exodus-11	OutBrain	OutBrain	advertising	3	com.outbrain.			Shows adverts, and can use an ID that links your activity across apps.	exodus:11
-exodus-12	AppsFlyer	AppsFlyer	attribution	3	com.appsflyer.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:12
+exodus-12	AppsFlyer	AppsFlyer	attribution	3	com.appsflyer.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:12
 exodus-13	Ligatus	Ligatus	advertising	3	com.ligatus.			Shows adverts, and can use an ID that links your activity across apps.	exodus:13
 exodus-14	Widespace	Widespace	advertising	3	com.widespace.			Shows adverts, and can use an ID that links your activity across apps.	exodus:14
 exodus-15	AppNexus	AppNexus	advertising	3	com.appnexus.opensdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:15
 exodus-16	Localytics	Localytics	engagement	2	com.localytics.android.|com.localytics.androidx.|com.localytics.react.			Sends notifications and marketing messages, and records how you respond.	exodus:16
 exodus-17	Braze (formerly Appboy)	Braze	engagement	2	com.appboy.			Sends notifications and marketing messages, and records how you respond.	exodus:17
-exodus-18	mParticle	mParticle	analytics	2	com.mparticle.			Reports how you use this app to the app maker, through another company.	exodus:18
+exodus-18	mParticle	mParticle	analytics	2	com.mparticle.			Made to report how you use this app to the app maker, through another company.	exodus:18
 exodus-20	S4M	S4M	advertising	3	com.sam4mobile.			Shows adverts, and can use an ID that links your activity across apps.	exodus:20
 exodus-22	Sizmek	Sizmek	advertising	3	com.sizmek.			Shows adverts, and can use an ID that links your activity across apps.	exodus:22
 exodus-23	Batch	Batch	engagement	2	com.batch.android.			Sends notifications and marketing messages, and records how you respond.	exodus:23
@@ -26,42 +26,42 @@ exodus-25	Flurry	Flurry	advertising	3	com.flurry.			Shows adverts, and can use a
 exodus-26	HockeyApp	Microsoft	crash	1	net.hockeyapp.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:26
 exodus-27	Google CrashLytics	Google	crash	1	com.crashlytics.|com.google.firebase.crash.|com.google.firebase.crashlytics.|io.fabric.|io.invertase.firebase.crashlytics.	meta:com.google.firebase.components:com.google.firebase.crashlytics.	libcrashlytics.so|libcrashlytics-common.so|libcrashlytics-handler.so|libcrashlytics-trampoline.so	Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:27 gh-firebase libchecker
 exodus-28	LeanPlum	LeanPlum	engagement	2	com.leanplum.			Sends notifications and marketing messages, and records how you respond.	exodus:28
-exodus-29	Tinder Analytics	Tinder Analytics	analytics	2	com.tinder.ads.|com.tinder.analytics.			Reports how you use this app to the app maker, through another company.	exodus:29
-exodus-30	Schibsted	Schibsted	analytics	2	com.schibsted.|no.schibsted.			Reports how you use this app to the app maker, through another company.	exodus:30
-exodus-31	ATInternet	ATInternet	analytics	2	com.atinternet.			Reports how you use this app to the app maker, through another company.	exodus:31
-exodus-32	Tealium	Tealium	analytics	2	com.tealium.			Reports how you use this app to the app maker, through another company.	exodus:32
+exodus-29	Tinder Analytics	Tinder Analytics	analytics	2	com.tinder.ads.|com.tinder.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:29
+exodus-30	Schibsted	Schibsted	analytics	2	com.schibsted.|no.schibsted.			Made to report how you use this app to the app maker, through another company.	exodus:30
+exodus-31	ATInternet	ATInternet	analytics	2	com.atinternet.			Made to report how you use this app to the app maker, through another company.	exodus:31
+exodus-32	Tealium	Tealium	analytics	2	com.tealium.			Made to report how you use this app to the app maker, through another company.	exodus:32
 exodus-33	Nexage	Nexage	advertising	3	com.nexage.android.|org.nexage.			Shows adverts, and can use an ID that links your activity across apps.	exodus:33
 exodus-34	Ogury Presage	Ogury Presage	advertising	3	io.presage.			Shows adverts, and can use an ID that links your activity across apps.	exodus:34
 exodus-35	Twitter MoPub	MoPub (formerly Twitter)	advertising	3	com.mopub.			Shows adverts, and can use an ID that links your activity across apps.	exodus:35
 exodus-36	Add Apt Tr	Add Apt Tr	advertising	3	com.intentsoftware.addapptr.			Shows adverts, and can use an ID that links your activity across apps.	exodus:36
 exodus-37	Vectaury	Vectaury	location_broker	5	io.vectaury.			Collected location inside apps to aim adverts. France's privacy regulator formally warned the company in 2018.	exodus:37 cnil
-exodus-38	Tune	Tune	attribution	3	com.mobileapptracker.|com.tune.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:38
+exodus-38	Tune	Tune	attribution	3	com.mobileapptracker.|com.tune.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:38
 exodus-39	Pushwoosh	Pushwoosh	engagement	2	com.pushwoosh.			Sends notifications and marketing messages, and records how you respond.	exodus:39
-exodus-40	Demdex	Adobe	analytics	2	com.adobe.mobile.Analytics|com.adobe.mobile.Config.			Reports how you use this app to the app maker, through another company.	exodus:40
+exodus-40	Demdex	Adobe	analytics	2	com.adobe.mobile.Analytics|com.adobe.mobile.Config.			Made to report how you use this app to the app maker, through another company.	exodus:40
 exodus-41	AdsWizz	AdsWizz	advertising	3	com.adswizz.			Shows adverts, and can use an ID that links your activity across apps.	exodus:41
 exodus-42	ExactTarget	Salesforce	engagement	2	com.exacttarget.			Sends notifications and marketing messages, and records how you respond.	exodus:42
-exodus-43	Omniture	Adobe	analytics	2	com.adobe.adms.measurement.|com.omniture.			Reports how you use this app to the app maker, through another company.	exodus:43
+exodus-43	Omniture	Adobe	analytics	2	com.adobe.adms.measurement.|com.omniture.			Made to report how you use this app to the app maker, through another company.	exodus:43
 exodus-44	OpenLocate	SafeGraph	location_broker	5	com.openlocate.|com.safegraph.			Made by SafeGraph, a company that sells data about where phones go.	exodus:44 markup
-exodus-45	TagCommander (Commanders Act.)	TagCommander	analytics	2	com.tagcommander.			Reports how you use this app to the app maker, through another company.	exodus:45
+exodus-45	TagCommander (Commanders Act.)	TagCommander	analytics	2	com.tagcommander.			Made to report how you use this app to the app maker, through another company.	exodus:45
 exodus-47	Facebook Audience	Meta (Facebook)	advertising	3	com.facebook.audiencenetwork.			Shows adverts, and can use an ID that links your activity across apps.	exodus:47
-exodus-48	Google Analytics	Google	analytics	2	com.google.analytics.|com.google.android.apps.analytics.|com.google.android.gms.analytics.			Reports how you use this app to the app maker, through another company.	exodus:48
-exodus-49	Google Firebase Analytics	Google	analytics	2	com.google.android.gms.measurement.|com.google.firebase.analytics.FirebaseAnalytics|com.google.firebase.firebase_analytics.			Reports how you use this app to the app maker, through another company.	exodus:49
-exodus-51	Eulerian	Eulerian	analytics	2	com.eulerian.android.sdk.			Reports how you use this app to the app maker, through another company.	exodus:51
-exodus-52	Adjust	Adjust	attribution	3	com.adjust.android.sdk.|com.adjust.sdk.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:52
+exodus-48	Google Analytics	Google	analytics	2	com.google.analytics.|com.google.android.apps.analytics.|com.google.android.gms.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:48
+exodus-49	Google Firebase Analytics	Google	analytics	2	com.google.android.gms.measurement.|com.google.firebase.analytics.FirebaseAnalytics|com.google.firebase.firebase_analytics.			Made to report how you use this app to the app maker, through another company.	exodus:49
+exodus-51	Eulerian	Eulerian	analytics	2	com.eulerian.android.sdk.			Made to report how you use this app to the app maker, through another company.	exodus:51
+exodus-52	Adjust	Adjust	attribution	3	com.adjust.android.sdk.|com.adjust.sdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:52
 exodus-53	ChartBoost	ChartBoost	advertising	3	com.chartboost.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:53
-exodus-54	Backelite	Backelite	analytics	2	com.backelite.android.|com.backelite.bkdroid.			Reports how you use this app to the app maker, through another company.	exodus:54
-exodus-55	Areametrics	AreaMetrics	location_broker	5	com.areametrics.areametricssdk.|com.areametrics.nosdkandroid.			Provides location data from phones to marketers and brands.	exodus:55
+exodus-54	Backelite	Backelite	analytics	2	com.backelite.android.|com.backelite.bkdroid.			Made to report how you use this app to the app maker, through another company.	exodus:54
+exodus-55	Areametrics	AreaMetrics	location_broker	5	com.areametrics.areametricssdk.|com.areametrics.nosdkandroid.			Made by a company that provides location data from phones to marketers and brands.	exodus:55
 exodus-56	ComScore	ComScore	audience	3	com.comscore.			Measures audiences for adverts, TV or websites, often across several companies.	exodus:56
 exodus-57	Cuebiq	Cuebiq	location_broker	5	com.cuebiq.cuebiqsdk.model.Collector|com.cuebiq.cuebiqsdk.receiver.CoverageReceiver			Made by a company that sells analysis of where phones go.	exodus:57 markup
 exodus-58	HelpShift	HelpShift	engagement	2	com.helpshift.			Sends notifications and marketing messages, and records how you respond.	exodus:58
-exodus-59	Kontakt	Kontakt	location	3	com.kontakt.sdk.android.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:59
-exodus-60	Locuslabs	Locuslabs	location	3	com.locuslabs.sdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:60
+exodus-59	Kontakt	Kontakt	location	3	com.kontakt.sdk.android.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:59
+exodus-60	Locuslabs	Locuslabs	location	3	com.locuslabs.sdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:60
 exodus-61	Moat	Moat	audience	3	com.moat.analytics.mobile.			Measures audiences for adverts, TV or websites, often across several companies.	exodus:61
-exodus-62	Segment	Segment	analytics	2	com.segment.analytics.			Reports how you use this app to the app maker, through another company.	exodus:62
+exodus-62	Segment	Segment	analytics	2	com.segment.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:62
 exodus-63	Mobile Engagement	Microsoft	engagement	2	com.microsoft.azure.engagement.|com.ubikod.capptain.			Sends notifications and marketing messages, and records how you respond.	exodus:63
-exodus-64	Colocator	Colocator	location	3	net.crowdconnected.androidcolocator.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:64
+exodus-64	Colocator	Colocator	location	3	net.crowdconnected.androidcolocator.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:64
 exodus-65	Facebook Ads	Meta (Facebook)	advertising	3	com.facebook.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:65
-exodus-66	Facebook Analytics	Meta (Facebook)	analytics	2	com.facebook.CampaignTrackingReceiver|com.facebook.appevents.|com.facebook.marketing.	com.facebook.internal.FacebookInitProvider|meta:com.facebook.sdk.ApplicationId		Reports how you use this app to Facebook, even if you have no account.	exodus:66 gh-facebook
+exodus-66	Facebook Analytics	Meta (Facebook)	analytics	2	com.facebook.CampaignTrackingReceiver|com.facebook.appevents.|com.facebook.marketing.	com.facebook.internal.FacebookInitProvider|meta:com.facebook.sdk.ApplicationId		Made to report how you use this app to Facebook, even if you have no account.	exodus:66 gh-facebook
 exodus-67	Facebook Login	Meta (Facebook)	identity	2	com.facebook.login.			Lets you sign in with Facebook.	exodus:67
 exodus-68	Facebook Notifications	Meta (Facebook)	engagement	2	com.facebook.notifications.			Sends notifications and marketing messages, and records how you respond.	exodus:68
 exodus-69	Facebook Places	Meta (Facebook)	maps	2	com.facebook.places.			Shows maps or finds your position for a feature in this app.	exodus:69
@@ -71,112 +71,112 @@ exodus-73	Glispa Connect (Formerly Avocarrot)	Glispa Connect	advertising	3	com.a
 exodus-74	NativeX	NativeX	advertising	3	com.nativex.			Shows adverts, and can use an ID that links your activity across apps.	exodus:74
 exodus-75	Baidu Maps	Baidu	maps	2	com.baidu.BaiduMap			Shows maps or finds your position for a feature in this app.	exodus:75
 exodus-76	WeChat Location	Tencent	maps	2	com.tencent.map.geolocation.|com.tencent.mm.plugin.location.|com.tencent.mm.plugin.location_google.|com.tencent.mm.plugin.location_soso.			Shows maps or finds your position for a feature in this app.	exodus:76
-exodus-77	HyperTrack	HyperTrack	location	3	com.hypertrack.sdk.|com.hypertracklive.|io.hypertrack.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:77
-exodus-78	Uber Analytics	Uber	analytics	2	com.ubercab.analytics.|com.ubercab.client.core.analytics.|com.ubercab.library.metrics.analytics.			Reports how you use this app to the app maker, through another company.	exodus:78
-exodus-79	Lisnr	Lisnr	audio_beacon	4	com.lisnr.			Uses the microphone to pick up sounds from TVs, adverts or shops and link them to your phone.	exodus:79
+exodus-77	HyperTrack	HyperTrack	location	3	com.hypertrack.sdk.|com.hypertracklive.|io.hypertrack.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:77
+exodus-78	Uber Analytics	Uber	analytics	2	com.ubercab.analytics.|com.ubercab.client.core.analytics.|com.ubercab.library.metrics.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:78
+exodus-79	Lisnr	Lisnr	audio_beacon	4	com.lisnr.			Made to pick up sounds from TVs, adverts or shops through the microphone and link them to your phone.	exodus:79
 exodus-80	SilverPush	SilverPush	audio_beacon	5	com.silverpush.			Listened through the microphone for hidden sounds in TV adverts. The US regulator warned app makers about it in 2016.	exodus:80 ftc-silverpush
-exodus-81	Shopkick	Shopkick	location	3	com.shopkick.fetchers.|com.shopkick.sdk.api.			Detects shop visits to give you rewards.	exodus:81
-exodus-82	Alphonso	Alphonso	audio_beacon	4	tv.alphonso.service.			Listens through the microphone to work out which TV programmes and adverts are on.	exodus:82
+exodus-81	Shopkick	Shopkick	location	3	com.shopkick.fetchers.|com.shopkick.sdk.api.			Made to detect shop visits to give you rewards.	exodus:81
+exodus-82	Alphonso	Alphonso	audio_beacon	4	tv.alphonso.service.			Made to work out through the microphone which TV programmes and adverts are on.	exodus:82
 exodus-83	Smaato	Smaato	advertising	3	com.smaato.			Shows adverts, and can use an ID that links your activity across apps.	exodus:83
 exodus-84	Scandit	Scandit	utility	1	com.scandit.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:84
 exodus-85	Inrix	Inrix	maps	2	com.inrix.sdk.			Shows maps or finds your position for a feature in this app.	exodus:85
-exodus-86	Signal360	Signal360	audio_beacon	4	com.rnsignal360.|com.signal360.sdk.core.|com.sonicnotify.sdk.core.			Uses the microphone to pick up sounds from TVs, adverts or shops and link them to your phone.	exodus:86
-exodus-87	TeleQuid	TeleQuid	audio_beacon	4	com.telequid.			Uses the microphone to pick up sounds from TVs, adverts or shops and link them to your phone.	exodus:87
-exodus-88	Retency	Retency	analytics	2	com.retency.sdk.android.			Reports how you use this app to the app maker, through another company.	exodus:88
+exodus-86	Signal360	Signal360	audio_beacon	4	com.rnsignal360.|com.signal360.sdk.core.|com.sonicnotify.sdk.core.			Made to pick up sounds from TVs, adverts or shops through the microphone and link them to your phone.	exodus:86
+exodus-87	TeleQuid	TeleQuid	audio_beacon	4	com.telequid.			Made to pick up sounds from TVs, adverts or shops through the microphone and link them to your phone.	exodus:87
+exodus-88	Retency	Retency	analytics	2	com.retency.sdk.android.			Made to report how you use this app to the app maker, through another company.	exodus:88
 exodus-89	MAdvertise	MAdvertise	advertising	3	com.mngads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:89
 exodus-90	AdColony	AdColony	advertising	3	com.adcolony.|com.jirbo.adcolony.			Shows adverts, and can use an ID that links your activity across apps.	exodus:90
 exodus-91	AccountKit	Meta (Facebook)	identity	2	com.facebook.accountkit.			Lets you sign in with a phone number or email through Facebook.	exodus:91
 exodus-92	Amazon Advertisement	Amazon	advertising	3	com.amazon.device.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:92
 exodus-93	Amazon Mobile Associates	Amazon	advertising	3	com.amazon.device.associates.			Shows adverts, and can use an ID that links your activity across apps.	exodus:93
-exodus-94	Radius Networks	Radius Networks	location	3	com.radiusnetworks.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:94
-exodus-95	Amazon Analytics (Amazon insights)	Amazon	analytics	2	com.amazon.insights.|com.amazonaws.mobileconnectors.amazonmobileanalytics.|com.amazonaws.mobileconnectors.pinpoint.analytics.			Reports how you use this app to the app maker, through another company.	exodus:95
+exodus-94	Radius Networks	Radius Networks	location	3	com.radiusnetworks.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:94
+exodus-95	Amazon Analytics (Amazon insights)	Amazon	analytics	2	com.amazon.insights.|com.amazonaws.mobileconnectors.amazonmobileanalytics.|com.amazonaws.mobileconnectors.pinpoint.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:95
 exodus-96	Baidu APPX	Baidu	advertising	3	com.baidu.appx.			Shows adverts, and can use an ID that links your activity across apps.	exodus:96
 exodus-97	Baidu Location	Baidu	maps	2	com.baidu.location.		liblocSDK*	Shows maps or finds your position for a feature in this app.	exodus:97 libchecker
 exodus-99	Baidu Map	Baidu	maps	2	com.baidu.mapapi.		libBaiduMapSDK_*	Shows maps or finds your position for a feature in this app.	exodus:99 libchecker
 exodus-100	Baidu Mobile Ads	Baidu	advertising	3	com.baidu.mobads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:100
-exodus-101	Baidu Mobile Stat	Baidu	analytics	2	com.baidu.mobstat.			Reports how you use this app to the app maker, through another company.	exodus:101
-exodus-102	Estimote	Estimote	location	3	com.estimote.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:102
+exodus-101	Baidu Mobile Stat	Baidu	analytics	2	com.baidu.mobstat.			Made to report how you use this app to the app maker, through another company.	exodus:101
+exodus-102	Estimote	Estimote	location	3	com.estimote.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:102
 exodus-103	Baidu Navigation	Baidu	maps	2	com.baidu.navi.			Shows maps or finds your position for a feature in this app.	exodus:103
 exodus-104	Fyber	Fyber	advertising	3	com.fyber.			Shows adverts, and can use an ID that links your activity across apps.	exodus:104
-exodus-105	Google Tag Manager	Google	analytics	2	com.google.android.gms.tagmanager.|com.google.tagmanager.			Reports how you use this app to the app maker, through another company.	exodus:105
+exodus-105	Google Tag Manager	Google	analytics	2	com.google.android.gms.tagmanager.|com.google.tagmanager.			Made to report how you use this app to the app maker, through another company.	exodus:105
 exodus-106	Inmobi	Inmobi	advertising	3	com.inmobi.|in.inmobi.			Shows adverts, and can use an ID that links your activity across apps.	exodus:106
 exodus-107	Millennial Media	Millennial Media	advertising	3	com.millennialmedia.			Shows adverts, and can use an ID that links your activity across apps.	exodus:107
-exodus-108	Snowplow	Snowplow	analytics	2	com.snowplowanalytics.			Reports how you use this app to the app maker, through another company.	exodus:108
+exodus-108	Snowplow	Snowplow	analytics	2	com.snowplowanalytics.			Made to report how you use this app to the app maker, through another company.	exodus:108
 exodus-109	Fyber SponsorPay	Fyber SponsorPay	advertising	3	com.sponsorpay.			Shows adverts, and can use an ID that links your activity across apps.	exodus:109
 exodus-110	Supersonic Ads	Supersonic Ads	advertising	3	com.supersonic.adapters.supersonicads.|com.supersonicads.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:110
 exodus-111	Carnival	Carnival	engagement	2	com.carnival.sdk.|com.carnivalmobile.			Sends notifications and marketing messages, and records how you respond.	exodus:111
 exodus-112	Tencent Map LBS	Tencent	maps	2	com.tencent.lbs.			Shows maps or finds your position for a feature in this app.	exodus:112
 exodus-113	Tencent MobWin	Tencent	advertising	3	com.tencent.mobwin.			Shows adverts, and can use an ID that links your activity across apps.	exodus:113
-exodus-114	Tencent MTA	Tencent	analytics	2	com.tencent.mta.		libMtaNativeCrash.so|libmtanativecrash_v2.so	Reports how you use this app to the app maker, through another company.	exodus:114 libchecker
+exodus-114	Tencent MTA	Tencent	analytics	2	com.tencent.mta.		libMtaNativeCrash.so|libmtanativecrash_v2.so	Made to report how you use this app to the app maker, through another company.	exodus:114 libchecker
 exodus-115	Apptentive	Apptentive	engagement	2	com.apptentive.			Sends notifications and marketing messages, and records how you respond.	exodus:115
-exodus-116	Tencent Stats	Tencent	analytics	2	com.tencent.stat.|com.tencent.wxop.stat.			Reports how you use this app to the app maker, through another company.	exodus:116
+exodus-116	Tencent Stats	Tencent	analytics	2	com.tencent.stat.|com.tencent.wxop.stat.			Made to report how you use this app to the app maker, through another company.	exodus:116
 exodus-117	Tencent Weiyun	Tencent	utility	1	com.tencent.weiyun.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:117
-exodus-118	MixPanel	MixPanel	analytics	2	com.mixpanel.			Reports how you use this app to the app maker, through another company.	exodus:118
-exodus-119	Umeng Analytics	Umeng	analytics	2	com.umeng.analytics.		libumeng-spy.so	Reports how you use this app to the app maker, through another company.	exodus:119 libchecker
+exodus-118	MixPanel	MixPanel	analytics	2	com.mixpanel.			Made to report how you use this app to the app maker, through another company.	exodus:118
+exodus-119	Umeng Analytics	Umeng	analytics	2	com.umeng.analytics.		libumeng-spy.so	Made to report how you use this app to the app maker, through another company.	exodus:119 libchecker
 exodus-120	Umeng Feedback	Umeng	crash	1	com.umeng.fb.			Lets you send feedback to the app maker.	exodus:120
 exodus-121	Unity3d Ads	Unity3d Ads	advertising	3	com.unity3d.ads.|com.unity3d.services.			Shows adverts, and can use an ID that links your activity across apps.	exodus:121
-exodus-122	Countly	Countly	analytics	2	ly.count.android.			Reports how you use this app to the app maker, through another company.	exodus:122
+exodus-122	Countly	Countly	analytics	2	ly.count.android.			Made to report how you use this app to the app maker, through another company.	exodus:122
 exodus-123	Urbanairship	Urbanairship	engagement	2	com.urbanairship.			Sends notifications and marketing messages, and records how you respond.	exodus:123
 exodus-124	Yandex Ad	Yandex	advertising	3	com.yandex.mobile.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:124
-exodus-125	Amplitude	Amplitude	analytics	2	com.amplitude.			Reports how you use this app to the app maker, through another company.	exodus:125
+exodus-125	Amplitude	Amplitude	analytics	2	com.amplitude.			Made to report how you use this app to the app maker, through another company.	exodus:125
 exodus-126	AppSee	AppSee	session_replay	4	com.appsee.			Can record your taps and what this app shows, so the app maker can play it back.	exodus:126
-exodus-127	Kochava	Kochava	attribution	4	com.kochava.			Links adverts to what you do in apps. The US regulator acted against the company in 2026 over selling location data.	exodus:127 ftc-kochava markup npm-kochava
-exodus-129	Webtrends	Webtrends	analytics	2	com.webtrends.mobile.analytics.|com.webtrends.mobile.android.			Reports how you use this app to the app maker, through another company.	exodus:129
+exodus-127	Kochava	Kochava	attribution	4	com.kochava.			Made to link adverts to what you do in apps. The US regulator acted against the company in 2026 over selling location data.	exodus:127 ftc-kochava markup npm-kochava
+exodus-129	Webtrends	Webtrends	analytics	2	com.webtrends.mobile.analytics.|com.webtrends.mobile.android.			Made to report how you use this app to the app maker, through another company.	exodus:129
 exodus-130	New Relic	New Relic	crash	1	com.newrelic.agent.|com.newrelic.mobile.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:130
-exodus-131	AppAnalytics	AppAnalytics	analytics	2	io.appanalytics.sdk.			Reports how you use this app to the app maker, through another company.	exodus:131
+exodus-131	AppAnalytics	AppAnalytics	analytics	2	io.appanalytics.sdk.			Made to report how you use this app to the app maker, through another company.	exodus:131
 exodus-132	Applause	Applause	crash	1	com.applause.android.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:132
 exodus-133	Quantcast	Quantcast	audience	3	com.quantcast.measurement.service.			Measures audiences for adverts, TV or websites, often across several companies.	exodus:133
-exodus-135	Apptimize	Apptimize	analytics	2	com.apptimize.			Reports how you use this app to the app maker, through another company.	exodus:135
+exodus-135	Apptimize	Apptimize	analytics	2	com.apptimize.			Made to report how you use this app to the app maker, through another company.	exodus:135
 exodus-136	AppBrain	AppBrain	advertising	3	com.appbrain.			Shows adverts, and can use an ID that links your activity across apps.	exodus:136
 exodus-137	Dynatrace	Dynatrace	crash	1	com.dynatrace.agent.|com.dynatrace.android.app.|com.dynatrace.tools.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:137
-exodus-138	Matomo (Piwik)	Matomo	analytics	2	org.matomo.|org.piwik.			Reports how you use this app to the app maker, through another company.	exodus:138
-exodus-140	AppMetrica	Yandex	analytics	2	com.yandex.metrica.			Reports how you use this app to the app maker, through another company.	exodus:140
+exodus-138	Matomo (Piwik)	Matomo	analytics	2	org.matomo.|org.piwik.			Made to report how you use this app to the app maker, through another company.	exodus:138
+exodus-140	AppMetrica	Yandex	analytics	2	com.yandex.metrica.			Made to report how you use this app to the app maker, through another company.	exodus:140
 exodus-142	Singlespot	Singlespot	location_broker	5	com.sptproximitykit.			Collected location inside apps to aim adverts. France's privacy regulator formally warned the company in 2018.	exodus:142 cnil
-exodus-143	Sensoro	Sensoro	location	3	com.sensoro.beacon.kit.|com.sensoro.cloud.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:143
-exodus-144	Sense360	Sense360	location_ads	4	com.sense360.android.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:144
+exodus-143	Sensoro	Sensoro	location	3	com.sensoro.beacon.kit.|com.sensoro.cloud.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:143
+exodus-144	Sense360	Sense360	location_ads	4	com.sense360.android.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:144
 exodus-145	Rubicon Project	Rubicon Project	advertising	3	com.rfm.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:145
 exodus-146	ironSource	ironSource	advertising	3	com.ironsource.			Shows adverts, and can use an ID that links your activity across apps.	exodus:146
 exodus-147	Heyzap (bought by Fyber)	Heyzap	advertising	3	com.heyzap.mediation.|com.heyzap.sdk.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:147
 exodus-148	SAP CDC (Gigya)	SAP CDC	identity	2	com.gigya.			Handles sign-in or identity checks through another company.	exodus:148
 exodus-149	Foresee	Foresee	engagement	2	com.foresee.sdk.ForeSee			Sends notifications and marketing messages, and records how you respond.	exodus:149
-exodus-150	Fiksu	Fiksu	attribution	3	com.fiksu.asotracking.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:150
-exodus-151	Ensighten	Ensighten	analytics	2	com.ensighten.			Reports how you use this app to the app maker, through another company.	exodus:151
-exodus-152	Dynamic Yield	Dynamic Yield	analytics	2	com.dynamicyield.			Reports how you use this app to the app maker, through another company.	exodus:152
-exodus-153	BlueKai (acquired by Oracle)	Oracle (BlueKai)	data_broker	4	com.bluekai.sdk.			Builds a profile of you by combining data from many apps and sites.	exodus:153 markup
-exodus-154	BlueConic	BlueConic	analytics	2	com.blueconic.			Reports how you use this app to the app maker, through another company.	exodus:154
+exodus-150	Fiksu	Fiksu	attribution	3	com.fiksu.asotracking.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:150
+exodus-151	Ensighten	Ensighten	analytics	2	com.ensighten.			Made to report how you use this app to the app maker, through another company.	exodus:151
+exodus-152	Dynamic Yield	Dynamic Yield	analytics	2	com.dynamicyield.			Made to report how you use this app to the app maker, through another company.	exodus:152
+exodus-153	BlueKai (acquired by Oracle)	Oracle (BlueKai)	data_broker	4	com.bluekai.sdk.			Made to build a profile of you by combining data from many apps and sites.	exodus:153 markup
+exodus-154	BlueConic	BlueConic	analytics	2	com.blueconic.			Made to report how you use this app to the app maker, through another company.	exodus:154
 exodus-155	Apteligent by VMWare (formerly Crittercism)	Apteligent by VMWare	crash	1	com.crittercism.app.Crittercism			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:155
 exodus-156	AdFit (Daum)	AdFit	advertising	3	com.kakao.adfit.			Shows adverts, and can use an ID that links your activity across apps.	exodus:156
 exodus-157	Adform	Adform	advertising	3	com.adform.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:157
 exodus-158	Adfurikun	Adfurikun	advertising	3	com.glossomads.sdk.|jp.tjkapp.adfurikunsdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:158
 exodus-159	Mobvista	Mobvista	advertising	3	com.mobvista.			Shows adverts, and can use an ID that links your activity across apps.	exodus:159
-exodus-160	Placed	Placed	location_ads	4	com.placed.client.			Uses location to tell advertisers whether you visited a shop.	exodus:160
+exodus-160	Placed	Placed	location_ads	4	com.placed.client.			Made to tell advertisers whether you visited a shop.	exodus:160
 exodus-161	Adot	Adot	advertising	3	com.adotmob.			Shows adverts, and can use an ID that links your activity across apps.	exodus:161
 exodus-162	Appodeal	Appodeal	advertising	3	com.appodeal.ads.|com.appodealx.			Shows adverts, and can use an ID that links your activity across apps.	exodus:162
 exodus-163	AppMonet	AppMonet	advertising	3	com.monet.			Shows adverts, and can use an ID that links your activity across apps.	exodus:163
 exodus-164	Soomla	Soomla	advertising	3	com.soomla.			Shows adverts, and can use an ID that links your activity across apps.	exodus:164
 exodus-165	Adincube	Adincube	advertising	3	com.adincube.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:165
 exodus-166	Persona.ly	Persona.ly	advertising	3	ly.persona.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:166
-exodus-167	Branch	Branch	attribution	3	io.branch.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:167
+exodus-167	Branch	Branch	attribution	3	io.branch.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:167
 exodus-168	Cheetah Ads	Cheetah Ads	advertising	3	com.cmcm.			Shows adverts, and can use an ID that links your activity across apps.	exodus:168
 exodus-169	Vungle	Vungle	advertising	3	com.vungle.			Shows adverts, and can use an ID that links your activity across apps.	exodus:169
 exodus-170	Criteo	Criteo	advertising	3	com.criteo.			Shows adverts, and can use an ID that links your activity across apps.	exodus:170
-exodus-171	Mapbox	Mapbox	location	3	com.mapbox.android.telemetry.|com.mapbox.mapboxsdk.maps.TelemetryDefinition|com.mapbox.mapboxsdk.module.telemetry.			Shows maps, and sends location readings back to Mapbox to improve them.	exodus:171
-exodus-172	Optimizely	Optimizely	analytics	2	com.optimizely.			Reports how you use this app to the app maker, through another company.	exodus:172
+exodus-171	Mapbox	Mapbox	location	3	com.mapbox.android.telemetry.|com.mapbox.mapboxsdk.maps.TelemetryDefinition|com.mapbox.mapboxsdk.module.telemetry.			Shows maps, and can send location readings back to Mapbox to improve them.	exodus:171
+exodus-172	Optimizely	Optimizely	analytics	2	com.optimizely.			Made to report how you use this app to the app maker, through another company.	exodus:172
 exodus-173	Taboola	Taboola	advertising	3	com.taboola.			Shows adverts, and can use an ID that links your activity across apps.	exodus:173
 exodus-174	CleverTap	CleverTap	engagement	2	com.clevertap.			Sends notifications and marketing messages, and records how you respond.	exodus:174
-exodus-175	myTracker	myTracker	attribution	3	com.my.tracker.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:175
+exodus-175	myTracker	myTracker	attribution	3	com.my.tracker.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:175
 exodus-176	Cloudmobi	Cloudmobi	advertising	3	com.cloudtech.			Shows adverts, and can use an ID that links your activity across apps.	exodus:176
 exodus-177	ADLIB	ADLIB	advertising	3	com.mocoplex.adlib.			Shows adverts, and can use an ID that links your activity across apps.	exodus:177
 exodus-178	Brightcove	Brightcove	utility	1	com.brightcove.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:178
-exodus-179	DOV-E	DOV-E	audio_beacon	3	com.dv.DVSDK			Uses sound to exchange data between speakers and your phone.	exodus:179
-exodus-180	InMarket	InMarket	location_broker	5	com.inmarket.			Collects location for adverts. The US regulator banned the company from selling precise location data in 2024.	exodus:180 ftc-inmarket markup
-exodus-181	Pilgrim by Foursquare	Foursquare	location_broker	5	com.foursquare.pilgrim.|com.foursquare.pilgrimsdk.android.			Tracks the places you visit in the background. Foursquare sells advertising based on real-world movement.	exodus:181 markup
+exodus-179	DOV-E	DOV-E	audio_beacon	3	com.dv.DVSDK			Made to exchange data between speakers and your phone with sound.	exodus:179
+exodus-180	InMarket	InMarket	location_broker	5	com.inmarket.			Made to collect location for adverts. The US regulator banned the company from selling precise location data in 2024.	exodus:180 ftc-inmarket markup
+exodus-181	Pilgrim by Foursquare	Foursquare	location_broker	5	com.foursquare.pilgrim.|com.foursquare.pilgrimsdk.android.			Made to track the places you visit in the background. Foursquare sells advertising based on real-world movement.	exodus:181 markup
 exodus-182	OtherLevels	OtherLevels	engagement	2	com.otherlevels.			Sends notifications and marketing messages, and records how you respond.	exodus:182
 exodus-183	PubNative	PubNative	advertising	3	net.pubnative.			Shows adverts, and can use an ID that links your activity across apps.	exodus:183
 exodus-184	Appnext	Appnext	advertising	3	com.appnext.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:184
 exodus-185	MobFox	MobFox	advertising	3	com.adsdk.sdk.|com.mobfox.			Shows adverts, and can use an ID that links your activity across apps.	exodus:185
 exodus-186	ShallWeAD	ShallWeAD	advertising	3	com.co.shallwead.sdk.|com.jm.co.shallwead.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:186
-exodus-187	deltaDNA	deltaDNA	analytics	2	com.deltadna.			Reports how you use this app to the app maker, through another company.	exodus:187
+exodus-187	deltaDNA	deltaDNA	analytics	2	com.deltadna.			Made to report how you use this app to the app maker, through another company.	exodus:187
 exodus-188	Display	Display	advertising	3	io.display.			Shows adverts, and can use an ID that links your activity across apps.	exodus:188
 exodus-189	HyprMX	HyprMX	advertising	3	com.hyprmx.android.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:189
 exodus-190	Bugly	Tencent	crash	1	com.tencent.bugly.		libBugly*|libbugly_dumper.so|libbuglybacktrace.so	Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:190 libchecker
@@ -190,17 +190,17 @@ exodus-197	INFOnline	INFOnline	audience	3	de.infonline.			Measures audiences for
 exodus-198	myTarget	myTarget	advertising	3	com.my.target.			Shows adverts, and can use an ID that links your activity across apps.	exodus:198
 exodus-199	Tapjoy	Tapjoy	advertising	3	com.tapjoy.			Shows adverts, and can use an ID that links your activity across apps.	exodus:199
 exodus-200	Mintegral	Mintegral	advertising	3	com.mbridge.msdk.|com.mintegral.			Shows adverts, and can use an ID that links your activity across apps.	exodus:200
-exodus-201	Gimbal	Gimbal	location_broker	5	com.gimbal.android.			Tracks visits with location and Bluetooth beacons. Named by journalists as part of the location-data trade.	exodus:201 markup
+exodus-201	Gimbal	Gimbal	location_broker	5	com.gimbal.android.			Made to track visits with location and Bluetooth beacons. Named by journalists as part of the location-data trade.	exodus:201 markup
 exodus-202	Conviva	Conviva	utility	1	com.conviva.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:202
 exodus-203	Auditude	Auditude	advertising	3	com.auditude.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:203
 exodus-204	Instreamatic (Adman)	Instreamatic	advertising	3	com.instreamatic.			Shows adverts, and can use an ID that links your activity across apps.	exodus:204
-exodus-205	GameAnalytics	GameAnalytics	analytics	2	com.gameanalytics.sdk.			Reports how you use this app to the app maker, through another company.	exodus:205
+exodus-205	GameAnalytics	GameAnalytics	analytics	2	com.gameanalytics.sdk.			Made to report how you use this app to the app maker, through another company.	exodus:205
 exodus-206	Instabug	Instabug (now Luciq)	crash	2	com.instabug.		libibg-native.so	Lets you report bugs, which can include screenshots of the app.	exodus:206 npm-luciq libchecker
 exodus-207	Bugsnag	Bugsnag	crash	1	com.bugsnag.		libbugsnag-ndk.so|libbugsnag-plugin-android-anr.so|libbugsnag-root-detection.so	Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:207 libchecker
-exodus-208	Moodmedia	Mood Media	audio_beacon	3	com.moodmedia.			Connects your phone to in-store music and screens for marketing.	exodus:208
+exodus-208	Moodmedia	Mood Media	audio_beacon	3	com.moodmedia.			Made to connect your phone to in-store music and screens for marketing.	exodus:208
 exodus-209	Houndify	SoundHound	utility	2	com.hound.			Provides voice recognition for a feature in this app.	exodus:209
 exodus-210	OpenX	OpenX	advertising	3	com.openx.android_sdk_openx.|com.openx.view.plugplay.			Shows adverts, and can use an ID that links your activity across apps.	exodus:210
-exodus-211	Taplytics	Taplytics	analytics	2	com.taplytics.sdk.			Reports how you use this app to the app maker, through another company.	exodus:211
+exodus-211	Taplytics	Taplytics	analytics	2	com.taplytics.sdk.			Made to report how you use this app to the app maker, through another company.	exodus:211
 exodus-212	Yinzcam Sobek	Yinzcam Sobek	engagement	2	com.yinzcam.sobek.			Sends notifications and marketing messages, and records how you respond.	exodus:212
 exodus-213	Ooyala	Ooyala	utility	1	com.ooyala.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:213
 exodus-214	Kiip	Kiip	advertising	3	me.kiip.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:214
@@ -209,7 +209,7 @@ exodus-216	AdBuddiz	AdBuddiz	advertising	3	com.purplebrain.adbuddiz.sdk.			Shows
 exodus-218	Integral Ad Science	Integral Ad Science	audience	3	com.integralads.avid.library			Measures audiences for adverts, TV or websites, often across several companies.	exodus:218
 exodus-219	AltBeacon	Radius Networks (open source)	location	2	com.altbeacon.beacon.|org.altbeacon.beacon.|org.altbeacon.bluetooth.			Detects nearby Bluetooth beacons for a feature in this app.	exodus:219
 exodus-220	Salesforce Marketing Cloud	Salesforce	engagement	2	com.salesforce.marketingcloud.			Sends notifications and marketing messages, and records how you respond.	exodus:220
-exodus-221	Mozilla Telemetry	Mozilla	analytics	2	mozilla.telemetry.glean.|org.mozilla.fenix.GleanMetrics|org.mozilla.fenix.components.metrics.|org.mozilla.gecko.telemetry.|org.mozilla.telemetry.			Reports how you use this app to the app maker, through another company.	exodus:221
+exodus-221	Mozilla Telemetry	Mozilla	analytics	2	mozilla.telemetry.glean.|org.mozilla.fenix.GleanMetrics|org.mozilla.fenix.components.metrics.|org.mozilla.gecko.telemetry.|org.mozilla.telemetry.			Made to report how you use this app to the app maker, through another company.	exodus:221
 exodus-222	nend	nend	advertising	3	net.nend.android.|net.nend.unity.			Shows adverts, and can use an ID that links your activity across apps.	exodus:222
 exodus-223	Pusher	Pusher	utility	1	com.pusher.client.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:223
 exodus-224	FreeWheel	FreeWheel	advertising	3	tv.freewheel.ad.			Shows adverts, and can use an ID that links your activity across apps.	exodus:224
@@ -217,45 +217,45 @@ exodus-225	TNK Factory	TNK Factory	advertising	3	com.tnkfactory.ad.			Shows adve
 exodus-226	Axonix	Axonix	advertising	3	com.axonix.android.sdk.|com.mobclix.android.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:226
 exodus-227	Gemius HeatMap	Gemius HeatMap	audience	3	com.gemius.sdk.			Measures audiences for adverts, TV or websites, often across several companies.	exodus:227
 exodus-228	YouAppi	YouAppi	advertising	3	com.youappi.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:228
-exodus-229	Adobe Experience Cloud	Adobe	analytics	2	com.adobe.marketing.mobile.			Reports how you use this app to the app maker, through another company.	exodus:229
+exodus-229	Adobe Experience Cloud	Adobe	analytics	2	com.adobe.marketing.mobile.			Made to report how you use this app to the app maker, through another company.	exodus:229
 exodus-230	Teads	Teads	advertising	3	teads.tv.|tv.teads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:230
-exodus-231	In Loco	In Loco	location_ads	4	com.inlocomedia.android.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:231
+exodus-231	In Loco	In Loco	location_ads	4	com.inlocomedia.android.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:231
 exodus-232	IQzone	IQzone	advertising	3	com.iqzone.			Shows adverts, and can use an ID that links your activity across apps.	exodus:232
 exodus-233	Bugfender	Bugfender	crash	1	com.bugfender.sdk.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:233
 exodus-234	Wootric	Wootric	engagement	2	com.wootric.androidsdk.			Sends notifications and marketing messages, and records how you respond.	exodus:234
 exodus-235	KIDOZ	KIDOZ	advertising	3	com.kidoz.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:235
 exodus-236	PubMatic	PubMatic	advertising	3	com.pubmatic.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:236
-exodus-237	Kissmetrics	Kissmetrics	analytics	2	com.kissmetrics.			Reports how you use this app to the app maker, through another company.	exodus:237
+exodus-237	Kissmetrics	Kissmetrics	analytics	2	com.kissmetrics.			Made to report how you use this app to the app maker, through another company.	exodus:237
 exodus-238	Microsoft Visual Studio App Center Crashes	Microsoft	crash	1	com.microsoft.appcenter.crashes.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:238
 exodus-239	Webtrekk	Webtrekk	engagement	2	com.webtrekk.webtrekksdk.			Sends notifications and marketing messages, and records how you respond.	exodus:239
-exodus-240	Google Analytics Plugin (Cordova)	Google	analytics	2	com.danielcwilson.plugins.analytics.			Reports how you use this app to the app maker, through another company.	exodus:240
-exodus-241	Bugsee	Bugsee	crash	2	com.bugsee.library.Bugsee			Sends crash reports that can include a recording of the screen just before the crash.	exodus:241
+exodus-240	Google Analytics Plugin (Cordova)	Google	analytics	2	com.danielcwilson.plugins.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:240
+exodus-241	Bugsee	Bugsee	crash	2	com.bugsee.library.Bugsee			Can send crash reports that include a recording of the screen just before the crash.	exodus:241
 exodus-242	Splunk MINT	Splunk MINT	crash	1	com.splunk.mint.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:242
-exodus-243	Microsoft Visual Studio App Center Analytics	Microsoft	analytics	2	com.microsoft.appcenter.analytics.|com.microsoft.azure.mobile.analytics.			Reports how you use this app to the app maker, through another company.	exodus:243
+exodus-243	Microsoft Visual Studio App Center Analytics	Microsoft	analytics	2	com.microsoft.appcenter.analytics.|com.microsoft.azure.mobile.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:243
 exodus-244	Nielsen	Nielsen	audience	3	com.nielsen.app.			Measures audiences for adverts, TV or websites, often across several companies.	exodus:244
-exodus-245	Reveal Mobile	Reveal Mobile	location_broker	5	com.stepleaderdigital.reveal.			Builds advertising audiences from phone locations.	exodus:245 markup
+exodus-245	Reveal Mobile	Reveal Mobile	location_broker	5	com.stepleaderdigital.reveal.			Made to build advertising audiences from phone locations.	exodus:245 markup
 exodus-246	Metrics	Open source	crash	1	com.codahale.metrics.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:246
 exodus-247	Repro	Repro	session_replay	4	io.repro.android.			Can play back videos of how you used this app.	exodus:247
-exodus-248	Sensors Analytics	Sensors Analytics	analytics	2	com.sensorsdata.analytics.android.sdk.			Reports how you use this app to the app maker, through another company.	exodus:248
-exodus-249	Tenjin	Tenjin	attribution	3	com.tenjin.android.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:249
-exodus-250	Tapstream	Tapstream	attribution	3	com.tapstream.sdk.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:250
-exodus-251	Singular	Singular	attribution	3	com.singular.sdk.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:251
+exodus-248	Sensors Analytics	Sensors Analytics	analytics	2	com.sensorsdata.analytics.android.sdk.			Made to report how you use this app to the app maker, through another company.	exodus:248
+exodus-249	Tenjin	Tenjin	attribution	3	com.tenjin.android.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:249
+exodus-250	Tapstream	Tapstream	attribution	3	com.tapstream.sdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:250
+exodus-251	Singular	Singular	attribution	3	com.singular.sdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:251
 exodus-252	CallDorado	Calldorado	advertising	4	com.calldorado.android.			Shows caller ID with adverts, and can collect phone numbers from your calls.	exodus:252
 exodus-253	UXCam	UXCam	session_replay	4	com.uxcam.			Can record your taps and what this app shows, so the app maker can play it back.	exodus:253
 exodus-254	Upsight	Upsight	advertising	3	com.upsight.android.			Shows adverts, and can use an ID that links your activity across apps.	exodus:254
-exodus-255	Appcelerator Analytics	Appcelerator Analytics	analytics	2	com.appcelerator.aps.|org.appcelerator.titanium.analytics.			Reports how you use this app to the app maker, through another company.	exodus:255
-exodus-256	Adbrix	Adbrix	attribution	3	com.igaworks.adbrix.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:256
+exodus-255	Appcelerator Analytics	Appcelerator Analytics	analytics	2	com.appcelerator.aps.|org.appcelerator.titanium.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:255
+exodus-256	Adbrix	Adbrix	attribution	3	com.igaworks.adbrix.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:256
 exodus-257	Cauly	Cauly	advertising	3	com.cauly.android.ad.|com.fsn.cauly.|com.trid.tridad.			Shows adverts, and can use an ID that links your activity across apps.	exodus:257
 exodus-258	Tapdaq	Tapdaq	advertising	3	com.tapdaq.adapters.|com.tapdaq.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:258
 exodus-259	Verve	Verve	advertising	3	com.vervewireless.advert.			Shows adverts, and can use an ID that links your activity across apps.	exodus:259
-exodus-260	Apsalar	Apsalar	attribution	3	com.apsalar.sdk.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:260
+exodus-260	Apsalar	Apsalar	attribution	3	com.apsalar.sdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:260
 exodus-261	PingStart	PingStart	advertising	3	com.pingstart.adsdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:261
-exodus-262	Keen	Keen	analytics	2	io.keen.client.			Reports how you use this app to the app maker, through another company.	exodus:262
+exodus-262	Keen	Keen	analytics	2	io.keen.client.			Made to report how you use this app to the app maker, through another company.	exodus:262
 exodus-263	Revmob	Revmob	advertising	3	com.revmob.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:263
 exodus-264	Emarsys Predict	Emarsys Predict	engagement	2	com.emarsys.predict.			Sends notifications and marketing messages, and records how you respond.	exodus:264
-exodus-265	Lotame	Lotame	data_broker	4	com.lotame.android.			Builds a profile of you by combining data from many apps and sites.	exodus:265
+exodus-265	Lotame	Lotame	data_broker	4	com.lotame.android.			Made to build a profile of you by combining data from many apps and sites.	exodus:265
 exodus-266	FollowAnalytics	FollowAnalytics	engagement	2	com.followanalytics.			Sends notifications and marketing messages, and records how you respond.	exodus:266
-exodus-267	Chartbeat	Chartbeat	analytics	2	com.chartbeat.androidsdk.			Reports how you use this app to the app maker, through another company.	exodus:267
+exodus-267	Chartbeat	Chartbeat	analytics	2	com.chartbeat.androidsdk.			Made to report how you use this app to the app maker, through another company.	exodus:267
 exodus-268	MoEngage	MoEngage	engagement	2	com.moengage.			Sends notifications and marketing messages, and records how you respond.	exodus:268
 exodus-269	Altamob	Altamob	advertising	3	com.altamob.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:269
 exodus-270	Tealeaf	IBM (Acoustic)	session_replay	4	com.tl.uic.Tealeaf			Can record your taps and what this app shows, so the app maker can play it back.	exodus:270
@@ -265,87 +265,87 @@ exodus-273	AdMuing	AdMuing	advertising	3	com.admuing.danmaku.			Shows adverts, a
 exodus-274	Adcash	Adcash	advertising	3	com.adcash.mobileads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:274
 exodus-275	Admixer	Admixer	advertising	3	com.admixer.|net.admixer.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:275
 exodus-276	Admost	Admost	advertising	3	admost.adserver.|admost.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:276
-exodus-277	Alohalytics	Alohalytics	analytics	2	org.alohalytics.			Reports how you use this app to the app maker, through another company.	exodus:277
+exodus-277	Alohalytics	Alohalytics	analytics	2	org.alohalytics.			Made to report how you use this app to the app maker, through another company.	exodus:277
 exodus-278	Amobee	Amobee	advertising	3	com.amobee.			Shows adverts, and can use an ID that links your activity across apps.	exodus:278
-exodus-279	Anagog	Anagog	location_ads	4	com.anagog.jedai.			Uses the phone's sensors to work out where you are, what you are doing and where you may go next.	exodus:279
+exodus-279	Anagog	Anagog	location_ads	4	com.anagog.jedai.			Made to work out from the phone's sensors where you are, what you are doing and where you may go next.	exodus:279
 exodus-280	Bazaarvoice	Bazaarvoice	engagement	2	com.bazaarvoice.bvandroidsdk.			Sends notifications and marketing messages, and records how you respond.	exodus:280
-exodus-281	BeaconsInSpace (Fysical)	BeaconsInSpace (Fysical)	location_broker	5	com.beaconsinspace.android.beacon.detector.			Supplies data about which places phones visit.	exodus:281
+exodus-281	BeaconsInSpace (Fysical)	BeaconsInSpace (Fysical)	location_broker	5	com.beaconsinspace.android.beacon.detector.			Made by a company that supplies data about which places phones visit.	exodus:281
 exodus-282	Conversant	Conversant	advertising	3	com.conversantmedia.|com.greystripe.android.			Shows adverts, and can use an ID that links your activity across apps.	exodus:282
-exodus-283	Glympse	Glympse	location	3	com.glympse.android.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:283
-exodus-284	Herow	Herow	location_ads	4	com.connecthings.herow.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:284
-exodus-285	Placer	Placer.ai	location_broker	5	com.placer.client.Placer			Tracks location through apps and sells reports on who visits places.	exodus:285 markup
+exodus-283	Glympse	Glympse	location	3	com.glympse.android.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:283
+exodus-284	Herow	Herow	location_ads	4	com.connecthings.herow.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:284
+exodus-285	Placer	Placer.ai	location_broker	5	com.placer.client.Placer			Made by a company that tracks location through apps and sells reports on who visits places.	exodus:285 markup
 exodus-286	PushSpring	PushSpring	data_broker	4	com.pushspring.sdk.PushSpring			Sorted phone owners into advertising audiences. The company ended this program in 2019.	exodus:286
-exodus-287	Pyze	Pyze	analytics	2	com.pyze.			Reports how you use this app to the app maker, through another company.	exodus:287
-exodus-288	Radar	Radar	location	3	io.radar.sdk.Radar			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:288
-exodus-289	Roximity	Roximity	location_ads	4	com.roximity.sdk.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:289
-exodus-290	Sentiance	Sentiance	movement	4	com.sentiance.sdk.			Turns motion and location data into a picture of how you travel and behave.	exodus:290
+exodus-287	Pyze	Pyze	analytics	2	com.pyze.			Made to report how you use this app to the app maker, through another company.	exodus:287
+exodus-288	Radar	Radar	location	3	io.radar.sdk.Radar			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:288
+exodus-289	Roximity	Roximity	location_ads	4	com.roximity.sdk.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:289
+exodus-290	Sentiance	Sentiance	movement	4	com.sentiance.sdk.			Made to turn motion and location data into a picture of how you travel and behave.	exodus:290
 exodus-291	SmartLook	SmartLook	session_replay	4	com.smartlook.sdk.smartlook.			Can record your taps and what this app shows, so the app maker can play it back.	exodus:291
-exodus-292	Square Metrics	Square Metrics	location	3	com.beaconinside.proximitysdk.ProximityService			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:292
-exodus-293	TalkingData	TalkingData	analytics	2	com.apptalkingdata.push.|com.gametalkingdata.push.|com.talkingdata.adtracking.|com.talkingdata.appanalytics.|com.talkingdata.sdk.|com.tendcloud.appcpa.|com.tendcloud.tenddata.			Reports how you use this app to the app maker, through another company.	exodus:293
+exodus-292	Square Metrics	Square Metrics	location	3	com.beaconinside.proximitysdk.ProximityService			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:292
+exodus-293	TalkingData	TalkingData	analytics	2	com.apptalkingdata.push.|com.gametalkingdata.push.|com.talkingdata.adtracking.|com.talkingdata.appanalytics.|com.talkingdata.sdk.|com.tendcloud.appcpa.|com.tendcloud.tenddata.			Made to report how you use this app to the app maker, through another company.	exodus:293
 exodus-294	flymob	flymob	advertising	3	com.flymob.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:294
 exodus-295	AdFalcon	AdFalcon	advertising	3	com.noqoush.adfalcon.android.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:295
 exodus-296	Bitly	Bitly	utility	1	com.bitly.Bitly			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:296
-exodus-297	Enhance	Enhance	attribution	3	co.enhance.Enhance			Links the adverts you saw to the apps you installed and what you did in them.	exodus:297
+exodus-297	Enhance	Enhance	attribution	3	co.enhance.Enhance			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:297
 exodus-298	Esri ArcGIS	Esri ArcGIS	maps	2	com.esri.arcgisruntime.			Shows maps or finds your position for a feature in this app.	exodus:298
-exodus-299	GIPHY Analytics	GIPHY Analytics	analytics	2	com.giphy.sdk.analytics.|com.giphy.sdk.tracking.			Reports how you use this app to the app maker, through another company.	exodus:299
-exodus-300	Heap	Heap	analytics	2	com.heapanalytics.			Reports how you use this app to the app maker, through another company.	exodus:300
+exodus-299	GIPHY Analytics	GIPHY Analytics	analytics	2	com.giphy.sdk.analytics.|com.giphy.sdk.tracking.			Made to report how you use this app to the app maker, through another company.	exodus:299
+exodus-300	Heap	Heap	analytics	2	com.heapanalytics.			Made to report how you use this app to the app maker, through another company.	exodus:300
 exodus-301	Inneractive	Inneractive	advertising	3	com.inneractive.api.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:301
 exodus-302	MDOTM	MDOTM	advertising	3	com.mdotm.android.			Shows adverts, and can use an ID that links your activity across apps.	exodus:302
 exodus-303	Metaps	Metaps	advertising	3	com.metaps.			Shows adverts, and can use an ID that links your activity across apps.	exodus:303
-exodus-304	Parse.ly	Parse.ly	analytics	2	com.parsely.parselyandroid.			Reports how you use this app to the app maker, through another company.	exodus:304
+exodus-304	Parse.ly	Parse.ly	analytics	2	com.parsely.parselyandroid.			Made to report how you use this app to the app maker, through another company.	exodus:304
 exodus-305	Pollfish	Pollfish	advertising	3	com.pollfish.			Shows adverts, and can use an ID that links your activity across apps.	exodus:305
 exodus-306	Qualtrics	Qualtrics	engagement	2	com.qualtrics.digital.			Sends notifications and marketing messages, and records how you respond.	exodus:306
 exodus-307	Tamoco	Tamoco	location_broker	5	com.tamoco.sdk.			Made by a company that sells location data from phones.	exodus:307 markup
 exodus-308	Vpon	Vpon	advertising	3	com.vpadn.ads.|com.vpadn.analytics.|com.vpadn.widget.|com.vpon.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:308
 exodus-309	YuMe	YuMe	advertising	3	com.yume.android.			Shows adverts, and can use an ID that links your activity across apps.	exodus:309
-exodus-310	Zapr	Zapr	data_broker	4	com.redbricklane.zapr.			Builds data on your offline habits for advertisers.	exodus:310
+exodus-310	Zapr	Zapr	data_broker	4	com.redbricklane.zapr.			Made to build data on your offline habits for advertisers.	exodus:310
 exodus-311	mediba	mediba	advertising	3	com.mediba.jp.|mediba.ad.sdk.android.openx.			Shows adverts, and can use an ID that links your activity across apps.	exodus:311
 exodus-312	Google AdMob	Google	advertising	3	com.google.ads.|com.google.android.ads.|com.google.android.gms.admob.|com.google.android.gms.ads.AdActivity|com.google.android.gms.ads.AdRequest|com.google.android.gms.ads.AdView|com.google.android.gms.ads.doubleclick.|com.google.android.gms.ads.mediation.|com.google.firebase.firebase_ads.|com.google.unity.ads.	com.google.android.gms.ads.|meta:com.google.android.gms.ads.APPLICATION_ID		Shows adverts, and can use an ID that links your activity across apps.	exodus:312 libchecker
-exodus-313	Unacast Pure	Unacast	location_broker	5	com.pure.internal.|com.pure.sdk.			Collects location, nearby Wi-Fi and Bluetooth signals. Unacast sells data on how people move.	exodus:313 markup
-exodus-314	Factual	Foursquare (Factual)	location_broker	5	com.factual.Factual|com.factual.engine.			Collects location for advertising and audience data.	exodus:314 markup
-exodus-315	Footmarks	Footmarks	location	3	com.footmarks.footmarkssdkm2.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:315
+exodus-313	Unacast Pure	Unacast	location_broker	5	com.pure.internal.|com.pure.sdk.			Made to collect location, nearby Wi-Fi and Bluetooth signals. Unacast sells data on how people move.	exodus:313 markup
+exodus-314	Factual	Foursquare (Factual)	location_broker	5	com.factual.Factual|com.factual.engine.			Made to collect location for advertising and audience data.	exodus:314 markup
+exodus-315	Footmarks	Footmarks	location	3	com.footmarks.footmarkssdkm2.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:315
 exodus-316	OzTAM	OzTAM	audience	3	au.com.oztam.			Measures audiences for adverts, TV or websites, often across several companies.	exodus:316
 exodus-317	Receptiv (formerly Mediabrix)	Receptiv	advertising	3	com.mediabrix.android.			Shows adverts, and can use an ID that links your activity across apps.	exodus:317
-exodus-318	Tutela	Tutela	network_survey	3	com.tutelatechnologies.sdk.			Measures mobile coverage in the background, usually noting where you were.	exodus:318
+exodus-318	Tutela	Tutela	network_survey	3	com.tutelatechnologies.sdk.			Made to measure mobile coverage in the background, usually noting where you were.	exodus:318
 exodus-319	Twine Data	TrueData (formerly Twine)	data_broker	5	com.twine.sdk.			Buys data from app makers and supplies it to companies that target adverts.	exodus:319
 exodus-320	Verizon Ads	Verizon Ads	advertising	3	com.oath.mobile.|com.verizon.ads.|com.verizondigitalmedia.mobile.			Shows adverts, and can use an ID that links your activity across apps.	exodus:320
 exodus-321	adPOPcorn	adPOPcorn	advertising	3	com.igaworks.adpopcorn.|com.igaworks.ssp.			Shows adverts, and can use an ID that links your activity across apps.	exodus:321
 exodus-322	maio by i-mobile	maio by i-mobile	advertising	3	jp.maio.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:322
 exodus-323	360Dialog	360Dialog	engagement	2	com.threesixtydialog.sdk.			Sends notifications and marketing messages, and records how you respond.	exodus:323
-exodus-324	ABTasty	ABTasty	analytics	2	com.abtasty.			Reports how you use this app to the app maker, through another company.	exodus:324
+exodus-324	ABTasty	ABTasty	analytics	2	com.abtasty.			Made to report how you use this app to the app maker, through another company.	exodus:324
 exodus-325	ACRCloud	ACRCloud	audio_beacon	3	com.acrcloud.			Recognises music, TV or radio through the microphone when the app uses it.	exodus:325
 exodus-326	Aarki	Aarki	advertising	3	com.aarki.			Shows adverts, and can use an ID that links your activity across apps.	exodus:326
 exodus-327	Actv8me	Actv8me	advertising	3	me.actv8.			Shows adverts, and can use an ID that links your activity across apps.	exodus:327
 exodus-328	IAB Open Measurement	IAB Tech Lab	audience	2	com.iab.omid.library			Checks whether adverts were really shown on screen.	exodus:328
 exodus-333	Huawei Mobile Services (HMS) Core	Huawei	analytics	2	com.huawei.agconnect.|com.huawei.hms.analytics.|com.huawei.hms.flutter.analytics.|com.huawei.hms.location.|com.huawei.hms.plugin.ads.|com.huawei.hms.plugin.analytics.|com.huawei.hms.support.api.push.|com.huawei.updatesdk.			Huawei's services for usage reports and location in this app.	exodus:333
-exodus-334	Akamai MAP	Akamai MAP	analytics	2	com.akamai.android.sdk.AkaMap			Reports how you use this app to the app maker, through another company.	exodus:334
+exodus-334	Akamai MAP	Akamai MAP	analytics	2	com.akamai.android.sdk.AkaMap			Made to report how you use this app to the app maker, through another company.	exodus:334
 exodus-336	Mail.ru	VK (Mail.ru)	advertising	3	ru.mail.mrgservice.advertising.|ru.mail.mrgservice.analytics.			Shows adverts, and can use an ID that links your activity across apps.	exodus:336
 exodus-337	Airpush	Airpush	advertising	3	com.airpush.			Shows adverts, and can use an ID that links your activity across apps.	exodus:337
 exodus-338	Alimama (formerly AdsMogo)	Alibaba	advertising	3	com.adsmogo.|com.alimama.			Shows adverts, and can use an ID that links your activity across apps.	exodus:338
-exodus-339	AnySDK	AnySDK	analytics	2	com.anysdk.framework.AdsWrapper|com.anysdk.framework.AnalyticsWrapper			Reports how you use this app to the app maker, through another company.	exodus:339
-exodus-340	Button	Button	attribution	3	com.usebutton.sdk.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:340
+exodus-339	AnySDK	AnySDK	analytics	2	com.anysdk.framework.AdsWrapper|com.anysdk.framework.AnalyticsWrapper			Made to report how you use this app to the app maker, through another company.	exodus:339
+exodus-340	Button	Button	attribution	3	com.usebutton.sdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:340
 exodus-341	Carto (formerly Nutiteq)	Carto	maps	2	com.carto.|com.nutiteq.			Shows maps or finds your position for a feature in this app.	exodus:341
 exodus-342	Didomi	Didomi	utility	1	io.didomi.sdk.			Shows the pop-up that asks for your privacy choices.	exodus:342
 exodus-343	JiGuang Aurora Mobile JPush	JiGuang Aurora Mobile JPush	engagement	2	cn.jpush.android.	cn.android.service.JTransitActivity	libjcore*	Sends notifications and marketing messages, and records how you respond.	exodus:343 libchecker
 exodus-344	Jumio	Jumio	identity	2	com.jumio.MobileSDK			Checks your identity from a photo of your ID and your face.	exodus:344
-exodus-345	Lenddo	Lenddo	data_broker	4	com.lenddo.mobile.			Judges whether to lend you money using personal data that is not in your credit file.	exodus:345
+exodus-345	Lenddo	Lenddo	data_broker	4	com.lenddo.mobile.			Made to judge whether to lend you money using personal data that is not in your credit file.	exodus:345
 exodus-346	POKKT	POKKT	advertising	3	com.pokkt.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:346
 exodus-347	Prebid Mobile	Prebid Mobile	advertising	3	org.prebid.mobile.			Shows adverts, and can use an ID that links your activity across apps.	exodus:347
 exodus-348	SK planet Tad	SK planet Tad	advertising	3	com.skplanet.tad.			Shows adverts, and can use an ID that links your activity across apps.	exodus:348
-exodus-349	Split	Split	analytics	2	io.split.android.			Reports how you use this app to the app maker, through another company.	exodus:349
+exodus-349	Split	Split	analytics	2	io.split.android.			Made to report how you use this app to the app maker, through another company.	exodus:349
 exodus-350	Exponea	Exponea	engagement	2	com.exponea.sdk.|com.infinario.android.infinariosdk.|com.sygic.aura.			Sends notifications and marketing messages, and records how you respond.	exodus:350
 exodus-351	IPQualityScore	IPQualityScore	identity	2	com.ipqualityscore.			Checks your phone and connection for signs of fraud.	exodus:351
-exodus-352	Opensignal	Opensignal	network_survey	3	com.opensignal.datacollection.			Measures mobile coverage in the background, usually noting where you were.	exodus:352
-exodus-353	SignalFrame	SignalFrame	location_ads	4	com.wirelessregistry.observersdk.			Maps the Wi-Fi and Bluetooth devices around you. The US Air Force hired the company to explore military uses.	exodus:353 usaf-signalframe
+exodus-352	Opensignal	Opensignal	network_survey	3	com.opensignal.datacollection.			Made to measure mobile coverage in the background, usually noting where you were.	exodus:352
+exodus-353	SignalFrame	SignalFrame	location_ads	4	com.wirelessregistry.observersdk.			Made to map the Wi-Fi and Bluetooth devices around you. The US Air Force hired the company to explore military uses.	exodus:353 usaf-signalframe
 exodus-354	X-Mode	X-Mode (now Outlogic)	location_broker	5	io.mysdk.|io.xmode.BcnConfig|io.xmode.locationsdk.			Sold location data gathered through apps. The US regulator banned it from selling sensitive locations in 2024.	exodus:354 ftc-xmode markup
 exodus-355	OneAudience	oneAudience	abusive	5	com.oneaudience.sdk.			Facebook sued this company in 2020, saying its code improperly took people's account data.	exodus:355 fb-oneaudience
 exodus-356	OpenBack	OpenBack	engagement	2	com.openback.			Sends notifications and marketing messages, and records how you respond.	exodus:356
 exodus-357	PredicIO	Predicio	location_broker	5	com.telescope.android.|io.predic.tracker.			Made by a company that supplied precise phone location data.	exodus:357 markup
-exodus-358	AdLocus	AdLocus	location_ads	4	com.adlocus.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:358
+exodus-358	AdLocus	AdLocus	location_ads	4	com.adlocus.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:358
 exodus-359	Adcenix	Adcenix	advertising	3	com.adcenix.			Shows adverts, and can use an ID that links your activity across apps.	exodus:359
-exodus-360	Admitad	Admitad	attribution	3	ru.tachos.admitadstatisticsdk.			Links the adverts you saw to the apps you installed and what you did in them.	exodus:360
+exodus-360	Admitad	Admitad	attribution	3	ru.tachos.admitadstatisticsdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	exodus:360
 exodus-361	AutoNavi / Amap	Alibaba (AutoNavi)	maps	2	com.amap.api.		libAMapSDK_MAP_v*|libAMapSDK_NAVI_v*	Shows maps or finds your position for a feature in this app.	exodus:361 libchecker
-exodus-362	IBM Digital Analytics	IBM	analytics	2	com.digitalanalytics.			Reports how you use this app to the app maker, through another company.	exodus:362
+exodus-362	IBM Digital Analytics	IBM	analytics	2	com.digitalanalytics.			Made to report how you use this app to the app maker, through another company.	exodus:362
 exodus-363	Pangle	ByteDance	advertising	3	com.bytedance.sdk.openadsdk.|com.pangle.global.|com.pgl.		libpangleflipped.so|libpanglearmor.so|libtobEmbedEncrypt.so|libtobEmbedPagEncrypt.so	Shows adverts, and can use an ID that links your activity across apps.	exodus:363 libchecker
 exodus-364	YOC VIS.X	YOC VIS.X	advertising	3	com.yoc.visx.			Shows adverts, and can use an ID that links your activity across apps.	exodus:364
 exodus-365	Ad Generation	Ad Generation	advertising	3	com.socdm.d.adgeneration.			Shows adverts, and can use an ID that links your activity across apps.	exodus:365
@@ -364,56 +364,56 @@ exodus-377	RjFun	RjFun	advertising	3	com.rjfun.cordova.ad.|com.rjfun.cordova.adm
 exodus-378	SuperAwesome	SuperAwesome	advertising	3	tv.superawesome.lib.|tv.superawesome.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:378
 exodus-379	TapResearch	TapResearch	advertising	3	com.tapr.helpers.|com.tapr.internal.|com.tapr.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:379
 exodus-380	Tappx	Tappx	advertising	3	com.tappx.sdk.android.			Shows adverts, and can use an ID that links your activity across apps.	exodus:380
-exodus-381	ThinkingData Analytics	ThinkingData Analytics	analytics	2	cn.thinkingdata.			Reports how you use this app to the app maker, through another company.	exodus:381
+exodus-381	ThinkingData Analytics	ThinkingData Analytics	analytics	2	cn.thinkingdata.			Made to report how you use this app to the app maker, through another company.	exodus:381
 exodus-382	VKontakte SDK	VK	identity	2	com.vk.api.sdk.|com.vk.sdk.			Lets you sign in with VK.	exodus:382
 exodus-383	Virgo Mobile	Virgo Mobile	advertising	3	com.virgo.ads.			Shows adverts, and can use an ID that links your activity across apps.	exodus:383
-exodus-384	Zoho Analytics	Zoho Analytics	analytics	2	com.zoho.zanalytics.			Reports how you use this app to the app maker, through another company.	exodus:384
+exodus-384	Zoho Analytics	Zoho Analytics	analytics	2	com.zoho.zanalytics.			Made to report how you use this app to the app maker, through another company.	exodus:384
 exodus-385	fineboost	fineboost	advertising	3	com.fineboost.			Shows adverts, and can use an ID that links your activity across apps.	exodus:385
 exodus-386	Acuant	Acuant	identity	2	com.acuant.acuantcamera.			Checks your identity from a photo of your ID.	exodus:386
 exodus-387	Anvato (A Google Company)	Google	utility	1	com.anvato.androidsdk.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:387
-exodus-388	Blesh	Blesh	location_ads	4	com.blesh.sdk.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:388
-exodus-389	Bluecats	Bluecats	location	3	com.bluecats.sdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:389
-exodus-390	CoolaData	CoolaData	analytics	2	com.cooladata.android.			Reports how you use this app to the app maker, through another company.	exodus:390
-exodus-391	FLUZO	FLUZO	audio_beacon	4	com.fluzo.sdk.			Uses the microphone to pick up sounds from TVs, adverts or shops and link them to your phone.	exodus:391
+exodus-388	Blesh	Blesh	location_ads	4	com.blesh.sdk.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:388
+exodus-389	Bluecats	Bluecats	location	3	com.bluecats.sdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:389
+exodus-390	CoolaData	CoolaData	analytics	2	com.cooladata.android.			Made to report how you use this app to the app maker, through another company.	exodus:390
+exodus-391	FLUZO	FLUZO	audio_beacon	4	com.fluzo.sdk.			Made to pick up sounds from TVs, adverts or shops through the microphone and link them to your phone.	exodus:391
 exodus-392	Facebook Flipper	Meta (Facebook)	utility	1	com.facebook.flipper.			A tool programmers use to test the app. It should not normally be in a finished app.	exodus:392
 exodus-393	GPShopper	GPShopper	engagement	2	com.gpshopper.			Sends notifications and marketing messages, and records how you respond.	exodus:393
-exodus-394	IndoorAtlas	IndoorAtlas	location	3	com.indooratlas.android.sdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:394
+exodus-394	IndoorAtlas	IndoorAtlas	location	3	com.indooratlas.android.sdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:394
 exodus-395	Janrain	Janrain	identity	2	com.janrain.android.			Handles sign-in or identity checks through another company.	exodus:395
-exodus-396	MOCA	MOCA	location_ads	4	com.innoquant.moca.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:396
-exodus-397	Point Inside	Point Inside	location	3	com.pointinside.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:397
-exodus-398	Proximi.io	Proximi.io	location	3	io.proximi.proximiiolibrary.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:398
+exodus-396	MOCA	MOCA	location_ads	4	com.innoquant.moca.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:396
+exodus-397	Point Inside	Point Inside	location	3	com.pointinside.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:397
+exodus-398	Proximi.io	Proximi.io	location	3	io.proximi.proximiiolibrary.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:398
 exodus-399	ScoreLoop	ScoreLoop	utility	1	com.scoreloop.client.android.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:399
-exodus-400	Alooma	Alooma	analytics	2	com.github.aloomaio.androidsdk.			Reports how you use this app to the app maker, through another company.	exodus:400
-exodus-401	Analytics by NPAW (Youbora Suite)	Analytics by NPAW	analytics	2	com.npaw.youbora.			Reports how you use this app to the app maker, through another company.	exodus:401
-exodus-402	Beintoo	Beintoo	location_ads	4	com.beintoo.nucleon.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:402
+exodus-400	Alooma	Alooma	analytics	2	com.github.aloomaio.androidsdk.			Made to report how you use this app to the app maker, through another company.	exodus:400
+exodus-401	Analytics by NPAW (Youbora Suite)	Analytics by NPAW	analytics	2	com.npaw.youbora.			Made to report how you use this app to the app maker, through another company.	exodus:401
+exodus-402	Beintoo	Beintoo	location_ads	4	com.beintoo.nucleon.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:402
 exodus-403	Bolts	Bolts	utility	1	com.parse.bolts.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:403
 exodus-404	Cedexis Radar	Cedexis Radar	utility	1	com.cedexis.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:404
-exodus-405	Cifrasoft	Cifrasoft	audio_beacon	4	com.cifrasoft.			Uses the microphone to pick up sounds from TVs, adverts or shops and link them to your phone.	exodus:405
-exodus-406	Flowsense	Flowsense	location_ads	4	com.flowsense.flowsensesdk.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:406
+exodus-405	Cifrasoft	Cifrasoft	audio_beacon	4	com.cifrasoft.			Made to pick up sounds from TVs, adverts or shops through the microphone and link them to your phone.	exodus:405
+exodus-406	Flowsense	Flowsense	location_ads	4	com.flowsense.flowsensesdk.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:406
 exodus-407	Geniee	Geniee	advertising	3	jp.co.geniee.gnadsdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:407
-exodus-408	Huq Sourcekit	Huq Industries	location_broker	5	io.huq.sourcekit.			Collects location through partner apps and sells the results.	exodus:408 markup
+exodus-408	Huq Sourcekit	Huq Industries	location_broker	5	io.huq.sourcekit.			Made by a company that collects location through partner apps and sells the results.	exodus:408 markup
 exodus-409	Insider	Insider	engagement	2	com.useinsider.insider.			Sends notifications and marketing messages, and records how you respond.	exodus:409
 exodus-410	Mopinion	Mopinion	engagement	2	com.mopinion.mopinionsdk.			Sends notifications and marketing messages, and records how you respond.	exodus:410
 exodus-411	OfferToro	OfferToro	advertising	3	com.offertoro.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:411
 exodus-412	OpenTelemetry (OpenCensus, OpenTracing)	Open source	crash	1	io.opencensus.|io.opentelemetry.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:412
 exodus-413	Snapchat Login Kit	Snap	identity	2	com.snapchat.kit.sdk.SnapLogin			Lets you sign in with Snapchat.	exodus:413
-exodus-414	Zendrive	Zendrive	movement	4	com.zendrive.sdk.			Watches how you drive using the phone's sensors and location.	exodus:414
+exodus-414	Zendrive	Zendrive	movement	4	com.zendrive.sdk.			Made to watch how you drive using the phone's sensors and location.	exodus:414
 exodus-415	fullstory	Fullstory	session_replay	4	com.fullstory.			Can record your taps and what this app shows, so the app maker can play it back.	exodus:415 npm-fullstory
-exodus-416	Pendo	Pendo	analytics	2	sdk.insert.io.|sdk.pendo.io.			Reports how you use this app to the app maker, through another company.	exodus:416
+exodus-416	Pendo	Pendo	analytics	2	sdk.insert.io.|sdk.pendo.io.			Made to report how you use this app to the app maker, through another company.	exodus:416
 exodus-417	Plexure	Plexure	engagement	2	co.vmob.sdk.			Sends notifications and marketing messages, and records how you respond.	exodus:417
-exodus-418	Swirl	Swirl	location	3	com.swirl.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:418
-exodus-419	Treasure Data	Treasure Data	analytics	2	com.treasuredata.			Reports how you use this app to the app maker, through another company.	exodus:419
+exodus-418	Swirl	Swirl	location	3	com.swirl.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	exodus:418
+exodus-419	Treasure Data	Treasure Data	analytics	2	com.treasuredata.			Made to report how you use this app to the app maker, through another company.	exodus:419
 exodus-420	IBM Mobile Marketing (Acoustic)	IBM (Acoustic)	engagement	2	co.acoustic.mobile.push.sdk.|com.ibm.mce.sdk.|com.xtify.android.sdk.|com.xtify.mce.sdk.			Sends notifications and marketing messages, and records how you respond.	exodus:420
 exodus-422	Solar2D (Corona)	Solar2D	utility	1	com.ansca.corona.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:422
-exodus-423	Amazon Mobile Analytics (Amplify)	Amazon	analytics	2	com.amplifyframework.analytics.			Reports how you use this app to the app maker, through another company.	exodus:423
+exodus-423	Amazon Mobile Analytics (Amplify)	Amazon	analytics	2	com.amplifyframework.analytics.			Made to report how you use this app to the app maker, through another company.	exodus:423
 exodus-424	AD(X)	AD	advertising	3	com.adxcorp.ads.|com.adxcorp.nativead.			Shows adverts, and can use an ID that links your activity across apps.	exodus:424
 exodus-425	AdGateMedia	AdGateMedia	advertising	3	com.adgatemedia.			Shows adverts, and can use an ID that links your activity across apps.	exodus:425
 exodus-426	AdMarvel	AdMarvel	advertising	3	com.admarvel.			Shows adverts, and can use an ID that links your activity across apps.	exodus:426
 exodus-427	AdTiming	AdTiming	advertising	3	com.adtiming.|com.aiming.mdt.			Shows adverts, and can use an ID that links your activity across apps.	exodus:427
 exodus-428	Adjust Unbotify	Adjust	identity	2	com.unbotify.mobile.sdk.			Checks whether a real person is using the app.	exodus:428
-exodus-429	LotaData	LotaData	location_ads	4	com.lotadata.moments.			Uses where you go to aim advertising or to tell shops about your visits.	exodus:429
+exodus-429	LotaData	LotaData	location_ads	4	com.lotadata.moments.			Made to use where you go to aim advertising or to tell shops about your visits.	exodus:429
 exodus-430	Marketo (an Adobe Company)	Adobe	engagement	2	com.marketo.			Sends notifications and marketing messages, and records how you respond.	exodus:430
-exodus-431	PlaytestCloud Event Tracking	PlaytestCloud Event Tracking	analytics	2	com.playtestcloud.Analytics			Reports how you use this app to the app maker, through another company.	exodus:431
+exodus-431	PlaytestCloud Event Tracking	PlaytestCloud Event Tracking	analytics	2	com.playtestcloud.Analytics			Made to report how you use this app to the app maker, through another company.	exodus:431
 exodus-432	Rollbar	Rollbar	crash	1	com.rollbar.android.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:432
 exodus-433	Snap Ad Kit	Snap	advertising	3	com.snap.adkit.|com.snap.appadskit.			Shows adverts, and can use an ID that links your activity across apps.	exodus:433
 exodus-434	Synerise	Synerise	engagement	2	com.synerise.sdk.			Sends notifications and marketing messages, and records how you respond.	exodus:434
@@ -423,7 +423,7 @@ exodus-437	AdGem	AdGem	advertising	3	com.adgem.android.			Shows adverts, and can
 exodus-438	AdTrial	AdTrial	advertising	3	com.adtrial.sdk.			Shows adverts, and can use an ID that links your activity across apps.	exodus:438
 exodus-439	Pincrux	Pincrux	advertising	3	com.pincrux.			Shows adverts, and can use an ID that links your activity across apps.	exodus:439
 exodus-440	Tutucloud	Tutucloud	utility	1	org.lasque.tusdk.core.|org.lasque.tusdkpulse.core.			Provides an ordinary feature, such as video, sharing or consent pop-ups.	exodus:440
-exodus-441	Veloxity	Veloxity	network_survey	3	net.veloxity.			Measures mobile coverage in the background, usually noting where you were.	exodus:441
+exodus-441	Veloxity	Veloxity	network_survey	3	net.veloxity.			Made to measure mobile coverage in the background, usually noting where you were.	exodus:441
 exodus-442	Yoadx	Yoadx	advertising	3	com.yoadx.yoadx.			Shows adverts, and can use an ID that links your activity across apps.	exodus:442
 exodus-443	Coulus Coelib	Measurement Systems	abusive	5	coelib.c.couluslibrary.			Researchers found it secretly harvesting data from phones. Google removed apps that contained it in 2022.	exodus:443 appcensus-coulus
 exodus-444	ACRA	Open source	crash	1	ch.acra.|org.acra.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	exodus:444
@@ -439,8 +439,8 @@ rfw-datadog	Datadog	Datadog	crash	1	com.datadog.android.		libdatadog-native-lib.
 rfw-sentry-replay	Sentry Session Replay	Sentry	session_replay	4	io.sentry.android.replay.			Can record your taps and what this app shows, so the app maker can play it back.	gh-sentry
 rfw-mixpanel-replay	Mixpanel Session Replay	Mixpanel	session_replay	4	com.mixpanel.android.sessionreplay.			Can record your taps and what this app shows, so the app maker can play it back.	npm-mixpanel
 rfw-amplitude-replay	Amplitude Session Replay	Amplitude	session_replay	4	com.amplitude.android.sessionreplay.			Can record your taps and what this app shows, so the app maker can play it back.	npm-amplitude
-rfw-posthog	PostHog	PostHog	analytics	3	com.posthog.			Reports how you use this app. The app maker can also switch on screen recording.	npm-posthog
+rfw-posthog	PostHog	PostHog	analytics	3	com.posthog.			Made to report how you use this app. The app maker can also switch on screen recording.	npm-posthog
 rfw-luciq	Luciq (formerly Instabug)	Luciq	crash	2	ai.luciq.			Lets you report bugs, which can include screenshots of the app.	npm-luciq
 rfw-embrace	Embrace	Embrace	crash	1	io.embrace.android.embracesdk.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	npm-embrace
-rfw-foursquare-movement	Foursquare Movement	Foursquare	location_broker	5	com.foursquare.movement.			Tracks the places you visit in the background. Foursquare sells advertising based on real-world movement.	npm-foursquare markup
+rfw-foursquare-movement	Foursquare Movement	Foursquare	location_broker	5	com.foursquare.movement.			Made to track the places you visit in the background. Foursquare sells advertising based on real-world movement.	npm-foursquare markup
 rfw-spinok	SpinOk	Unknown	abusive	5	com.spin.ok.			An advert module that the antivirus company Dr.Web reported in 2023 as having spyware features.	drweb-spinok

@@ -2,8 +2,8 @@
 # Prefix ending in "." = whole package. Otherwise = start of a class name. Try class_prefixes on manifest component names too.
 # component_prefixes: extra manifest names; "meta:" = a <meta-data> name. native_libs: exact file name, trailing * = starts with.
 # id	name	company	category	invasiveness	class_prefixes	component_prefixes	native_libs	what_it_does	source
-am-39geopla	39Geopla	39Geopla	location_ads	4	com.geopla.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
-am-3bitter-beacon	3bitter Beacon	3bitter Beacon	location	3	com.threebitter.sdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-39geopla	39Geopla	39Geopla	location_ads	4	com.geopla.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
+am-3bitter-beacon	3bitter Beacon	3bitter Beacon	location	3	com.threebitter.sdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
 am-7moor-sdk	7Moor SDK	7Moor SDK	engagement	2	com.m7.imkfsdk.|com.moor.imkf.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-adop	ADOP	ADOP	advertising	3	com.adop.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adman-media	ADman Media	ADman Media	advertising	3	com.admanmedia.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
@@ -13,33 +13,33 @@ am-ad2	Ad2	Ad2	advertising	3	com.ad2iction.			Shows adverts, and can use an ID t
 am-ad4game	Ad4Game	Ad4Game	advertising	3	com.a4gpublisher.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adflex	AdFlex	AdFlex	advertising	3	mobi.mclick.ad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adtech	AdTech	AdTech	advertising	3	com.adtech.adtechmobile.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-adtheorent	AdTheorent	AdTheorent	analytics	2	com.adtheorent.			Reports how you use this app to the app maker, through another company.	appmanager
+am-adtheorent	AdTheorent	AdTheorent	analytics	2	com.adtheorent.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-adview	AdView	AdView	advertising	3	com.kuaiyou.loader.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adwhirl-admob	AdWhirl (AdMob)	AdWhirl	advertising	3	com.adwhirl.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adchina	Adchina	Adchina	advertising	3	com.adchina.android.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adflake	Adflake	Adflake	advertising	3	com.adflake.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-adscend-media	Adscend Media	Adscend Media	advertising	3	com.adscendmedia.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-advangelists	Advangelists	Advangelists	location_ads	4	com.advangelists.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
-am-agoop	Agoop	Agoop	location	3	jp.co.agoop.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-airbridge	Airbridge	Airbridge	attribution	3	io.airbridge.			Links the adverts you saw to the apps you installed and what you did in them.	appmanager
+am-advangelists	Advangelists	Advangelists	location_ads	4	com.advangelists.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
+am-agoop	Agoop	Agoop	location	3	jp.co.agoop.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-airbridge	Airbridge	Airbridge	attribution	3	io.airbridge.			Made to link the adverts you saw to the apps you installed and what you did in them.	appmanager
 am-algorix	Algorix	Algorix	advertising	3	com.alxad.|com.anythink.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-alibaba-usertrack-device-identity-utdid	Alibaba UserTrack Device IDentity (UTDID)	Alibaba UserTrack Device IDentity	device_id	3	com.ta.utdid2.			Gives your phone a lasting ID so companies can recognise it across apps.	appmanager
-am-alibaba-analytics	Alibaba analytics	Alibaba analytics	analytics	2	com.alibaba.analytics.|com.aliexpress.module.imsdk.|com.aliexpress.module.traffic.DDLAccsService|com.aliexpress.module.ugc.adapter.powermsg.PowermsgAccsReceiveService|com.aliexpress.sky.user.service.SkyAccsService|com.taobao.artc.accs.|com.taobao.orange.accssupport.|com.taobao.sophix.			Reports how you use this app to the app maker, through another company.	appmanager
+am-alibaba-usertrack-device-identity-utdid	Alibaba UserTrack Device IDentity (UTDID)	Alibaba UserTrack Device IDentity	device_id	3	com.ta.utdid2.			Made to give your phone a lasting ID so companies can recognise it across apps.	appmanager
+am-alibaba-analytics	Alibaba analytics	Alibaba analytics	analytics	2	com.alibaba.analytics.|com.aliexpress.module.imsdk.|com.aliexpress.module.traffic.DDLAccsService|com.aliexpress.module.ugc.adapter.powermsg.PowermsgAccsReceiveService|com.aliexpress.sky.user.service.SkyAccsService|com.taobao.artc.accs.|com.taobao.orange.accssupport.|com.taobao.sophix.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-amber-weather-ad-sdk	Amber Weather Ad SDK	Amber Weather Ad SDK	advertising	3	com.amberweather.sdk.amberadsdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-anzu	Anzu	Anzu	advertising	3	com.anzu.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-app-samurai	App Samurai	App Samurai	advertising	3	com.appsamurai.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-appconsent-cmp	AppConsent CMP	AppConsent CMP	utility	1	com.sfbx.appconsent.			Shows the pop-up that asks for your privacy choices.	appmanager
-am-appright-by-gryphonet	AppRight (by Gryphonet)	AppRight	analytics	2	com.gryphonet.			Reports how you use this app to the app maker, through another company.	appmanager
+am-appright-by-gryphonet	AppRight (by Gryphonet)	AppRight	analytics	2	com.gryphonet.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-appzilo	AppZilo	AppZilo	advertising	3	com.appzilo.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-appenda	Appenda	Appenda	analytics	2	com.appenda.			Reports how you use this app to the app maker, through another company.	appmanager
+am-appenda	Appenda	Appenda	analytics	2	com.appenda.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-appirits	Appirits	Appirits	engagement	2	com.appirits.pusher.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-applift	Applift	Applift	advertising	3	com.hf.appliftsdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-askingpoint	Askingpoint	Askingpoint	engagement	2	com.askingpoint.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-avazu-anative	Avazu aNative	Avazu aNative	advertising	3	az.nativead.|com.avazu.tracking.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-babator	Babator	Babator	analytics	2	com.babator.babatorui.			Reports how you use this app to the app maker, through another company.	appmanager
+am-babator	Babator	Babator	analytics	2	com.babator.babatorui.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-baidu-crash-reporter	Baidu Crash Reporter	Baidu Crash Reporter	crash	1	com.baidu.crashpad.|com.baidu.xenv.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
-am-beaconbank	BeaconBank	BeaconBank	location	3	jp.beaconbank.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-beemray	Beemray	Beemray	location_ads	4	com.beemray.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
+am-beaconbank	BeaconBank	BeaconBank	location	3	jp.beaconbank.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-beemray	Beemray	Beemray	location_ads	4	com.beemray.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
 am-bitlabs	BitLabs	BitLabs	advertising	3	ai.bitlabs.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-brandio	Brandio	Brandio	advertising	3	com.brandio.ads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-bugclipper	BugClipper	BugClipper	crash	1	com.bugclipper.android.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
@@ -50,22 +50,22 @@ am-crashsdk	CrashSDK	CrashSDK	crash	1	com.crashsdk.			Tells the app maker when t
 am-critic	Critic	Critic	crash	1	io.inventiv.critic.android.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
 am-crownpeak	Crownpeak	Crownpeak	utility	1	com.evidon.			Shows the pop-up that asks for your privacy choices.	appmanager
 am-dawin	Dawin	Dawin	advertising	3	com.incross.dawin.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-dearone-locationvalue	DearOne(LocationValue)	DearOne	location_ads	4	com.locationvalue.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
-am-digital-union-shuzilm	Digital Union (shuzilm)	Digital Union	device_id	3	cn.shuzilm.core.			Gives your phone a lasting ID so companies can recognise it across apps.	appmanager
-am-discord-telemetry	Discord Telemetry	Discord Telemetry	analytics	2	com.discord.analytics.			Reports how you use this app to the app maker, through another company.	appmanager
-am-f-o-x	F.O.X	F.O.X	attribution	3	jp.appAdForce.android.			Links the adverts you saw to the apps you installed and what you did in them.	appmanager
-am-flatiron-media	Flatiron Media	Flatiron Media	analytics	2	com.pontiflex.mobile.			Reports how you use this app to the app maker, through another company.	appmanager
+am-dearone-locationvalue	DearOne(LocationValue)	DearOne	location_ads	4	com.locationvalue.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
+am-digital-union-shuzilm	Digital Union (shuzilm)	Digital Union	device_id	3	cn.shuzilm.core.			Made to give your phone a lasting ID so companies can recognise it across apps.	appmanager
+am-discord-telemetry	Discord Telemetry	Discord Telemetry	analytics	2	com.discord.analytics.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-f-o-x	F.O.X	F.O.X	attribution	3	jp.appAdForce.android.			Made to link the adverts you saw to the apps you installed and what you did in them.	appmanager
+am-flatiron-media	Flatiron Media	Flatiron Media	analytics	2	com.pontiflex.mobile.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-flowup	FlowUp	FlowUp	crash	1	io.flowup.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
 am-fluctsdk	FluctSDK	FluctSDK	advertising	3	jp.fluct.fluctsdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-gmobi-go2reach-general-mobile-corporation	GMobi - Go2Reach (General Mobile Corporation)	GMobi - Go2Reach	advertising	3	com.reach.ActionMonitor|com.reach.ActionService|com.reach.AdServiceManager|com.reach.IActivity|com.reach.IBackgroundManager|com.reach.IBackgroundService|com.reach.IBannerAd|com.reach.IConfigService|com.reach.IInterstitialAd|com.reach.INativeAd|com.reach.INativeReceiverProxy|com.reach.INativeServiceProxy|com.reach.IPushService|com.reach.IService|com.reach.ITrackService|com.reach.OverlayActivity|com.reach.PeerActivity|com.reach.widget.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-gpa-korea	GPA KOREA	GPA KOREA	advertising	3	com.gad.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-gamania-beanfun	Gamania Beanfun	Gamania Beanfun	advertising	3	com.gamania.beanfunsdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-geouniq-cloud4win	GeoUniq (Cloud4Win)	GeoUniq	location	3	com.geouniq.android.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-grab-analytics	Grab Analytics	Grab Analytics	analytics	2	com.grab.grabidpartnersdk.			Reports how you use this app to the app maker, through another company.	appmanager
+am-geouniq-cloud4win	GeoUniq (Cloud4Win)	GeoUniq	location	3	com.geouniq.android.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-grab-analytics	Grab Analytics	Grab Analytics	analytics	2	com.grab.grabidpartnersdk.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-gravy-analytics	Gravy Analytics	Gravy Analytics	location_broker	5	com.timerazor.gravysdk.			Sold location data gathered through apps. The US regulator banned it from selling sensitive locations.	appmanager ftc-gravy markup
 am-greedygame	GreedyGame	GreedyGame	advertising	3	com.greedygame.legacy.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-groundtruth	GroundTruth	GroundTruth	location_broker	5	com.groundtruth.sdk.			Uses visits to real places to aim and measure adverts.	appmanager markup
-am-growingio	GrowingIO	GrowingIO	analytics	2	com.growingio.			Reports how you use this app to the app maker, through another company.	appmanager
+am-groundtruth	GroundTruth	GroundTruth	location_broker	5	com.groundtruth.sdk.			Made to use visits to real places to aim and measure adverts.	appmanager markup
+am-growingio	GrowingIO	GrowingIO	analytics	2	com.growingio.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-growth-push	Growth Push	Growth Push	engagement	2	com.growthbeat.|com.growthpush.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-heytap	HeyTap	HeyTap	engagement	2	com.heytap.msp.|com.heytap.nearx.track.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-hotmob-sdk	Hotmob SDK	Hotmob SDK	advertising	3	com.hotmob.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
@@ -74,111 +74,111 @@ am-iqv	IQV	IQV	advertising	3	com.iqv.			Shows adverts, and can use an ID that li
 am-igexin	Igexin	Getui (Igexin)	engagement	3	com.igexin.sdk.			Sends notifications. In 2017 researchers found this company's advert code could download spying add-ons.	appmanager lookout-igexin
 am-inbrainsurveys-sdk	InBrainSurveys SDK	InBrainSurveys SDK	advertising	3	com.inbrain.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-instal	Instal	Instal	advertising	3	com.instal.common.|com.instal.discovery.|com.instal.mobileads.|com.instal.mopub.|com.instal.nativeads.|com.instal.userprofile.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-intrasonics	Intrasonics	Intrasonics	audio_beacon	4	com.intrasonics.			Uses the microphone to pick up sounds from TVs, adverts or shops and link them to your phone.	appmanager
+am-intrasonics	Intrasonics	Intrasonics	audio_beacon	4	com.intrasonics.			Made to pick up sounds from TVs, adverts or shops through the microphone and link them to your phone.	appmanager
 am-karte	KARTE	KARTE	engagement	2	io.karte.android.tracker.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-kakao-ad-sdk	Kakao AD SDK	Kakao AD SDK	advertising	3	com.kakao.ad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-kevel-formerly-adzerk	Kevel (formerly Adzerk)	Kevel	advertising	3	com.adzerk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-komli-mobile-zestadz	Komli Mobile (ZestAdz)	Komli Mobile	advertising	3	com.zestadz.android.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-line-admolin	LINE Admolin	LINE Admolin	advertising	3	com.linecorp.line.admolin.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-line-ads-five	LINE Ads Five	LINE Ads Five	advertising	3	com.five_corp.ad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-line-telemetry	LINE Telemetry	LINE Telemetry	analytics	2	com.linecorp.line.analytics.tracking.|jp.naver.line.android.analytics.|jp.naver.line.android.beacon.			Reports how you use this app to the app maker, through another company.	appmanager
+am-line-telemetry	LINE Telemetry	LINE Telemetry	analytics	2	com.linecorp.line.analytics.tracking.|jp.naver.line.android.analytics.|jp.naver.line.android.beacon.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-leadbolt	LeadBolt	LeadBolt	advertising	3	com.Leadbolt.|com.apptracker.android.|com.pad.android.xappad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-liftoff	Liftoff	Liftoff	advertising	3	io.liftoff.liftoffads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-madhouse	Madhouse	Madhouse	advertising	3	com.madhouse.android.ads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-mezzomedia-ad-platform	Mezzomedia AD Platform	Mezzomedia AD Platform	advertising	3	com.mapps.android.|com.mezzomedia.|com.mmc.common.|com.mz.common.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-mobclick	Mobclick	Mobclick	advertising	3	com.mobclick.android.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-mobincube	Mobincube	Mobincube	advertising	3	com.mobimento.caponate.ad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-mobiquity-networks	Mobiquity Networks	Mobiquity Networks	location_ads	4	com.mobiquitynetworks.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
+am-mobiquity-networks	Mobiquity Networks	Mobiquity Networks	location_ads	4	com.mobiquitynetworks.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
 am-mobon-sdk	Mobon SDK	Mobon SDK	advertising	3	com.mobon.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-mofiler	Mofiler	Mofiler	advertising	3	com.mofiler.android.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-mozilla-crashreport	Mozilla Crashreport	Mozilla Crashreport	crash	1	mozilla.components.lib.crash.service.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
-am-netvelocity-passive-sdk	NetVelocity Passive SDK	NetVelocity Passive SDK	network_survey	3	com.inn.feedback.|com.inn.passivesdk.			Measures mobile coverage in the background, usually noting where you were.	appmanager
+am-netvelocity-passive-sdk	NetVelocity Passive SDK	NetVelocity Passive SDK	network_survey	3	com.inn.feedback.|com.inn.passivesdk.			Made to measure mobile coverage in the background, usually noting where you were.	appmanager
 am-newspic	NewsPic	NewsPic	advertising	3	kr.newspic.offerwall.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-ninja-metics	Ninja Metics	Ninja Metics	analytics	2	com.ninjametrics.			Reports how you use this app to the app maker, through another company.	appmanager
+am-ninja-metics	Ninja Metics	Ninja Metics	analytics	2	com.ninjametrics.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-noah-pass	Noah Pass	Noah Pass	advertising	3	jp.noahapps.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-noxmobi-aiadmobi	NoxMobi(AiAdMobi)	NoxMobi	advertising	3	com.aiadmobi.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-ogury	Ogury	Ogury	advertising	3	com.ogury.analytics.|com.ogury.cm.|com.ogury.consent.|com.ogury.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-onetrust	Onetrust	Onetrust	utility	1	com.onetrust.			Shows the pop-up that asks for your privacy choices.	appmanager
 am-openmeditation	OpenMeditation	OpenMeditation	advertising	3	com.crosspromotion.sdk.|com.openmediation.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-openudid	OpenUDID	OpenUDID	device_id	3	org.OpenUDID.|org.openudid.			Gives your phone a lasting ID so companies can recognise it across apps.	appmanager
+am-openudid	OpenUDID	OpenUDID	device_id	3	org.OpenUDID.|org.openudid.			Made to give your phone a lasting ID so companies can recognise it across apps.	appmanager
 am-openalliance-huawei-ads-kit	Openalliance (Huawei ads kit)	Openalliance	advertising	3	com.huawei.hianalytics.|com.huawei.hms.aaid.|com.huawei.openalliance.ad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-opentracker	Opentracker	Opentracker	analytics	2	net.opentracker.android.			Reports how you use this app to the app maker, through another company.	appmanager
+am-opentracker	Opentracker	Opentracker	analytics	2	net.opentracker.android.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-outbid	Outbid	Outbid	advertising	3	outbid.com.outbidsdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-peanut-labs	PEANUT LABS	PEANUT LABS	analytics	2	com.peanutlabs.plsdk.			Reports how you use this app to the app maker, through another company.	appmanager
-am-papaya	Papaya	Papaya	analytics	2	com.appflood.|com.papaya.offer.			Reports how you use this app to the app maker, through another company.	appmanager
-am-partytrack	PartyTrack	PartyTrack	attribution	3	it.partytrack.sdk.			Links the adverts you saw to the apps you installed and what you did in them.	appmanager
+am-peanut-labs	PEANUT LABS	PEANUT LABS	analytics	2	com.peanutlabs.plsdk.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-papaya	Papaya	Papaya	analytics	2	com.appflood.|com.papaya.offer.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-partytrack	PartyTrack	PartyTrack	attribution	3	it.partytrack.sdk.			Made to link the adverts you saw to the apps you installed and what you did in them.	appmanager
 am-phunware-advertising	Phunware Advertising	Phunware	advertising	4	com.phunware.advertising.			Shows adverts. Journalists named the company as part of the location-data trade.	appmanager markup
 am-plleti	Plleti	Plleti	advertising	3	com.plleti.offerwall.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-profile-passport	Profile Passport	Profile Passport	location_ads	4	jp.profilepassport.android.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
+am-profile-passport	Profile Passport	Profile Passport	location_ads	4	jp.profilepassport.android.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
 am-pubnub	PubNub	PubNub	engagement	2	com.pubnub.api.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-pulsate	Pulsate	Pulsate	engagement	2	com.pulsatehq.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-pushy	Pushy	Pushy	engagement	2	me.pushy.sdk.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-quadrant-data-acquisition-sdk	Quadrant Data Acquisition SDK	Quadrant	location_broker	5	data.acquisition.sdk.			Made by a company that sells phone location data.	appmanager markup
 am-quantumgraph-qgraph-appier	Quantumgraph(QGraph)/Appier	Quantumgraph(QGraph)/Appier	engagement	2	com.appier.|com.quantumgraph.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-rakuten-analytics-sdk	Rakuten Analytics SDK	Rakuten Analytics SDK	analytics	2	co.jp.rakuten.sdtd.analytics.|com.rakuten.tech.mobile.analytics.			Reports how you use this app to the app maker, through another company.	appmanager
+am-rakuten-analytics-sdk	Rakuten Analytics SDK	Rakuten Analytics SDK	analytics	2	co.jp.rakuten.sdtd.analytics.|com.rakuten.tech.mobile.analytics.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-rakuten-unified-ads	Rakuten Unified Ads	Rakuten Unified Ads	advertising	3	com.rakuten.android.ads.|com.rakuten.gap.ads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-sas	SAS	SAS	engagement	2	com.sas.mkt.mobile.sdk.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-sailthru	Sailthru	Sailthru	engagement	2	com.sailthru.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-samsung-telemetry	Samsung Telemetry	Samsung Telemetry	analytics	2	com.samsung.context.sdk.samsunganalytics.|com.sec.android.diagmonagent.			Reports how you use this app to the app maker, through another company.	appmanager
+am-samsung-telemetry	Samsung Telemetry	Samsung Telemetry	analytics	2	com.samsung.context.sdk.samsunganalytics.|com.sec.android.diagmonagent.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-sayso-rewards	SaySo Rewards	SaySo Rewards	advertising	3	com.sayso.ui.|com.sayso.utils.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-seventynine	Seventynine	Seventynine	advertising	3	seventynine.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-shuwei	Shuwei	Shuwei	location	3	com.shuwei.location.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-situm-sdk	Situm SDK	Situm SDK	location	3	es.situm.sdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-skyhook	Skyhook	Skyhook	location	3	com.skyhook.context.Accelerator			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-shuwei	Shuwei	Shuwei	location	3	com.shuwei.location.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-situm-sdk	Situm SDK	Situm SDK	location	3	es.situm.sdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-skyhook	Skyhook	Skyhook	location	3	com.skyhook.context.Accelerator			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
 am-smartbeat	SmartBeat	SmartBeat	crash	1	com.smrtbeat.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
 am-smartyads	SmartyAds	SmartyAds	advertising	3	com.smartyads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-soundhaund-adverts	SoundHaund Adverts	SoundHaund Adverts	advertising	3	com.soundhound.android.adverts.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-spoteer-arc	Spoteer Arc	Spoteer Arc	advertising	3	com.spoteer.arc.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-spotify-advertising	Spotify Advertising	Spotify Advertising	advertising	3	com.spotify.ads.|com.spotify.mobile.android.ads.|com.spotify.music.ads.|com.spotify.music.features.ads.|com.spotify.music.libs.adbasedondemand.|com.spotify.nativeads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-supership	Supership	Supership	advertising	3	jp.supership.vamp.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-taptrack	TAPTrack	TAPTrack	attribution	3	net.taparound.			Links the adverts you saw to the apps you installed and what you did in them.	appmanager
+am-taptrack	TAPTrack	TAPTrack	attribution	3	net.taparound.			Made to link the adverts you saw to the apps you installed and what you did in them.	appmanager
 am-tamedia	TAmedia	TAmedia	advertising	3	com.taiwanmobile.pt.adp.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-tjhello-adeasy	TJHello ADEasy	TJHello ADEasy	advertising	3	com.tjhello.ab.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-tapit	TapIt	TapIt	analytics	2	com.tapit.			Reports how you use this app to the app maker, through another company.	appmanager
-am-tapad	Tapad	Tapad	data_broker	4	com.tapad.adserving.|com.tapad.tracking.			Builds a profile of you by combining data from many apps and sites.	appmanager
+am-tapit	TapIt	TapIt	analytics	2	com.tapit.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-tapad	Tapad	Tapad	data_broker	4	com.tapad.adserving.|com.tapad.tracking.			Made to build a profile of you by combining data from many apps and sites.	appmanager
 am-telaria-tremor-video-sdk	Telaria (Tremor Video SDK)	Telaria	advertising	3	com.tremorvideo.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-teliver	Teliver	Teliver	location	3	com.teliver.sdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-tencent-qq-sdk	Tencent QQ SDK	Tencent QQ SDK	analytics	2	com.qq.e.ads.|com.qq.e.comm.|com.qq.e.tg.			Reports how you use this app to the app maker, through another company.	appmanager
+am-teliver	Teliver	Teliver	location	3	com.teliver.sdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-tencent-qq-sdk	Tencent QQ SDK	Tencent QQ SDK	analytics	2	com.qq.e.ads.|com.qq.e.comm.|com.qq.e.tg.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-theoremreach	TheoremReach	TheoremReach	advertising	3	theoremreach.com.theoremreach.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-togetherad	TogetherAd	TogetherAd	advertising	3	com.matthewchen.togetherad.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-tradplus	TradPlus	TradPlus	advertising	3	com.tradplus.ads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-trillbit	Trillbit	Trillbit	audio_beacon	3	com.trillbit.			Uses sound to exchange data between speakers and your phone.	appmanager
+am-trillbit	Trillbit	Trillbit	audio_beacon	3	com.trillbit.			Made to exchange data between speakers and your phone with sound.	appmanager
 am-triplelift	TripleLift	TripleLift	advertising	3	com.triplelift.sdk.|com.triplelift.tl_sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-ucweb-uc-ads	UCWeb UC Ads	UCWeb UC Ads	advertising	3	com.UCMobile.Apollo.|com.ucweb.union.ads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-umeng-common-sdk-logging	Umeng Common SDK logging	Umeng Common SDK logging	analytics	2	com.umeng.commonsdk.stateless.|com.umeng.commonsdk.statistics.|com.umeng.socialize.			Reports how you use this app to the app maker, through another company.	appmanager
-am-umeng-mobile-tracking-sdk	Umeng Mobile tracking SDK	Umeng Mobile tracking SDK	analytics	2	com.umeng.umsdk.			Reports how you use this app to the app maker, through another company.	appmanager
+am-umeng-common-sdk-logging	Umeng Common SDK logging	Umeng Common SDK logging	analytics	2	com.umeng.commonsdk.stateless.|com.umeng.commonsdk.statistics.|com.umeng.socialize.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-umeng-mobile-tracking-sdk	Umeng Mobile tracking SDK	Umeng Mobile tracking SDK	analytics	2	com.umeng.umsdk.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-umeng-push-sdk	Umeng Push SDK	Umeng Push SDK	engagement	2	com.taobao.accs.|com.taobao.agoo.|com.umeng.message.|org.android.agoo.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-usabilla-by-salesforce	Usabilla by Salesforce	Usabilla by Salesforce	engagement	2	com.usabilla.sdk.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-vserv	VServ	VServ	analytics	2	mobi.vserv.android.adengine.			Reports how you use this app to the app maker, through another company.	appmanager
+am-vserv	VServ	VServ	analytics	2	mobi.vserv.android.adengine.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-vivo-push-sdk	Vivo Push SDK	Vivo Push SDK	engagement	2	com.vivo.push.sdk.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-vodafone-netperform	Vodafone NetPerform	Vodafone NetPerform	network_survey	3	com.vodafone.netperform.runtime.			Measures mobile coverage in the background, usually noting where you were.	appmanager
+am-vodafone-netperform	Vodafone NetPerform	Vodafone NetPerform	network_survey	3	com.vodafone.netperform.runtime.			Made to measure mobile coverage in the background, usually noting where you were.	appmanager
 am-walkme-abbi-io	WalkMe/Abbi.io	WalkMe/Abbi.io	engagement	2	abbi.io.abbisdk.|com.walkme.wmads.|com.walkme.wmanalytics.|com.walkme.wmcrosspromotion.			Sends notifications and marketing messages, and records how you respond.	appmanager
 am-wannads	Wannads	Wannads	advertising	3	com.wannads.sdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-wapstart-plus1	WapStart.Plus1	WapStart.Plus1	analytics	2	ru.wapstart.plus1.sdk.			Reports how you use this app to the app maker, through another company.	appmanager
-am-weibo-deviceid	Weibo DeviceID	Weibo DeviceID	device_id	3	com.sina.deviceidjnisdk.			Gives your phone a lasting ID so companies can recognise it across apps.	appmanager
+am-wapstart-plus1	WapStart.Plus1	WapStart.Plus1	analytics	2	ru.wapstart.plus1.sdk.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-weibo-deviceid	Weibo DeviceID	Weibo DeviceID	device_id	3	com.sina.deviceidjnisdk.			Made to give your phone a lasting ID so companies can recognise it across apps.	appmanager
 am-wonderpush	WonderPush	WonderPush	engagement	2	com.wonderpush.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-woopra	Woopra	Woopra	analytics	2	com.woopra.tracking.			Reports how you use this app to the app maker, through another company.	appmanager
-am-woorlds	Woorlds	Woorlds	location_ads	4	com.woorlds.woorldssdk.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
+am-woopra	Woopra	Woopra	analytics	2	com.woopra.tracking.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-woorlds	Woorlds	Woorlds	location_ads	4	com.woorlds.woorldssdk.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
 am-wortise	Wortise	Wortise	advertising	3	com.wortise.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-xiaomi-push-service	Xiaomi Push Service	Xiaomi Push Service	engagement	2	com.xiaomi.mipush.|com.xiaomi.push.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-yahoo-japan-datashare	Yahoo!Japan DataShare	Yahoo!Japan DataShare	analytics	2	jp.co.yahoo.android.haas.AgoopReceiver|jp.co.yahoo.android.hssens.HSSensDataShareService|jp.co.yahoo.android.yssens.YSSensActivityLifecycleContentProvider|jp.co.yahoo.android.yssens.YSSensAnalytics|jp.co.yahoo.android.yssens.YSSensBeaconer|jp.co.yahoo.android.yssens.YSSensDataShareService|jp.co.yahoo.yconnect.sdk.SharedDataService|jp.co.yahoo.yconnect.sso.ShowPromotionViewActivity			Reports how you use this app to the app maker, through another company.	appmanager
-am-yext	Yext	Yext	location	3	com.yext.locationsdk.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
-am-yieldlab	Yieldlab	Yieldlab	analytics	2	com.yieldlab.			Reports how you use this app to the app maker, through another company.	appmanager
-am-youmi	Youmi	Youmi	analytics	2	net.youmi.			Reports how you use this app to the app maker, through another company.	appmanager
+am-yahoo-japan-datashare	Yahoo!Japan DataShare	Yahoo!Japan DataShare	analytics	2	jp.co.yahoo.android.haas.AgoopReceiver|jp.co.yahoo.android.hssens.HSSensDataShareService|jp.co.yahoo.android.yssens.YSSensActivityLifecycleContentProvider|jp.co.yahoo.android.yssens.YSSensAnalytics|jp.co.yahoo.android.yssens.YSSensBeaconer|jp.co.yahoo.android.yssens.YSSensDataShareService|jp.co.yahoo.yconnect.sdk.SharedDataService|jp.co.yahoo.yconnect.sso.ShowPromotionViewActivity			Made to report how you use this app to the app maker, through another company.	appmanager
+am-yext	Yext	Yext	location	3	com.yext.locationsdk.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-yieldlab	Yieldlab	Yieldlab	analytics	2	com.yieldlab.			Made to report how you use this app to the app maker, through another company.	appmanager
+am-youmi	Youmi	Youmi	analytics	2	net.youmi.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-zenjoy	Zenjoy	Zenjoy	advertising	3	com.zenjoy.ads.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-zucks	Zucks	Zucks	analytics	2	net.zucks.			Reports how you use this app to the app maker, through another company.	appmanager
+am-zucks	Zucks	Zucks	analytics	2	net.zucks.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-adboost	adboost	adboost	advertising	3	com.ew.sdk.adboost.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-apptv	appTV	appTV	advertising	3	com.apptv.android.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-appgeneration	appgeneration	appgeneration	analytics	2	com.appgeneration.ituner.ad.			Reports how you use this app to the app maker, through another company.	appmanager
+am-appgeneration	appgeneration	appgeneration	analytics	2	com.appgeneration.ituner.ad.			Made to report how you use this app to the app maker, through another company.	appmanager
 am-ayet-studios	ayeT-Studios	ayeT-Studios	advertising	3	com.ayetstudios.publishersdk.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-beaconstac-nearbee-mobstac-inc	beaconstac/NearBee (MobStac Inc.)	beaconstac/NearBee	location	3	co.nearbee.			Works out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
+am-beaconstac-nearbee-mobstac-inc	beaconstac/NearBee (MobStac Inc.)	beaconstac/NearBee	location	3	co.nearbee.			Made to work out where you are, often with nearby Bluetooth or Wi-Fi signals.	appmanager
 am-deploygate	deploygate	deploygate	crash	1	com.deploygate.sdk.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
 am-fineapptech	fineapptech	fineapptech	advertising	3	com.fineapptech.finead.|com.fineapptech.fineadscreensdk.|com.fineapptech.finechubsdk.|com.mfine.sdk.capp.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
 am-froger-mcs	froger_mcs	froger_mcs	crash	1	com.frogermcs.activityframemetrics.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
 am-i-mobile	i-mobile	i-mobile	advertising	3	jp.co.imobile.sdkads.android.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
-am-iridge-popinfo	iridge popinfo	iridge popinfo	location_ads	4	jp.iridge.popinfo.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
-am-mtraction-mfaas	mTraction (mFaaS)	mTraction	attribution	3	com.mtraction.mtractioninapptracker.			Links the adverts you saw to the apps you installed and what you did in them.	appmanager
+am-iridge-popinfo	iridge popinfo	iridge popinfo	location_ads	4	jp.iridge.popinfo.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
+am-mtraction-mfaas	mTraction (mFaaS)	mTraction	attribution	3	com.mtraction.mtractioninapptracker.			Made to link the adverts you saw to the apps you installed and what you did in them.	appmanager
 am-netmera	netmera	netmera	engagement	2	com.netmera.			Sends notifications and marketing messages, and records how you respond.	appmanager
-am-pinable	pinable	pinable	location_ads	4	jp.pinable.ssbp.			Uses where you go to aim advertising or to tell shops about your visits.	appmanager
+am-pinable	pinable	pinable	location_ads	4	jp.pinable.ssbp.			Made to use where you go to aim advertising or to tell shops about your visits.	appmanager
 am-react-native-fabric	react-native-fabric	react-native-fabric	crash	1	com.smixx.fabric.			Tells the app maker when the app crashes or runs slowly. Normal in most apps.	appmanager
 am-tabtale	tabtale	tabtale	advertising	3	com.tabtale.			Shows adverts, and can use an ID that links your activity across apps.	appmanager
