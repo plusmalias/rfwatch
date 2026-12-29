@@ -202,7 +202,7 @@ data class TrackerHit(
 
 // ---- Activity over time ----------------------------------------------------------------------
 
-/** A foreground service seen running. Null [startMs]: already running when the records begin. */
+/** A foreground service seen running. Null [startMs]: already running when the records begin, unless [startUnclear]. */
 data class ServiceRun(
     val packageName: String,
     val service: String?,
@@ -213,6 +213,8 @@ data class ServiceRun(
     val screenOffMs: Long,
     /** Types this service is allowed to use, from the manifest. */
     val allowedTypes: Set<String> = emptySet(),
+    /** Its start was recorded, but the clock was moved since, so we can't say when it was. */
+    val startUnclear: Boolean = false,
 )
 
 data class AppActivity(
