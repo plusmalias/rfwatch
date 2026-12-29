@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.AlertEntity
 import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.ui.RfWatchViewModel
+import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
@@ -142,6 +143,7 @@ internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
 /** Unified chronological event log merging alerts and events with calm tier filtering. */
 @Composable
 fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
+    KeepFromOtherApps() // spyware checks in the log name the apps they found
     val events by vm.events.collectAsState()
     val alerts by vm.alerts.collectAsState()
     val context = LocalContext.current

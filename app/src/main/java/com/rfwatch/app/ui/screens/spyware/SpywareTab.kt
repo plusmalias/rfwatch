@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.view.View
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.ConsoleText
@@ -142,14 +146,31 @@ private fun Title(text: String, modifier: Modifier) =
     Text(text, modifier.semantics { heading() }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ConsoleText, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 /**
- * While this tab is open: on Android 14+ only apps that declare themselves accessibility tools can read it
- * (a dishonest one can still claim to be), and on Android 13+ Recents shows no picture of it. Screenshots
- * still work, because the person may need one as proof.
+ * For every page that shows what was found. While it is open: on Android 14+ only apps that declare themselves
+ * accessibility tools can read it (a dishonest one can still claim to be), and Recents shows no picture of it.
+ * Screenshots still work, because the person may need one as proof.
  */
 @Composable
-private fun KeepFromOtherApps() {
+internal fun KeepFromOtherApps() {
     val view = LocalView.current
     val activity = LocalContext.current.activity()
+    // Before Android 13 only the no-screenshots flag keeps a page out of Recents, so it is on just while the app is being
+    // left. Discreet mode keeps the same flag on all the time: then it isn't ours to take off.
+    val owner = LocalLifecycleOwner.current
+    if (Build.VERSION.SDK_INT < 33) DisposableEffect(owner, activity) {
+        val window = activity?.window
+        var ours = false
+        fun takeOff() { if (ours) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); ours = false }
+        val watch = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) takeOff()
+            if (event == Lifecycle.Event.ON_PAUSE && window != null && window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                ours = true
+            }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch); takeOff() }
+    }
     DisposableEffect(view, activity) {
         if (Build.VERSION.SDK_INT >= 34) view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
         if (Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(false)
