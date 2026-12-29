@@ -1,0 +1,806 @@
+package com.rfwatch.app.ui.screens.spyware
+
+import com.rfwatch.core.cs.spy.AccessibilityAbility
+import com.rfwatch.core.cs.spy.AppActivity
+import com.rfwatch.core.cs.spy.AppChange
+import com.rfwatch.core.cs.spy.AppProfile
+import com.rfwatch.core.cs.spy.AppReport
+import com.rfwatch.core.cs.spy.CertCheck
+import com.rfwatch.core.cs.spy.ChangeReport
+import com.rfwatch.core.cs.spy.ChangeType
+import com.rfwatch.core.cs.spy.FamilyInfo
+import com.rfwatch.core.cs.spy.IconState
+import com.rfwatch.core.cs.spy.IndicatorKind
+import com.rfwatch.core.cs.spy.InstallInfo
+import com.rfwatch.core.cs.spy.InstallSource
+import com.rfwatch.core.cs.spy.MatchStrength
+import com.rfwatch.core.cs.spy.Power
+import com.rfwatch.core.cs.spy.PowerState
+import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.ScanStep
+import com.rfwatch.core.cs.spy.SensorKind
+import com.rfwatch.core.cs.spy.SensorUse
+import com.rfwatch.core.cs.spy.ServiceRun
+import com.rfwatch.core.cs.spy.ThreatCategory
+import com.rfwatch.core.cs.spy.TrackerHit
+import com.rfwatch.core.cs.spy.UseState
+import com.rfwatch.core.cs.spy.VerdictLevel
+import com.rfwatch.core.cs.spy.WhyNot
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** The clock and the person's own way of writing time, passed in so the words can be tested. */
+class Times(
+    val nowMs: Long,
+    val zone: ZoneId = ZoneId.systemDefault(),
+    val h24: Boolean = false,
+    val locale: Locale = Locale.getDefault(),
+) {
+    private val hour = DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm a", locale)
+    fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone)
+    val today: LocalDate = at(nowMs).toLocalDate()
+    fun hour(ms: Long): String = at(ms).format(hour)
+
+    /** "Today", "Yesterday", "Monday", "12 December" or "12 December 2025". */
+    fun day(date: LocalDate): String {
+        val back = ChronoUnit.DAYS.between(date, today)
+        return when {
+            back == 0L -> "Today"
+            back == 1L -> "Yesterday"
+            back in 2..6 -> date.format(DateTimeFormatter.ofPattern("EEEE", locale))
+            date.year == today.year -> date.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+            else -> date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", locale))
+        }
+    }
+    fun day(ms: Long) = day(at(ms).toLocalDate())
+
+    /** Lower-case inside a sentence, but weekdays and months keep their capital. */
+    fun dayInside(date: LocalDate) = day(date).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
+    fun dayInside(ms: Long) = dayInside(at(ms).toLocalDate())
+
+    fun ago(ms: Long): String {
+        val gone = nowMs - ms
+        return when {
+            gone < 0 -> "${dayInside(ms)}, ${hour(ms)}" // the clock was changed
+            gone < 60_000 -> "just now"
+            gone < 3_600_000 -> "${gone / 60_000} min ago"
+            gone < 86_400_000 -> "${gone / 3_600_000} h ago"
+            else -> dayInside(ms)
+        }
+    }
+}
+
+data class ResultWords(val heading: String, val lines: List<String>)
+
+/**
+ * Every sentence the spyware tab shows. SpywareWordsTest reads this file and fails on words that promise
+ * too much or frighten, and on any sentence written anywhere else in this folder.
+ */
+object SpywareWords {
+    // ---- Whole tab
+    const val TITLE = "Spyware check"
+    const val PROTECT = "Protect"
+    const val HIDE = "Hide"
+    const val HIDE_FOR_READER = "Hide: close the app now"
+    const val NO_APP_LIST = "This edition can't see your apps, so it can't look for spyware."
+    const val NO_APP_LIST_WHY = "Google Play limits which apps may see your full app list. The other editions can."
+    const val OPEN_SETTINGS = "Open Settings"
+    const val SETTINGS_FAILED = "Couldn't open Settings. Look under Settings, Apps."
+
+    fun title(page: SpywarePage): String = when (page) {
+        SpywarePage.Home -> TITLE
+        SpywarePage.LookAt -> "Apps to look at"
+        SpywarePage.AllApps -> "All apps"
+        is SpywarePage.App -> APP_DETAILS
+        SpywarePage.Running -> "What's running"
+        SpywarePage.Trackers -> "Hidden trackers"
+        SpywarePage.Health -> "Phone health"
+        SpywarePage.Changes -> "What changed"
+        SpywarePage.Since -> "Installed since"
+        SpywarePage.Deep -> "Deep scan"
+        SpywarePage.Links -> "Check a link or file"
+        SpywarePage.Facts -> "About the list"
+        SpywarePage.Safety -> "Worried someone is watching?"
+        SpywarePage.Gaps -> "Couldn't check"
+        SpywarePage.More -> "More"
+    }
+
+    // ---- Scanning
+    const val SCAN = "Scan this phone"
+    const val SCAN_AGAIN = "Scan again"
+    const val TRY_AGAIN = "Try again"
+    const val STOP = "Stop"
+    const val FIRST_HEADING = "Check this phone for spyware"
+    const val FIRST_LINE = "Nothing leaves this phone."
+    const val WHAT_IT_CHECKS = "What this checks"
+    val WHAT_IT_CHECKS_LINES = listOf(
+        "Your apps, what they can do, and your phone's settings.",
+        "It can miss new or well-hidden spyware.",
+        "It never removes or changes anything.",
+    )
+    const val KEEPS_GOING = "You can leave this screen. The scan keeps going."
+    const val STOPPED = "Scan stopped"
+    const val STOPPED_LINE = "Nothing was saved."
+    const val NO_RESULT = "No result"
+    const val NO_RESULT_LINE = "Android didn't give us the app list, so nothing was checked."
+    const val DONE_FOR_READER = "Done"
+    const val NOW_FOR_READER = "Now"
+    const val LATER_FOR_READER = "Not started"
+
+    fun step(s: ScanStep) = when (s) {
+        ScanStep.APP_LIST -> "App list"
+        ScanStep.SPECIAL_POWERS -> "Special powers"
+        ScanStep.APP_FILES -> "App files"
+        ScanStep.KNOWN_SPYWARE -> "Known spyware list"
+        ScanStep.WHATS_RUNNING -> "What's running"
+        ScanStep.PHONE_HEALTH -> "Phone health"
+        ScanStep.CHANGES -> "What changed"
+    }
+
+    fun stepNow(s: ScanStep) = when (s) {
+        ScanStep.APP_LIST -> "Listing your apps"
+        ScanStep.SPECIAL_POWERS -> "Checking special powers"
+        ScanStep.APP_FILES -> "Checking app files"
+        ScanStep.KNOWN_SPYWARE -> "Checking the spyware list"
+        ScanStep.WHATS_RUNNING -> "Checking what's running"
+        ScanStep.PHONE_HEALTH -> "Checking phone health"
+        ScanStep.CHANGES -> "Checking what changed"
+    }
+
+    fun count(done: Int, total: Int) = if (total > 0) "$done of $total" else ""
+    fun lastScan(ms: Long, t: Times) = "Last scan: ${t.dayInside(ms)}, ${t.hour(ms)}"
+
+    // ---- The result
+    private fun n(count: Int, one: String, many: String) = "$count ${if (count == 1) one else many}"
+    fun apps(count: Int) = n(count, "app", "apps")
+
+    private const val CAN_BE_MISSED = "New or hidden spyware can be missed."
+
+    /** At most three lines: the result card must be readable at a glance. */
+    fun result(v: ReportView, t: Times): ResultWords {
+        val total = v.report.apps.size
+        val stale = t.nowMs - v.report.atMs > STALE_DAYS * 86_400_000L
+        val checked = "${apps(total)} checked · ${t.ago(v.report.atMs)}"
+        val missed = when {
+            !v.report.partlyChecked -> null
+            v.partlyReadApps > 0 -> "${v.partlyReadApps} of ${apps(total)} couldn't be fully checked."
+            else -> "Some checks didn't work."
+        }
+        val look = v.toLookAt.size.let { if (it > 0) "${apps(it)} to look at." else null }
+        return when {
+            v.known.isNotEmpty() -> ResultWords(n(v.known.size, "known spyware app", "known spyware apps"), listOfNotNull(checked, missed))
+            total == 0 -> ResultWords(NO_RESULT, listOf(NO_RESULT_LINE))
+            v.report.partlyChecked -> ResultWords(
+                "Only partly checked", listOfNotNull("No known spyware in what we could check.", missed, look),
+            )
+            stale -> ResultWords(
+                "Last checked ${t.dayInside(v.report.atMs)}",
+                listOfNotNull("No known spyware found then. Apps may have changed since.", look),
+            )
+            else -> ResultWords("No known spyware found", listOfNotNull(look, checked, CAN_BE_MISSED))
+        }
+    }
+
+    fun couldNotCheck(count: Int) = "Couldn't check: ${n(count, "thing", "things")}"
+
+    // ---- The rows on the first page
+    fun markedNote(marked: Int): String? = if (marked == 0) null else "$marked marked as yours"
+
+    fun runningNote(v: ReportView): String = when (val b = v.report.background) {
+        is Reading.Read -> "${apps(v.seenRunning ?: 0)} ran in the background"
+        is Reading.NotRead -> why(b.why)
+    }
+
+    fun trackersNote(s: TrackerState): String = when (s) {
+        TrackerState.NotRun -> "Tap to look inside your apps"
+        TrackerState.Failed -> why(WhyNot.FAILED)
+        is TrackerState.Running -> "Looking: ${count(s.done, s.total)}"
+        is TrackerState.Done -> s.apps.count { it.tier == TrackerTier.WORTH_A_LOOK }
+            .let { if (it > 0) "${apps(it)} worth a look" else "${apps(s.checked)} checked" }
+    }
+
+    fun healthNote(v: ReportView): String =
+        if (v.healthToLookAt > 0) "${v.healthToLookAt} to look at" else healthSummary(v)
+
+    fun changesNote(r: Reading<ChangeReport>, t: Times): String = when (r) {
+        is Reading.NotRead -> if (r.why == WhyNot.NEEDS_PERMISSION) REMEMBER_OFF else why(r.why)
+        is Reading.Read -> {
+            val since = r.value.sinceMs
+            val c = r.value.changes
+            when {
+                since == null -> FIRST_SCAN
+                c.isEmpty() -> "Nothing new since ${t.dayInside(since)}"
+                else -> listOf(
+                    Triple(c.count { it.type == ChangeType.INSTALLED || it.type == ChangeType.REINSTALLED }, "new app", "new apps"),
+                    Triple(c.count { it.type == ChangeType.POWER_ON || it.type == ChangeType.PERMISSION_ON }, "new power", "new powers"),
+                    Triple(c.count { it.type == ChangeType.REMOVED }, "removed", "removed"),
+                ).filter { it.first > 0 }.joinToString(", ") { n(it.first, it.second, it.third) }.ifEmpty { n(c.size, "change", "changes") }
+            }
+        }
+    }
+
+    const val FIRST_SCAN = "Scan again another day to see"
+
+    fun why(w: WhyNot): String = when (w) {
+        WhyNot.ANDROID_HIDES_IT -> "Android hides this from every app"
+        WhyNot.NEEDS_USAGE_ACCESS -> "Needs usage access"
+        WhyNot.NEEDS_DEEP_SCAN -> "Needs the deep scan"
+        WhyNot.NEEDS_PERMISSION -> "Needs a permission that is off"
+        WhyNot.ANDROID_TOO_OLD -> "This Android version doesn't say"
+        WhyNot.PHONE_LOCKED -> "The phone was locked. Unlock it and scan again"
+        WhyNot.NOT_ON_THIS_PHONE -> "This phone doesn't have it"
+        WhyNot.FIRST_SCAN -> FIRST_SCAN
+        WhyNot.FORMAT_NOT_RECOGNISED -> "Android gave an answer we couldn't read"
+        WhyNot.TIMED_OUT -> "It took too long"
+        WhyNot.FAILED -> "It didn't work this time"
+    }
+
+    // ---- Safety
+    val HELP = listOf(
+        HelpContact("Emergency", "000", "Police, fire or ambulance in Australia."),
+        HelpContact("1800RESPECT", "1800 737 732", "Support for domestic, family and sexual violence in Australia, at any hour."),
+    )
+    fun contact(c: HelpContact) = "${c.name}: ${c.reach}"
+
+    fun advice(k: AdviceKind) = when (k) {
+        AdviceKind.DONT_REMOVE_YET -> Advice(
+            "Don't remove it yet",
+            "Whoever put it there may notice. If you could be in danger, get advice first, on a different phone.", contacts = HELP,
+        )
+        AdviceKind.KEEP_AS_IS -> Advice("Keep this phone as it is", "Don't reset it. Get expert help, on a different phone.")
+        AdviceKind.REMOVE -> Advice(
+            "Remove this app",
+            "Then change your passwords on a different phone. If someone close to you could have put it there, get advice first.", contacts = HELP,
+        )
+    }
+    const val WHAT_TO_DO = "What to do next"
+    const val IF_YOU_REMOVE = "If you decide to remove it"
+
+    /** Heading and text, in the order a person needs them. */
+    val SAFETY_STEPS = listOf(
+        "Get help on a different phone" to "Use one the other person has never had. Someone who checks this phone can see this app is on it.",
+        "Don't remove anything yet" to "The person who put it there may notice. Talk it through with someone first.",
+        "Keep proof" to "Take a photo of the screen with another phone. A screenshot can sync to an account someone else can see.",
+        "It may not be an app" to "Someone who knows your password can see your messages, photos and location without touching this phone.",
+    )
+    const val HIDE_EXPLAINED = "Hide closes the app at once. It doesn't erase the scan, and it can't stop spyware that has already seen the screen."
+
+    // ---- App rows and labels
+    fun category(c: ThreatCategory) = when (c) {
+        ThreatCategory.STALKERWARE -> "Known spyware"
+        ThreatCategory.MERCENARY -> "Spyware sold to governments"
+        ThreatCategory.STATE -> "Government spyware"
+        ThreatCategory.RAT -> "Remote access malware"
+        ThreatCategory.BANKER -> "Steals bank logins"
+        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "Harmful app"
+        ThreatCategory.FRAUD -> "Scam app"
+        ThreatCategory.SPYLOAN -> "Loan app that takes your data"
+        ThreatCategory.ADWARE -> "Pushy ads"
+        ThreatCategory.HACKTOOL -> "Hacking tool"
+        ThreatCategory.PARENTAL -> "Parental control app"
+        ThreatCategory.TRACKING -> "Location tracking app"
+        ThreatCategory.REMOTE_ACCESS -> "Remote control app"
+    }
+
+    const val WEAK_MATCH = "Same name as known spyware, not confirmed"
+
+    fun rowNote(r: AppReport): String? = when (r.verdict.level) {
+        VerdictLevel.KNOWN_SPYWARE -> r.mainMatch?.let { category(it.family.category) } ?: KNOWN_HEADING
+        VerdictLevel.KNOWN_DUAL_USE -> r.mainMatch?.let { category(it.family.category) } ?: r.verdict.headline
+        VerdictLevel.LOOK -> r.verdict.headline.ifBlank { if (r.matches.isNotEmpty()) WEAK_MATCH else "Unusual access" }
+        VerdictLevel.ORDINARY -> null
+    }
+
+    fun source(i: InstallSource): String = when (i) {
+        InstallSource.BUILT_IN -> "Came with the phone"
+        InstallSource.PLAY -> "From Google Play"
+        InstallSource.OTHER_STORE -> "From another app store"
+        InstallSource.FILE -> "Not from an app store"
+        InstallSource.COMPUTER -> "Installed from a computer"
+        InstallSource.UNKNOWN -> "Android doesn't say where it came from"
+    }
+
+    // ---- App details
+    const val APP_DETAILS = "App details"
+    const val NOT_IN_SCAN = "This app wasn't in the last scan."
+    const val NO_LONGER_INSTALLED = "This app is no longer installed."
+    const val UNKNOWN_APP = "We don't know this app. That isn't a bad sign by itself."
+    const val WHY_LISTED = "Why it's listed"
+    const val WHAT_WE_SAW = "What we saw"
+    const val IN_ITS_FAVOUR = "In its favour"
+    const val CAN_DO = "What it can do now"
+    const val CAN_DO_NOTHING = "No special access is on."
+    const val OFF_NOW = "Built in, but off now"
+    const val POWERS_NOT_READ = "Couldn't check"
+    const val ACTIVITY = "When it was active"
+    const val ORIGIN = "Where it came from"
+    const val TECHNICAL = "Technical details"
+    const val TRACKERS_INSIDE = "Trackers inside"
+    const val SAVE_RECORD = "Save a record"
+    const val APP_IN_SETTINGS = "Open in Settings"
+    const val ACCESSIBILITY_SETTINGS = "Accessibility settings"
+    const val ADMIN_SETTINGS = "Device admin settings"
+    const val YES_MINE = "Yes, it's mine"
+    const val NOT_SURE = "Not sure"
+    const val UNMARK = "Undo"
+    const val MARKED_LINE = "It stays on the list, lower down. If its signature changes, we ask again."
+    const val NOT_SURE_LINE = "Ask anyone who has set up this phone for you. If you could be in danger, get advice first, on a different phone."
+    const val CERT_DIFFERENT = "Its signature isn't its maker's. It may be a copy."
+    const val DID_YOU = "Did you set it up?"
+    const val QUESTION_LINE = "Many ordinary apps look like this."
+    const val BY_ITSELF = "What it can do by itself"
+    const val DO_YOU_KNOW = "Do you know this app?"
+
+    /** What it is, in one or two sentences. Null when we have nothing to say. */
+    fun whatItIs(r: AppReport): String? {
+        val m = r.mainMatch ?: return r.identity.what
+        val name = m.family.name
+        if (m.strength == MatchStrength.WEAK) return listOfNotNull(
+            r.identity.what, "It has the same name as $name, but honest apps can use that name too.",
+        ).joinToString(" ")
+        return when (m.family.category) {
+            ThreatCategory.PARENTAL -> "This is $name, made for watching a child's phone. It can also be used to watch an adult."
+            ThreatCategory.TRACKING -> "This is $name. People use it to find a lost phone or share where they are. It can also be used to follow someone."
+            ThreatCategory.REMOTE_ACCESS -> "This is $name. People use it for tech help. It can also be used to watch a phone."
+            ThreatCategory.STALKERWARE -> "It matches $name, an app used to watch someone's phone in secret."
+            ThreatCategory.MERCENARY, ThreatCategory.STATE -> "It matches $name, spyware used by governments."
+            ThreatCategory.BANKER -> "It matches $name, which steals bank logins."
+            ThreatCategory.RAT -> "It matches $name, which lets someone control a phone from far away."
+            else -> "It matches $name."
+        }
+    }
+
+    fun about(f: FamilyInfo) = "About ${f.name}"
+
+    fun aboutLines(f: FamilyInfo): List<Pair<String, String>> = listOfNotNull(
+        f.does.takeIf { it.isNotEmpty() }?.let { "What it takes" to it.joinToString(", ") },
+        f.hides.ifBlank { null }?.let { "How it hides" to it },
+        f.soldAs.ifBlank { null }?.let { "Sold as" to it },
+        f.aliases.takeIf { it.isNotEmpty() }?.let { "Also called" to it.joinToString(", ") },
+        f.seen.ifBlank { null }?.let { "Seen" to it },
+        f.refs.takeIf { it.isNotEmpty() }?.let { "Read more" to it.joinToString("\n") },
+    )
+
+    fun power(p: Power): String = when (p) {
+        Power.ACCESSIBILITY -> "Read your screen"
+        Power.NOTIFICATIONS -> "Read notifications"
+        Power.DEVICE_ADMIN -> "Resist being removed"
+        Power.DEVICE_OWNER -> "Manage the whole phone"
+        Power.PROFILE_OWNER -> "Manage the work profile"
+        Power.USAGE_ACCESS -> "See which apps you use"
+        Power.OVERLAY -> "Draw over apps"
+        Power.INSTALL_APPS -> "Install apps"
+        Power.ALL_FILES -> "Open all your files"
+        Power.WRITE_SETTINGS -> "Change phone settings"
+        Power.VPN -> "Carry your internet traffic"
+        Power.SILENT_SCREEN_CAPTURE -> "Record the screen without asking"
+        Power.MOCK_LOCATION -> "Fake this phone's location"
+        Power.BATTERY_EXEMPT -> "Keep running while the phone sleeps"
+        Power.KEYBOARD -> "See what you type"
+        Power.DEFAULT_SMS -> "Handle all your messages"
+        Power.DEFAULT_PHONE -> "Handle your calls"
+        Power.ASSISTANT -> "Act as your assistant"
+        Power.CALL_SCREENING -> "Screen your calls"
+        Power.AUTOFILL -> "Fill in passwords"
+        Power.LAUNCHER -> "Be your home screen"
+        Power.BROWSER -> "Open your links"
+    }
+
+    private fun ability(a: AccessibilityAbility) = when (a) {
+        AccessibilityAbility.READS_SCREEN -> "Read your screen"
+        AccessibilityAbility.SEES_KEYS -> "See what you type"
+        AccessibilityAbility.TAPS_FOR_YOU -> "Tap and swipe for you"
+        AccessibilityAbility.TAKES_SCREENSHOTS -> "Take screenshots"
+    }
+
+    /** What the app can do at this moment, most telling first. Only what is switched on. */
+    fun canDo(a: AppProfile): List<String> {
+        fun has(vararg p: String) = p.any { "android.permission.$it" in a.granted }
+        return buildList {
+            if (a.has(Power.ACCESSIBILITY)) {
+                if (a.accessibility.isEmpty()) add("Use Accessibility") else a.accessibility.sorted().forEach { add(ability(it)) }
+            }
+            if (has("READ_SMS", "RECEIVE_SMS")) add("Read messages")
+            if (a.has(Power.NOTIFICATIONS)) add(power(Power.NOTIFICATIONS))
+            if (has("READ_CALL_LOG", "PROCESS_OUTGOING_CALLS")) add("See calls")
+            if (has("ACCESS_BACKGROUND_LOCATION")) add("See your location, even in the background")
+            else if (has("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION")) add("See your location")
+            if (has("RECORD_AUDIO")) add("Use the mic")
+            if (has("CAMERA")) add("Use the camera")
+            if (has("READ_CONTACTS")) add("Read contacts")
+            if (has("READ_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO")) add("See your photos")
+            if (has("READ_CALENDAR")) add("Read your calendar")
+            if (has("SEND_SMS")) add("Send messages")
+            Power.entries.filter { it != Power.ACCESSIBILITY && it != Power.NOTIFICATIONS && a.has(it) }.forEach { add(power(it)) }
+            if (a.selfStart.atBoot) add("Start with the phone")
+        }.distinct()
+    }
+
+    fun offNow(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.AVAILABLE }.map(::power)
+    fun powersNotRead(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.UNKNOWN }.map(::power)
+
+    fun originLines(i: InstallInfo, builtIn: Boolean, t: Times): List<String> = buildList {
+        add(source(if (builtIn) InstallSource.BUILT_IN else i.source) + ".")
+        // Built-in apps carry the date the system image was made, which tells a person nothing.
+        if (!builtIn) add(
+            if (i.firstInstallMs > 0) "Installed ${t.dayInside(i.firstInstallMs)}, ${t.hour(i.firstInstallMs)}."
+            else "Android didn't give an install date.",
+        )
+        if (i.lastUpdateMs > 0 && i.lastUpdateMs - i.firstInstallMs > 60_000) add("Updated ${t.dayInside(i.lastUpdateMs)}.")
+    }
+
+    /** What Android recorded for one app. */
+    fun recorded(a: AppActivity?, t: Times): List<String> = if (a == null) listOf("Android gave us no records for this app.") else buildList {
+        val last = a.runs.maxByOrNull { it.endMs ?: Long.MAX_VALUE }
+        if (last == null) add("No background runs recorded.")
+        else {
+            add("Ran in the background ${n(a.runs.size, "time", "times")}. The latest:")
+            add(run(last, null, t))
+        }
+        add(a.lastOpenedMs?.let { "You last opened it ${t.ago(it)}." } ?: "No record of you opening it.")
+        a.dataBytes?.let { add("Used ${bytes(it)} of data.") }
+    }
+
+    /** What an app could do by itself. Not proof that it did. */
+    fun allowed(a: AppProfile): List<String> = when {
+        !a.enabled -> listOf("Switched off, so it can't run.")
+        a.stopped -> listOf("Stopped, so it can't start itself until someone opens it.")
+        a.selfStart.atBoot -> listOf("Can start with the phone.")
+        else -> emptyList()
+    }
+
+    fun activityNotRead(w: WhyNot) = "Not checked. ${why(w)}."
+
+    fun technical(r: AppReport): List<Pair<String, String>> = buildList {
+        val a = r.app
+        add("Package" to a.packageName)
+        r.matches.forEach { m ->
+            val strength = if (m.strength == MatchStrength.STRONG) "strong" else "weak"
+            add("Match" to listOf(indicator(m.kind), strength, m.family.name, m.source, m.seen).filter { it.isNotBlank() }.joinToString(", "))
+            add("Matched on" to m.value)
+        }
+        add("Version" to "${a.versionName ?: "?"} (${a.versionCode})")
+        a.install.installer?.let { add("Installer" to it) }
+        r.identity.maker?.let { add("Maker" to it) }
+        when (r.identity.cert) {
+            CertCheck.MATCHES -> add("Signature" to "The maker's")
+            CertCheck.DIFFERENT -> add("Signature" to "Not the maker's")
+            CertCheck.NO_RECORD -> Unit
+        }
+        a.certSha256.forEach { add("Cert SHA-256" to it) }
+        a.certSha1.forEach { add("Cert SHA-1" to it) }
+        when (val h = a.hashes) {
+            is Reading.Read -> add("File SHA-256" to h.value.sha256)
+            is Reading.NotRead -> add("File" to "Not checked. ${why(h.why)}.")
+        }
+        if (a.icon != IconState.VISIBLE) add("App icon" to if (a.icon == IconState.NONE) "None" else "Switched off")
+        if (a.selfStart.serviceTypes.isNotEmpty()) add("Services may use" to a.selfStart.serviceTypes.sorted().joinToString(", "))
+        add("Score" to r.verdict.score.toString())
+        if (a.granted.isNotEmpty()) add("Permissions on" to a.granted.map { it.substringAfterLast('.') }.sorted().joinToString(", "))
+    }
+
+    fun indicator(k: IndicatorKind) = when (k) {
+        IndicatorKind.PACKAGE -> "package name"
+        IndicatorKind.CERT_SHA1, IndicatorKind.CERT_SHA256 -> "signature"
+        IndicatorKind.APK_SHA256, IndicatorKind.APK_SHA1, IndicatorKind.APK_MD5 -> "exact file"
+    }
+
+    // ---- App lists
+    const val SEARCH = "Search apps"
+    const val ERASE_SEARCH = "Empty the search"
+    const val NO_MATCH = "No apps match."
+    const val NOTHING_HERE = "No apps here."
+    const val SHOW_ALL = "Show all apps"
+    const val KNOWN_HEADING = "Known spyware"
+    const val LOOK_HEADING = "Look at these"
+    const val MINE_HEADING = "Marked as yours"
+    const val KNOWN_NONE = "No known spyware found. New or hidden spyware can be missed."
+    const val LOOK_NONE = "No apps to look at."
+    const val LOOK_LINE = "Often fine. Check that you know each one."
+    fun someOf(shown: Int, total: Int) = "$shown of ${apps(total)}"
+    fun sort(s: AppSort) = when (s) {
+        AppSort.IMPORTANT -> "Sort: most important"
+        AppSort.NAME -> "Sort: name"
+        AppSort.NEWEST -> "Sort: newest"
+    }
+
+    fun filter(f: AppFilter) = when (f) {
+        AppFilter.TO_LOOK_AT -> "To look at"
+        AppFilter.NOT_FROM_STORE -> "Not from a store"
+        AppFilter.NO_ICON -> "No icon"
+        AppFilter.NEW -> "New"
+        AppFilter.READS_SCREEN -> "Reads the screen"
+        AppFilter.READS_NOTIFICATIONS -> "Reads notifications"
+        AppFilter.HARD_TO_REMOVE -> "Hard to remove"
+        AppFilter.MIC -> "Mic"
+        AppFilter.CAMERA -> "Camera"
+        AppFilter.LOCATION -> "Location"
+        AppFilter.MESSAGES -> "Messages"
+        AppFilter.DRAWS_OVER -> "Draws over apps"
+        AppFilter.SEES_APPS -> "Sees which apps you use"
+        AppFilter.INSTALLS_APPS -> "Installs apps"
+        AppFilter.STARTS_ITSELF -> "Starts itself"
+        AppFilter.MINE -> "Marked as yours"
+        AppFilter.BUILT_IN -> "Built in"
+    }
+    fun filterChip(f: AppFilter, count: Int) = "${filter(f)} $count"
+
+    // ---- What's running
+    const val HIDDEN_BY_ANDROID = "Android hides this"
+    const val TURN_ON_USAGE = "Turn on usage access to see which apps ran."
+    const val SHOW_ME_HOW = "Show me how"
+    const val RIGHT_NOW = "Right now"
+    const val NOBODY_NAMED = "Android doesn't say which app."
+    const val SCREEN_CAPTURED = "Capturing the screen now"
+    const val NO_RUNS = "Nothing recorded for this choice."
+    const val BY_APP = "By app"
+    const val BY_TIME = "By time"
+    const val NOW = "Now"
+    const val WAKES = "Wakes itself up"
+    fun runningNow(a: DeepApp, t: Times): String {
+        val since = a.running.mapNotNull { it.sinceMs }.minOrNull()
+        return listOfNotNull(n(a.running.size, "service", "services"), since?.let { "since ${t.dayInside(it)}, ${t.hour(it)}" }).joinToString(" · ") + "." +
+            mayUse(a.running.flatMapTo(HashSet()) { it.types })
+    }
+    fun wakes(a: DeepApp): String {
+        val often = a.wakes.mapNotNull { it.everyMs }.filter { it > 0 }.minOrNull()
+        val count = a.wakes.mapNotNull { it.count }.sum()
+        return listOfNotNull(
+            often?.let { "Every ${duration(it)}" }, count.takeIf { it > 0 }?.let { n(it, "time so far", "times so far") },
+            "carries on after a restart".takeIf { a.wakes.any { it.survivesRestart } },
+        ).joinToString(" · ").ifEmpty { n(a.wakes.size, "timer", "timers") }
+    }
+    const val CANT_SHOW = "What this can't show"
+    val CANT_SHOW_LINES = listOf(
+        "Android hides some background work from other apps.",
+        "Running is normal for music, fitness, backup and VPN apps.",
+        "\"Allowed to use\" doesn't mean it did.",
+        "Records of removed apps are gone.",
+    )
+    fun period(fromMs: Long, t: Times) = "From ${t.dayInside(fromMs)}, ${t.hour(fromMs)}, the oldest record Android kept"
+    fun showBuiltIn(count: Int) = "Show ${n(count, "entry", "entries")} from built-in apps"
+    const val SHOW_BUILT_IN_APPS = "Show built-in apps"
+    const val HIDE_BUILT_IN = "Leave out built-in apps"
+    fun canStart(count: Int) = "Can start itself: $count"
+    const val CAN_START_LINE = "Allowed to start with the phone. Not proof that it ran."
+    fun timelineFilter(f: TimelineFilter) = when (f) {
+        TimelineFilter.SCREEN_OFF -> "Screen off"
+        TimelineFilter.SENSORS -> "Mic, camera, location"
+        TimelineFilter.ALL -> "All"
+    }
+
+    private fun mayUse(types: Set<String>): String {
+        val named = listOfNotNull(
+            "the mic".takeIf { "microphone" in types }, "the camera".takeIf { "camera" in types },
+            "location".takeIf { "location" in types }, "screen recording".takeIf { "mediaProjection" in types },
+        )
+        return if (named.isEmpty()) "" else " Allowed to use ${named.joinToString(", ")}."
+    }
+
+    /** One background run. [underDay]: it sits below a heading with its day, so the day isn't repeated. */
+    fun run(r: ServiceRun, underDay: LocalDate?, t: Times): String {
+        val start = r.startMs
+        val end = r.endMs
+        fun point(ms: Long, day: LocalDate?) = if (day == t.at(ms).toLocalDate()) t.hour(ms) else "${t.dayInside(ms)}, ${t.hour(ms)}"
+        val from = start?.let { point(it, underDay) }
+        // An end on another day must say so, or "9:41 pm to 6:02 am" reads as one evening.
+        val until = end?.let { point(it, start?.let { s -> t.at(s).toLocalDate() } ?: underDay) }
+        val time = when {
+            start != null && end != null && !r.endKnown -> "$from. The end wasn't recorded, last seen $until."
+            start != null && end != null && end - start < 60_000 -> "$from, for less than a minute."
+            start != null && end != null -> "$from to $until."
+            start != null -> "Started $from. No stop recorded, so it may still be running."
+            end != null -> "Already running when the records begin. Stopped $until."
+            else -> "Already running when the records begin. No stop recorded."
+        }
+        val off = if (r.screenOffMs >= 60_000) " Screen off for ${duration(r.screenOffMs)}." else ""
+        return (time + off + mayUse(r.allowedTypes)).replaceFirstChar { it.uppercase() }
+    }
+
+    fun sensor(k: SensorKind) = when (k) {
+        SensorKind.MICROPHONE -> "the mic"
+        SensorKind.CAMERA -> "the camera"
+        SensorKind.LOCATION -> "your location"
+        SensorKind.CLIPBOARD -> "copied text"
+        SensorKind.SMS -> "your messages"
+        SensorKind.CONTACTS -> "your contacts"
+        SensorKind.CALL_LOG -> "your call list"
+        SensorKind.SCREEN -> "the screen"
+        SensorKind.ACCESSIBILITY -> "Accessibility"
+        SensorKind.NOTIFICATIONS -> "your notifications"
+    }
+
+    fun use(u: SensorUse, underDay: LocalDate?, t: Times): String {
+        val how = when (u.state) {
+            UseState.ON_SCREEN -> ", while on screen"
+            UseState.SERVICE, UseState.BACKGROUND -> ", in the background"
+            UseState.UNKNOWN -> ""
+        }
+        val long = u.durationMs?.takeIf { it >= 60_000 }?.let { " for ${duration(it)}" } ?: ""
+        val at = if (underDay == null) "Last used ${sensor(u.what)} ${t.ago(u.atMs)}" else "${t.hour(u.atMs)}: used ${sensor(u.what)}"
+        return "$at$long$how."
+    }
+
+    fun runningApp(a: RunningApp): String = listOfNotNull(
+        n(a.runs, "run", "runs"),
+        a.longestScreenOffMs.takeIf { it >= 60_000 }?.let { "up to ${duration(it)} with the screen off" },
+        "may still be running".takeIf { a.maybeRunning },
+        a.dataBytes?.takeIf { it > 0 }?.let { "${bytes(it)} of data" },
+    ).joinToString(" · ")
+
+    fun duration(ms: Long): String {
+        val min = ms / 60_000
+        return when {
+            min < 1 -> "less than a minute"
+            min < 60 -> "$min min"
+            min < 48 * 60 -> if (min % 60 == 0L) "${min / 60} h" else "${min / 60} h ${min % 60} min"
+            else -> n((min / 1440).toInt(), "day", "days")
+        }
+    }
+
+    fun bytes(b: Long): String = when {
+        b < 1_000_000 -> "under 1 MB"
+        b < 1_000_000_000 -> "about ${b / 1_000_000} MB"
+        else -> "about ${"%.1f".format(Locale.ROOT, b / 1e9)} GB"
+    }
+
+    // ---- Trackers
+    const val TRACKERS_LINE = "Companies built into ordinary apps. This doesn't mean someone you know is watching you."
+    const val TRACKERS_LOOK = "Look inside my apps"
+    const val TRACKERS_WAIT = "The first look can take a minute."
+    const val TRACKERS_NOW = "Looking inside your apps"
+    const val SCAN_FIRST = "Scan this phone first."
+    const val TRACKERS_LIMIT = "This code is in the app. We can't see if it runs or what it sends. Renamed or hidden code can be missed."
+    fun trackerTier(t: TrackerTier) = when (t) {
+        TrackerTier.WORTH_A_LOOK -> "Worth a look"
+        TrackerTier.ADVERTS -> "Adverts and profiling"
+        TrackerTier.ORDINARY -> "Ordinary services only"
+    }
+    fun trackersDone(s: TrackerState.Done) =
+        if (s.apps.isEmpty()) "No known tracking code found in ${apps(s.checked)}." else "Found in ${s.apps.size} of ${apps(s.checked)}."
+    fun trackersNotRead(count: Int) = "${apps(count)} couldn't be read"
+    fun trackedApp(a: TrackedApp): String {
+        val who = a.hits.filter { tierOf(it, a.canSeeLocation) != TrackerTier.ORDINARY }.map { it.company.ifBlank { it.name } }.distinct()
+        return when (who.size) {
+            0 -> n(a.hits.size, "common service, such as crash reports", "common services, such as crash reports")
+            1, 2 -> who.joinToString(" and ")
+            else -> "${who[0]}, ${who[1]} and ${who.size - 2} more"
+        }
+    }
+    fun tracker(h: TrackerHit) = listOf(h.whatItDoes, h.company.takeIf { it.isNotBlank() && !it.equals(h.name, true) }?.let { "Made by $it." }.orEmpty())
+        .filter { it.isNotBlank() }.joinToString(" ")
+    const val SEES_LOCATION_TOO = "This app can see your location."
+    const val NO_TRACKERS = "No known tracking code found."
+
+    // ---- Phone health
+    fun healthSummary(v: ReportView) = "${v.healthChecked} of ${v.report.health.size} checked"
+    const val HEALTH_LOOK = "Look at these"
+    const val HEALTH_GOOD = "Nothing to change"
+    const val HEALTH_NOT = "Couldn't check"
+    const val HEALTH_NONE = "Phone health wasn't checked."
+    const val HEALTH_CAREFUL = "If someone else set up this phone, they may notice a changed setting."
+
+    // ---- Changes
+    fun since(ms: Long, t: Times) = "Since ${t.dayInside(ms)}, ${t.hour(ms)}"
+    const val FIRST_SCAN_LONG = "Scan again another day to see what changed."
+    const val NOTHING_CHANGED = "Nothing changed."
+    const val REMEMBER = "Remember scans"
+    const val REMEMBER_LINE = "Needed to show changes. Kept on this phone."
+    const val REMEMBER_OFF = "Remember scans is off"
+    const val EARLIER_CHANGES = "Earlier changes"
+    const val NOT_SAVED = "Couldn't save that."
+    const val FORGET = "Forget earlier scans"
+    const val FORGOTTEN = "Earlier scans and marks are gone."
+
+    fun changeGroup(t: ChangeType) = when (t) {
+        ChangeType.INSTALLED, ChangeType.REINSTALLED -> "New apps"
+        ChangeType.POWER_ON, ChangeType.PERMISSION_ON -> "New powers"
+        ChangeType.REMOVED -> "Removed"
+        ChangeType.PHONE_SETTING -> "Phone settings"
+        ChangeType.POWER_OFF, ChangeType.PERMISSION_OFF, ChangeType.CERT_CHANGED, ChangeType.ICON_GONE,
+        ChangeType.ICON_BACK, ChangeType.SOURCE_CHANGED -> "Other changes"
+    }
+
+    /** [AppChange.after] is a plain word or two from the comparison, such as "Read your screen". */
+    fun change(c: AppChange, t: Times): String {
+        val to = c.after?.ifBlank { null }
+        val from = c.before?.ifBlank { null }
+        return when (c.type) {
+            ChangeType.INSTALLED -> listOfNotNull(t.day(c.atMs), to).joinToString(" · ")
+            ChangeType.REINSTALLED -> "Removed and put back · ${t.dayInside(c.atMs)}"
+            ChangeType.REMOVED -> "No longer on this phone"
+            ChangeType.POWER_ON, ChangeType.PERMISSION_ON -> "Now on: ${to ?: "special access"}"
+            ChangeType.POWER_OFF, ChangeType.PERMISSION_OFF -> "Now off: ${from ?: to ?: "special access"}"
+            ChangeType.CERT_CHANGED -> "Signed by someone else now"
+            ChangeType.ICON_GONE -> "Its icon disappeared"
+            ChangeType.ICON_BACK -> "Its icon is back"
+            ChangeType.SOURCE_CHANGED -> if (to != null) "Now from a different place: $to" else "Now from a different place"
+            ChangeType.PHONE_SETTING -> if (from != null && to != null) "Was: $from. Now: $to" else to ?: "Changed"
+        }
+    }
+
+    // ---- Installed since
+    const val SINCE_LINE = "Apps put on this phone since a day you choose, such as a day someone had it."
+    const val PICK_DATE = "Pick a date"
+    const val CHOOSE = "Choose"
+    const val CANCEL = "Cancel"
+    fun lastDays(days: Int) = "$days days"
+    fun sinceCount(count: Int, date: LocalDate, t: Times) = "${apps(count)} since ${t.dayInside(date)}"
+    fun withoutDate(count: Int) = "${apps(count)} without an install date"
+    const val SINCE_LIMIT = "An app that was removed and put back shows the newer date. Removed apps aren't listed."
+    fun installed(ms: Long, source: InstallSource, t: Times) = "${t.day(ms)} · ${source(source).replaceFirstChar { it.lowercase() }}"
+
+    // ---- Deep scan
+    const val DEEP_LINE = "Optional. The scan works without it."
+    const val DEEP_CAREFUL = "Someone who checks this phone could notice these changes."
+    const val USAGE = "Usage access"
+    const val ON = "On"
+    const val USAGE_NOTE = "Off · set up on this phone"
+    const val COMPUTER = "Computer set-up"
+    const val COMPUTER_NOTE = "Off · needs a computer and cable"
+    val USAGE_LINES = listOf(
+        "Shows which apps ran and when, for about 10 days back.",
+        "RF Watch will be listed by name in Settings. Anyone who looks there can see it.",
+    )
+    const val BEFORE = "Before you start"
+    const val WHICH_COMPUTER = "Which computer?"
+    fun numbered(i: Int, title: String) = "${i + 1}. $title"
+    const val COPY = "Copy"
+    const val COPIED = "Copied"
+    const val UNDO = "Undo this"
+    const val UNDO_USAGE = "Turn off usage access in Settings."
+
+    // ---- Links and files
+    const val LINKS_LINE = "Checked on this phone. The link isn't opened and the file isn't installed."
+    const val LINK_LABEL = "Paste a link or message"
+    const val CHECK = "Check"
+    const val PICK_FILE = "Pick an app file (APK)"
+    const val NO_FILE_PICKER = "This phone has no file picker."
+    const val CHECKING = "Checking"
+    const val LINK_LIMIT = "Not on the list doesn't mean it can be trusted."
+    fun notChecked(w: WhyNot) = "Couldn't check that. ${why(w)}."
+
+    // ---- About the list
+    const val FACTS_NOT_READ = "Couldn't read the list."
+    fun listMade(date: LocalDate?, raw: String, t: Times) = "List made ${date?.let { t.dayInside(it) } ?: raw}"
+    const val LIST_OLD = "Newer spyware may be missed. Look for an app update."
+    const val LIST_OLD_DAYS = 180
+    fun listTotal(total: Int, families: Int) = "${number(total)} entries, ${number(families)} apps and groups"
+    fun number(k: Int): String = "%,d".format(Locale.ENGLISH, k)
+    fun listKind(k: IndicatorKind) = when (k) {
+        IndicatorKind.PACKAGE -> "App names"
+        IndicatorKind.CERT_SHA1 -> "Signatures (SHA-1)"
+        IndicatorKind.CERT_SHA256 -> "Signatures (SHA-256)"
+        IndicatorKind.APK_SHA256 -> "Exact files (SHA-256)"
+        IndicatorKind.APK_SHA1 -> "Exact files (SHA-1)"
+        IndicatorKind.APK_MD5 -> "Exact files (MD5)"
+    }
+    const val SELF_TEST = "Test the list"
+    const val SELF_TEST_OK = "The list works on this phone."
+    const val SELF_TEST_BAD = "The list isn't working. Don't rely on this scan. Reinstall the app."
+    const val SOURCES = "Where it comes from"
+
+    // ---- What couldn't be checked
+    const val GAPS_FAILED = "Didn't work this time"
+    const val GAPS_OPTIONAL = "You can turn on"
+    const val GAPS_NEVER = "This phone doesn't say"
+    const val GAPS_NONE = "Every check in this scan worked."
+    const val NO_APP_CAN = "No app can see this"
+    val NO_APP_CAN_LINES = listOf(
+        "Inside other apps" to "Android keeps each app's messages and files private.",
+        "Your online accounts" to "Someone with your password can read your account without touching this phone.",
+        "Other spaces on this phone" to "Apps in a work profile, private space or another user aren't checked.",
+        "The system itself" to "Spyware built into Android can hide from every app.",
+    )
+    fun names(labels: List<String>, most: Int = 12) =
+        labels.take(most).joinToString(", ") + if (labels.size > most) " and ${labels.size - most} more" else ""
+
+    // ---- For screen readers
+    const val OPEN_ACTION = "Open"
+    const val SHOW_ACTION = "Show"
+    const val CLOSE_ACTION = "Close"
+}
