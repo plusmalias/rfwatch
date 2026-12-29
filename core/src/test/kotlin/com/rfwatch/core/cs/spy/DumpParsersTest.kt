@@ -95,6 +95,15 @@ class DumpParsersTest {
         assertNull(seventeen.cutShort)
     }
 
+    /** Taken from an Android 17 emulator (CE4A.260930.018) half an hour after it started. Nothing on it had used a sensor. */
+    @Test fun `a real history from Android 17 with no sensor use in it`() {
+        val text = javaClass.getResource("/spyware/appops_history_android17.txt")!!.readText()
+        val r = DumpParsers.appOps(text.lineSequence(), at("2026-12-29T18:50:00"), zone)
+        assertEquals(emptyList<SensorUse>(), r.value().history)
+        assertEquals(at("2026-12-29T18:31:27.428"), r.value().historyFromMs)
+        assertNull(r.cutShort)
+    }
+
     @Test fun `ops that only newer Android records`() {
         val r = ops("""
             UID|PACKAGE_NAME|OP_NAME|ACCESS_TIME|DURATION|UID_STATE|OP_FLAGS|A_NEW_COLUMN
