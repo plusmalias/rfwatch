@@ -1,0 +1,468 @@
+# package|name|what it does. Written for this project; see SOURCES.md. ~ is com.samsung.android. and ^ is com.sec.android.
+@maker Samsung
+com.samsung.SMT|Samsung Text-to-Speech|Reads text out loud.
+com.samsung.aasaservice|AASA Service|Downloads Samsung's rules on which apps may use the most battery or be installed.
+com.samsung.accessibility|Samsung Accessibility|Settings and tools for vision, hearing and movement.
+com.samsung.accessory|Samsung Accessory Service|Connects Galaxy watches and earbuds.
+com.samsung.accessory.budsunitemgr|Galaxy Buds Manager|Shows Galaxy Buds battery and settings inside the phone's menus.
+com.samsung.accessory.safiletransfer|Samsung Accessory File Transfer|Sends files to Galaxy watches and other accessories.
+com.samsung.advp.imssettings|Call Network Settings|Settings for calls over 4G and 5G.
+com.samsung.app.highlightplayer|Highlight Player|Plays short highlight clips from your gallery.
+com.samsung.app.newtrim|Video Trim|Cuts videos.
+com.samsung.app.slowmotion|Slow Motion|Edits slow motion videos.
+com.samsung.cmh|Media Search Index|Sorts your photos and videos by place and subject so you can search them.
+com.samsung.crane|Call and Message Continuity|Links calls and texts with other Galaxy devices.
+com.samsung.desktopsystemui|Samsung DeX Interface|The task bar you see when the phone runs a big screen.
+com.samsung.euicc|Samsung eSIM Manager|Downloads and switches eSIM plans.
+com.samsung.faceservice|Face Service|Groups people in your gallery by face.
+com.samsung.gamedriver.sm8550|Game Driver|Improves graphics in some games.
+com.samsung.gamedriver.ex2100|Game Driver|Improves graphics in some games.
+com.samsung.gamedriver.sm8250|Game Driver|Improves graphics in some games.
+com.samsung.ipservice|Image Processing Service|Finds scenes and subjects in your photos.
+com.samsung.klmsagent|Knox Licence Agent|Checks licences for work phones managed by a company.
+com.samsung.knox.keychain|Knox Key Chain|Stores security certificates for work features.
+com.samsung.knox.appsupdateagent|Knox Apps Update Agent|Updates apps in Samsung's work and Secure Folder areas.
+com.samsung.knox.rcp.components|Knox Shared Data|Shares chosen data between the phone and its work or Secure Folder area.
+com.samsung.knox.securefolder|Secure Folder|Keeps apps and files behind a separate lock.
+com.samsung.knox.securefolder.setuppage|Secure Folder Setup|Sets up Secure Folder.
+com.samsung.networkui|Mobile Networks|The mobile network settings screens.
+com.samsung.oda.service|On-Device Activation|Sets up an eSIM plan from your mobile network.
+com.samsung.oh|Samsung Members|Samsung's older help and support app.
+com.samsung.safetyinformation|Safety Information|Shows the phone's safety leaflet.
+com.samsung.sait.sohservice|Battery Health Service|Works out how worn the battery is.
+com.samsung.sdm|Device Management|Sends settings and update checks for work and network features.
+com.samsung.storyservice|Story Service|Makes stories from your photos.
+com.samsung.systemui.bixby2|Bixby Screen Interface|Lets Bixby control screens and settings.
+com.samsung.ucs.agent.boot|Credential Storage Start-up|Handles smart card locks on work phones.
+com.samsung.ucs.agent.ese|Credential Storage|Stores work certificates on the phone's secure chip.
+com.samsung.unifiedtp|Unified Touch|A placeholder used by Samsung's Bixby and voice features.
+com.samsung.vvm|Visual Voicemail|Shows voicemails as a list.
+com.samsung.android.wellbeing|Digital Wellbeing|Shows how long you use the phone and sets limits.
+com.samsung.android.forest|Digital Wellbeing|Shows how long you use the phone and sets limits.
+~MtpApplication|MTP Application|Shows the "allow access to data?" box when you plug into a computer.
+~SettingsReceiver|Settings Helper|A helper for Samsung's Settings app.
+~accessibility.talkback|TalkBack|Reads the screen out loud for people who can't see it.
+~adaptivebrightnessgo|Adaptive Brightness|Sets screen brightness to suit the light around you.
+~agent.storage|Gallery Cloud Agent|Syncs Samsung Gallery with cloud storage.
+~aircommandmanager|Air Command|The menu that opens when you take out the S Pen.
+~alive.service|Content Suggestions|Finds text and subjects on the screen for Samsung features.
+~aliveprivacy|Content Suggestions Privacy|Shows the privacy choices for content suggestions.
+~allshare.service.fileshare|Wi-Fi Direct Sharing|Sends files to nearby devices.
+~allshare.service.mediashare|Nearby Media Sharing|Shares photos and video with a TV on the same Wi-Fi.
+~app.accesscontrol|Interaction Control|Blocks parts of the screen from being touched when you set it up.
+~app.advsounddetector|Sound Notifications|Alerts deaf users to a doorbell or crying baby.
+~app.amcagent|Mobile Cloud Agent|Runs apps from the cloud on some networks.
+~app.aodservice|Always On Display|Shows the clock and notices on a locked screen.
+~app.appupdater|App Updater|Updates Samsung's built-in apps.
+~app.assistantmenu|Assistant Menu|An on-screen menu for people who find buttons hard to press.
+~app.clockpack|Clock Styles|Clock faces for the lock screen and Always On Display.
+~app.color|Colour Lens|Tints the screen for people who find it hard to read.
+~app.colorblind|Colour Adjustment|Changes screen colours for colour blindness.
+~app.contacts|Contacts|Samsung's contacts app.
+~app.cocktailbarservice|Edge Panels|The panel that slides in from the edge of the screen.
+~app.dofviewer|Live Focus Viewer|Changes the blur in portrait photos.
+~app.dressroom|Wallpaper and Style|Changes wallpaper, clock and colours.
+~app.earphonetypec|USB-C Earphones|Settings for wired USB-C earphones.
+~app.episodes|Video Stories|Makes story videos from your gallery.
+~app.filterinstaller|Photo Filter Installer|Adds camera filters.
+~app.galaxyfinder|Finder|Searches apps, files and settings on the phone.
+~app.interactivepanoramaviewer|Panorama Viewer|Shows moving panorama photos.
+~app.interpreter|Interpreter|Translates a conversation out loud.
+~app.ledbackcover|LED Cover|Runs the lights on a Samsung LED cover.
+~app.ledcoverdream|LED Cover|Runs the lights on a Samsung LED cover.
+~app.memo|Samsung Memo|Samsung's older notes app.
+~app.motionpanoramaviewer|Motion Panorama Viewer|Shows moving panorama photos.
+~app.multiwindow|Multi Window|Runs two apps side by side.
+~app.news|Samsung News|Shows news on the home screen.
+~app.notes|Samsung Notes|Samsung's notes app.
+~app.notes.addons|Samsung Notes Add-ons|Extra tools for Samsung Notes.
+~app.omcagent|App Recommendations|Suggests or installs apps chosen by your network when the phone is set up.
+~app.parentalcare|Parental Controls|Samsung's controls for a child's phone.
+~app.pinboard|Samsung Scrapbook|Saves clippings from the screen.
+~app.reminder|Reminder|Samsung's reminders app.
+~app.routines|Modes and Routines|Changes settings by itself at a time or place you choose.
+~app.scrollcapture|Scroll Capture|Takes long screenshots.
+~app.selfmotionpanoramaviewer|Selfie Panorama Viewer|Shows wide selfies.
+~app.settings.bixby|Settings for Bixby|Lets Bixby change settings.
+~app.sharelive|Quick Share|Sends files to nearby phones and computers.
+~app.simplesharing|Link Sharing|Shares large files with a web link.
+~app.siofviewer|Selfie Focus Viewer|Changes the blur in selfies.
+~app.sketchbook|Samsung Sketch|A drawing tool in the edge panel.
+~app.smartcapture|Samsung Capture|Takes and edits screenshots and screen recordings.
+~app.smartwidget|Smart Widget|Stacks several widgets in one spot.
+~app.social|What's New|Shows Samsung news and tips.
+~app.soundpicker|Sound Picker|Lets you choose ringtones and notification sounds.
+~app.spage|Samsung Free|Samsung's page of news, games and TV beside the home screen.
+~app.talkback|Voice Assistant|Reads the screen out loud for people who can't see it.
+~app.taskedge|Apps Edge|Shows your favourite apps in the edge panel.
+~app.telephonyui|Call Settings|Samsung's screens for calls and mobile networks.
+~app.telephonyui.esimclient|eSIM Client|Sets up eSIM plans.
+~app.tips|Tips|Shows how to use the phone.
+~app.updatecenter|Update Centre|Updates Samsung's built-in parts.
+~app.vex.scanner|Vision Scanner|Reads text and codes in photos.
+~app.watchmanager|Galaxy Wearable|Sets up Galaxy watches and earbuds.
+~app.watchmanagerstub|Galaxy Wearable Installer|Installs Galaxy Wearable when you pair a watch.
+~app.withtv|Smart View|Sends the screen to a TV.
+~applock|App Lock|Locks chosen apps behind a PIN or fingerprint.
+~appseparation|Separated Apps|Keeps personal apps apart on a work phone.
+~ardrawing|AR Doodle|Draws on people and places in camera view.
+~aremoji|AR Emoji|Makes a cartoon of your face.
+~aremojieditor|AR Emoji Editor|Dresses your cartoon character.
+~arzone|AR Zone|Gathers Samsung's camera effects in one place.
+~asksmanager|Install Checker|Checks new apps against Samsung's list of risky ones.
+~authfw|Samsung Authentication Framework|Runs fingerprint and face checks for Samsung apps.
+~authservice|Samsung Authentication Service|Runs fingerprint and face checks for Samsung apps.
+~aware.service|Quick Share Agent|Finds nearby Galaxy devices for sharing.
+~bbc.bbcagent|Knox Agent|Runs work features such as separated apps.
+~beaconmanager|Beacon Manager|Finds nearby SmartThings devices over Bluetooth.
+~bio.face.service|Face Recognition|Unlocks the phone with your face.
+~biometrics.app.setting|Biometrics Settings|Records your face, fingerprint or iris when you set them up.
+~biometrics|Biometrics|Runs fingerprint, face and iris checks.
+~biometrics.service|Biometrics Service|Runs fingerprint, face and iris checks.
+~bixby.agent|Bixby Voice|Samsung's voice assistant.
+~bixby.agent.dummy|Bixby Placeholder|An empty placeholder for Bixby.
+~bixby.service|Bixby Service|Runs Samsung's assistant features.
+~bixby.wakeup|Bixby Wake-up|Listens for "Hi Bixby" when you turn it on.
+~bixby.voiceinput|Bixby Dictation|Types what you say.
+~bixby.es.globalaction|Bixby Global Action|Lets Bixby press system buttons for you.
+~bixby.plmsync|Bixby Model Sync|Updates how Bixby hears your voice.
+~bixbytouch|Bixby Touch|Finds things you hold your finger on.
+~bixbyvision.framework|Bixby Vision|Searches or translates what the camera sees.
+~bluelightfilter|Eye Comfort Shield|Makes the screen warmer at night.
+~brightnessbackupservice|Brightness Backup|Includes your brightness setting in backups.
+~calendar|Samsung Calendar|Samsung's calendar app.
+~callassistant|Call Assist|Translates or answers calls with text when you turn it on.
+~callbgprovider|Call Background|Shows a picture behind calls.
+~camerasdkservice|Camera Tools for Apps|Lets other apps use Samsung camera features.
+~cameraxservice|Camera Extensions|Lets other apps use Samsung camera features.
+~carkey|Digital Car Key|Unlocks some cars with the phone.
+~carlink|Car Link|Connects some cars.
+~cidmanager|Country Setup Manager|Applies settings for your country and network.
+~clipboarduiservice|Clipboard|Shows things you have copied.
+~cmfa.framework|Continuous Sign-in|Checks it is still you on some work phones.
+~coldwalletservice|Blockchain Keystore Service|Links hardware wallets to Samsung's crypto wallet.
+~communicationservice|Messaging Service|Runs Samsung's chat features.
+~contacts|Contacts|Samsung's older contacts app.
+~container|Work Container|Runs the separate work area on a managed phone.
+~coreapps|Samsung Core Services|Runs sharing between Samsung apps and accounts.
+~da.daagent|Dual Messenger|Runs a second copy of a chat app when you set it up.
+~dck.timesync|Digital Car Key Time Sync|Keeps the clock right for unlocking a car with the phone.
+~deviceidservice|Device ID Service|Gives apps an advertising ID you can reset.
+~dialer|Phone|Samsung's calling app.
+~digitalkey|Digital Key|Opens some cars and doors with the phone.
+~dkey|Digital Key|Opens some cars and doors with the phone.
+~dlp.service|Data Leak Prevention|Guards work files on a managed phone.
+~dqagent|Device Quality Agent|Sends fault reports to Samsung if you agreed to share them.
+~drivingplus|Driving Plus|Simplifies the phone while you drive.
+~dsms|Security Log Agent|Reports security faults to Samsung.
+~dynamiclock|Dynamic Lock Screen|Changes the lock screen picture during the day.
+~easysetup|SmartThings Setup|Finds nearby Samsung devices to set up.
+~email.provider|Samsung Email|Samsung's email app.
+~emergency|Emergency SOS|Calls for help and messages your contacts when you press the side button quickly.
+~emojiupdater|Emoji Updater|Adds new emoji.
+~fast|Secure Wi-Fi|Samsung's VPN for public Wi-Fi.
+~fingerprint.service|Fingerprint Service|Runs the fingerprint reader.
+~fmm|Find My Mobile|Lets you find, lock or erase the phone from Samsung's website.
+~framework.res|Samsung Interface Resources|Pictures and text used across Samsung's screens.
+~galaxycontinuity|Samsung Flow|Links the phone with a tablet or computer you pair.
+~gallery.plugins|Gallery Add-ons|Extra tools for Samsung Gallery.
+~game.gamehome|Game Launcher|Gathers your games in one place.
+~game.gametools|Game Booster|Tools that open while you play a game.
+~game.gos|Game Optimising Service|Sets speed and heat limits while you play a game.
+~gametuner.thin|Game Tuner|Changes game graphics to save battery.
+~globalpostprocmgr|Photo Processing Manager|Finishes photos after you take them.
+~gru|Update Rollout Service|Checks which Samsung feature updates this phone should get.
+~hmt.vrshell|Gear VR Shell|Runs Samsung's old virtual reality headset.
+~hmt.vrsvc|Gear VR Service|Starts when a Samsung virtual reality headset is attached.
+~homemode|Daily Board|Shows photos and weather while a tablet charges.
+~honeyboard|Samsung Keyboard|Samsung's keyboard.
+~icecone|Icecone Emoji Service|Emoji suggestions for Samsung Keyboard.
+~incall.contentprovider|Call Screen Storage|Stores details shown during calls.
+~incallui|Call Screen|Shows the screen you see during a phone call.
+~inputshare|Multi Control|Uses a Galaxy Book's mouse and keyboard on this device.
+~intelligenceservice2|Customisation Service|Learns how you use the phone to suggest things.
+~intellivoiceservice|Voice Focus|Reduces background noise in calls.
+~ipsgeofence|Visit In|Notices when you reach or leave places used in routines.
+~keycustomizationinfobackupservice|Button Settings Backup|Backs up what your side button does.
+~keyguardwallpaperupdator|Lock Screen Wallpaper Updater|Changes lock screen pictures.
+~kgclient|Payment Services|Lets a network or lender lock a phone that isn't paid off.
+~kidsinstaller|Samsung Kids Installer|Installs Samsung Kids when you open it.
+~kmxservice|Knox Matrix|Checks that your Samsung devices trust each other.
+~knox.analytics.uploader|Knox Analytics|Sends security statistics to Samsung.
+~knox.app.networkfilter|Knox Network Filter|Filters internet use on work phones.
+~knox.attestation|Knox Attestation|Checks that the phone's software hasn't been changed.
+~knox.containeragent|Work Profile Agent|Runs the separate work area on a managed phone.
+~knox.containercore|Work Profile Core|Runs the separate work area on a managed phone.
+~knox.containerdesktop|Work Profile on DeX|Runs the work area on a big screen.
+~knox.er|Knox Emergency Service|Handles forgotten passwords on work phones.
+~knox.kfbp|Knox Framework|Runs work and security features.
+~knox.kpecore|Knox Platform Core|Runs work and security features.
+~knox.mpos|Knox Card Reader|Lets a shop take card payments on the phone.
+~knox.pushmanager|Knox Push Manager|Receives messages for work phones.
+~knox.sandbox|Message Guard|Checks pictures sent to you in a sealed-off area.
+~knox.zt.framework|Knox Zero Trust|Checks work phones for risky activity.
+~knox.vpn.proxyhandler|Knox VPN|Runs work VPNs.
+~location|Samsung Location Service|Works out location for Samsung features such as geofences.
+~lool|Device Care|Shows battery, storage and memory, and lets you put apps to sleep.
+~mateagent|Galaxy Friends|Changes the phone's theme when you attach some covers.
+~mcf.autohotspot|Auto Hotspot|Shares your internet with your other Galaxy devices.
+~mcfds|Continuity Service|Links your Galaxy devices.
+~mcfserver|Continuity Server|Links your Galaxy devices.
+~mdecservice|Call and Text on Other Devices|Shows calls and texts on your other Galaxy devices.
+~mdm|Knox Device Management|Applies an organisation's rules on a work phone.
+~mdx|Link to Windows|Links the phone with a Windows computer you pair.
+~mdx.kit|Samsung Multi-Device Kit|Links your Galaxy devices.
+~mdx.quickboard|Media and Devices|Controls music and smart home devices from the quick panel.
+~mediacontroller|Media Controller|Controls music playing on other devices.
+~messaging|Samsung Messages|Samsung's text message app.
+~mobileservice|Samsung Account|Runs your Samsung account sign-in.
+~mocca|Context Service|Notices things like walking or driving for Samsung features.
+~motionphoto.app|Motion Photo Editor|Edits photos that include a short clip.
+~motionphoto.viewer|Motion Photo Viewer|Plays photos that include a short clip.
+~mtp|MTP|Shares files with a computer over USB.
+~net.wifi.wifiguider|Wi-Fi Tips|Helps when Wi-Fi won't connect.
+~networkdiagnostic|Network Diagnostic|Checks for network faults.
+~networkstack|Network Manager|Checks that Wi-Fi and mobile connections work.
+~nfc.resources.default|NFC Settings|Settings used by the phone's NFC chip.
+~oneconnect|SmartThings|Controls smart home devices and finds lost Galaxy devices and tags.
+~opencalendar|Calendar Panel|A wide calendar for foldable phones.
+~packageinstaller|Package Installer|Shows the screens for installing and removing apps.
+~peripheral.framework|Accessories Framework|Runs accessories such as covers and pens.
+~personalpage.service|Private Mode|Hid chosen files on older Galaxy phones.
+~photoremasterservice|Photo Remaster|Improves old or blurry photos.
+~privacydashboard|Privacy Dashboard|Shows which apps used your location, camera and microphone.
+~privateaccesstokens|Private Access Tokens|Lets websites check you are human without a puzzle.
+~privateshare|Private Share|Sends files that expire.
+~provider.filterprovider|Photo Filter Storage|Stores camera filters.
+~provider.shootingmodeprovider|Camera Mode Storage|Stores camera modes.
+~providers.carrier|Carrier Settings Storage|Stores settings for your mobile network.
+~providers.contacts|Contacts Storage|Stores your contacts and call history for apps you allow.
+~providers.context|Context Storage|Stores usage details for Samsung features.
+~providers.media|Media Storage|Keeps the list of photos, music and videos.
+~providers.trash|Recycle Bin|Keeps deleted photos and files for 30 days.
+~rampart|Auto Blocker|Blocks apps from outside the store and commands over USB when you turn it on.
+~rubin.app|Customisation Service|Uses how you use the phone to show ads and suggestions, if you agreed.
+~samsungpass|Samsung Pass|Saves passwords and fills them in.
+~samsungpassautofill|Autofill with Samsung Pass|Fills in saved passwords.
+~samsungpositioning|Samsung Positioning|Works out location from Wi-Fi and mobile signals.
+~scloud|Samsung Cloud|Backs up and syncs your data with Samsung.
+~scpm|Settings Update Service|Downloads settings for Samsung's built-in apps.
+~scs|Samsung Search Service|Finds things on the phone for Samsung's search and Gallery.
+~sdk.handwriting|Handwriting Service|Turns S Pen writing into text.
+~sdm.config|Configuration Update|Downloads small settings updates.
+~secsoundpicker|Sound Picker|Lets you choose ringtones and notification sounds.
+~securitylogagent|Security Log Agent|Warns when the phone's software may have been changed.
+~server.iris|Iris Scanner|Unlocks the phone with your eyes on some models.
+~server.wifi.mobilewips|Suspicious Wi-Fi Detection|Checks Wi-Fi networks for signs of attack.
+~server.wifi.mobilewips.client|Suspicious Wi-Fi Detection|Checks Wi-Fi networks for signs of attack.
+~service.health|Health Service|Counts steps for Samsung Health.
+~service.airviewdictionary|S Pen Translate|Translates words you point at with the S Pen.
+~service.livedrawing|Live Message|Sends moving handwritten messages.
+~service.pentastic|Pentastic|Changes the look of S Pen menus.
+~service.peoplestripe|People Edge|Shows favourite contacts in the edge panel.
+~service.stplatform|SmartThings Framework|Links the phone with smart home devices.
+~service.tagservice|Tags|Reads NFC tags when you tap one with the phone.
+~service.travel|Travel Service|Travel details in some Samsung apps.
+~setting.multisound|Separate App Sound|Plays one app's sound on another speaker.
+~shealthmonitor|Samsung Health Monitor|Takes blood pressure and heart readings with a Galaxy watch.
+~shortcutbackupservice|Shortcut Backup|Backs up lock screen shortcuts.
+~singletake.service|Single Take|Takes several photos and clips at once.
+~sm|Smart Manager|The older name for Device Care.
+~sm.devicesecurity|Device Protection|Scans for harmful apps, using McAfee.
+~sm.policy|Device Care Policy|Downloads Samsung's list of apps to put to sleep.
+~sm.provider|Device Care Storage|Stores Device Care's settings.
+~smartcallprovider|Smart Call Provider|Looks up unknown callers.
+~smartface|Smart Face Service|Keeps the screen on while you look at it.
+~smartfitting|Smart Fitting Service|Fits photos to the screen.
+~smartsuggestions|Smart Suggestions|Suggests apps and actions on the home screen.
+~smartswitchassistant|Smart Switch Assistant|Helps move data to a new phone over a cable.
+~spay|Samsung Wallet|Pays with your cards and stores passes and keys.
+~spaymini|Samsung Pay Mini|Pays online with saved cards.
+~spayfw|Samsung Pay Framework|Runs card payments for Samsung Wallet.
+~spdfnote|Write on PDF|Writes on PDF files with the S Pen.
+~sskds|Private Share Keys|Handles keys for sending files that expire.
+~stextclassifier|Text Classifier|Finds phone numbers and addresses in text.
+~sume.nn.service|Neural Network Service|Runs image tools on the phone.
+~svcagent|SVC Agent|Links Samsung voice features with the phone.
+~svoice|S Voice|Samsung's old voice assistant.
+~themecenter|Theme Service|Applies Galaxy Themes.
+~themestore|Galaxy Themes|Samsung's store for themes and wallpapers.
+~timezone.updater|Time Zone Updater|Keeps the list of time zones current.
+~tadownloader|Trusted App Downloader|Updates small apps in the phone's sealed-off chip area.
+~tapack.authfw|Authentication Pack|Runs fingerprint and face checks for Samsung apps.
+~tzdata.update|Time Zone Data|Keeps the list of time zones current.
+~uds|Ultra Data Saving|Squeezes data on mobile networks.
+~unifiedprofile|Profile Sharing|Shares your profile picture with contacts who have Galaxy phones.
+~universalswitch|Universal Switch|Controls the phone with switches for people who can't touch the screen.
+~uwb|Ultra-Wideband|Finds the direction of nearby devices and tags.
+~vdc|Video Call Effects|Backgrounds and effects for video calls.
+~video|Samsung Video|Plays videos on the phone.
+~videolist|Samsung Video Library|Lists videos on the phone.
+~visioncloudagent|Vision Cloud Agent|Sends pictures to Samsung when you use its online photo tools.
+~visionintelligence|Bixby Vision|Searches or translates what the camera sees.
+~visionarapps|Bixby Vision Apps|Extra tools for Bixby Vision.
+~visual.cloudcore|Visual Cloud Core|Syncs Samsung Gallery with OneDrive.
+~voc|Samsung Members|Samsung's help and support app.
+~voicewakeup|Voice Wake-up|Listens for Samsung's wake word when you turn it on.
+~vtcamerasettings|Video Call Settings|Settings for video calls.
+~wallpaper.live|Live Wallpaper|Moving wallpapers.
+~wallpaper.res|Wallpaper Pack|The wallpapers that come with the phone.
+~warrantycare|Samsung Care|Shows warranty details.
+~wcmurlsnetworkstack|Network Check Settings|Web addresses used to check that Wi-Fi works.
+~weather|Samsung Weather|Samsung's weather app.
+~widget.pictureframe|Picture Frame|A photo widget.
+~wifi.ai|Wi-Fi Intelligence|Improves Wi-Fi connections.
+~wifi.resources|Wi-Fi Resources|Settings used by the phone's Wi-Fi.
+^AutoPreconfig|Automatic Region Setup|Applies your country and network settings when the phone is first used.
+^CcInfo|Country Information|Holds country and network details.
+^Preconfig|Region Setup|Applies your country and network settings when the phone is first used.
+^RilServiceModeApp|Service Mode|A hidden mobile radio test screen for repairers.
+^allshare.service.controlshare|Screen Control Sharing|Controls a TV from the phone.
+^app.DataCreate|Test Data Creator|A hidden factory test tool.
+^app.SecSetupWizard|Samsung Setup Wizard|Sets up a new Samsung phone.
+^app.apex|Photo Enhancer|Improves photos for Samsung Gallery.
+^app.billing|Samsung Checkout|Takes payments in Samsung's store.
+^app.bluetoothagent|Bluetooth Agent|A factory test tool for Bluetooth.
+^app.camera|Camera|Samsung's camera app.
+^app.camera.plb|Camera Tools|Tools for Samsung's camera app.
+^app.chromecustomizations|Chrome Partner Settings|Sets Chrome's first home page.
+^app.clockpackage|Clock|Samsung's clock, alarm and timer app.
+^app.desktoplauncher|Samsung DeX Home|The home screen when the phone runs a big screen.
+^app.dexonpc|Samsung DeX|Shows the phone's desktop view on a computer.
+^app.dictionary|Dictionary|Looks up words.
+^app.easylauncher|Easy Mode Home|A simple home screen with large icons.
+^app.easysetup|SmartThings Setup|Finds nearby Samsung devices to set up.
+^app.factorykeystring|Factory Test Codes|Opens hidden test screens for repairers.
+^app.fm|Samsung Radio|Plays FM radio.
+^app.gamehub|Game Hub|Samsung's old games store.
+^app.kidshome|Samsung Kids|A home screen for children.
+^app.launcher|One UI Home|Samsung's home screen and app drawer.
+^app.magnifier|Magnifier|Uses the camera as a magnifying glass.
+^app.mt|Mobile Tracker|Texts a chosen number if someone puts a new SIM in the phone.
+^app.music|Samsung Music|Plays music saved on the phone.
+^app.myfiles|My Files|Samsung's file manager.
+^app.ocr|Text Reader|Reads text in photos.
+^app.parser|Factory Test Codes|Opens hidden test screens for repairers.
+^app.personalization|Factory Settings Reader|A hidden factory tool.
+^app.popupcalculator|Samsung Calculator|Samsung's calculator.
+^app.quicktool|Quick Tools|A torch, compass and ruler in the edge panel.
+^app.ringtoneBR|Ringtone Backup|Includes ringtones in backups.
+^app.safetyassurance|SOS Messages|Sends your location to chosen contacts in an emergency.
+^app.samsungapps|Galaxy Store|Samsung's app store.
+^app.sbrowser|Samsung Internet|Samsung's web browser.
+^app.sbrowser.beta|Samsung Internet Beta|The test version of Samsung's web browser.
+^app.servicemodeapp|Service Mode|A hidden mobile radio test screen for repairers.
+^app.setupwizard|Samsung Setup Wizard|Sets up a new Samsung phone.
+^app.setupwizardlegalprovider|Setup Legal Text|Holds the terms shown while setting up the phone.
+^app.shealth|Samsung Health|Tracks steps, exercise and sleep.
+^app.simsettingmgr|SIM Card Manager|Settings for phones with two SIMs.
+^app.soundalive|SoundAlive|Changes how music sounds.
+^app.suwscriptplayer|Setup Helper|Plays guides while setting up the phone.
+^app.sysscope|Software Status Check|Checks whether the phone's software has been changed.
+^app.tfstatus|Network Unlock Status|Shows whether the phone is locked to a network.
+^app.tfunlock|Network Unlock|Unlocks a phone from its network.
+^app.translator|S Translator|Samsung's old translation app.
+^app.ve.vebgm|Video Editor Music|Music for Samsung's video editor.
+^app.vepreload|Video Editor|Samsung's video editor.
+^app.videoplayer|Video Player|Plays videos.
+^app.voicenote|Voice Recorder|Records sound when you press record.
+^app.volumemonitorprovider|Volume Monitor|Keeps track of how loud your earphones are.
+^app.wallpaperchooser|Wallpapers|Lets you choose a wallpaper.
+^app.wfdbroker|Smart View Helper|Helps send the screen to a TV.
+^app.wlantest|Wi-Fi Test|A factory test for Wi-Fi.
+^app.hwmoduletest|Hardware Module Test|A hidden hardware test for repairers.
+^autodoodle.service|Auto Doodle|Adds drawings to photos.
+^cover.ledcover|LED Cover Service|Runs the lights on a Samsung LED cover.
+^daemonapp|Weather Service|Updates the weather widget.
+^desktopmode.uiservice|Samsung DeX|Runs the phone's desktop view on a big screen.
+^dexsystemui|Samsung DeX Interface|The task bar you see when the phone runs a big screen.
+^diagmonagent|Diagnostics Monitor|Sends fault reports to Samsung if you agreed to share them.
+^easyMover|Smart Switch|Moves your data to a new phone.
+^easyMover.Agent|Smart Switch Agent|Helps Smart Switch copy data.
+^easyonehand|One-Handed Mode|Shrinks the screen for one hand.
+^emergencylauncher|Emergency Mode Home|The home screen used in emergency mode.
+^emergencymode.service|Emergency Mode Service|Saves battery in an emergency.
+^fido.uaf.asm|FIDO Authenticator|Signs in to apps with your fingerprint.
+^fido.uaf.client|FIDO Client|Signs in to apps with your fingerprint.
+^fotaclient|Update Installer|Downloads and installs Samsung system updates.
+^gallery3d|Samsung Gallery|Samsung's photo gallery.
+^gallery3d.panorama360view|360 Panorama Viewer|Shows wide photos.
+^iaft|Factory Test|A factory test tool.
+^inputmethod|Samsung Keyboard|Samsung's older keyboard.
+^mimage.avatarstickers|AR Emoji Stickers|Stickers made from your cartoon character.
+^mimage.gear360editor|Gear 360 Editor|Edits all-round video.
+^mimage.photoretouching|Photo Editor|Edits photos.
+^nearby.mediaserver|Nearby Devices|Shares photos and video on the same Wi-Fi.
+^omc|Network Customisation|Applies your mobile network's settings and apps.
+^preloadinstaller|Preload Installer|Installs apps chosen by your network when the phone is set up.
+^provider.badge|Badge Storage|Counts the red dots on app icons.
+^provider.emergencymode|Emergency Mode Storage|Stores settings for emergency mode.
+^providers.mapcon|Wi-Fi Calling Settings|Stores settings for calls over Wi-Fi.
+^providers.security|Security Storage|Stores security settings for work features.
+^providers.tasks|Tasks Storage|Stores your to-do items.
+^sdhms|Device Health Manager|Watches heat and battery to keep the phone running well.
+^settingsmaps|Settings Maps|Draws maps inside Settings.
+^smartfpsadjuster|Screen Smoothness Adjuster|Changes the screen refresh rate.
+^soagent|Software Update Agent|Checks for Samsung system updates.
+^splitsound|Split Sound|Plays one app's sound on another speaker.
+^systemupdate|Software Update|Shows and installs system updates.
+^uibcvirtualsoftkey|Smart View Buttons|On-screen buttons while the screen shows on a TV.
+^usermanual|User Manual|Opens the phone's manual.
+^wallpapercropper2|Wallpaper Cropper|Trims a picture to fit your screen.
+^widgetapp.webmanual|User Manual Widget|A link to the phone's manual.
+^widgetapp.easymodecontactswidget|Easy Mode Contacts|Large contact buttons for easy mode.
+^wfds.printplugin|Wi-Fi Direct Printing|Prints straight to a printer.
+com.sec.allsharecastplayer|Screen Mirroring Player|Shows another device's screen on this one.
+com.sec.app.samsungprintservice|Samsung Print Service|Finds and prints to printers on your Wi-Fi.
+com.sec.app.TransmitPowerService|Transmit Power Service|Lowers radio power when the phone is near your body.
+com.sec.automation|Tethering Automation|A test tool used by mobile networks.
+com.sec.bcservice|Broadcast Service|Passes test codes to Samsung's hidden menus.
+com.sec.downloadablekeystore|Certificate Download|Downloads security certificates for work features.
+com.sec.enterprise.knox.cloudmdm.smdms|Knox Enrolment|Sets the phone up for an organisation that owns it.
+com.sec.enterprise.mdm.services.simpin|Work SIM PIN|Locks the SIM on a work phone.
+com.sec.epdg|Wi-Fi Calling Gateway|Runs calls over Wi-Fi.
+com.sec.esdk.elm|Enterprise Licence Agent|Checks licences for work phones managed by a company.
+com.sec.facatfunction|Factory Function Test|A factory test tool.
+com.sec.factory|Factory Test|A hidden hardware test tool for repairers.
+com.sec.factory.camera|Camera Test|A factory test for the camera.
+com.sec.factory.cameralyzer|Camera Analyser|A factory test for the camera.
+com.sec.hearingadjust|Adapt Sound|Adjusts sound to suit your hearing.
+com.sec.hiddenmenu|Hidden Menu|Mobile network test screens for repairers.
+com.sec.ims|IMS Service|Runs calls over 4G and 5G.
+com.sec.imslogger|IMS Logger|Records technical logs about calls over 4G and 5G.
+com.sec.imsservice|IMS Service|Runs calls over 4G and 5G.
+com.sec.knox.bluetooth|Knox Bluetooth|Runs Bluetooth rules on work phones.
+com.sec.knox.foldercontainer|Knox Folder|Runs a separate folder of work apps.
+com.sec.knox.packageverifier|Knox Package Checker|Checks apps on work phones.
+com.sec.knox.switcher|Knox Switcher|Switches between the phone and its work area.
+com.sec.location.nfwlocationprivacy|Network Location Privacy|Shows which networks asked for your location.
+com.sec.location.nsflp2|Samsung Location|Works out location from Wi-Fi and mobile signals.
+com.sec.mhs.smarttethering|Auto Hotspot|Shares your internet with your other Galaxy devices.
+com.sec.mldapchecker|Machine Learning Checker|Checks which photo tools the phone can run.
+com.sec.modem.settings|Silent Log|Records technical logs from the mobile modem for repairers.
+com.sec.phone|Phone Service|Links the phone's modem with Samsung's calling features.
+com.sec.providers.assisteddialing|Assisted Dialling|Adds country codes when you travel.
+com.sec.setdefaultlauncher|Default Home Screen|Sets the home screen on a new phone.
+com.sec.smartcard.manager|Smart Card Manager|Reads smart cards on work phones.
+com.sec.spen.flashannotate|Screen Write|Draws on screenshots with the S Pen.
+com.sec.spp.push|Samsung Push Service|Delivers notifications for Samsung apps.
+com.sec.sve|Secure Video Service|Runs video calls.
+com.sec.tcpdumpservice|Network Log Service|Records network traffic when a repairer turns it on.
+com.sec.unifiedwfc|Wi-Fi Calling|Settings for calls over Wi-Fi.
+com.sec.usbsettings|USB Settings|A hidden USB test screen for repairers.
+com.sec.vsimservice|Virtual SIM Service|Shares a number with a Galaxy watch.
+com.wssyncmldm|Software Update|Downloads and installs Samsung system updates.
+com.wsomacp|Network Settings Messages|Receives set-up messages from mobile networks.
+com.ws.dm|Samsung Device Management|Sends settings and update checks for the phone.
+com.osp.app.signin|Samsung Account|Runs your Samsung account sign-in.
+com.sem.factoryapp|Factory App|A hidden factory test tool.
+com.policydm|Security Policy Updates|Downloads Samsung security rules.
+com.skms.android.agent|Samsung Key Service|Handles keys for card payments.
+com.sem.mobilecert|Mobile Certificate|Stores a mobile certificate for some Samsung services.
+com.monotype.android.font.samsungone|Samsung One Font|A font that comes with the phone.
+com.monotype.android.font.foundation|Font Foundation|A font that comes with the phone.
+com.monotype.android.font.rosemary|Rosemary Font|A font that comes with the phone.
+com.monotype.android.font.cooljazz|Cool Jazz Font|A font that comes with the phone.
+com.monotype.android.font.chococooky|Choco Cooky Font|A font that comes with the phone.
+com.hiya.star|Smart Call|Checks unknown callers for Samsung, using Hiya.
+flipboard.boxer.app|Briefing|A news page that came with some Samsung phones.

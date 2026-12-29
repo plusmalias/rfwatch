@@ -1,0 +1,291 @@
+# package|name|what it does. Written for this project; see SOURCES.md. '@maker' sets the maker for the lines after it.
+@maker Google
+com.android.vending|Google Play Store|Installs and updates apps from Google Play, and runs Play Protect checks.
+com.android.chrome|Google Chrome|Google's web browser.
+com.chrome.beta|Chrome Beta|A test version of Google's web browser.
+com.chrome.dev|Chrome Dev|An early test version of Google's web browser.
+com.chrome.canary|Chrome Canary|A very early test version of Google's web browser.
+com.google.android.gms|Google Play Services|Google's core background service: sign-in, notifications, location for apps, Find Hub, backups and security checks.
+com.google.android.gsf|Google Services Framework|An older support part that Google Play services relies on.
+com.google.android.gsf.login|Google Account Manager|Handled Google sign-in on older phones.
+com.google.android.gms.location.history|Location History|A small support part for Google's location timeline.
+com.google.android.gms.supervision|Family Link Parental Controls|Lets a parent supervise this phone through Google Family Link; only active if supervision was set up.
+com.google.android.gms.policy_sidecar_aps|Play Services Device Policy|A support part of Google Play services for managed-device rules.
+com.google.android.googlequicksearchbox|Google|The Google search app, which also listens for "Hey Google" if you turned that on.
+com.google.android.apps.googleassistant|Google Assistant|A shortcut icon that opens Google Assistant.
+com.google.android.apps.bard|Gemini|Google's AI assistant app.
+com.google.android.GoogleCamera|Pixel Camera|The camera app on Google Pixel phones.
+com.google.android.apps.camera.services|Pixel Camera Services|Lets other apps use Pixel camera features such as Night Sight.
+com.google.pixel.camera.services|Pixel Camera Hardware Service|Support part for the Pixel's camera hardware.
+com.google.android.apps.photos|Google Photos|Google's photo gallery, which can back up your pictures to your Google account.
+com.google.android.apps.maps|Google Maps|Maps and navigation; can share your live location with people you choose.
+com.google.android.apps.messaging|Google Messages|Google's text and chat message app; can be linked to a computer's web browser.
+com.google.android.ims|Carrier Services|Supports chat messages (RCS) in Google Messages.
+com.google.android.dialer|Phone by Google|Google's calling app.
+com.google.android.contacts|Google Contacts|Google's contacts app.
+com.google.android.calendar|Google Calendar|Google's calendar app.
+com.google.android.gm|Gmail|Google's email app.
+com.google.android.gm.exchange|Exchange Services|Lets Gmail work with Microsoft Exchange email.
+com.google.android.youtube|YouTube|Google's video app.
+com.google.android.apps.youtube.music|YouTube Music|Google's music app.
+com.google.android.apps.youtube.kids|YouTube Kids|Google's video app for children.
+com.google.android.apps.youtube.creator|YouTube Studio|Lets you manage a YouTube channel.
+com.google.android.videos|Google TV|Google's app for films and TV shows.
+com.google.android.apps.docs|Google Drive|Stores and shares your files in your Google account.
+com.google.android.apps.docs.editors.docs|Google Docs|Google's word processor.
+com.google.android.apps.docs.editors.sheets|Google Sheets|Google's spreadsheet app.
+com.google.android.apps.docs.editors.slides|Google Slides|Google's presentation app.
+com.google.android.keep|Google Keep|Google's notes and lists app.
+com.google.android.apps.tasks|Google Tasks|Google's to-do list app.
+com.google.android.apps.books|Google Play Books|Google's ebook and audiobook app.
+com.google.android.play.games|Google Play Games|Game scores, achievements and instant games from Google.
+com.google.android.apps.magazines|Google News|Google's news app.
+com.google.android.apps.subscriptions.red|Google One|Manages your Google storage plan and phone backup.
+com.google.android.apps.tachyon|Google Meet|Google's video calling app.
+com.google.android.apps.meetings|Google Meet (original)|Google's older video meeting app.
+com.google.android.apps.dynamite|Google Chat|Google's work and group chat app.
+com.google.android.talk|Hangouts|Google's old chat app, now shut down.
+com.google.android.apps.walletnfcrel|Google Wallet|Stores payment cards, tickets and passes for tap-to-pay.
+com.google.android.apps.nbu.paisa.user|Google Pay|Google's payment app used mainly in India and Singapore.
+com.google.android.apps.nbu.files|Files by Google|Google's file manager and storage cleaner.
+com.google.android.apps.chromecast.app|Google Home|Controls smart home devices, speakers and cameras in your home.
+com.google.android.apps.fitness|Google Fit|Google's fitness tracking app.
+com.google.android.apps.adm|Find Hub (Find My Device)|Finds, rings, locks or erases devices signed in to a Google account; someone who knows your Google password can use it to see where this phone is.
+com.google.android.apps.kids.familylink|Google Family Link|The parent's app for supervising a child's phone, including its location and app use.
+com.google.android.apps.kids.familylinkhelper|Family Link (child or teen)|The supervised side of Family Link: a parent can see location and app use and set limits.
+com.google.android.apps.safetyhub|Personal Safety|Pixel's emergency app: emergency sharing, car crash detection and safety check.
+com.google.android.apps.security.securityhub|Security and Privacy Hub|Shows the phone's security status page on Pixel phones.
+com.google.android.safetycenter.resources|Safety Centre Resources|Text and settings for the Security and privacy page.
+com.google.android.safetycore|Android System SafetyCore|Classifies content on the phone itself for features such as sensitive-image warnings in Google Messages; other apps have to call it.
+com.google.android.contactkeys|Android System Key Verifier|Lets you check that you are messaging the right person by comparing security keys.
+com.google.android.odad|Google Play Protect Service|Watches for harmful app behaviour on the phone itself.
+com.google.android.as|Android System Intelligence|Powers smart features on the phone such as Live Caption, Now Playing, copy suggestions and Smart Reply.
+com.google.android.as.oss|Private Compute Services|The guarded gateway that lets Android System Intelligence get updates without direct internet access.
+com.google.android.aicore|AICore|Runs Google's on-phone AI model for apps that ask for it.
+com.google.android.apps.pixel.creativeassistant|Pixel Studio|Makes images from your text descriptions on Pixel phones.
+com.google.android.apps.pixel.subzero|Daily Hub|Shows a daily summary of your calendar, reminders and suggestions on Pixel phones.
+com.google.android.apps.pixel.support|Pixel Troubleshooting|Runs help and hardware checks on Pixel phones.
+com.google.android.apps.aiwallpapers|AI Wallpaper|Makes wallpapers from your choices using AI.
+com.google.android.apps.nexuslauncher|Pixel Launcher|The home screen and app drawer on Pixel phones.
+com.google.android.apps.customization.pixel|Pixel Themes|Colour choices for the Pixel look.
+com.google.android.apps.wallpaper|Wallpaper and Style|Lets you change the wallpaper and colours.
+com.google.android.apps.wallpaper.pixel|Pixel Wallpapers|Wallpaper choices for Pixel phones.
+com.google.pixel.livewallpaper|Pixel Live Wallpaper|Moving wallpapers for Pixel phones.
+com.google.android.wallpaper.effects|Wallpaper Effects|Adds effects such as motion to a wallpaper picture.
+com.google.android.apps.recorder|Pixel Recorder|A voice recorder with transcripts; it records when you start it.
+com.google.android.apps.tips|Pixel Tips|Tips on how to use a Pixel phone.
+com.google.android.apps.weather|Pixel Weather|Google's weather app.
+com.google.android.apps.wellbeing|Digital Wellbeing|Shows how long you use each app and lets you set limits; it keeps a record of app use.
+com.google.android.apps.turbo|Device Health Services|Estimates battery life and learns your charging and usage habits.
+com.google.android.turboadapter|Device Health Adapter|Connects Device Health Services to the phone's hardware.
+com.google.android.flipendo|Extreme Battery Saver|Pauses most apps when Extreme Battery Saver is on.
+com.google.android.apps.scone|Adaptive Connectivity Services|Switches between 5G, 4G and Wi-Fi to save battery on Pixel phones.
+com.google.android.apps.gcs|Google Connectivity Services|Connects to trusted Wi-Fi and mobile networks automatically on Pixel phones.
+com.google.android.apps.dreamliner|Pixel Stand|Settings and screens for Google's wireless charging stand.
+com.google.android.dreamlinerupdater|Pixel Stand Updater|Updates the software in Google's charging stand.
+com.google.android.apps.wearables.maestro.companion|Pixel Buds|Controls Google's earbuds.
+com.google.android.apps.privacy.wildlife|Pixel VPN by Google|Google's built-in VPN on Pixel phones.
+com.google.android.apps.restore|Android Switch|Restores apps and data when you set up a new phone.
+com.google.android.apps.pixelmigrate|Data Transfer Tool|Copies data from your old phone during set-up.
+com.google.android.setupwizard|Android Setup|The welcome screens when a phone is first set up.
+com.google.android.pixel.setupwizard|Pixel Setup|The welcome screens when a Pixel is first set up.
+com.google.android.apps.setupwizard.searchselector|Search Engine Selector|Lets you choose a search engine during set-up in some countries.
+com.google.android.partnersetup|Google Partner Setup|Applies phone-maker and network settings to Google apps during set-up.
+com.google.android.apps.helprtc|Google Support Services|Lets a Google support agent see your screen during a help call, only when you agree.
+com.google.android.apps.work.clouddpc|Android Device Policy|Lets an employer or school manage this phone or a work profile.
+com.google.android.apps.work.oobconfig|Device Setup (work)|Checks during set-up whether an organisation manages this phone.
+com.google.android.apps.enterprise.dmagent|Google Apps Device Policy|Enforces an organisation's rules on phones that use its Google account.
+com.google.android.androidforwork|Assistant for Android Work|Shows consent screens for work profile set-up.
+com.google.android.apps.authenticator2|Google Authenticator|Makes the six-digit codes used for two-step sign-in.
+com.google.android.apps.accessibility.voiceaccess|Voice Access|Lets you control the phone by speaking.
+com.google.android.marvin.talkback|Android Accessibility Suite|TalkBack screen reader, Select to Speak and other help for people with low vision; it reads the screen when switched on.
+com.google.android.accessibility.switchaccess|Switch Access|Lets you control the phone with switches or a keyboard; it reads the screen when switched on.
+com.google.android.accessibility.soundamplifier|Sound Amplifier|Makes nearby sounds clearer through headphones, using the microphone while it is on.
+com.google.audio.hearing.visualization.accessibility.scribe|Live Transcribe|Turns nearby speech into text for people who are deaf or hard of hearing, using the microphone while it is on.
+com.google.android.tts|Speech Recognition and Synthesis|Turns text into speech and speech into text for other apps.
+com.google.android.inputmethod.latin|Gboard|Google's keyboard.
+com.google.android.calculator|Google Calculator|Google's calculator.
+com.google.android.deskclock|Google Clock|Google's clock, alarm and timer app.
+com.google.android.documentsui|Files|The file picker that opens when an app asks you to choose a file.
+com.google.android.webview|Android System WebView|Shows web pages inside other apps.
+com.google.android.trichromelibrary|Trichrome Library|Shared code used by both Chrome and Android System WebView.|muntashir-fact
+com.google.android.packageinstaller|Package Installer|Shows the screen that installs or removes an app.
+com.google.android.permissioncontroller|Permission Controller|Shows permission requests and controls what each app is allowed to do.
+com.google.android.photopicker|Photo Picker|Lets you give an app only the photos you choose.
+com.google.android.providers.media.module|Media Provider|Keeps the index of photos, videos and music for apps you allow.
+com.google.android.networkstack|Network Manager|Checks whether networks really have internet access and gets network addresses.
+com.google.android.networkstack.tethering|Tethering|Runs Wi-Fi hotspot, USB and Bluetooth internet sharing.
+com.google.android.captiveportallogin|Captive Portal Login|Shows the sign-in page when you join Wi-Fi in a hotel, cafe or airport.
+com.google.android.connectivity.resources|Connectivity Resources|Settings used by Android's network system.
+com.google.android.wifi.resources|Wi-Fi Resources|Settings for the phone's Wi-Fi.
+com.google.android.wifi.dialog|Wi-Fi Dialog|Shows Wi-Fi pop-ups, such as connection requests.
+com.google.android.uwb.resources|Ultra-Wideband Resources|Settings for the short-range radio used for precise distance, such as finding tags and digital keys.
+com.google.android.bluetooth|Bluetooth|Runs the phone's Bluetooth connections.
+com.google.android.cellbroadcastreceiver|Emergency Alerts|Shows government and emergency warning messages sent to all phones in an area.
+com.google.android.cellbroadcastservice|Cell Broadcast Service|Receives emergency warnings from the mobile network and passes them to the alerts app.
+com.google.android.adservices.api|Android AdServices|Android's built-in advertising features, such as ad topics and ad measurement.
+com.google.android.sdksandbox|SDK Sandbox|Runs advertising code from other companies in a separate, restricted space.
+com.google.android.ondevicepersonalization.services|On-Device Personalisation|Lets apps and ads personalise content on the phone itself.
+com.google.android.federatedcompute|Federated Compute|Lets Android improve shared models using on-phone results, without sending the raw data.
+com.google.android.appsearch.apk|AppSearch|A search index that lets apps find content stored on the phone.
+com.google.android.ext.services|Android Services Library|Support services for Android, such as notification ranking and autofill help.
+com.google.android.ext.shared|Android Shared Library|Shared code that other Android parts use; it does nothing on its own.
+com.google.android.modulemetadata|Main Components|Lists which Android system modules are installed and their versions.
+com.google.mainline.telemetry|System Module Versions|Records which Android module versions are installed, so Google can update them.
+com.google.mainline.adservices|AdServices Module Versions|Records which advertising module version is installed.
+com.google.android.healthconnect.controller|Health Connect|Stores health and fitness data and controls which apps can read it.
+com.google.android.health.connect.backuprestore|Health Connect Backup|Backs up and restores the data held in Health Connect.
+com.google.android.apps.healthdata|Health Connect (older)|The older downloadable version of Health Connect.
+com.google.android.devicelockcontroller|Device Lock Controller|Lets a finance company restrict a phone that is being paid off in instalments; inactive on phones that aren't.
+com.google.android.nearby.halfsheet|Nearby Pairing|Shows the pop-up that offers to pair a nearby accessory.
+com.google.android.hotspot2.osulogin|Hotspot Sign-up|Handles sign-up for Wi-Fi networks that support automatic sign-in.
+com.google.android.rkpdapp|Remote Key Provisioning|Fetches the security keys that prove this is a genuine device.
+com.google.android.configupdater|Config Updater|Updates small safety lists, such as blocked certificates and carrier details.
+com.google.android.onetimeinitializer|One Time Init|Runs small set-up jobs once after a system update.
+com.google.android.backuptransport|Google Backup Transport|Sends the phone's backup to your Google account.
+com.google.android.syncadapters.contacts|Google Contacts Sync|Copies contacts between the phone and your Google account.
+com.google.android.syncadapters.calendar|Google Calendar Sync|Copies calendar events between the phone and your Google account.
+com.google.android.feedback|Market Feedback Agent|Sends a crash report to an app's maker when you choose to.
+com.google.android.apps.betterbug|Android Beta Feedback|Sends problem reports from people testing beta versions of Android.
+com.google.android.settings.intelligence|Settings Services|Powers search, battery details and suggestions inside Settings.
+com.google.android.settings.future.biometrics.faceenroll|Face Unlock Setup|Records your face when you set up Face Unlock.
+com.google.android.storagemanager|Storage Manager|Offers to free space by removing old backed-up photos and downloads.
+com.google.android.soundpicker|Google Sounds|Lets you choose ringtones and notification sounds.
+com.google.android.markup|Markup|Lets you draw on and crop screenshots.
+com.google.android.tag|NFC Tags|Reads NFC tags when you tap one with the phone.
+com.google.android.printservice.recommendation|Print Service Suggestions|Suggests which printing app to install for a nearby printer.
+com.google.android.projection.gearhead|Android Auto|Shows maps, calls and music on your car's screen.
+com.google.ar.core|Google Play Services for AR|Lets apps place virtual objects in the camera view.
+com.google.ar.lens|Google Lens|Searches using your camera or a picture.
+com.google.earth|Google Earth|Google's 3D globe app.
+com.google.android.street|Street View|Google's old Street View app, now closed.
+com.google.android.apps.translate|Google Translate|Google's translation app.
+com.google.chromeremotedesktop|Chrome Remote Desktop|Lets this phone view and control a computer you own.
+com.google.android.euicc|eSIM Manager|Downloads and switches eSIM plans.
+com.google.euiccpixel|Pixel eSIM Support|Updates the eSIM, NFC and secure chip software on Pixel phones.
+com.google.euiccpixel.permissions|Pixel eSIM Permissions|Holds the permissions the Pixel eSIM parts need.
+com.google.android.carrier|Carrier Settings|Downloads settings for your mobile network on Pixel phones.
+com.google.android.carrierlocation|Carrier Location Services|Lets a mobile network find a phone, mainly for emergency calls.
+com.google.android.carriersetup|Carrier Setup|Sets up your mobile network when the phone is first used.
+com.google.android.wfcactivation|Carrier Setup|Sets up Wi-Fi calling and asks for your emergency address.
+com.google.android.iwlan|Wi-Fi Calling Service|Carries calls and texts over Wi-Fi.
+com.google.pixel.iwlan|Pixel Wi-Fi Calling|Carries calls and texts over Wi-Fi on Pixel phones.
+com.google.android.grilservice|Pixel Radio Service|Links the Pixel's mobile modem with Android.
+com.google.android.rilextension|Pixel Radio Extension|Extra functions for the Pixel's mobile modem.
+com.google.RilConfigService|Pixel Radio Settings|Applies settings to the Pixel's mobile modem.
+com.google.SSRestartDetector|Subsystem Restart Detector|Notes when a part of the phone, such as the modem, crashes and restarts.
+com.google.android.hardwareinfo|Hardware Information|Records details such as battery and part numbers for repairs on Pixel phones.
+com.google.android.pixelnfc|Pixel NFC|Settings for NFC on Pixel phones, such as payment support in Japan.
+com.google.android.pixelsystemservice|Pixel System Service|Support service for Pixel-only features.
+com.google.pixel.digitalkey.timesync|Digital Car Key Time Sync|Keeps the clock right for unlocking a car with the phone.
+com.google.android.connectivitythermalpowermanager|Connectivity Thermal Power Manager|Slows the mobile radio when the phone gets hot.
+com.google.android.uvexposurereporter|UV Exposure Reporter|Reports how much sunlight the phone has been exposed to, for hardware records.
+com.google.android.factoryota|Factory OTA Mode|Updates phones at the factory before they are sold.
+com.google.android.repairmode|Repair Mode|Hides your data while the phone is being repaired.
+com.google.android.retaildemo|Retail Demo Mode|Runs the shop display demo; it shouldn't be active on your own phone.
+com.google.android.tetheringentitlement|Tethering Check|Checks whether your mobile plan allows a hotspot.
+com.google.android.avatarpicker|Avatar Picker|Lets you choose a picture for a user profile.
+com.google.android.compos.payload|Compilation Service|Prepares Android system updates ahead of time inside a small virtual machine.
+com.google.android.microdroid.empty_payload|Virtual Machine Placeholder|An empty part used by Android's mini virtual machines.
+com.google.ambient.streaming|Cross-Device Services|Lets a Chromebook or another device show this phone's apps, after you connect them.
+com.google.android.wearable.app|Wear OS|Pairs and manages an older Wear OS watch.
+com.google.android.apps.carrier.carrierwifi|Wi-Fi Provisioner|Sets up automatic connection to a network's Wi-Fi hotspots.
+com.google.android.apps.cbrsnetworkmonitor|CBRS Network Monitor|Helps the phone use a shared mobile band found only in the United States.
+com.google.android.apps.carrier.log|Carrier App Logging|Collects technical logs for mobile networks when a fault is being investigated.
+com.google.android.apps.diagnosticstool|Device Diagnostics|Runs hardware checks when Google support or a repairer asks.
+com.google.android.instantapps.supervisor|Google Play Instant|Runs small apps without installing them.
+com.google.android.apps.speechservices|Google Speech Services|Speech support for Google apps.
+com.google.android.apps.adwords|Google Ads|Lets a business manage its Google advertising.
+com.google.android.apps.tycho|Google Fi Wireless|Manages Google's own mobile plan, sold in the United States.
+com.google.android.apps.cultural|Google Arts and Culture|Shows art and museum collections.
+com.google.android.apps.paidtasks|Google Opinion Rewards|Pays you small amounts for answering surveys, some based on places you visit.
+com.google.android.apps.inputmethod.hindi|Google Indic Keyboard|Google's older keyboard for Indian languages.
+com.google.android.inputmethod.japanese|Google Japanese Input|Google's Japanese keyboard.
+com.google.android.inputmethod.pinyin|Google Pinyin Input|Google's older Chinese keyboard.
+com.google.android.inputmethod.korean|Google Korean Input|Google's older Korean keyboard.
+com.google.android.apps.assistant|Google Assistant Go|A lighter Google Assistant for low-cost phones.
+com.google.android.apps.searchlite|Google Go|A lighter Google search app for low-cost phones.
+com.google.android.apps.mapslite|Google Maps Go|A lighter Google Maps for low-cost phones.
+com.google.android.apps.navlite|Navigation for Google Maps Go|Adds turn-by-turn directions to Google Maps Go.
+com.google.android.gm.lite|Gmail Go|A lighter Gmail for low-cost phones.
+com.google.android.apps.photosgo|Gallery by Google|A small photo gallery for low-cost phones.
+com.google.android.apps.cameralite|Camera Go|A simple camera app for low-cost phones.
+com.google.android.apps.youtube.mango|YouTube Go|A lighter YouTube app that Google has closed.
+com.google.android.apps.pdfviewer|Google PDF Viewer|Opens PDF files.
+com.google.android.apps.photos.scanner|PhotoScan|Scans printed photos with the camera.
+com.google.android.apps.podcasts|Google Podcasts|Google's podcast app, now closed.
+com.google.android.apps.vega|Google Business Profile|Lets a business manage its Google listing.
+com.google.android.apps.giant|Google Analytics|Shows a website owner's visitor numbers.
+com.google.android.apps.blogger|Blogger|Writes and manages Blogger blogs.
+com.google.android.apps.m4b|Google My Maps|Makes custom maps.
+com.google.android.apps.inbox|Inbox by Gmail|An old Google email app, now closed.
+com.google.android.apps.plus|Google Plus|Google's old social network, now closed.
+com.google.android.apps.fireball|Google Allo|An old Google messaging app, now closed.
+com.google.android.apps.currents|Google Currents|A work social app from Google, now closed.
+com.google.android.apps.cloudprint|Cloud Print|Google's old printing service, now closed.
+com.google.android.apps.genie.geniewidget|News and Weather|An old Google news and weather widget, now closed.
+com.google.android.apps.handwriting.ime|Google Handwriting Input|Lets you write with a finger instead of typing.
+com.google.android.apps.hangoutsdialer|Hangouts Dialer|Made calls through Hangouts, now closed.
+com.google.android.apps.access.wifi.consumer|Google Wifi|Sets up and manages Google Wifi routers.
+com.google.android.apps.enterprise.cpanel|Google Admin|Lets an organisation's administrator manage its Google accounts.
+com.google.android.apps.classroom|Google Classroom|Shares lessons and homework between teachers and students.
+com.google.android.apps.googlevoice|Google Voice|Google's phone number service, sold in the United States.
+com.google.android.apps.mediahome.launcher|Entertainment Space|Gathers films, games and books on one screen on tablets.
+com.google.android.apps.mediashell|Chromecast built-in|Lets phones send video and music to this device.
+com.google.android.apps.diagnostictool|Diagnostic Tool|A hidden hardware test tool for repairers.
+com.google.android.apps.internal.betterbug|Android Beta Feedback|Sends problem reports from people testing beta versions of Android.
+com.google.android.apps.retaildemo.preload|Retail Demo|Runs the shop display demo; it shouldn't be active on your own phone.
+com.google.android.apps.jam|Jamboard|Google's shared whiteboard app, now closed.
+com.google.android.apps.seekh|Read Along|Helps children learn to read out loud.
+com.google.android.apps.youtube.producer|YouTube Create|Edits videos for YouTube.
+com.google.android.apps.labs.language.tailwind|NotebookLM|Answers questions about documents you add to it.
+com.google.android.apps.credentialmanager|Google Password Manager|A shortcut to the passwords saved in your Google account.
+com.google.android.apps.playconsole|Google Play Console|Lets app developers manage their apps on Google Play.
+com.google.android.apps.youtube.music.setupwizard|YouTube Music Setup|Offers YouTube Music while the phone is being set up.
+com.google.android.apps.youtube.unplugged|YouTube TV|Google's paid live TV service in the United States.
+com.google.android.apps.youtube.vr|YouTube VR|YouTube for virtual reality headsets.
+com.google.android.apps.wearable.settings|Wear OS Settings|The settings app on a Wear OS watch.
+com.google.android.apps.tv.launcherx|Google TV Home|The home screen on a Google TV device.
+com.google.android.apps.tv.dreamx|Ambient Mode|Shows pictures when a TV is idle.
+com.google.android.tvlauncher|Android TV Home|The home screen on an Android TV device.
+com.google.android.tvrecommendations|Android TV Core Services|Suggests shows on an Android TV home screen.
+com.google.android.youtube.tv|YouTube for TV|YouTube on a television.
+com.google.android.tv|Live Channels|Watches broadcast TV on a device with a tuner.
+com.google.android.tv.remote.service|Android TV Remote Service|Lets a phone act as the remote for this TV.
+com.google.android.katniss|Google app for Android TV|Voice search on a television.
+com.google.android.backdrop|Chromecast Screen Saver|Shows pictures on an idle TV.
+com.google.android.backup|Google Backup Transport|Backs up app data to your Google account on older phones.
+com.google.android.carrierconfig|Carrier Config|Holds the settings the phone needs for each mobile network.
+com.google.android.email|Email|The older Google version of Android's email app.
+com.google.android.gallery3d|Gallery|The older Google version of Android's photo gallery.
+com.google.android.gmsintegration|Google Home Screen Setup|Places Google's folder and widgets on a new phone's home screen.
+com.google.android.launcher|Google Now Launcher|An old Google home screen app.
+com.google.android.location|Google Location Service|Works out location from Wi-Fi and mobile signals on older phones.
+com.google.android.music|Google Play Music|Google's old music app, now closed.
+com.google.android.nfc|NFC Service|Runs tap-to-pay and NFC tag reading.
+com.google.android.server.deviceconfig.resources|Device Config Resources|Settings used by Android's update system.
+com.google.android.sss.authbridge|Second Screen Setup|Helps sign in to your Google account when setting up another device.
+com.google.android.speech.pumpkin|Pumpkin Service|Helps Google's voice features understand short commands.
+com.google.android.pixel.avatarpicker|Avatar Picker|Lets you choose a picture for a user profile.
+com.google.android.syncadapters.bookmarks|Google Bookmarks Sync|Copied browser bookmarks to a Google account on older phones.
+com.google.android.telephony|Phone Services|Runs calls and mobile data.
+com.google.android.voicesearch|Voice Search|Google's old voice search app.
+com.google.android.virtualmachine.res|Virtual Machine Resources|Settings for Android's mini virtual machines.
+com.google.android.vr.home|Daydream|Google's virtual reality home screen, now closed.
+com.google.android.vr.inputmethod|Daydream Keyboard|The keyboard for Google's old virtual reality headset.
+com.google.vr.vrcore|Google VR Services|Runs virtual reality features on older phones.
+com.google.vr.cyclops|Cardboard Camera|Takes virtual reality photos.
+com.google.android.wearable.assistant|Google Assistant for Wear OS|Google Assistant on a watch.
+com.google.android.wearable.healthservices|Health Services|Reads heart rate and exercise sensors on a watch.
+com.google.tango.measure|Measure|Google's old measuring app, now closed.
+com.google.zxing.client.android|Barcode Scanner|An older app that scans barcodes and QR codes.
+com.google.omadm.trigger|OMA Device Management|Lets some mobile networks send settings to the phone.
+com.google.android.stardroid|Sky Map|Shows the stars and planets above you.
+com.google.android.gms.setup|Google Play Services Setup|Finishes setting up Google Play services on a new phone.
+com.google.android.apps.kids.home|Google Kids Space|A home screen for children on some tablets.
+com.google.android.apps.santatracker|Google Santa Tracker|A Christmas game app from Google.
+com.google.android.apps.cloudconsole|Google Cloud|Lets developers manage Google Cloud projects.
+com.niksoftware.snapseed|Snapseed|Google's photo editor.
+com.waze|Waze|Driving directions with traffic reports from other drivers; owned by Google.
+com.fitbit.FitbitMobile|Fitbit|Shows steps, sleep and heart rate from a Fitbit or Pixel Watch; owned by Google.
+com.nest.android|Nest|Controls Nest cameras and thermostats; owned by Google.
