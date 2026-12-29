@@ -351,7 +351,7 @@ class AppReader(
         const val MAKER_LIST_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
         const val DETAILS_OF = "Some details of these apps"
         const val CERTS = "Who signed these apps"
-        const val ICONS = "App icons"
+        const val ICONS = AppRules.ICONS_GAP
         const val ORIGIN = "Where these apps came from"
         const val STARTS = "What starts by itself"
         const val POWERS = "Special powers of these apps"

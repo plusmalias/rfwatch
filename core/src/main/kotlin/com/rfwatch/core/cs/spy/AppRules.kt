@@ -65,6 +65,9 @@ object AppRules {
         else -> null
     }
 
+    /** What the reader calls the gap when Android wouldn't list icons. No packages: none could be read. */
+    const val ICONS_GAP = "App icons"
+
     const val SMALLEST_LIST = 30
     private const val SOURCE_LOCAL_FILE = 3
     private const val SOURCE_DOWNLOADED_FILE = 4

@@ -38,7 +38,7 @@ data class SavedApp(
     val access: Set<SensitiveAccess>? = null,
 ) {
     companion object {
-        fun of(app: AppProfile) = SavedApp(
+        fun of(app: AppProfile, iconRead: Boolean = true) = SavedApp(
             packageName = app.packageName,
             label = app.label,
             version = app.versionCode,
@@ -47,9 +47,13 @@ data class SavedApp(
             source = app.install.source,
             firstInstallMs = app.install.firstInstallMs.coerceAtLeast(0),
             // A switched-off app has no icon either, and that says nothing about hiding.
-            icon = app.icon.takeIf { app.enabled },
+            icon = app.icon.takeIf { app.enabled && iconRead },
             on = Power.entries.filterTo(LinkedHashSet()) { app.has(it) },
-            unread = Power.entries.filterTo(LinkedHashSet()) { (app.powers[it] ?: PowerState.UNKNOWN) == PowerState.UNKNOWN },
+            unread = Power.entries.filterTo(LinkedHashSet()) {
+                val state = app.powers[it] ?: PowerState.UNKNOWN
+                // "Off" can come from "it doesn't ask for this", which is no answer when what it asks for wasn't read.
+                state == PowerState.UNKNOWN || (state == PowerState.OFF && app.requested.isEmpty() && app.certSha256.isEmpty())
+            },
             // Nearly every app asks for something, so an empty list is more likely a failed read.
             access = if (app.requested.isEmpty()) null else SensitiveAccess.entries.filterTo(LinkedHashSet()) { it.isIn(app.granted) },
         )
@@ -123,9 +127,12 @@ data class ScanSnapshot(
     private fun Set<SensitiveAccess>?.asFarAs(old: ScanSnapshot) = takeIf { old.accessKnown.containsAll(accessKnown) }
 
     companion object {
-        fun of(apps: List<AppProfile>, health: List<HealthCheck>, atMs: Long, scanner: Int = 0, system: String = "") = ScanSnapshot(
+        /** [gaps]: what the reader had to leave out, because a profile alone can't say that its icon wasn't read. */
+        fun of(apps: List<AppProfile>, health: List<HealthCheck>, atMs: Long, scanner: Int = 0, system: String = "", gaps: List<Gap> = emptyList()) = ScanSnapshot(
             atMs = atMs,
-            apps = apps.distinctBy { it.packageName }.map { SavedApp.of(it) },
+            apps = apps.distinctBy { it.packageName }.map { a ->
+                SavedApp.of(a, iconRead = gaps.none { it.what == AppRules.ICONS_GAP && (it.packages.isEmpty() || a.packageName in it.packages) })
+            },
             health = health.distinctBy { it.id }.map { SavedCheck(it.id, it.title, it.state, it.found, it.packages.isNotEmpty()) },
             scanner = scanner,
             system = system,
