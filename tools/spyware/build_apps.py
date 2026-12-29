@@ -53,9 +53,11 @@ for f, s in (('bw_google.json', 'gpm'), ('bw_comm.json', 'bitwarden')):
             if g['build'] == 'release' and not a['info']['package_name'].endswith(('.debug', '.local')):
                 add(a['info']['package_name'], g['cert_fingerprint_sha256'], s)
 av = text('soupslurpr_AppVerifier/app/src/main/kotlin/dev/soupslurpr/appverifier/InternalVerificationInfoDatabase.kt')
+seen_on_site = set()   # AppVerifier says where it saw each key; the maker's own website is as good as a second source
 for block in re.split(r'InternalDatabaseVerificationInfo\(', av)[2:]:
     m = re.match(r'\s*"([^"]+)"', block)
     for c in re.findall(r'"((?:[0-9A-F]{2}:){31}[0-9A-F]{2})"', block) if m else (): add(m[1], c, 'appverifier')
+    if m and 'Source.WEBSITE' in block: seen_on_site.add(m[1])
 gos = text('gosfb/services/core/java/com/android/server/pm/ext/PackageExtInit.java')
 names = dict(re.findall(r'String (\w+)_NAME = "([^"]+)"', text('gosfb/core/java/android/ext/PackageId.java')))
 for key, body in re.findall(r'case (\w+)_NAME -> validate\((.*?)\);', gos, re.S):
@@ -86,14 +88,16 @@ for p in sorted(apps.keys() & fdroid):   # the developer's own key, for apps alr
     m = re.search(r'^AllowedAPKSigningKeys:(.*?)(?=^\S)', text('fdroiddata/metadata', p + '.yml') + '\nX', re.M | re.S)
     for c in re.findall(r'[0-9a-fA-F]{64}', m[1]) if m else (): add(p, c, 'fdroid')
 
-# Every key the maker uses today is listed, from the maker's own list or a second source, and nobody else re-signs the app.
+# Every key we know the maker to use is listed, from the maker (its website, or Google's passkey list, which makers apply to),
+# or agreed by two sources, and nobody else re-signs the app. Only these can ever be called DIFFERENT.
 FULL = '''com.whatsapp org.thoughtcrime.securesms org.telegram.messenger.web com.google.android.youtube com.google.android.apps.maps
 com.google.android.inputmethod.latin com.android.chrome com.chrome.beta com.chrome.dev org.mozilla.firefox com.brave.browser com.microsoft.emmx
-com.opera.browser com.vivaldi.browser com.zhiliaoapp.musically com.duolingo com.squareup.cash com.amazon.mShop.android.shopping
+com.opera.browser com.vivaldi.browser com.duolingo 
 ch.protonmail.android me.proton.android.drive proton.android.pass me.proton.android.calendar com.valvesoftware.android.steam.community'''.split()
 for p in FULL:
     assert p in certs and p not in fdroid, p
-    assert {s for v in certs[p].values() for s in v} & {'gpm', 'appverifier'}, p
+    s = {s for v in certs[p].values() for s in v}
+    if not ('gpm' in s or len(s) > 1 or p in seen_on_site): sys.exit(f'{p}: one source is not enough to call another certificate wrong')
 
 honest = sorted(p for p in fdroid if p.startswith(('com.android.', 'com.google.', 'android.'))) + \
     ['com.android.bankabc', 'android.AbcApplication']   # Agricultural Bank of China; ABC News (Australia)
