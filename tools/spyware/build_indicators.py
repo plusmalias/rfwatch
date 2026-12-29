@@ -19,7 +19,7 @@ indicators.bin (big-endian)
   key: first 10 bytes of the hash itself, or of SHA-256(name) for package names and domains.
 Ten bytes is 80 bits. With 200,000 records and 5,000 lookups in a scan, the chance of even one false match is about 1 in 10^15.
 """
-import argparse, collections, datetime, hashlib, os, random, re, struct, sys
+import argparse, collections, datetime, hashlib, os, re, struct, sys
 
 KINDS = ['pkg', 'cert_sha1', 'cert_sha256', 'apk_sha256', 'apk_sha1', 'apk_md5', 'domain']  # order is part of the file format
 CATS = 'stalkerware parental tracking remote_access mercenary state banker rat spyloan adware fraud trojan hacktool other'.split()
@@ -33,6 +33,8 @@ EMPTY = {hashlib.new(a, b'').hexdigest() for a in ('md5', 'sha1', 'sha256')}
 SHARED = set('''firebaseio.com appspot.com github.io ddns.net duckdns.org hopto.org no-ip.org no-ip.biz ngrok.io portmap.host portmap.io telegra.ph t.me telegram.org x.com twitter.com
  google.com googleapis.com apple.com github.com githubusercontent.com gitlab.com pastebin.com facebook.com whatsapp.com microsoft.com amazonaws.com cloudfront.net
  aliyuncs.com myqcloud.com web-hosting.com your-server.de dropbox.com mediafire.com mega.nz discord.com discordapp.com youtube.com bit.ly archive.org virustotal.com'''.split())
+# Doors that one tunnel, storage or anti-censorship service gives to all its users. Malware was seen behind them, and so are honest people.
+SHARED |= {'tcp.cloudpub.ru', '181.ip.ply.gg', '224.ip.ply.gg', 'meek.azureedge.net'}
 SELF = 'RF Watch self-test'
 CANARY = {'pkg': 'com.rfwatch.selftest.canary', 'domain': 'canary.selftest.invalid'}
 WEAK_CANARY = 'com.rfwatch.selftest.weak'
@@ -60,6 +62,17 @@ def table(path):
             l = l.rstrip('\r\n')
             if l and not l.startswith('#'): yield n, l.split('\t')
 
+def suffix_test(path):
+    """True for a name under which strangers register or rent their own. In the Public Suffix List '*.x' covers every direct child of x, and '!' takes one back out."""
+    names, parents, allowed = set(), set(), set()
+    with open(path, encoding='utf-8') as f:
+        for l in f:
+            l = l.strip()
+            if not l or l.startswith('//'): continue
+            group, l = (allowed, l[1:]) if l[0] == '!' else (parents, l[2:]) if l.startswith('*.') else (names, l)
+            group.add(l if l.isascii() else l.encode('idna').decode())
+    return lambda h: h not in allowed and (h in names or h in parents or h.partition('.')[2] in parents)
+
 def items(s): return [x.strip() for x in re.split(r'[;|]' if re.search(r'[;|]', s) else ',', s) if x.strip()]
 def tidy(s): return re.sub(r'\s+', ' ', s).strip()
 
@@ -68,8 +81,8 @@ def main():
     a.add_argument('--out', default='core/src/main/resources/spyware'); o = a.parse_args()
     datetime.date.fromisoformat(o.date)
     held = {x for x in o.include_held.split(',') if x}
-    psl = {l.strip().lstrip('*.').lstrip('!') for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'public_suffix_list.dat'), encoding='utf-8') if l.strip() and not l.startswith('//')}
-    shared = psl | SHARED
+    suffix = suffix_test(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'public_suffix_list.dat'))
+    if not (suffix('co.uk') and suffix('in1.localto.net') and suffix('foo.ck') and not suffix('www.ck') and not suffix('a.b.localto.net')): sys.exit('The public suffix list was not understood.')
     fam_info, rows, notes, bad = {}, {}, collections.Counter(), []
     read = collections.Counter(); missing = []
     for rank, ds in enumerate(SETS):
@@ -98,7 +111,7 @@ def main():
                 w = when(seen)
                 if nv is None or w is None or cat not in CATS or strength not in ('strong', 'weak') or not fam or not src:
                     bad.append(f'{path}:{n}: {kind} {v[:70]} | {cat} | {strength} | {seen}'); continue
-                if kind == 'domain' and nv in shared: notes['dropped: domain is a public suffix or shared host'] += 1; continue
+                if kind == 'domain' and (nv in SHARED or suffix(nv)): notes['dropped: domain is a public suffix or shared host'] += 1; continue
                 if nv in PUBLIC_KEYS and strength == 'strong': strength = 'weak'; notes['public signing key forced to weak'] += 1
                 k = (kind, nv); old = rows.get(k)
                 if old is None: rows[k] = [tidy(fam), cat, strength == 'strong', src, w, rank]; continue
@@ -152,9 +165,9 @@ def main():
             m = (lo + hi) // 2; at = start[kind] + m * REC; g = bytes(out[at:at + KEY])
             if g == kb: return struct.unpack('>HBH', out[at + KEY:at + REC])
             lo, hi = (m + 1, hi) if g < kb else (lo, m - 1)
-    for (kind, v) in random.Random(1).sample(sorted(rows), min(3000, len(rows))):
-        f, s, x = find(kind, v); r = rows[(kind, v)]
-        assert order[f][1] == r[1] and srcs[s] == r[3] and bool(x >> 15) == r[2] and x & 0x1FFF == r[4], (kind, v)
+    for (kind, v), r in rows.items():
+        f, s, x = find(kind, v)
+        assert order[f] == (fam_info.get(r[0].casefold(), [r[0]])[0], r[1]) and srcs[s] == r[3] and bool(x >> 15) == r[2] and x & 0x1FFF == r[4], (kind, v)
     os.makedirs(o.out, exist_ok=True)
     for n, b in (('indicators.bin', bytes(out)), ('families.tsv', ftxt), ('sources.tsv', stxt)):
         with open(os.path.join(o.out, n), 'wb') as f: f.write(b)
