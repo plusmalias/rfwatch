@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.rfwatch.app.ui.screens.rememberTickingNow
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -118,6 +120,18 @@ internal fun rememberTimes(): Times {
     val context = LocalContext.current
     val now = rememberTickingNow(30_000)
     return remember(now) { Times(now, h24 = DateFormat.is24HourFormat(context)) }
+}
+
+/**
+ * What [ask] answers, off the main thread, and again each time the person comes back to this page: they may have been to
+ * Settings or a computer. [before] until the first answer, and when there is none.
+ */
+@Composable
+internal fun <T> rememberAsked(before: T, ask: () -> T): T {
+    var visits by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { visits++; onPauseOrDispose { } }
+    val answer by produceState(before, visits) { if (visits > 0) value = withContext(Dispatchers.IO) { runCatching(ask).getOrDefault(before) } }
+    return answer
 }
 
 // ---- Lists -----------------------------------------------------------------------------------

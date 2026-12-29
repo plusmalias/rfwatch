@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -49,23 +48,24 @@ import java.time.temporal.ChronoUnit
 
 // ---- Deep scan -------------------------------------------------------------------------------
 
+private data class DeepAnswers(val usage: Boolean, val ready: Boolean, val makerNote: String?)
+
 /** Two optional extras. Each says what it adds and what trace it leaves before how to turn it on. */
 @Composable
 internal fun DeepPage(vm: SpywareViewModel) {
     val deep = vm.parts.deep
     val context = LocalContext.current
     val say = LocalSay.current
-    // Looked at again on every return: the person has just been to Settings or a computer.
-    var visits by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { visits++; onPauseOrDispose { } }
-    val usage = remember(visits) { runCatching { deep?.hasUsageAccess() }.getOrNull() == true }
-    val ready = remember(visits) { runCatching { deep?.isReady() }.getOrNull() == true }
+    val asked = rememberAsked<DeepAnswers?>(null) {
+        DeepAnswers(runCatching { deep?.hasUsageAccess() }.getOrNull() == true, runCatching { deep?.isReady() }.getOrNull() == true, runCatching { deep?.makerNote }.getOrNull())
+    }
     var computer by rememberSaveable { mutableIntStateOf(0) }
 
     PageList(vm, SpywarePage.Deep) {
         if (deep == null) return@PageList
         block("intro") { Note(SpywareWords.DEEP_LINE) }
         block("careful") { Note(SpywareWords.DEEP_CAREFUL, color = WarnAmber) }
+        val (usage, ready, makerNote) = asked ?: return@PageList
         block("ways") {
             RowCard(listOf(
                 {
@@ -85,7 +85,7 @@ internal fun DeepPage(vm: SpywareViewModel) {
                                 Choices { deep.computers.forEachIndexed { i, name -> Choice(name, i == computer) { computer = i } } }
                             }
                             Guide(remember(computer) { deep.setUp(computer) })
-                            deep.makerNote?.let { Lines(listOf(it), WarnAmber) }
+                            makerNote?.let { Lines(listOf(it), WarnAmber) }
                         }
                     }
                 },
@@ -190,6 +190,8 @@ internal fun FactsPage(vm: SpywareViewModel) {
     val test by vm.selfTest.collectAsStateWithLifecycle()
     val times = LocalTimes.current
     LaunchedEffect(Unit) { vm.loadDbInfo() }
+    // They are in files inside the app.
+    val sources = rememberAsked(emptyList()) { vm.parts.db?.sources().orEmpty() }
     PageList(vm, SpywarePage.Facts) {
         when (val r = db) {
             null -> Unit
@@ -215,7 +217,6 @@ internal fun FactsPage(vm: SpywareViewModel) {
                 test?.let { ok -> Note(if (ok) SpywareWords.SELF_TEST_OK else SpywareWords.SELF_TEST_BAD, Modifier.announced(), if (ok) ConsoleMuted else WarnAmber) }
             }
         }
-        val sources = vm.parts.db?.sources().orEmpty()
         if (sources.isNotEmpty()) block("sources") { RowCard(listOf({ Fold(SpywareWords.SOURCES) { Lines(sources) } })) }
     }
 }

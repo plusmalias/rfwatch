@@ -23,7 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.RadarCyan
@@ -153,9 +151,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
     val times = LocalTimes.current
     val v = view
     val r = v?.app(page.packageName)
-    var visits by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(page.packageName) { visits++; onPauseOrDispose { } }
-    val here = remember(visits, page.packageName) { vm.parts.stillInstalled(page.packageName) }
+    val here = rememberAsked(true) { vm.parts.stillInstalled(page.packageName) }
 
     PageList(vm, page) {
         if (v == null || r == null) { block("missing") { Note(SpywareWords.NOT_IN_SCAN) }; return@PageList }
