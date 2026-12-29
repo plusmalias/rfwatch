@@ -125,7 +125,7 @@ class LinkCheckTest {
     }
 
     @Test fun brokenListIsNotTheSameAsNotListed() {
-        try { LinkCheck.check("https://example.org") { error("list not loaded") }; fail("should not answer") } catch (e: IllegalStateException) { assertEquals("list not loaded", e.message) }
+        try { LinkCheck.check("https://example.org", { error("list not loaded") }); fail("should not answer") } catch (e: IllegalStateException) { assertEquals("list not loaded", e.message) }
     }
 
     // ---- tricks
@@ -194,7 +194,7 @@ class LinkCheckTest {
         assertEquals(listOf(LinkTrick.HOME_NETWORK), tricks("http://[fe80::1]/"))
         assertEquals(listOf(LinkTrick.IP_ADDRESS), tricks("http://172.32.0.1/"))
         assertTrue(check("999.1.1.1 and 1.2.3 and 1.2.3.4.5").isEmpty())
-        assertTrue("the list has no numbers, so it isn't asked", LinkCheck.check("http://1.2.3.4") { error("asked") }.links.size == 1)
+        assertTrue("the list has no numbers, so it isn't asked", LinkCheck.check("http://1.2.3.4", { error("asked") }).links.size == 1)
     }
 
     @Test fun shortLinksAndLoggers() {

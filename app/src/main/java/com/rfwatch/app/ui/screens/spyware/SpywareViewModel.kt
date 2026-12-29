@@ -232,7 +232,7 @@ class SpywareViewModel(
         checkJob = viewModelScope.launch {
             _check.value = when (val r = attempt { withContext(work) { ask(links) } } ?: Reading.NotRead(WhyNot.FAILED)) {
                 is Reading.Read -> CheckState.Answer(r.value)
-                is Reading.NotRead -> CheckState.NotChecked(r.why)
+                is Reading.NotRead -> CheckState.NotChecked(r.why, r.detail)
             }
         }
     }

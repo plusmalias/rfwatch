@@ -383,5 +383,6 @@ sealed interface CheckState {
     data object Empty : CheckState
     data object Working : CheckState
     data class Answer(val answer: CheckAnswer) : CheckState
-    data class NotChecked(val why: WhyNot) : CheckState
+    /** [detail]: the reason in a full sentence, when there is a better one than [why]. */
+    data class NotChecked(val why: WhyNot, val detail: String? = null) : CheckState
 }
