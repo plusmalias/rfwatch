@@ -2,7 +2,8 @@ package com.rfwatch.core.cs.spy
 
 /**
  * The line kept in the event log for each check, and reading it back for the status on the Protect page.
- * The counts come first and are read from the start of the line only, so an app can't fake them with its name.
+ * It names no app: the log outlives the result, is shown to anyone who opens this app, and goes out with every
+ * evidence export. "Save a record" is where the names go, when the person asks for it.
  */
 object SpywareLog {
     data class Summary(val apps: Int, val known: Int, val toLookAt: Int, val gaps: Int, val partly: Boolean)
@@ -11,14 +12,6 @@ object SpywareLog {
         append("Spyware check: ${report.apps.size} apps, ${report.known.size} known spyware, ${report.toLookAt.size} to look at, ${NotChecked.all(report).size} not checked")
         if (report.partlyChecked) append(", only partly done")
         append(". List built ${SpywareRecord.visible(report.db.builtOn, 20)}.")
-        fun name(r: AppReport) = "\"${SpywareRecord.visible(r.app.label, 40)}\" (${r.app.packageName})"
-        if (report.known.isNotEmpty()) append(" Known spyware: ").append(
-            report.known.joinToString("; ") { r ->
-                name(r) + (r.matches.firstOrNull { it.strength == MatchStrength.STRONG }?.let { ", ${it.family.name}" } ?: "")
-            },
-        ).append('.')
-        if (report.toLookAt.isNotEmpty()) append(" To look at: ").append(report.toLookAt.take(LISTED).joinToString("; ") { name(it) })
-            .append(if (report.toLookAt.size > LISTED) "; and ${report.toLookAt.size - LISTED} more." else ".")
     }
 
     /** Null when [line] isn't one of ours. */
@@ -28,7 +21,6 @@ object SpywareLog {
         return Summary(apps = n[0], known = n[1], toLookAt = n[2], gaps = n[3], partly = m.groupValues[5].isNotEmpty())
     }
 
-    private const val LISTED = 10
     private val FORMAT = Regex("^Spyware check: (\\d+) apps, (\\d+) known spyware, (\\d+) to look at, (\\d+) not checked(, only partly done)?\\.")
 }
 
