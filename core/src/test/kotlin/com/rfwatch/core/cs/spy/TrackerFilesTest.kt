@@ -62,6 +62,20 @@ class TrackerFilesTest {
         assertEquals(listOf("Gimbal"), names(partly))
     }
 
+    @Test fun codeKeptOutOfSightIsNotNothingFound() {
+        val parts = List(8) { "com.example.Part$it" }
+        fun answer(vararg classes: String, hasCode: Boolean = true): Reading<List<TrackerHit>> {
+            val m = TrackerDb.bundled.matcher("com.example")
+            parts.forEach(m::component)
+            val r = TrackerFiles.read(listOf(apk("${classes.contentHashCode()}$hasCode.apk", "classes.dex" to TinyDex.of(*classes))), m)
+            return TrackerFiles.answer(m.hits(), r, hasCode, m.codeIsElsewhere)
+        }
+        assertEquals(WhyNot.FORMAT_NOT_RECOGNISED, (answer("com.example.Starter", "com.example.Part0") as Reading.NotRead).why)
+        assertEquals("some may be old entries or features not downloaded", emptyList<String>(), names(answer("com.example.Part0", "com.example.Part1")))
+        assertEquals("what was found still counts", listOf("Gimbal"), names(answer("com.example.Starter", gimbal)))
+        assertEquals(emptyList<String>(), names(answer("com.example.Starter", hasCode = false)))
+    }
+
     @Test fun filesThatWontOpen() {
         val notZip = dir.newFile("c.apk").apply { writeText("not a zip") }
         assertEquals(WhyNot.FAILED, (scan(notZip).second as Reading.NotRead).why)

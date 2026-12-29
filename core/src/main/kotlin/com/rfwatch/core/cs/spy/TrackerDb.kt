@@ -58,11 +58,21 @@ class TrackerDb private constructor(rows: List<Row>, /** Changes whenever either
         // A dex lists its classes sorted, so most share a package with the one before.
         private var lastPackage = ""
         private var lastDecided = false
+        /** Parts the manifest names that no code file has shown yet. */
+        private val missing = HashSet<String>()
+        private var parts = 0
+
+        /**
+         * Most parts the manifest names aren't in the code that was read, so the real code is somewhere this can't see, as with
+         * apps that unpack themselves when they start. A few missing ones are normal: old entries, or features not downloaded yet.
+         */
+        val codeIsElsewhere: Boolean get() = (parts - missing.size) * 4 < parts
 
         /** A class name such as "com.foo.Bar", from a dex file. */
         fun className(name: String) {
             val dot = name.lastIndexOf('.')
             if (dot <= 0) return
+            if (missing.isNotEmpty()) missing.remove(name)
             if (lastDecided && dot == lastPackage.length && name.startsWith(lastPackage)) return
             lastPackage = name.substring(0, dot)
             // Only when no signature looks at the class name itself does the package settle it.
@@ -70,8 +80,9 @@ class TrackerDb private constructor(rows: List<Row>, /** Changes whenever either
             longest(name, packages, classStarts)?.let(::keep)
         }
 
-        /** A service, receiver, provider or activity in the manifest. */
+        /** A service, receiver, provider or activity in the manifest. Give these before the classes, for [codeIsElsewhere]. */
         fun component(name: String) {
+            if (missing.add(name)) parts++
             (longest(name, packages, classStarts) ?: longest(name, componentPackages, componentStarts))?.let(::keep)
         }
 

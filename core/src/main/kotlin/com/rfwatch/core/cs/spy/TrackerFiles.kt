@@ -16,6 +16,8 @@ object TrackerFiles {
     private val DEX = Regex("classes([2-9]|[1-9][0-9]{1,3})?\\.dex")
     private const val MAX_DEX = 1000
 
+    private val PACKED = Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, "The app's code is packed in a way RF Watch can't read.")
+
     /** All code of one app, unpacked. The biggest real apps have a few hundred MB. */
     private const val APP_BYTES = 1L shl 30
 
@@ -96,13 +98,15 @@ object TrackerFiles {
     /**
      * The answer for one app. Tracking code that was found is reported even if part of the app couldn't be read; finding nothing
      * counts only when every part was read. [hasCode]: the app says it has code, which some phones keep outside the APK.
+     * [codeIsElsewhere]: see [TrackerDb.Matcher.codeIsElsewhere].
      */
-    fun answer(hits: List<TrackerHit>, files: TrackerFileRead, hasCode: Boolean): Reading<List<TrackerHit>> = when {
+    fun answer(hits: List<TrackerHit>, files: TrackerFileRead, hasCode: Boolean, codeIsElsewhere: Boolean = false): Reading<List<TrackerHit>> = when {
         hits.isNotEmpty() -> Reading.Read(hits)
         files.problem == DexProblem.READ_FAILED -> Reading.NotRead(WhyNot.FAILED, "The app's file couldn't be opened.")
         files.problem == DexProblem.TOO_BIG -> Reading.NotRead(WhyNot.FAILED, "The app's code is too big to read on this phone.")
-        files.problem != null -> Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, "The app's code is packed in a way RF Watch can't read.")
+        files.problem != null -> PACKED
         files.readFiles == 0 && hasCode -> Reading.NotRead(WhyNot.ANDROID_HIDES_IT, "This phone keeps the app's code outside its app file.")
+        hasCode && codeIsElsewhere -> PACKED
         else -> Reading.Read(hits)
     }
 }
