@@ -81,7 +81,8 @@ object SampleScan {
     private fun deep(now: Long) = DeepReport(
         Reading.Read(listOf(SensorUse("com.example.helper", SensorKind.MICROPHONE, now - 8 * HOUR, 4 * MIN, UseState.SERVICE), SensorUse("com.example.helper", SensorKind.LOCATION, now - 2 * HOUR, null, UseState.BACKGROUND),
             SensorUse("com.example.chat", SensorKind.CAMERA, now - 26 * HOUR, 2 * MIN, UseState.ON_SCREEN))),
-        Reading.Read(emptyList()), Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED), Reading.Read(listOf("com.example.helper")),
+        Reading.Read(listOf(RunningService("com.example.helper", "A", true, now - 9 * HOUR, setOf("microphone")), RunningService("com.example.helper", "B", false, now - 8 * HOUR), RunningService("com.android.part1", "C", false, null))),
+        Reading.Read(listOf(SelfWake("com.example.helper", "alarm", 15 * MIN, 96, true), SelfWake("com.example.weather", "job", 6 * HOUR, null, true))), Reading.Read(listOf("com.example.helper")),
     )
 
     private fun check(id: String, title: String, state: HealthState, found: String, meaning: String = "", why: WhyNot? = null, packages: List<String> = emptyList(), opens: String? = null) =
@@ -116,6 +117,6 @@ object SampleScan {
         now - 2 * MIN, db, found + others(now), health,
         if (access) Reading.Read(background(now)) else Reading.NotRead(WhyNot.NEEDS_USAGE_ACCESS), if (access) Reading.Read(deep(now)) else Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN),
         Reading.Read(if (access) changes(now) else ChangeReport(null, emptyList())),
-        if (access) listOf(Gap("What wakes itself up", WhyNot.FORMAT_NOT_RECOGNISED)) else listOf(Gap("Which apps ran", WhyNot.NEEDS_USAGE_ACCESS), Gap("Mic and camera history", WhyNot.NEEDS_DEEP_SCAN)),
+        if (access) listOf(Gap("Clipboard history", WhyNot.FORMAT_NOT_RECOGNISED)) else listOf(Gap("Which apps ran", WhyNot.NEEDS_USAGE_ACCESS), Gap("Mic and camera history", WhyNot.NEEDS_DEEP_SCAN)),
     )
 }

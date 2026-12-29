@@ -42,13 +42,16 @@ internal fun Choice(text: String, on: Boolean, onClick: () -> Unit) =
 
 // ---- What's running --------------------------------------------------------------------------
 
+/** NOW and WAKES come from the deep scan only. */
+private enum class By { TIME, APP, NOW, WAKES }
+
 /** What Android recorded, newest first. "Running" is only said of what was recorded, never of what an app could do. */
 @Composable
 internal fun RunningPage(vm: SpywareViewModel) {
     val view by vm.view.collectAsStateWithLifecycle()
     val live by remember { vm.parts.live?.now ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val times = LocalTimes.current
-    var byApp by rememberSaveable { mutableStateOf(false) }
+    var by by rememberSaveable { mutableStateOf(By.TIME) }
     var filter by rememberSaveable { mutableStateOf(TimelineFilter.ALL) }
     var builtIn by rememberSaveable { mutableStateOf(false) }
     val v = view
@@ -93,21 +96,44 @@ internal fun RunningPage(vm: SpywareViewModel) {
         } else if (background is Reading.Read) block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
 
         // The deep scan can have records of its own when usage access is off.
-        val sensors = v.report.deep.valueOrNull()?.sensorUse?.valueOrNull() != null
-        if (background is Reading.Read || sensors) {
-            if (background is Reading.Read) block("how") {
-                Choices {
-                    Choice(SpywareWords.BY_TIME, !byApp) { byApp = false }
-                    Choice(SpywareWords.BY_APP, byApp) { byApp = true }
+        val deep = v.report.deep.valueOrNull()
+        val sensors = deep?.sensorUse?.valueOrNull() != null
+        val ways = buildList {
+            if (background is Reading.Read || sensors) add(By.TIME)
+            if (background is Reading.Read) add(By.APP)
+            if (deep != null) { add(By.NOW); add(By.WAKES) }
+        }
+        val way = if (by in ways) by else ways.firstOrNull()
+        if (ways.size > 1) block("how") {
+            Choices {
+                ways.forEach { w ->
+                    val text = when (w) { By.TIME -> SpywareWords.BY_TIME; By.APP -> SpywareWords.BY_APP; By.NOW -> SpywareWords.NOW; By.WAKES -> SpywareWords.WAKES }
+                    Choice(text, w == way) { by = w }
                 }
             }
-            if (byApp && background is Reading.Read) {
+        }
+        val builtInButton = { block("built-in") { LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.SHOW_BUILT_IN_APPS) { builtIn = !builtIn } } }
+        when (way) {
+            null -> Unit
+            By.NOW, By.WAKES -> {
+                val read = if (way == By.NOW) deep?.running else deep?.wakes
+                if (read is Reading.NotRead) block("deep-not-read") { Note(SpywareWords.activityNotRead(read.why)) } else {
+                    val rows = if (way == By.NOW) runningNow(v, deep?.running?.valueOrNull().orEmpty(), builtIn) else selfWakers(v, deep?.wakes?.valueOrNull().orEmpty(), builtIn)
+                    if (rows.isEmpty()) block("empty") { Note(SpywareWords.NO_RUNS) }
+                    group("deep", rows, { it.packageName }) { a ->
+                        NavRow(a.label, if (way == By.NOW) SpywareWords.runningNow(a, times) else SpywareWords.wakes(a), tone = a.tone, lead = { AppTile(a.packageName, a.label, a.tone) }) { open(a.packageName) }
+                    }
+                    builtInButton()
+                }
+            }
+            By.APP -> {
                 if (apps.isEmpty()) block("empty") { Note(SpywareWords.NO_RUNS) }
                 group("ran", apps, { it.packageName }) { a ->
                     NavRow(a.label, SpywareWords.runningApp(a), tone = a.tone, lead = { AppTile(a.packageName, a.label, a.tone) }) { open(a.packageName) }
                 }
-                block("built-in") { LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.SHOW_BUILT_IN_APPS) { builtIn = !builtIn } }
-            } else {
+                builtInButton()
+            }
+            By.TIME -> {
                 block("filters") {
                     Choices {
                         TimelineFilter.entries.filter { sensors || it != TimelineFilter.SENSORS }

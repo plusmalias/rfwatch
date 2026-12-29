@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -120,10 +119,12 @@ private fun TitleBar(title: String, backTo: String, onBack: () -> Unit, onHide: 
     Surface(color = ConsolePanel) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack, Modifier.heightIn(min = 48.dp).weight(1f, fill = false)) {
-                    Text("‹ $backTo", color = OkGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(if (tight) Modifier.weight(1f) else Modifier.widthIn(max = 160.dp)) {
+                    TextButton(onClick = onBack, Modifier.heightIn(min = 48.dp)) {
+                        Text("‹ $backTo", color = OkGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                if (tight) Spacer(Modifier.weight(0.01f)) else Title(title, Modifier.weight(1f).padding(start = 4.dp))
+                if (!tight) Title(title, Modifier.weight(1f).padding(start = 4.dp))
                 TextButton(onClick = onHide, Modifier.heightIn(min = 48.dp).semantics { contentDescription = SpywareWords.HIDE_FOR_READER }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Filled.VisibilityOff, contentDescription = null, Modifier.size(18.dp), tint = ConsoleText)

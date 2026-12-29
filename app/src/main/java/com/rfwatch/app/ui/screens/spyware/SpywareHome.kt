@@ -48,7 +48,9 @@ internal fun HomePage(vm: SpywareViewModel, saveRecord: ((ScanReport) -> Unit)?)
     val times = LocalTimes.current
     PageList(vm, SpywarePage.Home) {
         val v = view
-        when (val s = scan) {
+        if (!vm.parts.canListApps) block("result") {
+            Panel { Lines(listOf(SpywareWords.NO_APP_LIST), Color.Unspecified); Lines(listOf(SpywareWords.NO_APP_LIST_WHY)) }
+        } else when (val s = scan) {
             is ScanState.Idle -> {
                 block("result") { StartCard(s.lastScanMs, vm::startScan) }
                 block("checks") { RowCard(listOf({ Fold(SpywareWords.WHAT_IT_CHECKS) { Lines(SpywareWords.WHAT_IT_CHECKS_LINES) } })) }
@@ -209,9 +211,9 @@ internal fun AdviceCard(advice: Advice, ask: (@Composable () -> Unit)? = null) =
     // For a finding, the two numbers that matter most are in view. For a question they wait behind the tap.
     if (ask == null) Lines(advice.contacts.filter { c -> c.reach.any(Char::isDigit) }.map(SpywareWords::contact), Color.Unspecified)
     ask?.invoke()
-    if (advice.steps.isNotEmpty() || advice.contacts.isNotEmpty()) Fold(SpywareWords.WHAT_TO_DO) {
+    if (advice.steps.isNotEmpty() || advice.contacts.isNotEmpty()) Fold(SpywareWords.WHAT_TO_DO, side = 0.dp) {
         Facts(advice.steps.map { it.title to it.text }, plain = true)
         Facts(advice.contacts.map { SpywareWords.contact(it) to it.about }, plain = true)
     }
-    if (advice.removal.isNotEmpty()) Fold(SpywareWords.IF_YOU_REMOVE) { Facts(advice.removal.map { it.title to it.text }, plain = true) }
+    if (advice.removal.isNotEmpty()) Fold(SpywareWords.IF_YOU_REMOVE, side = 0.dp) { Facts(advice.removal.map { it.title to it.text }, plain = true) }
 }

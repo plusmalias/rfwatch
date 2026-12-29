@@ -57,7 +57,6 @@ class Times(
         }
     }
     fun day(ms: Long) = day(at(ms).toLocalDate())
-    fun dayHour(ms: Long) = "${day(ms)}, ${hour(ms)}"
 
     /** Lower-case inside a sentence, but weekdays and months keep their capital. */
     fun dayInside(date: LocalDate) = day(date).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
@@ -540,6 +539,21 @@ object SpywareWords {
     const val NO_RUNS = "Nothing recorded for this choice."
     const val BY_APP = "By app"
     const val BY_TIME = "By time"
+    const val NOW = "Now"
+    const val WAKES = "Wakes itself up"
+    fun runningNow(a: DeepApp, t: Times): String {
+        val since = a.running.mapNotNull { it.sinceMs }.minOrNull()
+        return listOfNotNull(n(a.running.size, "service", "services"), since?.let { "since ${t.dayInside(it)}, ${t.hour(it)}" }).joinToString(" · ") + "." +
+            mayUse(a.running.flatMapTo(HashSet()) { it.types })
+    }
+    fun wakes(a: DeepApp): String {
+        val often = a.wakes.mapNotNull { it.everyMs }.filter { it > 0 }.minOrNull()
+        val count = a.wakes.mapNotNull { it.count }.sum()
+        return listOfNotNull(
+            often?.let { "Every ${duration(it)}" }, count.takeIf { it > 0 }?.let { n(it, "time so far", "times so far") },
+            "carries on after a restart".takeIf { a.wakes.any { it.survivesRestart } },
+        ).joinToString(" · ").ifEmpty { n(a.wakes.size, "timer", "timers") }
+    }
     const val CANT_SHOW = "What this can't show"
     val CANT_SHOW_LINES = listOf(
         "Android hides some background work from other apps.",
@@ -739,7 +753,6 @@ object SpywareWords {
     const val COPIED = "Copied"
     const val UNDO = "Undo this"
     const val UNDO_USAGE = "Turn off usage access in Settings."
-    fun deepNote(usage: Boolean, computer: Boolean) = if (usage && computer) "On" else if (usage || computer) "Partly on" else "Off"
 
     // ---- Links and files
     const val LINKS_LINE = "Checked on this phone. The link isn't opened and the file isn't installed."

@@ -12,8 +12,10 @@ import com.rfwatch.core.cs.spy.InstallSource
 import com.rfwatch.core.cs.spy.MatchStrength
 import com.rfwatch.core.cs.spy.Power
 import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.RunningService
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
+import com.rfwatch.core.cs.spy.SelfWake
 import com.rfwatch.core.cs.spy.SensorKind
 import com.rfwatch.core.cs.spy.SensorUse
 import com.rfwatch.core.cs.spy.ServiceRun
@@ -317,6 +319,20 @@ fun runningApps(view: ReportView, showBuiltIn: Boolean): List<RunningApp> =
             )
         }
         .sortedWith(compareBy({ -it.tone.ordinal }, { -it.longestScreenOffMs }, { it.label.lowercase() }))
+
+/** One line per app for the deep scan's "now" and "wakes itself up" lists. */
+data class DeepApp(val packageName: String, val label: String, val tone: Tone, val running: List<RunningService> = emptyList(), val wakes: List<SelfWake> = emptyList())
+
+private fun <T> ReportView.deepApps(all: List<T>, showBuiltIn: Boolean, pkg: (T) -> String, row: (String, List<T>) -> DeepApp): List<DeepApp> =
+    all.groupBy(pkg).filterKeys { p -> showBuiltIn || app(p).let { it == null || !it.app.isBuiltIn() || it.tone != Tone.PLAIN } }
+        .map { (p, list) -> row(p, list) }.sortedWith(compareBy({ -it.tone.ordinal }, { it.label.lowercase() }, { it.packageName }))
+
+/** What was running when the scan ran. */
+fun runningNow(v: ReportView, running: List<RunningService>, showBuiltIn: Boolean): List<DeepApp> =
+    v.deepApps(running, showBuiltIn, { it.packageName }) { p, l -> DeepApp(p, v.labelOf(p), v.app(p)?.tone ?: Tone.PLAIN, running = l) }
+
+fun selfWakers(v: ReportView, wakes: List<SelfWake>, showBuiltIn: Boolean): List<DeepApp> =
+    v.deepApps(wakes, showBuiltIn, { it.packageName }) { p, l -> DeepApp(p, v.labelOf(p), v.app(p)?.tone ?: Tone.PLAIN, wakes = l) }
 
 /** Apps that can start without being opened, for phones where the records can't be read. */
 fun canStartThemselves(view: ReportView): List<AppRow> =

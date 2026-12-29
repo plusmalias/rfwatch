@@ -108,4 +108,12 @@ class SpywareUiTest {
         assertEquals(TrackerTier.WORTH_A_LOOK, tierOf(hit("location_ads", 4), true))
         assertEquals(TrackerTier.ADVERTS, tierOf(hit("location_ads", 4), false))
     }
+
+    @Test fun `running now and self-waking are one line per app, built-in ones folded`() {
+        val v = view(report(app("a"), app("sys") { it.copy(isSystem = true) }))
+        val now = runningNow(v, listOf(RunningService("a", "X", true, at(29, 9), setOf("microphone")), RunningService("a", "Y", false, at(28, 9)), RunningService("sys", "Z", false, null)), showBuiltIn = false)
+        assertEquals("2 services · since yesterday, 9:00 AM. Allowed to use the mic.", SpywareWords.runningNow(now.single(), times).replace("am", "AM"))
+        val wakes = selfWakers(v, listOf(SelfWake("a", "alarm", 15 * 60_000, 96, true), SelfWake("gone", "job", null, null, false)), showBuiltIn = false)
+        assertEquals(listOf("Every 15 min · 96 times so far · carries on after a restart", "1 timer"), wakes.map(SpywareWords::wakes))
+    }
 }

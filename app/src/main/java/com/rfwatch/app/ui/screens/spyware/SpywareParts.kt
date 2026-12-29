@@ -3,6 +3,7 @@ package com.rfwatch.app.ui.screens.spyware
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import com.rfwatch.app.BuildConfig
 import com.rfwatch.core.cs.spy.AppActivity
 import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.AppProfile
@@ -168,6 +169,8 @@ class SpywareParts(
     val activity: ActivityPart = PlainActivity,
     /** Null: [PlainSettings]. */
     val settings: SettingsPart? = null,
+    /** False in the Play edition: the tab then says it can't look, and offers no scan. */
+    val canListApps: Boolean = BuildConfig.ALLOW_STALKERWARE_SCAN,
     /** Asked again whenever an app's page is shown, so an app removed in Settings isn't still listed as there. */
     val stillInstalled: (packageName: String) -> Boolean = { true },
 )

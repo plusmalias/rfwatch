@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -224,13 +225,13 @@ internal fun AppRowItem(row: AppRow, note: String? = row.note, onOpen: (String) 
 
 /** Opens in place. Closed to begin with unless it holds what the person came for. */
 @Composable
-internal fun Fold(title: String, note: String? = null, tone: Tone = Tone.PLAIN, open: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun Fold(title: String, note: String? = null, tone: Tone = Tone.PLAIN, open: Boolean = false, side: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) {
     var shown by rememberSaveable(title) { mutableStateOf(open) }
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth()
                 .clickable(onClickLabel = if (shown) SpywareWords.CLOSE_ACTION else SpywareWords.SHOW_ACTION, role = Role.Button) { shown = !shown }
-                .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                .heightIn(min = 52.dp).padding(horizontal = side, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -240,7 +241,7 @@ internal fun Fold(title: String, note: String? = null, tone: Tone = Tone.PLAIN, 
             Icon(if (shown) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = ConsoleMuted)
         }
         AnimatedVisibility(shown) {
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.fillMaxWidth().padding(start = side, end = side, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }
@@ -291,7 +292,7 @@ internal fun SideBySide(first: @Composable (Modifier) -> Unit, second: @Composab
 }
 
 /** Read out when it appears, without moving the reader's place. */
-internal fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
+internal fun Modifier.announced() = semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
 
 // ---- App icons -------------------------------------------------------------------------------
 
