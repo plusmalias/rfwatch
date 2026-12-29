@@ -8,7 +8,7 @@ object SpywareLog {
     data class Summary(val apps: Int, val known: Int, val toLookAt: Int, val gaps: Int, val partly: Boolean)
 
     fun line(report: ScanReport): String = buildString {
-        append("Spyware check: ${report.apps.size} apps, ${report.known.size} known spyware, ${report.toLookAt.size} to look at, ${report.gaps.size} not checked")
+        append("Spyware check: ${report.apps.size} apps, ${report.known.size} known spyware, ${report.toLookAt.size} to look at, ${NotChecked.all(report).size} not checked")
         if (report.partlyChecked) append(", only partly done")
         append(". List built ${SpywareRecord.visible(report.db.builtOn, 20)}.")
         fun name(r: AppReport) = "\"${SpywareRecord.visible(r.app.label, 40)}\" (${r.app.packageName})"

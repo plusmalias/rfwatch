@@ -64,7 +64,7 @@ internal fun HomePage(vm: SpywareViewModel, saveRecord: ((ScanReport) -> Unit)?)
                 MessageCard(SpywareWords.STOPPED, listOf(SpywareWords.STOPPED_LINE), WarnAmber, SpywareWords.SCAN_AGAIN, vm::startScan)
             }
             is ScanState.Failed -> block("result") {
-                MessageCard(SpywareWords.NO_RESULT, listOf(SpywareWords.NO_RESULT_LINE), WarnAmber, SpywareWords.TRY_AGAIN, vm::startScan)
+                MessageCard(SpywareWords.NO_RESULT, SpywareWords.noResult(s.why), WarnAmber, SpywareWords.TRY_AGAIN, vm::startScan)
             }
             ScanState.Done -> if (v != null) {
                 block("result") { ResultCard(v, times, vm::startScan, saveRecord?.takeIf { v.known.isNotEmpty() }?.let { save -> { save(v.report) } }) }

@@ -129,6 +129,7 @@ object SpywareWords {
     const val STOPPED_LINE = "Nothing was saved."
     const val NO_RESULT = "No result"
     const val NO_RESULT_LINE = "Android didn't give us the app list, so nothing was checked."
+    fun noResult(w: WhyNot): List<String> = listOf(NO_RESULT_LINE) + if (w == WhyNot.FAILED) emptyList() else listOf("${why(w)}.")
     const val DONE_FOR_READER = "Done"
     const val NOW_FOR_READER = "Now"
     const val LATER_FOR_READER = "Not started"
@@ -173,6 +174,7 @@ object SpywareWords {
         val checked = "${apps(total)} checked · ${t.ago(v.report.atMs)}"
         val missed = when {
             !v.report.partlyChecked -> null
+            v.report.gaps.any { it.hidesApps } -> "This phone may be hiding some apps from us."
             v.partlyReadApps > 0 -> "${v.partlyReadApps} of ${apps(total)} couldn't be fully checked."
             else -> "Some checks didn't work."
         }
@@ -813,9 +815,12 @@ object SpywareWords {
     const val SOURCES = "Where it comes from"
 
     // ---- What couldn't be checked
-    const val GAPS_FAILED = "Didn't work this time"
-    const val GAPS_OPTIONAL = "You can turn on"
-    const val GAPS_NEVER = "This phone doesn't say"
+    fun gapKind(k: GapKind) = when (k) {
+        GapKind.FAILED -> "Didn't work this time"
+        GapKind.OPTIONAL -> "You can turn on"
+        GapKind.LATER -> "From the next scan"
+        GapKind.NEVER -> "This phone doesn't say"
+    }
     const val GAPS_NONE = "Every check in this scan worked."
     const val NO_APP_CAN = "No app can see this"
     val NO_APP_CAN_LINES = listOf(

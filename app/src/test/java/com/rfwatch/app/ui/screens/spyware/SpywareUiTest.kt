@@ -48,7 +48,8 @@ class SpywareUiTest {
             HealthCheck("sim", "SIM", HealthState.COULD_NOT_CHECK, "", "", WhyNot.NEEDS_PERMISSION),
             HealthCheck("lock", "Screen lock", HealthState.GOOD, "On", ""),
         )))
-        assertEquals(listOf("Bootloader", "SIM"), v.gaps.map { it.what })
+        assertEquals(listOf("Bootloader", "What ran in the background", "The deep scan", "SIM"), v.gaps.map { it.what })
+        assertEquals(listOf(GapKind.NEVER, GapKind.OPTIONAL, GapKind.OPTIONAL, GapKind.OPTIONAL), v.gaps.map(::gapKind))
         assertEquals(1, v.healthChecked)
     }
 

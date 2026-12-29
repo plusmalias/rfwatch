@@ -29,9 +29,15 @@ enum class WhyNot {
 }
 
 /** Something the scan did not check, shown to the user beside the result. */
-data class Gap(val what: String, val why: WhyNot, val packages: List<String> = emptyList()) {
+data class Gap(
+    val what: String,
+    val why: WhyNot,
+    val packages: List<String> = emptyList(),
+    /** Whole apps may be missing from the scan, so whatever the reason, "none found" can't be said of this phone. */
+    val hidesApps: Boolean = false,
+) {
     /** Only failures make a scan "partly checked"; limits of Android and optional extras do not. */
-    val isFailure: Boolean get() = why == WhyNot.FAILED || why == WhyNot.TIMED_OUT || why == WhyNot.FORMAT_NOT_RECOGNISED
+    val isFailure: Boolean get() = hidesApps || why == WhyNot.FAILED || why == WhyNot.TIMED_OUT || why == WhyNot.FORMAT_NOT_RECOGNISED
 }
 
 // ---- Indicator database ----------------------------------------------------------------------

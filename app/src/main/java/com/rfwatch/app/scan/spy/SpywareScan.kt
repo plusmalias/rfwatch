@@ -11,6 +11,7 @@ import com.rfwatch.core.cs.spy.DeepReport
 import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HealthCheck
 import com.rfwatch.core.cs.spy.IndicatorMatch
+import com.rfwatch.core.cs.spy.NotChecked
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
@@ -100,11 +101,11 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
             onProgress(ScanStep.PHONE_HEALTH, 0, 0)
             Triple(ran.first, ran.second, h.await())
         }
-        gaps.addFailure("What ran in the background", background)
+        gaps.addFailure(NotChecked.BACKGROUND, background)
         gaps += background.valueOrNull()?.gaps.orEmpty()
-        gaps.addFailure("The deep scan", deep)
+        gaps.addFailure(NotChecked.DEEP, deep)
         gaps += deep.valueOrNull()?.gaps.orEmpty()
-        if (health == null) gaps += Gap("Phone health", WhyNot.FAILED)
+        if (health == null) gaps += Gap(NotChecked.HEALTH, WhyNot.FAILED)
 
         val activity = background.valueOrNull()?.apps.orEmpty().associateBy { it.packageName }
         val used = deep.valueOrNull()?.sensorUse?.valueOrNull().orEmpty().groupBy { it.packageName }
@@ -114,7 +115,7 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         var changes: Reading<ChangeReport> = Reading.NotRead(WhyNot.FAILED)
         onlyIfNotWiped(before) { changes = attempt { parts.changes(apps, health.orEmpty(), at) } }
         // A saved scan that can't be read is replaced by this one and says so on its own row; nothing in this check was missed.
-        if ((changes as? Reading.NotRead)?.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure("What changed since the last scan", changes)
+        if ((changes as? Reading.NotRead)?.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure(NotChecked.CHANGES, changes)
 
         val report = ScanReport(at, list ?: NO_LIST, reports, health.orEmpty(), background, deep, changes, gaps)
         onlyIfNotWiped(before) { orNull { parts.log(report) }; coroutineContext.ensureActive(); last = report }

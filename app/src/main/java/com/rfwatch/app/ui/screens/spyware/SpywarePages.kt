@@ -237,12 +237,9 @@ internal fun GapsPage(vm: SpywareViewModel) {
     val v = view
     PageList(vm, SpywarePage.Gaps) {
         if (v == null) block("none") { Note(SpywareWords.SCAN_FIRST) } else {
-            val failed = v.gaps.filter { it.isFailure }
-            val optional = v.gaps.filter { it.why == WhyNot.NEEDS_USAGE_ACCESS || it.why == WhyNot.NEEDS_DEEP_SCAN }
+            val kinds = v.gaps.groupBy(::gapKind)
             if (v.gaps.isEmpty()) block("all") { Note(SpywareWords.GAPS_NONE) }
-            gaps(v, "failed", SpywareWords.GAPS_FAILED, failed, null)
-            gaps(v, "optional", SpywareWords.GAPS_OPTIONAL, optional, if (vm.parts.deep == null) null else ({ vm.open(SpywarePage.Deep) }))
-            gaps(v, "never", SpywareWords.GAPS_NEVER, v.gaps - failed.toSet() - optional.toSet(), null)
+            GapKind.entries.forEach { k -> gaps(v, k, kinds[k].orEmpty(), if (vm.parts.deep == null) null else ({ vm.open(SpywarePage.Deep) })) }
         }
         // True of every scan by any app, so it isn't counted with the rest.
         heading("no-app-title", SpywareWords.NO_APP_CAN)
@@ -250,13 +247,13 @@ internal fun GapsPage(vm: SpywareViewModel) {
     }
 }
 
-private fun LazyListScope.gaps(v: ReportView, name: String, title: String, gaps: List<Gap>, open: (() -> Unit)?) {
+private fun LazyListScope.gaps(v: ReportView, kind: GapKind, gaps: List<Gap>, openDeep: (() -> Unit)?) {
     if (gaps.isEmpty()) return
-    heading("$name-title", title)
-    group(name, gaps.withIndex().toList(), { "${it.index}" }) { (_, g) ->
+    heading("$kind-title", SpywareWords.gapKind(kind))
+    group("$kind", gaps.withIndex().toList(), { "${it.index}" }) { (_, g) ->
         val why = SpywareWords.why(g.why)
         when {
-            open != null -> NavRow(g.what, why, onClick = open)
+            openDeep != null && (g.why == WhyNot.NEEDS_USAGE_ACCESS || g.why == WhyNot.NEEDS_DEEP_SCAN) -> NavRow(g.what, why, onClick = openDeep)
             g.packages.isEmpty() -> InfoRow(g.what, why)
             else -> Fold(g.what, why) { Lines(listOf(SpywareWords.names(g.packages.distinct().map(v::labelOf)))) }
         }

@@ -11,6 +11,7 @@ import com.rfwatch.core.cs.spy.HealthState
 import com.rfwatch.core.cs.spy.IconState
 import com.rfwatch.core.cs.spy.InstallSource
 import com.rfwatch.core.cs.spy.MatchStrength
+import com.rfwatch.core.cs.spy.NotChecked
 import com.rfwatch.core.cs.spy.Power
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.RunningService
@@ -175,10 +176,8 @@ class ReportView(val report: ScanReport, val mine: Set<String>, nowMs: Long, sta
         else -> ResultKind.NONE_KNOWN
     }
 
-    /** What this scan didn't check. A health check that is also a gap is counted once. */
-    val gaps: List<Gap> = report.gaps + report.health
-        .filter { h -> h.state == HealthState.COULD_NOT_CHECK && report.gaps.none { it.what.equals(h.title, ignoreCase = true) } }
-        .map { Gap(it.title, it.why ?: WhyNot.FAILED) }
+    /** What this scan didn't check, each thing once. */
+    val gaps: List<Gap> = NotChecked.all(report)
 
     /** Apps where some file or record couldn't be read. */
     val partlyReadApps: Int = report.gaps.filter { it.isFailure }.flatMap { it.packages }.toSet().size
@@ -191,6 +190,16 @@ class ReportView(val report: ScanReport, val mine: Set<String>, nowMs: Long, sta
 
     /** Apps with a recorded background run. Null: not read, or this Android doesn't record it. */
     val seenRunning: Int? = if (runsRecorded) report.background.valueOrNull()?.apps?.count { it.runs.isNotEmpty() } else null
+}
+
+/** What a person can do about something that wasn't checked: try again, switch something on, wait for the next scan, or nothing. */
+enum class GapKind { FAILED, OPTIONAL, LATER, NEVER }
+
+fun gapKind(g: Gap): GapKind = when {
+    g.isFailure || g.why == WhyNot.PHONE_LOCKED -> GapKind.FAILED
+    g.why == WhyNot.NEEDS_USAGE_ACCESS || g.why == WhyNot.NEEDS_DEEP_SCAN || g.why == WhyNot.NEEDS_PERMISSION -> GapKind.OPTIONAL
+    g.why == WhyNot.FIRST_SCAN -> GapKind.LATER
+    else -> GapKind.NEVER
 }
 
 fun List<AppRow>.shown(filter: AppFilter?, query: String, sort: AppSort): List<AppRow> {

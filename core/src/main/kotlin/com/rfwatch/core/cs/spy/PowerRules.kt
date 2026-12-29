@@ -147,7 +147,7 @@ data class PowerFacts(
     fun gaps(): List<Gap> = buildList {
         if (sdk < PowerRules.APP_OPS_READABLE_FROM) {
             val hidden = PowerRules.OP_POWERS.filter { sdk >= it.exists }.joinToString(", ") { it.plain }
-            add(Gap("Which apps have these switched on: $hidden", WhyNot.ANDROID_TOO_OLD))
+            add(Gap("$SWITCHED_ON: $hidden", WhyNot.ANDROID_TOO_OLD))
         }
         val opPowers = PowerRules.OP_POWERS.map { it.power }.toSet()
         for (p in Power.entries) if (p !in opPowers && p !in PowerRules.ASKED_PER_APP) {
@@ -156,10 +156,21 @@ data class PowerFacts(
         }
     }
 
-    private companion object {
-        val UNREAD = Reading.NotRead(WhyNot.FAILED)
-        const val BATTERY_PERMISSION = "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
-        val LIST_POWER_NAMES = mapOf(
+    companion object {
+        /** The app reader and the power reader name the apps that Android refused to answer for with this ending. */
+        const val OF_THESE_APPS = "special powers of these apps"
+
+        /** Which powers a gap is about, so that a health check on the same power isn't counted beside it. */
+        internal fun powersIn(gap: Gap): Set<Power> = when {
+            gap.what.startsWith(SWITCHED_ON) -> PowerRules.OP_POWERS.mapTo(HashSet()) { it.power }
+            gap.what.endsWith(OF_THESE_APPS, ignoreCase = true) -> Power.entries.toSet()
+            else -> LIST_POWER_NAMES.filterValues { it == gap.what }.keys
+        }
+
+        private const val SWITCHED_ON = "Which apps have these switched on"
+        private val UNREAD = Reading.NotRead(WhyNot.FAILED)
+        private const val BATTERY_PERMISSION = "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        private val LIST_POWER_NAMES = mapOf(
             Power.ACCESSIBILITY to "Apps with accessibility access",
             Power.NOTIFICATIONS to "Apps that can read notifications",
             Power.DEVICE_ADMIN to "Device admin apps",

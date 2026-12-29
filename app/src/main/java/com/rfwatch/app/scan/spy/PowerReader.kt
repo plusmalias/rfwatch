@@ -153,7 +153,7 @@ class PowerSnapshot internal constructor(private val context: Context, private v
 
     /** Ask after the last [powersOf]: apps Android refused to answer for are added as they come up. */
     val gaps: List<Gap>
-        get() = facts.gaps() + refused.toList().let { if (it.isEmpty()) emptyList() else listOf(Gap("Some special powers of these apps", WhyNot.FAILED, it)) }
+        get() = facts.gaps() + refused.toList().let { if (it.isEmpty()) emptyList() else listOf(Gap("Some ${PowerFacts.OF_THESE_APPS}", WhyNot.FAILED, it)) }
 
     private fun <T> asked(pkg: String, block: () -> T): T = try {
         block()

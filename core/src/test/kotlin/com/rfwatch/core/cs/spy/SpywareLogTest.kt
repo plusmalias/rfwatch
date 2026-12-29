@@ -8,7 +8,8 @@ import org.junit.Test
 class SpywareLogTest {
     private fun app(label: String, level: VerdictLevel) = AppReport(AppProfile("a.b", label), AppIdentity(), emptyList(), SpyVerdict(level, 0, "", emptyList()))
     private fun report(apps: List<AppReport>, gaps: List<Gap> = emptyList()) = ScanReport(
-        0, DbInfo("2026-12-28", emptyMap(), 0), apps, emptyList(), Reading.NotRead(WhyNot.FAILED), Reading.NotRead(WhyNot.FAILED), Reading.NotRead(WhyNot.FAILED), gaps,
+        0, DbInfo("2026-12-28", emptyMap(), 0), apps, emptyList(), Reading.Read(BackgroundReport(0, 0, emptyList())),
+        Reading.Read(DeepReport(Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()))), Reading.Read(ChangeReport(null, emptyList())), gaps,
     )
 
     @Test fun countsComeBackAsTheyWentIn() {

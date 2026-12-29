@@ -24,6 +24,7 @@ import com.rfwatch.core.cs.spy.IconPart
 import com.rfwatch.core.cs.spy.IconState
 import com.rfwatch.core.cs.spy.InstallFacts
 import com.rfwatch.core.cs.spy.InstallInfo
+import com.rfwatch.core.cs.spy.NotChecked
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanStep
 import com.rfwatch.core.cs.spy.SelfStart
@@ -77,7 +78,7 @@ class AppReader(
         AppRules.listProblem(listed.map { it.packageName }, listed.count { it.isSystem() }, context.packageName)?.let {
             return@withContext Reading.NotRead(if (listMayBeFiltered()) WhyNot.NEEDS_PERMISSION else WhyNot.FAILED, it)
         }
-        if (listMayBeFiltered()) trouble.add("Apps this phone may be keeping off the list", WhyNot.NEEDS_PERMISSION)
+        if (listMayBeFiltered()) trouble.appsMayBeMissing()
 
         val apps = listed.filter { it.packageName != context.packageName }
         val shared = shared(listed, trouble)
@@ -342,7 +343,9 @@ class AppReader(
     private class Trouble {
         private val found = LinkedHashMap<Pair<String, WhyNot>, LinkedHashSet<String>>()
         fun add(what: String, why: WhyNot, pkg: String? = null) { found.getOrPut(what to why) { LinkedHashSet() }.let { if (pkg != null) it += pkg } }
-        fun gaps() = found.map { (key, packages) -> Gap(key.first, key.second, packages.toList()) }
+        private var missing = false
+        fun appsMayBeMissing() { missing = true }
+        fun gaps() = listOf(Gap(HIDDEN, WhyNot.NEEDS_PERMISSION, hidesApps = true)).filter { missing } + found.map { (key, packages) -> Gap(key.first, key.second, packages.toList()) }
     }
 
     private companion object {
@@ -355,7 +358,8 @@ class AppReader(
         const val ORIGIN = "Where these apps came from"
         const val STARTS = "What starts by itself"
         const val POWERS = "Special powers of these apps"
-        const val FILES = "Files of these apps"
+        const val FILES = NotChecked.APP_FILES
+        const val HIDDEN = "Apps this phone may be keeping off the list"
         val BOOT_ACTIONS = listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_LOCKED_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON")
         val SIGNERS = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         val DETAILS = PackageManager.GET_PERMISSIONS or SIGNERS
