@@ -109,6 +109,8 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
         }
     }
 
+    /** Saves a finished check to the event log; [kind] is one of [com.rfwatch.app.repo.CheckKinds]. */
+    fun logCheck(kind: String, detail: String) = launchHistory(CHECK_NOT_SAVED) { repo.logCheck(kind, detail) }
     fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) = launchHistory(CHECK_NOT_SAVED) { repo.logUltrasonicCheck(r) }
     fun logCarSweep(lines: List<String>, heard: Int) = launchHistory(CHECK_NOT_SAVED) { repo.logCarSweep(lines, heard) }
 
@@ -134,6 +136,7 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
             "devices" to { repo.deviceFlow.first() },
             "alerts" to { repo.alertFlow.first() },
             "events" to { repo.eventFlow.first() },
+            "checks" to { repo.latestChecks.first() },
         ),
     )
     /** Why lists may be incomplete, so an empty one doesn't pass for "nothing found". */
@@ -165,6 +168,11 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
 
     val alerts = historyHealth.watch("alerts", repo.alertFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val events = historyHealth.watch("events", repo.eventFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Newest saved result of each Protect check, by kind. */
+    val latestChecks: StateFlow<Map<String, com.rfwatch.app.data.EventEntity>> = historyHealth.watch("checks", repo.latestChecks)
+        .map { rows -> rows.associateBy { it.kind } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     fun startSweep(deviceId: String, guided: Boolean = false) = repo.startSweep(deviceId, guided)
     fun setGuidedHeading(deg: Double) = repo.setGuidedHeading(deg)

@@ -518,6 +518,8 @@ class RfWatchRepository(
     }
     val alertFlow get() = database.alertDao().recent()
     val eventFlow get() = database.eventDao().recent()
+    /** Newest saved result of each Protect check. */
+    val latestChecks get() = database.eventDao().latestOfEach(CheckKinds.ALL)
 
     suspend fun recentObservations(deviceId: String, limit: Int = 60) =
         database.observationDao().recentForDevice(deviceId, limit.coerceIn(1, 60))
@@ -901,7 +903,18 @@ class RfWatchRepository(
         }
     }
 
-    /** Logs a car sweep's findings (with location) to the event log. */
+    /** Saves a finished check ([kind] from [CheckKinds]) with where it was run. Only for checks that really ran. */
+    suspend fun logCheck(kind: String, detail: String) {
+        require(kind in CheckKinds.ALL) { kind }
+        wipeGate.run {
+            val fix = fixHolder.current
+            database.eventDao().insert(
+                com.rfwatch.app.data.EventEntity(kind = kind, timestampMs = System.currentTimeMillis(), detail = detail, lat = fix?.lat, lon = fix?.lon),
+            )
+        }
+    }
+
+    /** Logs an ultrasonic check's result (with location) to the event log. */
     suspend fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) {
         val fix = fixHolder.current
         database.eventDao().insert(

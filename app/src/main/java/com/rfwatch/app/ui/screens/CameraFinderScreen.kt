@@ -85,7 +85,7 @@ private enum class FinderMode(val label: String) { IR("IR finder (front camera)"
  * recorded or saved.
  */
 @Composable
-fun CameraFinderScreen(modifier: Modifier = Modifier) {
+fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var refused by remember { mutableStateOf(false) }

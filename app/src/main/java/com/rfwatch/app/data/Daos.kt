@@ -112,6 +112,12 @@ interface EventDao {
     /** As [AlertDao.pageBefore]. */
     @Query("SELECT * FROM events WHERE rowId < :beforeRowId AND (:deviceId IS NULL OR deviceId = :deviceId) ORDER BY rowId DESC LIMIT :limit")
     suspend fun pageBefore(beforeRowId: Long, deviceId: String?, limit: Int): List<EventEntity>
+    /** The newest event of each of [kinds], however many other events came after it. */
+    @Query(
+        "SELECT * FROM events WHERE rowId IN (SELECT (SELECT i.rowId FROM events i WHERE i.kind = k.kind " +
+            "ORDER BY i.timestampMs DESC, i.rowId DESC LIMIT 1) FROM (SELECT DISTINCT kind FROM events WHERE kind IN (:kinds)) k)",
+    )
+    fun latestOfEach(kinds: List<String>): Flow<List<EventEntity>>
     @Query("DELETE FROM events WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int
 }
 

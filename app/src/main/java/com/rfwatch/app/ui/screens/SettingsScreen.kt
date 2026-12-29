@@ -85,29 +85,19 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
 
     val discreet = com.rfwatch.app.discreet.Discreet
-    var disguise by remember { mutableStateOf(discreet.isDisguised(context)) }
-    var neutral by remember { mutableStateOf(prefs.getBoolean(discreet.PREF_NEUTRAL_NOTIFICATIONS, false)) }
-    var shake by remember { mutableStateOf(discreet.shakeToHide(context)) }
-    var hasPin by remember { mutableStateOf(discreet.hasPin(context)) }
-    var pinInput by remember { mutableStateOf("") }
 
-    var pinRepeat by remember { mutableStateOf("") }
     var savedRetentionDays by remember { mutableIntStateOf(retentionDays.toInt()) }
     var confirmRetention by remember { mutableStateOf(false) }
     var purging by remember { mutableStateOf(false) }
     var purgeMessage by remember { mutableStateOf<String?>(null) }
-    var confirmClearHome by remember { mutableStateOf(false) }
-    var clearHomeFailed by remember { mutableStateOf(false) }
     // MainActivity re-applies this on every start; set it here too so the very next Recents preview is already blocked.
-    LaunchedEffect(hasPin, disguise, neutral, appLock) {
-        if (hasPin || disguise || neutral || discreet.lockEnabled(context)) {
+    LaunchedEffect(appLock) {
+        if (discreet.lockEnabled(context)) {
             context.findActivity()?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 
     val repo = remember { (context.applicationContext as RfWatchApp).container.repository }
-    val home by repo.homeStatus.collectAsState()
-    var homeMessage by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
@@ -213,117 +203,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             ) { Text("Test alert (sound, vibration, banner)") }
         }
 
-        SettingsCard("Discreet mode") {
-            Text(
-                if (BuildConfig.ALLOW_DISGUISED_ICON) {
-                    "For when your phone may be checked by someone else. With a PIN set, opening the app shows a working calculator — " +
-                        "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while any of these are on."
-                } else {
-                    "Optional privacy controls: lock the app with a PIN and keep notifications neutral. With a PIN set, the lock screen is a working calculator — " +
-                        "type the PIN and press = to get in. Screenshots and Recents previews are blocked while enabled."
-                },
-                fontSize = 12.sp,
-                color = ConsoleMuted,
-            )
-            OutlinedTextField(
-                value = pinInput,
-                onValueChange = { v -> pinInput = v.filter { it.isDigit() }.take(12) },
-                label = { Text(if (hasPin) "New PIN (4–12 digits)" else "Set a PIN (4–12 digits)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (pinInput.isNotEmpty()) {
-                OutlinedTextField(
-                    value = pinRepeat,
-                    onValueChange = { v -> pinRepeat = v.filter { it.isDigit() }.take(12) },
-                    label = { Text("Repeat the PIN") },
-                    supportingText = if (pinRepeat.length >= pinInput.length && pinRepeat != pinInput) ({ Text("The PINs don't match") }) else null,
-                    isError = pinRepeat.length >= pinInput.length && pinRepeat != pinInput,
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = pinInput.length >= 4 && pinInput == pinRepeat,
-                    onClick = { discreet.setPin(context, pinInput); pinInput = ""; pinRepeat = ""; hasPin = true },
-                ) { Text("Save PIN") }
-                if (hasPin) {
-                    TextButton(
-                        onClick = {
-                            discreet.setPin(context, null)
-                            hasPin = false
-                            if (disguise) {
-                                discreet.setDisguised(context, false)
-                                disguise = false
-                            }
-                        },
-                    ) { Text("Remove PIN") }
-                }
-            }
-            if (BuildConfig.ALLOW_DISGUISED_ICON) {
-                SettingsToggleRow(
-                    title = "Disguise as \"Calculator\"",
-                    subtitle = if (hasPin) "App drawer shows a Calculator icon instead of RFWatch; locks every time you leave." else "Set a PIN first so you can get back in.",
-                    checked = disguise,
-                    enabled = hasPin || disguise,
-                    onCheckedChange = { discreet.setDisguised(context, it); disguise = it },
-                )
-            }
-            SettingsToggleRow(
-                title = "Neutral notifications",
-                subtitle = "Alerts show only \"Reminder · Open the app for details\", no spoken alerts (always on while disguised).",
-                checked = neutral || disguise,
-                enabled = !disguise,
-                onCheckedChange = { neutral = it; prefs.edit().putBoolean(discreet.PREF_NEUTRAL_NOTIFICATIONS, it).apply() },
-            )
-            SettingsToggleRow(
-                title = "Shake to hide",
-                subtitle = "A hard double shake closes RFWatch instantly and removes it from Recents (locks if a lock is set).",
-                checked = shake,
-                onCheckedChange = { shake = it; prefs.edit().putBoolean(discreet.PREF_SHAKE_HIDE, it).apply() },
-            )
-        }
+        DiscreetCard()
 
-        SettingsCard("Home watch") {
-            Text(
-                if (!home.isSet) {
-                    "Set Home while you're there. RFWatch learns the devices normally around it, then alerts when a new tracker, GPS tracker, camera, drone, police device or Wi-Fi network keeps showing up at home."
-                } else if (!home.mature) {
-                    "Learning: ${home.visitsLearned} of ${com.rfwatch.core.cs.Baseline.MIN_SESSIONS} home visits (20+ min each) recorded. Alerts start after that." +
-                        (if (home.inside) " You're home now." else "")
-                } else {
-                    "Watching: ${home.visitsLearned} home visits learned." + (if (home.inside) " You're home now." else "")
-                },
-                fontSize = 12.sp,
-                color = ConsoleMuted,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            homeMessage = when (com.rfwatch.app.ui.historyOrNull { repo.setHomeHere() }) {
-                                true -> "Home set here."
-                                false -> "Need a GPS fix (±100 m) — go outside or wait a moment."
-                                null -> "Home was not changed: it couldn't be saved. Check that the phone has free storage."
-                            }
-                        }
-                    },
-                ) {
-                    Text(if (home.isSet) "Move Home here" else "Set Home here")
-                }
-                if (home.isSet) {
-                    TextButton(onClick = { confirmClearHome = true }) {
-                        Text("Clear Home")
-                    }
-                }
-            }
-            homeMessage?.let { Text(it, fontSize = 12.sp, color = OkGreen) }
-        }
+        HomeWatchCard()
 
         SettingsCard("Data") {
             OutlinedButton(
@@ -398,37 +280,6 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         )
     }
 
-    if (confirmClearHome) {
-        AlertDialog(
-            onDismissRequest = { confirmClearHome = false },
-            title = { Text("Clear Home?") },
-            text = { Text("RFWatch forgets the devices it learned here and stops home alerts until it has learned again.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmClearHome = false
-                        homeMessage = null
-                        scope.launch {
-                            withContext(NonCancellable) {
-                                try {
-                                    repo.clearHome()
-                                    homeMessage = "Home cleared."
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    android.util.Log.e("RFWatchHome", "clear home failed", e)
-                                    if (scope.isActive) clearHomeFailed = true
-                                    else android.widget.Toast.makeText(context.applicationContext, CLEAR_HOME_FAILED, android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                    },
-                ) { Text("Clear") }
-            },
-            dismissButton = { TextButton(onClick = { confirmClearHome = false }) { Text("Cancel") } },
-        )
-    }
-
     if (confirmWipe) {
         AlertDialog(
             onDismissRequest = { confirmWipe = false },
@@ -461,16 +312,6 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         )
     }
 
-    if (clearHomeFailed) {
-        AlertDialog(
-            onDismissRequest = { clearHomeFailed = false },
-            title = { Text("Home was not fully cleared") },
-            text = { Text(CLEAR_HOME_FAILED) },
-            confirmButton = { TextButton(onClick = { clearHomeFailed = false; confirmClearHome = true }) { Text("Try again") } },
-            dismissButton = { TextButton(onClick = { clearHomeFailed = false }) { Text("Close") } },
-        )
-    }
-
     if (wipeFailed) {
         AlertDialog(
             onDismissRequest = { wipeFailed = false },
@@ -482,17 +323,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     }
 }
 
-private const val CLEAR_HOME_FAILED = "Clearing Home did not finish. Your home location and the devices learned there may still be saved on this phone."
 private const val WIPE_FAILED = "The wipe did not finish. Saved records may still be on this phone."
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
 
 @Composable
-private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -510,7 +350,7 @@ private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> U
 }
 
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,

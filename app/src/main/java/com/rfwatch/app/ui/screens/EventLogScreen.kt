@@ -113,6 +113,9 @@ internal fun eventTitle(kind: String): String = when (kind) {
     "SKIMMER_CHECK" -> "Card skimmer check"
     "ULTRASONIC_CHECK" -> "Ultrasonic beacon check"
     "CAR_SWEEP" -> "Car check"
+    "CAMERA_CHECK" -> "Hidden camera check"
+    "ROOM_SWEEP" -> "Room sweep"
+    "MAG_SWEEP" -> "Magnetic field sweep"
     "SESSION_SAVED" -> "Scan session saved"
     "RETENTION_PURGE" -> "Old records cleaned up"
     "NEW_AT_HOME" -> "New device at home"
@@ -135,7 +138,7 @@ internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
     "FOLLOWER", "DRONE", "IMSI_CATCHER", "BLE_SPAM", "SURVEILLANCE_KIT", "EVIL_TWIN",
     "ATTACK_TOOL", "LAW_ENCOUNTER" -> LogFilter.ALERTS to DangerRed
     "NEW_AT_HOME", "EMERGENCY", "HISTORY_LOCKED", "HISTORY_SET_ASIDE" -> LogFilter.CHECKS to WarnAmber
-    "STALKERWARE_SCAN", "SKIMMER_CHECK", "ULTRASONIC_CHECK", "CAR_SWEEP",
+    "STALKERWARE_SCAN", "SKIMMER_CHECK", "ULTRASONIC_CHECK", "CAR_SWEEP", "CAMERA_CHECK", "ROOM_SWEEP", "MAG_SWEEP",
     "SESSION_SAVED", "RETENTION_PURGE", "LOCATE" -> LogFilter.SCANS to RadarCyan
     else -> LogFilter.SCANS to ConsoleMuted
 }

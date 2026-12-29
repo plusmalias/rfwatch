@@ -86,39 +86,7 @@ class CheckVerdictsTest {
         assertEquals(DeviceTier.HINT, radarTier(alpr, stored.copy(isAllowlisted = true)))
     }
 
-    @Test fun carSweepThatHeardNothingOrLostTheScannerIsNotClean() {
-        assertEquals(VerdictTone.WARN, carSweepVerdict(0, 0, 0, 0, scanOk = true).tone)
-        assertEquals(VerdictTone.WARN, carSweepVerdict(12, 7, 0, 0, scanOk = false).tone)
-        assertEquals(VerdictTone.GOOD, carSweepVerdict(12, 7, 0, 0, scanOk = true).tone)
-        assertEquals(VerdictTone.WARN, carSweepVerdict(12, 7, 1, 0, scanOk = true).tone)
-        assertEquals(VerdictTone.DANGER, carSweepVerdict(12, 7, 1, 1, scanOk = false).tone)
-    }
-
-    @Test fun carSweepThatHeardOnlyWifiIsNotClean() {
-        assertEquals(VerdictTone.WARN, carSweepVerdict(5, 0, 0, 0, scanOk = true).tone)
-        assertTrue("No Bluetooth" in carSweepVerdict(5, 0, 1, 0, scanOk = true).text)
-    }
-
-    @Test fun skimmerCheckThatDidNotRunIsNotClean() {
-        assertEquals(VerdictTone.WARN, skimmerVerdict(0, 0, 0, completed = false).tone)
-        assertEquals(VerdictTone.WARN, skimmerVerdict(3, 0, 0, completed = false).tone)
-        assertEquals(VerdictTone.UNKNOWN, skimmerVerdict(0, 0, 0, completed = true).tone)
-        assertEquals(VerdictTone.GOOD, skimmerVerdict(3, 0, 0, completed = true).tone)
-        assertEquals(VerdictTone.DANGER, skimmerVerdict(3, 1, 0, completed = false).tone)
-    }
-
-    @Test fun mutedOrStalledMicIsReported() {
-        assertNotNull(recordingProblem(0, 0, 960_000))
-        assertNotNull(recordingProblem(960_000, 0, 960_000))
-        assertNull(recordingProblem(940_000, 800_000, 960_000))
-    }
-
     @Test fun hubReadsTheLoggedSummaries() {
-        fun skim(n: Int, h: Int, m: Int) = skimmerHub("Skimmer check: $n Classic Bluetooth devices, $h high, $m medium. ", "Mon")!!.tone
-        assertEquals(VerdictTone.DANGER, skim(4, 1, 0))
-        assertEquals(VerdictTone.WARN, skim(4, 0, 2))
-        assertEquals(VerdictTone.UNKNOWN, skim(0, 0, 0))
-        assertEquals(VerdictTone.GOOD, skim(4, 0, 0))
         assertEquals(VerdictTone.WARN, stalkerwareHub("Stalkerware check: 0 apps, 0 critical/high. ", "Mon").tone)
         assertEquals(VerdictTone.UNKNOWN, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high. ", "Mon").tone)
         assertEquals(VerdictTone.DANGER, stalkerwareHub("Stalkerware check: 210 apps, 2 critical/high. ", "Mon").tone)
@@ -126,11 +94,6 @@ class CheckVerdictsTest {
         assertEquals("Last scan Mon: 3 app(s) worth a look", stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high, 3 medium. ", "Mon").text)
         assertEquals(VerdictTone.WARN, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high, 3 medium. ", "Mon").tone)
         assertEquals(VerdictTone.DANGER, stalkerwareHub("Stalkerware check: 210 apps, 1 critical/high, 3 medium. ", "Mon").tone)
-        assertEquals(VerdictTone.WARN, carHub("Car sweep: 0 signals heard, 0 to check. ", "Mon").tone)
-        assertEquals(VerdictTone.GOOD, carHub("Car sweep: 20 signals heard, 0 to check. ", "Mon").tone)
-        assertEquals(VerdictTone.WARN, ultrasonicHub("Ultrasonic check: No ultrasonic tones · 17.0–22.0 kHz, 400 frames @ 48000 Hz · mic may not hear this band well", "Mon")!!.tone)
-        assertEquals(VerdictTone.WARN, ultrasonicHub("Ultrasonic check: Brief ultrasonic blips only", "Mon")!!.tone)
-        assertEquals(VerdictTone.GOOD, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon")!!.tone)
     }
 
     @Test fun spywareCheckIsNeverGreenAndGoesStale() {

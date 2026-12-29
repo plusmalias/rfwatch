@@ -45,24 +45,20 @@ import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.discreet.Discreet
 import com.rfwatch.app.monitor.MonitorService
+import com.rfwatch.app.repo.CheckKinds
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
-import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.RadarCyan
-import com.rfwatch.app.ui.theme.WarnAmber
-import com.rfwatch.core.cs.GnssLevel
-import com.rfwatch.core.cs.RfEnvState
-import com.rfwatch.core.cs.cell.CellThreatLevel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** Destinations the hub can open (routed to tabs by MainActivity). */
-enum class HubDest { STALKERWARE, CAMERA_FINDER, ROOM, SKIMMER, CAR, CELL, LOG, SETTINGS, ULTRASONIC, MAG_SWEEP, RF_ENV }
+enum class HubDest { STALKERWARE, CAMERA_FINDER, ROOM, SKIMMER, CAR, CELL, LOG, SETTINGS, ULTRASONIC, MAG_SWEEP, RF_ENV, HOME, DISCREET }
 
 private data class HubTool(val dest: HubDest, val title: String, val icon: ImageVector, val status: String, val tone: Color)
 
@@ -76,15 +72,21 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     KeepFromOtherApps() // it says how many known spyware apps the last check found
     val context = LocalContext.current
     val events by vm.events.collectAsState()
+    val checks by vm.latestChecks.collectAsState()
     val home by vm.homeStatus.collectAsState()
     val cell by vm.cell.collectAsState()
-    val mag by vm.magReading.collectAsState()
     val rfEnv by vm.rfEnv.collectAsState()
     val gnss by vm.gnssIntegrity.collectAsState()
     val fmt = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
-    fun last(kind: String): EventEntity? = events.filter { it.kind == kind }.maxByOrNull { it.timestampMs }
+    fun last(kind: String): EventEntity? = checks[kind]
     fun ago(e: EventEntity) = fmt.format(Date(e.timestampMs))
 
+    val camera = last(CheckKinds.CAMERA)
+    val cameraStatus = cameraHub(camera?.detail, camera?.let(::ago).orEmpty())
+    val room = last(CheckKinds.ROOM)
+    val roomStatus = roomHub(room?.detail, room?.let(::ago).orEmpty())
+    val mag = last(CheckKinds.MAGNETIC)
+    val magStatus = magHub(mag?.detail, mag?.let(::ago).orEmpty())
     val stalker = last("STALKERWARE_SCAN")
     val stalkerStatus = stalkerwareHub(stalker?.detail, stalker?.let(::ago).orEmpty(), stalker?.timestampMs)
     val skimmer = last("SKIMMER_CHECK")
@@ -98,6 +100,9 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     val cellLive = cell?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true
     val rfLive = rfEnv?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }
     val gnssLive = gnss?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }
+    val cellStatus = cellHub(cell, cellLive)
+    val rfEnvStatus = rfEnvHub(rfLive, gnssLive)
+    val homeStatus = homeHub(home)
     val historyCount = events.count { it.isMappableHistory() }
     val disguised = Discreet.isDisguised(context)
     val locked = Discreet.lockEnabled(context)
@@ -114,20 +119,20 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             }
             add(
                 HubTool(
-                    HubDest.SETTINGS, "Discreet mode", Icons.Filled.VisibilityOff,
+                    HubDest.DISCREET, "Discreet mode", Icons.Filled.VisibilityOff,
                     when {
                         disguised -> "On — disguised as Calculator"
                         locked -> "PIN / phone lock on"
-                        com.rfwatch.app.BuildConfig.ALLOW_DISGUISED_ICON -> "Off — set a PIN and disguise in Settings"
-                        else -> "Off — set a PIN or screen lock in Settings"
+                        com.rfwatch.app.BuildConfig.ALLOW_DISGUISED_ICON -> "Off — set a PIN and disguise"
+                        else -> "Off — set a PIN or screen lock"
                     },
                     if (disguised || locked) OkGreen else ConsoleMuted,
                 ),
             )
         },
         "Check a place" to listOf(
-            HubTool(HubDest.CAMERA_FINDER, "Hidden camera finder", Icons.Filled.Videocam, "IR LEDs and lens glints with the phone camera", RadarCyan),
-            HubTool(HubDest.ROOM, "Room sweep", Icons.Filled.Wifi, "Wi-Fi / Bluetooth camera and IoT signatures nearby", RadarCyan),
+            HubTool(HubDest.CAMERA_FINDER, "Hidden camera finder", Icons.Filled.Videocam, cameraStatus?.text ?: "IR LEDs and lens glints with the phone camera", cameraStatus?.tone?.color() ?: RadarCyan),
+            HubTool(HubDest.ROOM, "Room sweep", Icons.Filled.Wifi, roomStatus?.text ?: "Wi-Fi / Bluetooth camera and IoT signatures nearby", roomStatus?.tone?.color() ?: RadarCyan),
             HubTool(
                 HubDest.SKIMMER, "Skimmer check", Icons.Filled.CreditCard,
                 skimmerStatus?.text ?: "Run at a fuel pump or ATM", skimmerStatus?.tone?.color() ?: RadarCyan,
@@ -138,24 +143,11 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             ),
             HubTool(
                 HubDest.MAG_SWEEP, "Magnetic field sweep", Icons.Filled.Explore,
-                when {
-                    !vm.hasMagnetometer -> "Unavailable — no magnetometer on this phone"
-                    mag != null -> mag!!.let { "Last reading: ${it.level.name} · ${"%+.1f".format(it.deltaUt)} µT vs base" }
-                    else -> "Tap to sweep for hidden magnets/coils"
-                },
-                when {
-                    !vm.hasMagnetometer -> ConsoleMuted
-                    mag == null -> RadarCyan
-                    mag!!.level.name == "SPIKE" -> DangerRed
-                    mag!!.level.name == "ELEVATED" -> WarnAmber
-                    mag!!.level.name == "NORMAL" -> OkGreen
-                    else -> RadarCyan
-                },
+                if (!vm.hasMagnetometer) "Unavailable — no magnetometer on this phone" else magStatus?.text ?: "Tap to sweep for hidden magnets/coils",
+                if (!vm.hasMagnetometer) ConsoleMuted else magStatus?.tone?.color() ?: RadarCyan,
             ),
             HubTool(
-                HubDest.SETTINGS, "Home watch", Icons.Filled.Home,
-                when { !home.isSet -> "Not set — Set Home in Settings"; !home.mature -> "Learning ${home.visitsLearned}/${com.rfwatch.core.cs.Baseline.MIN_SESSIONS} visits" + if (home.inside) " · you're home" else ""; else -> "Watching" + if (home.inside) " · you're home" else "" },
-                when { !home.isSet -> WarnAmber; home.mature -> OkGreen; else -> RadarCyan },
+                HubDest.HOME, "Home watch", Icons.Filled.Home, homeStatus.text, homeStatus.tone.color(),
             ),
         ),
         "Check my car" to listOf(
@@ -167,29 +159,11 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
         "Out & about" to listOf(
             HubTool(
                 HubDest.CELL, "Cellular / fake tower checks", Icons.Filled.CellTower,
-                cell?.let {
-                    val state = if (it.level == CellThreatLevel.NONE && it.serving == null) "not checked" else if (it.level == CellThreatLevel.NONE && it.learning) "learning" else it.level.name
-                    if (cellLive) "Now: $state · ${it.servingSummary}" else "Not live — last reading: $state · ${it.servingSummary}"
-                } ?: "Waiting for cell info",
-                when (cell?.level) {
-                    CellThreatLevel.HIGH -> DangerRed
-                    CellThreatLevel.MEDIUM, CellThreatLevel.LOW -> WarnAmber
-                    CellThreatLevel.NONE -> if (!cellLive || cell?.serving == null) ConsoleMuted else if (cell?.learning == true) RadarCyan else OkGreen
-                    null -> ConsoleMuted
-                },
+                cellStatus.text, cellStatus.tone.color(),
             ),
             HubTool(
                 HubDest.RF_ENV, "Radio environment & GPS", Icons.Filled.NetworkCheck,
-                buildList {
-                    rfLive?.let { add("RF: ${it.state.name.replace('_', ' ')}") }
-                    gnssLive?.let { add("GPS: ${it.level.name.replace('_', ' ')}") }
-                }.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Passive signal drop-off, Wi-Fi posture & GNSS check",
-                when {
-                    rfLive?.state == RfEnvState.SUDDEN_DROP || gnssLive?.level == GnssLevel.ALERT -> DangerRed
-                    gnssLive?.level == GnssLevel.CHECK || rfLive?.state == RfEnvState.CROWDED -> WarnAmber
-                    gnssLive?.level == GnssLevel.CLEAR && rfLive?.state != RfEnvState.LEARNING -> OkGreen
-                    else -> RadarCyan
-                },
+                rfEnvStatus?.text ?: "Passive signal drop-off, Wi-Fi posture & GNSS check", rfEnvStatus?.tone?.color() ?: RadarCyan,
             ),
             HubTool(HubDest.LOG, "Event log & evidence report", Icons.Filled.History, "$historyCount mapped events · export a report for police / support services", RadarCyan),
         ),

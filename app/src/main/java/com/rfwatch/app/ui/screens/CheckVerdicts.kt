@@ -74,55 +74,11 @@ internal fun radarVerdict(
     }
 }
 
-/** Whether a car sweep can hear trackers now: with Location off, Android keeps the scan running but delivers nothing. */
-internal fun carSweepHearing(state: BleScanState, locationOn: Boolean): Boolean = locationOn && state == BleScanState.SCANNING
-
 /** Whether the phone's clock was changed during a check, given how long it ran by that clock and by one nobody can set. */
 internal fun clockMoved(wallMs: Long, elapsedMs: Long): Boolean = kotlin.math.abs(wallMs - elapsedMs) > 3_000L
 
-/**
- * Car sweep result. [scanOk] is false when Bluetooth could not be heard for the whole sweep or the clock was changed.
- * [bleHeard] is the Bluetooth part of [heard]: a stalled scan still says it is running, and Wi-Fi alone can't clear a car.
- */
-internal fun carSweepVerdict(heard: Int, bleHeard: Int, toCheck: Int, trackers: Int, scanOk: Boolean): Verdict = when {
-    toCheck > 0 -> Verdict(
-        "$toCheck device(s) to check, out of $heard heard. Use Hunt to walk to the strongest point." +
-            when {
-                !scanOk -> " The sweep was interrupted, so there may be more — run it again."
-                bleHeard == 0 -> " No Bluetooth signals were heard, so there may be more — run it again."
-                else -> ""
-            },
-        if (trackers > 0) VerdictTone.DANGER else VerdictTone.WARN,
-    )
-    !scanOk -> Verdict("Sweep incomplete: Bluetooth scanning was interrupted, Location was off or the phone's clock changed. Check that Bluetooth and Location are on and monitoring is started, then run it again.", VerdictTone.WARN)
-    heard == 0 -> Verdict("No result: no signals at all were heard. Check that Bluetooth, permissions and monitoring are on, then run it again.", VerdictTone.WARN)
-    bleHeard == 0 -> Verdict("No result: only Wi-Fi was heard, no Bluetooth, so trackers can't be ruled out. Turn Bluetooth off and on, then run it again.", VerdictTone.WARN)
-    else -> Verdict(
-        "Nothing tracker-like among $heard signals heard. Note: many GPS trackers only use cellular and stay silent on Bluetooth/Wi-Fi — a physical check is still worth doing.",
-        VerdictTone.GOOD,
-    )
-}
-
-/** Skimmer check result. [completed] is false when Classic discovery never ran or Bluetooth went off. */
-internal fun skimmerVerdict(heard: Int, high: Int, medium: Int, completed: Boolean): Verdict = when {
-    high > 0 -> Verdict("$high HIGH-likelihood skimmer module(s). Don't use this terminal; tell staff and report it.", VerdictTone.DANGER)
-    medium > 0 -> Verdict("$medium device(s) worth a closer look — see the evidence below.", VerdictTone.WARN)
-    !completed -> Verdict("Check didn't run properly — no result. Make sure Bluetooth and Location are on and Nearby devices / Location permission is allowed, then try again.", VerdictTone.WARN)
-    heard == 0 -> Verdict("No Classic Bluetooth devices heard. Note: some skimmers use no radio at all (they're collected physically) — still check for loose or bulky card readers.", VerdictTone.UNKNOWN)
-    else -> Verdict("Nothing skimmer-like among $heard device(s). Physical checks still matter.", VerdictTone.GOOD)
-}
-
-/**
- * Why a recording can't be used, or null when it can. A muted mic (privacy switch, another app
- * holding it) delivers pure zeros, which would otherwise read as "no ultrasonic tones".
- */
-internal fun recordingProblem(samplesRead: Long, nonZeroSamples: Long, expectedSamples: Long): String? = when {
-    samplesRead < expectedSamples / 2 -> "the microphone stopped delivering audio"
-    nonZeroSamples == 0L -> "the microphone is muted or in use by another app"
-    else -> null
-}
-
-private fun count(detail: String, pattern: String): Int? = Regex("(\\d+) $pattern").find(detail)?.groupValues?.get(1)?.toIntOrNull()
+/** Reads "<number> [pattern]" back out of a saved check summary. */
+internal fun count(detail: String, pattern: String): Int? = Regex("(\\d+) $pattern").find(detail)?.groupValues?.get(1)?.toIntOrNull()
 
 /** After this long the last spyware check says little about the phone now. */
 internal const val SPYWARE_CHECK_STALE_MS = 7 * 86_400_000L
@@ -160,39 +116,6 @@ private fun olderStalkerwareHub(detail: String, on: String, old: Verdict?): Verd
         old != null -> old
         medium > 0 -> Verdict("Last scan $on: $medium app(s) worth a look", VerdictTone.WARN)
         else -> Verdict("Last scan $on: no known stalkerware found", VerdictTone.UNKNOWN)
-    }
-}
-
-internal fun skimmerHub(detail: String?, at: String): Verdict? {
-    detail ?: return null
-    val high = count(detail, "high") ?: 0
-    val medium = count(detail, "medium") ?: 0
-    return when {
-        high > 0 -> Verdict("Last check $at: $high HIGH — don't use that terminal", VerdictTone.DANGER)
-        medium > 0 -> Verdict("Last check $at: $medium worth a closer look", VerdictTone.WARN)
-        count(detail, "Classic Bluetooth") == 0 -> Verdict("Last check $at: no devices heard", VerdictTone.UNKNOWN)
-        else -> Verdict("Last check $at: nothing skimmer-like", VerdictTone.GOOD)
-    }
-}
-
-internal fun ultrasonicHub(detail: String?, at: String): Verdict? {
-    detail ?: return null
-    return when {
-        "Beacon-like ultrasonic signal found" in detail -> Verdict("Last check $at: beacon-like tone found", VerdictTone.DANGER)
-        "Steady ultrasonic tone" in detail -> Verdict("Last check $at: steady tone only (electronics?)", VerdictTone.WARN)
-        "Brief ultrasonic blips" in detail -> Verdict("Last check $at: brief blips — inconclusive", VerdictTone.WARN)
-        "mic may not hear" in detail -> Verdict("Last check $at: nothing heard, but this mic may not hear the band", VerdictTone.WARN)
-        else -> Verdict("Last check $at: nothing beacon-like", VerdictTone.GOOD)
-    }
-}
-
-internal fun carHub(detail: String?, at: String): Verdict {
-    detail ?: return Verdict("No recent check — 60 s walk-around", VerdictTone.WARN)
-    val toCheck = count(detail, "to check") ?: 0
-    return when {
-        toCheck > 0 -> Verdict("Last sweep $at: $toCheck to check", VerdictTone.DANGER)
-        count(detail, "signals heard") == 0 -> Verdict("Last sweep $at heard no signals — run it again", VerdictTone.WARN)
-        else -> Verdict("Last sweep $at: nothing tracker-like", VerdictTone.GOOD)
     }
 }
 
