@@ -466,6 +466,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                 }
+                    val reportRequest by vm.reportRequest.collectAsState()
+                    val reportBusy by vm.reportBusy.collectAsState()
+                    reportRequest?.let { request ->
+                        com.rfwatch.app.ui.screens.ReportWarning(
+                            oneDevice = request.deviceId != null,
+                            // Locked while it was being made: opening the share sheet would show it over the lock.
+                            onMake = { vm.makeReport { intent -> if (!locked.value) startActivity(intent) } },
+                            onCancel = vm::cancelReport,
+                        )
+                    }
+                    if (reportBusy) com.rfwatch.app.ui.screens.MakingReport()
                     com.rfwatch.app.ui.AlertFlashOverlay((application as RfWatchApp).container.alertManager.flashes)
                 }
                             }
@@ -551,6 +562,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     /** Block screenshots and Recents thumbnails while any discreet option is on. */
     private fun applySecureFlag() {
         val d = com.rfwatch.app.discreet.Discreet
+        d.nameInRecents(this)
         if (d.isDisguised(this) || d.neutralNotifications(this) || d.lockEnabled(this)) {
             window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
         } else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)

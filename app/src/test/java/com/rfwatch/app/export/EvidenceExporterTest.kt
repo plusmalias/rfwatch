@@ -283,9 +283,51 @@ class EvidenceExporterTest {
     @Test
     fun `an empty history gives a page and a valid backup only`() {
         val files = report()
-        assertEquals(setOf("html", "backup.json"), files.keys)
+        assertEquals(setOf("html", "backup.json", "fingerprints.txt"), files.keys)
         assertEquals(0, json(files.getValue("backup.json")).size("events"))
         assertFalse(files.getValue("html").contains("Latest"))
         assertTrue(files.getValue("html").contains("the time zone the phone was in when this report was made"))
+    }
+
+    @Test
+    fun `html includes CSP and escapes hostile bidi and single quotes while csv guards fullwidth formula`() {
+        val hostile = sampleDevice(displayName = "  \uFF1D1+1 'evil'\u202Egpj.exe")
+        val files = report(
+            devices = listOf(hostile.copy(observedLat = Double.NaN)),
+            alerts = listOf(sampleAlert().copy(message = "=SUM(A1:A9)")),
+        )
+        val html = files.getValue("html")
+        assertTrue(html.contains("Content-Security-Policy"))
+        assertTrue(html.contains("&#39;evil&#39;[U+202E]gpj.exe"))
+        val devCsv = files.getValue("devices.csv")
+        assertTrue(devCsv.contains("\"'  \uFF1D1+1 'evil'[U+202E]gpj.exe\""))
+        val alertCsv = files.getValue("alerts.csv")
+        assertTrue(alertCsv.contains("\"'=SUM(A1:A9)\""))
+        val root = json(files.getValue("backup.json"))
+        assertTrue(root.toString().contains("\"observedLat\":null"))
+    }
+
+    @Test
+    fun `every other file is listed with a fingerprint that matches it`() {
+        val files = report(listOf(sampleDevice()), listOf(sampleSighting()), listOf(sampleAlert()), listOf(sampleEvent()))
+        fun print(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        val list = files.getValue("fingerprints.txt")
+        assertEquals(7, files.size)
+        for ((name, text) in files - "fingerprints.txt") {
+            assertTrue(name, "${print(text)}  ${if (name == "html") "r.html" else "r-$name"}\n" in list)
+            if (name != "html") assertTrue(name, print(text) in files.getValue("html"))
+        }
+        assertTrue("doesn't show who made a file" in list)
+    }
+
+    @Test
+    fun `the page says in plain words what was recorded, what is a guess and what it covers`() {
+        val html = inZone("UTC") { report(listOf(sampleDevice()), listOf(sampleSighting()), listOf(sampleAlert().copy(type = "TRACKER_FOLLOWING")), listOf(sampleEvent())).getValue("html") }
+        assertTrue("run from 2023-11-14 22:13:50 Z to 2023-11-14 22:14:10 Z" in html || "run from 2023-11-14 22:13:50 +00:00 to 2023-11-14 22:14:10 +00:00" in html)
+        assertTrue("(UTC)" in html && "after ${com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS} days" in html)
+        assertTrue("Tracker signal travelling with you</td><td>1</td>" in html)
+        for (s in listOf("Recorded by the phone", "Worked out by the app, and may be wrong", "who owns a device", "It is not proof", "phone&#39;s own clock".replace("&#39;", "'"))) assertTrue(s, s in html)
+        assertTrue("There are no dated records" in report().getValue("html"))
+        assertTrue("No alerts are saved" in report().getValue("html"))
     }
 }
