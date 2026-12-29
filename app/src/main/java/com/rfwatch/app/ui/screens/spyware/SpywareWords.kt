@@ -746,6 +746,7 @@ object SpywareWords {
     const val LINK_LABEL = "Paste a link or message"
     const val CHECK = "Check"
     const val PICK_FILE = "Pick an app file (APK)"
+    const val NO_FILE_PICKER = "This phone has no file picker."
     const val CHECKING = "Checking"
     const val LINK_LIMIT = "Not on the list doesn't mean it can be trusted."
     fun notChecked(w: WhyNot) = "Couldn't check that. ${why(w)}."
