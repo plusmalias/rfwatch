@@ -84,7 +84,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     fun ago(e: EventEntity) = fmt.format(Date(e.timestampMs))
 
     val stalker = last("STALKERWARE_SCAN")
-    val stalkerStatus = stalkerwareHub(stalker?.detail, stalker?.let(::ago).orEmpty())
+    val stalkerStatus = stalkerwareHub(stalker?.detail, stalker?.let(::ago).orEmpty(), stalker?.timestampMs)
     val skimmer = last("SKIMMER_CHECK")
     val skimmerStatus = skimmerHub(skimmer?.detail, skimmer?.let(::ago).orEmpty())
     val ultra = last("ULTRASONIC_CHECK")

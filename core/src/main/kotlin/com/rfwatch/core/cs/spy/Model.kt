@@ -136,6 +136,8 @@ data class AppProfile(
     val selfStart: SelfStart = SelfStart(),
     /** base.apk and splits; readable by any app. */
     val apkPaths: List<String> = emptyList(),
+    /** What its launcher icons are called, where that differs from [label]. Disguised apps often use two names. */
+    val iconLabels: List<String> = emptyList(),
 ) {
     fun has(p: Power): Boolean = powers[p] == PowerState.ON
 }
@@ -152,6 +154,11 @@ data class AppIdentity(
     val cert: CertCheck = CertCheck.NO_RECORD,
     /** Plain sentence when the name or package copies a system part or a popular app. */
     val imitates: String? = null,
+    /**
+     * An app on our list that is what it says: its certificate matches, it came with the phone, or Google Play
+     * installed it (Play lets only the owner of a package name publish it).
+     */
+    val confirmed: Boolean = false,
 )
 
 // ---- Judgement -------------------------------------------------------------------------------
@@ -213,6 +220,10 @@ data class AppActivity(
     val timesOpened: Int = 0,
     /** Bytes sent plus received, per uid. Null: not read. */
     val dataBytes: Long? = null,
+    /** Other installed apps counted in [dataBytes], because Android counts them together. */
+    val dataSharedWith: Int = 0,
+    /** Time any of [runs] was going with the screen off. Runs overlap, so this is not their sum. */
+    val screenOffMs: Long = 0,
 )
 
 data class BackgroundReport(
@@ -221,6 +232,10 @@ data class BackgroundReport(
     val toMs: Long,
     val apps: List<AppActivity>,
     val screenOffMs: Long = 0,
+    /** The phone's clock was moved, so times in this report may be off. */
+    val clockChanged: Boolean = false,
+    /** What this phone would not tell us, beside the records it did. */
+    val gaps: List<Gap> = emptyList(),
 )
 
 // ---- Deep scan -------------------------------------------------------------------------------
@@ -229,7 +244,15 @@ enum class SensorKind { MICROPHONE, CAMERA, LOCATION, CLIPBOARD, SMS, CONTACTS, 
 
 enum class UseState { ON_SCREEN, SERVICE, BACKGROUND, UNKNOWN }
 
-data class SensorUse(val packageName: String, val what: SensorKind, val atMs: Long, val durationMs: Long?, val state: UseState)
+data class SensorUse(
+    val packageName: String,
+    val what: SensorKind,
+    val atMs: Long,
+    val durationMs: Long?,
+    val state: UseState,
+    /** Still in use when the dump was taken. */
+    val running: Boolean = false,
+)
 
 data class RunningService(val packageName: String, val service: String, val foreground: Boolean, val sinceMs: Long?, val types: Set<String> = emptySet())
 
@@ -241,6 +264,10 @@ data class DeepReport(
     val wakes: Reading<List<SelfWake>>,
     /** Packages capturing the screen right now. */
     val screenCapture: Reading<List<String>>,
+    /** Oldest use Android returned, so the screen can say how far back this goes. Null: no history, only last uses. */
+    val sensorUseFromMs: Long? = null,
+    /** Parts of the above that are missing or were cut short. */
+    val gaps: List<Gap> = emptyList(),
 )
 
 // ---- Phone health ----------------------------------------------------------------------------

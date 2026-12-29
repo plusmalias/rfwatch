@@ -12,6 +12,10 @@ import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.SpywareLog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
@@ -114,17 +118,42 @@ internal fun recordingProblem(samplesRead: Long, nonZeroSamples: Long, expectedS
 
 private fun count(detail: String, pattern: String): Int? = Regex("(\\d+) $pattern").find(detail)?.groupValues?.get(1)?.toIntOrNull()
 
-/** Hub status lines, read back from the summaries the repository writes to the event log. */
-internal fun stalkerwareHub(detail: String?, at: String): Verdict {
+/** After this long the last spyware check says little about the phone now. */
+internal const val SPYWARE_CHECK_STALE_MS = 7 * 86_400_000L
+
+/**
+ * Hub status lines, read back from the summaries the repository writes to the event log. A spyware check is
+ * never green: finding nothing known doesn't mean nothing is there. [atMs] is when the check ran; without it
+ * only [at] is shown and an old check can't be told from a new one.
+ */
+internal fun stalkerwareHub(detail: String?, at: String, atMs: Long? = null, nowMs: Long = System.currentTimeMillis()): Verdict {
     detail ?: return Verdict("No recent scan — tap to scan", VerdictTone.WARN)
-    val flagged = count(detail, "critical/high") ?: 0
-    val medium = Regex("critical/high, (\\d+) medium").find(detail)?.groupValues?.get(1)?.toIntOrNull()
+    val on = atMs?.let { SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(it)) } ?: at
+    // A check dated tomorrow or later means the clock was changed, so its age isn't known.
+    val stale = atMs != null && nowMs - atMs !in -86_400_000L..SPYWARE_CHECK_STALE_MS
+    val old = Verdict("Last checked $on. Apps may have changed since", VerdictTone.WARN)
+    val s = SpywareLog.read(detail) ?: return olderStalkerwareHub(detail, on, if (stale) old else null)
     return when {
-        flagged > 0 -> Verdict("Last scan $at: $flagged app(s) flagged — review", VerdictTone.DANGER)
-        count(detail, "apps") == 0 -> Verdict("Last scan $at couldn't read the app list — scan again", VerdictTone.WARN)
-        medium == null -> Verdict("Last scan $at: nothing high-risk found", VerdictTone.GOOD) // logged before mediums were counted
-        medium > 0 -> Verdict("Last scan $at: $medium app(s) worth a look", VerdictTone.WARN)
-        else -> Verdict("Last scan $at: no known stalkerware found", VerdictTone.GOOD)
+        s.known > 0 -> Verdict("Last scan $on: ${s.known} known spyware app${if (s.known == 1) "" else "s"}. Tap for what to do", VerdictTone.DANGER)
+        s.apps == 0 -> Verdict("Last scan $on couldn't read the app list. Scan again", VerdictTone.WARN)
+        stale -> old
+        s.partly -> Verdict("Last scan $on: only partly checked" + (if (s.toLookAt > 0) ", ${s.toLookAt} to look at" else "") + ". Scan again", VerdictTone.WARN)
+        s.toLookAt > 0 -> Verdict("No known spyware found on $on. ${s.toLookAt} app${if (s.toLookAt == 1) "" else "s"} to look at", VerdictTone.WARN)
+        s.gaps > 0 -> Verdict("No known spyware found on $on. ${s.gaps} thing${if (s.gaps == 1) "" else "s"} not checked", VerdictTone.UNKNOWN)
+        else -> Verdict("No known spyware found on $on. New spyware can be missed", VerdictTone.UNKNOWN)
+    }
+}
+
+/** Checks logged by app versions before the rebuilt scan. [old] replaces the result when the check is out of date. */
+private fun olderStalkerwareHub(detail: String, on: String, old: Verdict?): Verdict {
+    val flagged = count(detail, "critical/high") ?: 0
+    val medium = Regex("critical/high, (\\d+) medium").find(detail)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    return when {
+        flagged > 0 -> Verdict("Last scan $on: $flagged app(s) flagged — review", VerdictTone.DANGER)
+        count(detail, "apps") == 0 -> Verdict("Last scan $on couldn't read the app list — scan again", VerdictTone.WARN)
+        old != null -> old
+        medium > 0 -> Verdict("Last scan $on: $medium app(s) worth a look", VerdictTone.WARN)
+        else -> Verdict("Last scan $on: no known stalkerware found", VerdictTone.UNKNOWN)
     }
 }
 

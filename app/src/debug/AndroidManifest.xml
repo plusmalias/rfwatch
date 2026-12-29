@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: opens the spyware tab with made-up results, so every page can be looked at without a phone full of apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="com.rfwatch.app.ui.screens.spyware.SpywareSampleActivity" android:exported="true" />
+    </application>
+</manifest>
