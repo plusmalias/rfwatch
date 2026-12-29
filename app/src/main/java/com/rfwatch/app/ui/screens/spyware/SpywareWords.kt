@@ -269,6 +269,11 @@ object SpywareWords {
             "Then change your passwords on a different phone. If someone close to you could have put it there, get advice first.", contacts = HELP,
         )
     }
+    fun gone(contacts: List<HelpContact>) = Advice(
+        "It's gone, but someone may notice",
+        "Whoever put it there may see that it stopped working. If you could be in danger, get advice first, on a different phone. " +
+            "Some apps only hide, so scan again.", contacts = contacts.ifEmpty { HELP },
+    )
     const val WHAT_TO_DO = "What to do next"
     const val IF_YOU_REMOVE = "If you decide to remove it"
 

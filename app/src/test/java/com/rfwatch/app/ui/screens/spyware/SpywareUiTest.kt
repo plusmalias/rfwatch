@@ -131,4 +131,20 @@ class SpywareUiTest {
         // Never cut through the middle of an emoji.
         assertFalse(name("\uD83D\uDE00".repeat(80)).dropLast(1).last().isHighSurrogate())
     }
+
+    @Test fun `advice stays when a known spyware app has gone, and no longer says how to remove it`() {
+        val full = object : AdvicePart {
+            override fun forReport(report: ScanReport) = SafetyAdvice.forReport(report)
+            override fun forApp(report: AppReport) = SafetyAdvice.forApp(report)
+        }
+        val here = full.onPage(spy, here = true)!!
+        assertEquals("Don't remove it yet", here.heading)
+        assertTrue(here.removal.isNotEmpty())
+        val gone = full.onPage(spy, here = false)!!
+        assertTrue("get advice first" in gone.text, gone.text)
+        assertTrue(gone.contacts.any { it.reach == "1800 737 732" })
+        assertTrue(gone.removal.isEmpty() && gone.steps.none { "remove" in it.title.lowercase() })
+        // An app that was only worth a look and is gone needs nothing more said.
+        assertNull(full.onPage(odd, here = false))
+    }
 }

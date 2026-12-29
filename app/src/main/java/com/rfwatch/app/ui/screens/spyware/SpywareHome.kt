@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Check
@@ -71,8 +72,7 @@ internal fun HomePage(vm: SpywareViewModel, saveRecord: ((ScanReport) -> Unit)?)
                 if (v.gaps.isNotEmpty()) block("gaps") {
                     RowCard(listOf({ NavRow(SpywareWords.couldNotCheck(v.gaps.size)) { vm.open(SpywarePage.Gaps) } }))
                 }
-                val advice = if (v.known.isEmpty()) null else vm.parts.advice.forReport(v.report)
-                if (advice != null) block("advice") { AdviceCard(advice) }
+                safety(vm, v)
                 group("known", v.known, { it.packageName }) { AppRowItem(it) { p -> vm.open(SpywarePage.App(p)) } }
                 block("rows") { FiveRows(vm, v, trackers, times) }
             }
@@ -199,6 +199,12 @@ private fun ProgressCard(s: ScanState.Running, onStop: () -> Unit) = Panel {
         }
     }
     LineButton(SpywareWords.STOP, Modifier.padding(top = 8.dp), onClick = onStop)
+}
+
+/** The safety card, on top of every page that names known spyware beside something to act on. */
+internal fun LazyListScope.safety(vm: SpywareViewModel, v: ReportView) {
+    val advice = if (v.known.isEmpty()) null else vm.parts.advice.forReport(v.report)
+    if (advice != null) block("advice") { AdviceCard(advice) }
 }
 
 /**

@@ -61,6 +61,7 @@ internal fun LookAtPage(vm: SpywareViewModel) {
     val open = { p: String -> vm.open(SpywarePage.App(p)) }
     PageList(vm, SpywarePage.LookAt) {
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
+        safety(vm, v)
         if (v.known.isEmpty()) block("known-none") { Note(SpywareWords.knownNone(v)) }
         else {
             heading("known-title", SpywareWords.KNOWN_HEADING)
@@ -162,9 +163,9 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
 
         // What it is
         block("top") { AppTop(row, r, here) }
-        val advice = vm.parts.advice.forApp(r)
-        if (here && (advice != null || r.canBeMine)) block("advice") {
-            if (r.canBeMine) Yours(vm, advice, r.verdict.level == VerdictLevel.KNOWN_DUAL_USE, mine, page.packageName) else if (advice != null) AdviceCard(advice)
+        val advice = vm.parts.advice.onPage(r, here)
+        if (advice != null || here && r.canBeMine) block("advice") {
+            if (here && r.canBeMine) Yours(vm, advice, r.verdict.level == VerdictLevel.KNOWN_DUAL_USE, mine, page.packageName) else if (advice != null) AdviceCard(advice)
         }
 
         // Why it's listed

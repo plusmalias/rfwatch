@@ -291,6 +291,16 @@ object PlainAdvice : AdvicePart {
     }
 }
 
+/**
+ * What an app's own page says. Known spyware that is no longer there keeps its card: whoever put it there may notice, and
+ * an app that something else hides from us looks removed too. Nothing is left to remove, so that part goes.
+ */
+fun AdvicePart.onPage(r: AppReport, here: Boolean): Advice? = when {
+    here -> forApp(r)
+    r.verdict.level == VerdictLevel.KNOWN_SPYWARE -> SpywareWords.gone(forApp(r)?.contacts.orEmpty())
+    else -> null
+}
+
 object PlainActivity : ActivityPart {
     override fun recorded(app: AppProfile, activity: AppActivity?, report: BackgroundReport) = SpywareWords.recorded(activity, Times(report.toMs))
     override fun allowed(app: AppProfile) = SpywareWords.allowed(app)

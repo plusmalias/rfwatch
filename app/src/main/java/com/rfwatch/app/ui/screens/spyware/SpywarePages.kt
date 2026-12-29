@@ -57,6 +57,8 @@ internal fun HealthPage(vm: SpywareViewModel) {
     PageList(vm, SpywarePage.Health) {
         val all = v?.report?.health.orEmpty()
         if (v == null || all.isEmpty()) { block("none") { Note(if (v == null) SpywareWords.SCAN_FIRST else SpywareWords.HEALTH_NONE) }; return@PageList }
+        // Its buttons open the settings where a spyware app's access is switched off, which its owner can notice.
+        safety(vm, v)
         block("sum") { Note(SpywareWords.healthSummary(v)) }
         val look = all.filter { it.state == HealthState.RISK } + all.filter { it.state == HealthState.LOOK }
         if (look.isNotEmpty()) {
