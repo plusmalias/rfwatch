@@ -193,7 +193,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     Box(Modifier.fillMaxSize().background(LOCK_BACKGROUND).safeDrawingPadding()) {
                         com.rfwatch.app.ui.CalculatorLockScreen(
                             checkPin = { discreet.verifyPin(this@MainActivity, it) },
-                            onUnlocked = { locked.value = false },
+                            // The PIN is checked in the background: if the app was left meanwhile, it stays locked.
+                            onUnlocked = { if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) locked.value = false },
                             onBiometric = if (credential) ({ promptDeviceCredential() }) else null,
                         )
                     }
@@ -434,7 +435,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 Tab.ROOM -> RoomSweepScreen(vm, contentModifier)
                                 Tab.MAP -> MapScreen(vm, contentModifier)
                                 Tab.LOG -> EventLogScreen(vm, contentModifier)
-                                Tab.SETTINGS -> SettingsScreen(contentModifier)
+                                Tab.SETTINGS -> SettingsScreen(contentModifier, onExport = { vm.requestReport(null) })
                                 Tab.SKIMMER -> com.rfwatch.app.ui.screens.SkimmerScreen(contentModifier)
                                 Tab.STALKERWARE -> com.rfwatch.app.ui.screens.spyware.SpywareTab(spyware, ::hideNow, { tabNav.back() }, contentModifier, tabNav.backLabel)
                                 Tab.CAMERA_FINDER -> com.rfwatch.app.ui.screens.CameraFinderScreen(vm, contentModifier)

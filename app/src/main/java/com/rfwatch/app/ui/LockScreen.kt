@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,22 +30,29 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.MathContext
 
 /**
  * Lock screen that is a working calculator. Typing the PIN digits and pressing "=" unlocks
- * ([checkPin]); any other input simply calculates, so someone else opening "Calculator" sees an
- * ordinary calculator. [onBiometric] (if non-null) offers fingerprint / device-credential unlock.
+ * ([checkPin], run off the main thread); any other input simply calculates, so someone else opening "Calculator" sees an
+ * ordinary calculator. It can't say that too many wrong PINs make it wait; the Discreet mode page does. [onBiometric] (if non-null) offers fingerprint / device-credential unlock.
  */
 @Composable
 fun CalculatorLockScreen(checkPin: (String) -> Boolean, onUnlocked: () -> Unit, onBiometric: (() -> Unit)?) {
     var calc by remember { mutableStateOf(CalcState()) }
 
+    val scope = rememberCoroutineScope()
+
     fun press(k: String) {
-        if (k == "=" && calc.raw.isNotEmpty() && calc.raw.all { it.isDigit() } && checkPin(calc.raw)) {
-            calc = CalcState(); onUnlocked()
-        } else calc = calc.press(k)
+        val typed = calc.raw
+        calc = calc.press(k) // at once: a calculator that pauses or skips keys after "=" would look odd
+        if (k == "=" && typed.isNotEmpty() && typed.all { it.isDigit() }) scope.launch {
+            if (withContext(Dispatchers.Default) { checkPin(typed) }) { calc = CalcState(); onUnlocked() }
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF1C1C1E))) {

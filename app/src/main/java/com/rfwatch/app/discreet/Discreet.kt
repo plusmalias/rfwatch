@@ -1,9 +1,15 @@
 package com.rfwatch.app.discreet
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
 import com.rfwatch.app.BuildConfig
+import com.rfwatch.app.R
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -36,6 +42,19 @@ object Discreet {
         androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
     ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
 
+    /** Name and icon for this app in Recents while disguised; the picture itself is blocked by FLAG_SECURE. */
+    @Suppress("DEPRECATION") // the replacement needs Android 13
+    fun nameInRecents(a: Activity) {
+        val on = isDisguised(a)
+        a.setTaskDescription(
+            when {
+                !on -> ActivityManager.TaskDescription()
+                Build.VERSION.SDK_INT >= 28 -> ActivityManager.TaskDescription("Calculator", R.mipmap.ic_calc)
+                else -> ActivityManager.TaskDescription("Calculator")
+            },
+        )
+    }
+
     /** Swap the launcher alias. The launcher may take a few seconds to refresh its icon. */
     fun setDisguised(c: Context, on: Boolean) {
         if (!BuildConfig.ALLOW_DISGUISED_ICON) return
@@ -50,23 +69,45 @@ object Discreet {
         prefs(c).edit().putBoolean(PREF_DISGUISE, on).apply()
     }
 
-    fun setPin(c: Context, pin: String?) {
+    /** Sets the PIN, or removes it for null. False if the phone couldn't save it, e.g. with its storage full. */
+    @Synchronized
+    fun setPin(c: Context, pin: String?): Boolean {
         val e = prefs(c).edit()
         if (pin.isNullOrBlank()) e.remove(PREF_PIN_HASH).remove(PREF_PIN_SALT)
         else {
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             e.putString(PREF_PIN_SALT, salt).putString(PREF_PIN_HASH, hash(salt, pin))
         }
-        e.apply()
+        return e.commit().also { guard(c).reset() }
     }
 
-    fun verifyPin(c: Context, pin: String): Boolean {
+    /** Slow on purpose; not for the main thread. False also while too many wrong tries make it wait ([PinGuard]). */
+    @Synchronized
+    fun verifyPin(c: Context, pin: String): Boolean = guard(c).attempt(pin) { matches(c, it) }
+
+    fun missedBeforeUnlock(c: Context): Int = guard(c).missedBeforeUnlock()
+
+    private fun guard(c: Context) = PinGuard(
+        store = object : PinTries {
+            override fun get(key: String) = prefs(c).let { if (it.contains(key)) it.getLong(key, 0L) else null }
+            override fun save(values: Map<String, Long>) { prefs(c).edit().apply { values.forEach { (k, v) -> putLong(k, v) } }.commit() }
+        },
+        elapsedMs = SystemClock::elapsedRealtime,
+        bootCount = { Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1) },
+    )
+
+    private fun matches(c: Context, pin: String): Boolean {
         val p = prefs(c)
         val salt = p.getString(PREF_PIN_SALT, null) ?: return false
         return MessageDigest.isEqual(hash(salt, pin).toByteArray(), (p.getString(PREF_PIN_HASH, "") ?: "").toByteArray())
     }
 
-    private fun hash(salt: String, pin: String): String {
+    /**
+     * PINs saved by every version are stored this way, so it must never change: nobody could unlock any more.
+     * A slower one would gain little: whoever can read this file can try every short PIN, and the saved
+     * history isn't encrypted with the PIN anyway.
+     */
+    internal fun hash(salt: String, pin: String): String {
         var d = (salt + pin).toByteArray()
         repeat(10_000) { d = MessageDigest.getInstance("SHA-256").digest(d) }
         return d.joinToString("") { "%02x".format(it) }
