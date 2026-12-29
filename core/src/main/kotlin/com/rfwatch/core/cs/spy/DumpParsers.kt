@@ -62,8 +62,19 @@ object DumpParsers {
         "ACCESS_NOTIFICATIONS" to SensorKind.NOTIFICATIONS,
     )
 
-    private val OP = Regex("[A-Z][A-Z0-9_]*")
-    private val OP_LINE = Regex("([A-Z][A-Z0-9_]*) \\(.*\\):?")
+    /** "CAMERA", "READ_SMS". Asked of every row, so no pattern matching. */
+    private fun isOp(s: String): Boolean = s.isNotEmpty() && s[0] in 'A'..'Z' && s.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' }
+
+    /** A pattern is slow to try on a phone, and a report has thousands of lines: [fits] is a quick test every match would pass. */
+    private inline fun Regex.on(line: String, fits: (String) -> Boolean): MatchResult? = if (fits(line)) matchEntire(line) else null
+
+    /** The name in "CAMERA (allow):" or "READ_SMS (allow / switch COARSE_LOCATION=foreground):", or null. */
+    private fun opOf(line: String): String? {
+        if (!line.endsWith(")") && !line.endsWith("):")) return null
+        val end = line.indexOf(" (")
+        return if (end > 0) line.substring(0, end).takeIf(::isOp) else null
+    }
+
     private val OP_LINE_8 = Regex("([A-Z][A-Z0-9_]*): mode=(.*)")
     private val ACCESS = Regex("Access: \\[([a-z]+)-([^\\]]*)\\] ?(\\S+ \\S+) \\(([^)]*)\\)(?: duration=(\\S+))?.*")
     private val ACCESS_9 = Regex("(?:Access: |Reject: )?(pers|top|fgsvc|fg|bg|cch) *= (\\S+ \\S+) \\(([^)]*)\\)")
@@ -120,7 +131,7 @@ object DumpParsers {
                     }
                     half = null
                     val at = row?.let { stamp(it[t.time], zone) }?.takeIf { it <= nowMs + DAY }
-                    if (row == null || at == null || !OP.matches(row[t.op]) || row[t.pkg].isBlank()) { historyBad++; continue }
+                    if (row == null || at == null || !isOp(row[t.op]) || row[t.pkg].isBlank()) { historyBad++; continue }
                     historyGood++
                     remember(at)
                     val lasted = if (t.duration >= 0) row[t.duration].trim().toLongOrNull() else null
@@ -146,7 +157,7 @@ object DumpParsers {
                         // The tag is the app's own text. Android always prints an access under it, so skip to that.
                         if (inTag && !line.startsWith("Access")) continue
                         inTag = line.startsWith("Attribution: ")
-                        val hit = DISCRETE.matchEntire(line)
+                        val hit = DISCRETE.on(line) { it.startsWith("Access [") }
                         val at = hit?.let { stamp(it.groupValues[3], zone) }?.takeIf { it <= nowMs + DAY }
                         when {
                             hit != null && at != null && op != null && pkg != null -> {
@@ -159,7 +170,7 @@ object DumpParsers {
                             line.startsWith("Uid: ") -> { treeApps++; pkg = null; op = null }
                             line.startsWith("Package: ") -> { pkg = line.substring(9).trim(); op = null }
                             line.startsWith("Attribution: ") || line.startsWith("Device: ") || line.startsWith("Largest chain id") -> Unit
-                            OP.matches(line) -> op = line
+                            isOp(line) -> op = line
                             else -> historyBad++
                         }
                     }
@@ -167,7 +178,7 @@ object DumpParsers {
                         if (line.startsWith("Uid ") && line.endsWith(":")) { pkg = null; op = null; continue }
                         if (line.startsWith("Package ") && line.endsWith(":")) { pkg = line.substring(8, line.length - 1).trim(); op = null; packages++; continue }
                         val app = pkg ?: continue
-                        val old = OP_LINE_8.matchEntire(line)
+                        val old = OP_LINE_8.on(line) { it.contains(": mode=") }
                         if (old != null) {
                             // Android 8: all on one line.
                             val fields = old.groupValues[2].split(';').map { it.trim() }
@@ -180,8 +191,8 @@ object DumpParsers {
                             use(old.groupValues[1], at, lasted, "", running)?.let { latest += it }
                             continue
                         }
-                        val opLine = OP_LINE.matchEntire(line)
-                        if (opLine != null) { op = opLine.groupValues[1]; rejects = false; lastOf9 = -1; tagOf = app to opLine.groupValues[1]; blockFrom = latest.size; blockSkipped = false; continue }
+                        val opLine = opOf(line)
+                        if (opLine != null) { op = opLine; rejects = false; lastOf9 = -1; tagOf = app to opLine; blockFrom = latest.size; blockSkipped = false; continue }
                         if (line.endsWith("=[")) {
                             // A tag always sits under an op, so without one the "Package" line above was part of the tag.
                             if (op == null) tagOf?.let { pkg = it.first; op = it.second }
@@ -190,7 +201,7 @@ object DumpParsers {
                         }
                         if (op == null) continue
                         if (line.startsWith("Reject:")) { rejects = true; continue }
-                        val hit = ACCESS.matchEntire(line)
+                        val hit = ACCESS.on(line) { it.startsWith("Access: [") }
                         if (hit != null) {
                             val at = moment(hit.groupValues[4], hit.groupValues[3], nowMs, zone)
                             if (at == null) { latestBad++; continue }
@@ -200,7 +211,7 @@ object DumpParsers {
                             } else blockSkipped = true
                             continue
                         }
-                        val nine = ACCESS_9.matchEntire(line)
+                        val nine = ACCESS_9.on(line) { it.contains("= ") }
                         if (nine != null) {
                             if (line.startsWith("Access:")) rejects = false
                             if (rejects) continue
@@ -259,7 +270,7 @@ object DumpParsers {
         /** Whole up to the tag, which is the only part that can hold a line break. */
         fun starts(line: String): Boolean {
             val cells = line.split('|')
-            return tag > maxOf(pkg, op) && cells.size > tag && cells[0].trim().toIntOrNull() != null && OP.matches(cells[op])
+            return tag > maxOf(pkg, op) && cells.size > tag && cells[0].trim().toIntOrNull() != null && isOp(cells[op])
         }
 
         companion object {
@@ -460,11 +471,11 @@ object DumpParsers {
             if (!stats) {
                 if (line == "Alarm Stats:") { stats = true; pkg = null; continue }
                 // The tag is the app's own text, so look for it first: it may read like the start of another alarm.
-                val alarm = if (line.startsWith("tag=")) null else PENDING.matchEntire(line)
+                val alarm = if (line.startsWith("tag=")) null else PENDING.on(line) { it.contains("Alarm{") }
                 when {
                     alarm != null -> { pkg = alarm.groupValues[1]; tag = null; pending++ }
                     line.startsWith("tag=") -> if (tag == null) tag = line.substring(4)
-                    else -> REPEAT.find(line)?.let { hit ->
+                    line.contains("repeatInterval=") -> REPEAT.find(line)?.let { hit ->
                         val ms = hit.groupValues[1].toLongOrNull() ?: 0
                         val p = pkg
                         if (ms > 0 && p != null) every[p to (tag ?: "")] = ms

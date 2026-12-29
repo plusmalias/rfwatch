@@ -368,10 +368,11 @@ object SpywareWords {
             r.identity.what,
             when (m.kind) {
                 IndicatorKind.PACKAGE -> "It has the same name as $name, but honest apps can use that name too."
-                IndicatorKind.CERT_SHA1, IndicatorKind.CERT_SHA256 -> "It has the same signature as $name, but honest apps share that signature too."
+                // A key anyone can sign with names no app. "Why it's listed" explains it.
+                IndicatorKind.CERT_SHA1, IndicatorKind.CERT_SHA256 -> if (m.family.category == ThreatCategory.OTHER) null else "It has the same signature as $name, but honest apps share that signature too."
                 else -> "Its file is on a list under $name, but that isn't confirmed."
             },
-        ).joinToString(" ")
+        ).joinToString(" ").ifEmpty { null }
         return when (m.family.category) {
             ThreatCategory.PARENTAL -> "This is $name, made for watching a child's phone. It can also be used to watch an adult."
             ThreatCategory.TRACKING -> "This is $name. People use it to find a lost phone or share where they are. It can also be used to follow someone."

@@ -124,11 +124,11 @@ class LiveSensors(context: Context) {
         return stop
     }
 
-    /** Android lets an app ask whether it is itself using a sensor, from version 10. */
+    /** Android lets an app ask whether it is itself using a sensor, from version 11. */
     private fun ownUse(): OwnUse {
         val ops = context.getSystemService(AppOpsManager::class.java)
         fun using(vararg names: String): Boolean? =
-            if (Build.VERSION.SDK_INT < 29) null
+            if (Build.VERSION.SDK_INT < 30) null
             else runCatching { names.any { ops.isOpActive(it, Process.myUid(), context.packageName) } }.getOrNull()
         return OwnUse(
             camera = using(AppOpsManager.OPSTR_CAMERA),

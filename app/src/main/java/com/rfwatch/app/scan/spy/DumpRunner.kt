@@ -100,12 +100,16 @@ internal class DumpRunner(
                 val n = try { input.read(buffer) } catch (_: IOException) { -1 }
                 if (n < 0) { hitEnd = true; break }
                 total += n
-                for (i in 0 until n) {
-                    val b = buffer[i]
-                    if (b == NEW_LINE) {
-                        yield(line.toString("UTF-8").trimEnd('\r'))
-                        line.reset()
-                    } else if (line.size() < MAX_LINE) line.write(b.toInt())
+                var from = 0
+                while (from < n) {
+                    // Whole stretches at a time: these reports run to megabytes.
+                    var end = from
+                    while (end < n && buffer[end] != NEW_LINE) end++
+                    line.write(buffer, from, minOf(end - from, MAX_LINE - line.size()))
+                    if (end == n) break
+                    yield(line.toString("UTF-8").trimEnd('\r'))
+                    line.reset()
+                    from = end + 1
                 }
                 if (total >= maxBytes) { hitCap = true; return@sequence }
             }

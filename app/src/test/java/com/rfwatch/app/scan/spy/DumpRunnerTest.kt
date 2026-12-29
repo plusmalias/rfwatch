@@ -65,6 +65,13 @@ class DumpRunnerTest {
         assertEquals(DumpResult(Reading.Read("Media Projection: null")), early)
     }
 
+    @Test fun `lines come out whole wherever a read happens to stop`() {
+        // Longer than one read, no two lines the same length, with letters that take several bytes.
+        val lines = (0 until 3_000).map { i -> "$i " + "\u00e9\u4f60".repeat(i % 97) }
+        val text = File(folder.root, "text").apply { writeText(lines.joinToString("\r\n") + "\n\nlast, with no line break") }
+        assertEquals(lines + listOf("", "last, with no line break"), collect(DumpRunner(tool("cat '${text.path}'")), "x").value())
+    }
+
     @Test fun `too much output, and one endless line, are cut`() {
         val r = collect(DumpRunner(tool("exec yes abcdefg"), maxBytes = 100_000), "x")
         assertEquals(WhyNot.FAILED, r.cutShort)

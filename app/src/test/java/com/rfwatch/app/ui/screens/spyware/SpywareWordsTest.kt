@@ -186,6 +186,9 @@ class SpywareWordsTest {
         val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK).let { it.copy(matches = it.matches.map { m -> m.copy(kind = IndicatorKind.PACKAGE) }) }
         assertTrue("honest apps can use that name too" in SpywareWords.whatItIs(r)!!)
         assertFalse(SpywareWords.rowNote(r)!!.startsWith("Known"))
+        // A sample key that anyone can sign with isn't the name of anything.
+        val key = r.copy(matches = r.matches.map { m -> m.copy(kind = IndicatorKind.CERT_SHA1, family = m.family.copy(name = "Shared or public signing key", category = ThreatCategory.OTHER)) })
+        assertEquals(null, SpywareWords.whatItIs(key))
     }
 
     @Test fun `apps sold openly are described as what they are`() {
