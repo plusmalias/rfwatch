@@ -21,7 +21,7 @@ class ApkFileTest {
 
     private val p = "android.permission."
     private val mb = 1024L * 1024
-    private val hashes = Reading.Read(ApkHashes("A", "B", "C"))
+    private val hashes = Reading.Read(ApkHashes("0".repeat(64), "0".repeat(40), "0".repeat(32)))
 
     private fun zip(vararg names: String): File = folder.newFile().also { f ->
         ZipOutputStream(f.outputStream()).use { z -> names.forEach { z.putNextEntry(ZipEntry(it)); z.write(1); z.closeEntry() } }
@@ -130,6 +130,22 @@ class ApkFileTest {
         val s = ApkFile.profile(ApkFacts("a.b", services = listOf(DeclaredService(p + "BIND_JOB_SERVICE", 8), DeclaredService(null, 128))), hashes).selfStart
         assertEquals(setOf("location", "microphone"), s.serviceTypes)
         assertTrue(s.declaresJobs)
+    }
+
+    @Test fun theBundledListAndTheScorerCanJudgeAPickedFile() {
+        fun matches(f: ApkFacts) = IndicatorDb.match(ApkFile.profile(f, hashes))
+        fun verdict(f: ApkFacts) = SpyScorer.assess(ApkFile.profile(f, hashes), matches(f), AppIdentity(), nowMs = 0)
+        val asks = listOf(p + "INTERNET", p + "RECORD_AUDIO", p + "READ_SMS")
+        val listed = ApkFacts("com.serv.services", requested = asks, manifest = ManifestWalk())
+        assertEquals("NoviSpy", matches(listed).first().family.name)
+        assertEquals(VerdictLevel.KNOWN_SPYWARE, verdict(listed).level)
+        // Nothing is switched on in a file, so the scorer has little to go on and the page has to say so itself.
+        assertTrue(verdict(ApkFacts("com.example.unlisted", requested = asks)).level != VerdictLevel.KNOWN_SPYWARE)
+    }
+
+    @Test fun pastedLinksAreCheckedAgainstTheBundledList() {
+        val r = LinkCheck.check("Parcel held: hxxps://example[.]com/a", IndicatorDb::matchDomain)
+        assertEquals(LinkVerdict.NOT_LISTED, r.links.single().verdict)
     }
 
     // ---- Icons

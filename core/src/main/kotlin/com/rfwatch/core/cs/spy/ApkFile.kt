@@ -33,6 +33,12 @@ object ApkFile {
     private const val SPARE_BYTES = 50L * 1024 * 1024
     private const val MAX_LABEL = 80
 
+    /**
+     * For a file with no match. The scorer's own words suit an installed app: here "nothing unusual" would only mean that
+     * nothing has been switched on yet.
+     */
+    const val NOT_LISTED = "Not on our list. That doesn't make it OK to install."
+
     val TOO_BIG = Reading.NotRead(WhyNot.FAILED, "This file is bigger than 500 MB, so it wasn't checked.")
     val NO_ROOM = Reading.NotRead(WhyNot.FAILED, "There isn't enough free space on this phone to check this file.")
     val EMPTY = Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, "This file is empty.")
