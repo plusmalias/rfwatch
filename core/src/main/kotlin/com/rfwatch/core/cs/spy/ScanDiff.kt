@@ -93,12 +93,8 @@ object ScanDiff {
             val o = before[c.id] ?: return@mapNotNull null
             if (c.state == HealthState.COULD_NOT_CHECK || o.state == HealthState.COULD_NOT_CHECK) return@mapNotNull null
             if (c.aboutApps || o.aboutApps) return@mapNotNull null
-            if (c.state != o.state && sameButOlder(o.found, c.found)) {
-                // The phone is as it was. Time or a new version of RF Watch made it look different.
-                if (c.state < o.state || old.scanner != new.scanner) return@mapNotNull null
-                val level = if (c.state == HealthState.RISK) ChangeLevel.LOOK_NOW else ChangeLevel.WORTH_A_LOOK
-                return@mapNotNull AppChange(PHONE + c.id, c.title, ChangeType.PHONE_SETTING, null, "Worth a look now: ${c.found}", level, new.atMs)
-            }
+            // An update can turn six months old overnight, and a reported change stops being shown. Neither is news.
+            if (c.found == o.found || c.state == HealthState.GOOD && o.state != HealthState.GOOD && c.id in HealthMemory.REPEATING) return@mapNotNull null
             val level = when {
                 c.state > o.state -> if (c.state == HealthState.RISK) ChangeLevel.LOOK_NOW else ChangeLevel.WORTH_A_LOOK
                 c.state < o.state -> ChangeLevel.LISTED
@@ -212,7 +208,7 @@ object ScanDiff {
         ChangeType.ICON_GONE -> "Its icon is gone from your app drawer"
         ChangeType.ICON_BACK -> "Its icon is back in your app drawer"
         ChangeType.SOURCE_CHANGED -> "Now ${c.after}. Before: ${c.before}"
-        ChangeType.PHONE_SETTING -> if (c.before == null) c.after ?: "Changed" else "Was: ${c.before}. Now: ${c.after}"
+        ChangeType.PHONE_SETTING -> "Was: ${c.before}. Now: ${c.after}"
     }
 
     private val ORDER = listOf(

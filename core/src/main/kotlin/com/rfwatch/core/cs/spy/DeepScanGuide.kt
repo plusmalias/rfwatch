@@ -54,13 +54,14 @@ object DeepScanGuide {
         ),
         GuideStep(
             "Plug the phone in and allow this computer",
-            "Use a cable that carries data. When the phone asks to allow USB debugging, tap Allow, but leave \"Always allow from this computer\" unticked. " +
-                "Then run this. It should list one phone, with the word \"device\" beside it.",
+            "Use a cable that carries data, unlock the phone, then run this. The phone asks to allow USB debugging: tap Allow, but leave " +
+                "\"Always allow from this computer\" unticked. Run it again. It should list one phone, with the word \"device\" beside it.",
             listOf("${computer.adb} devices"),
         ),
         GuideStep(
             "Run these two commands",
-            "One at a time. No message means it worked. If one says SecurityException, your phone's maker is blocking it: see the note about phone makers.",
+            "One at a time. No message means it worked. If one says SecurityException, the phone's maker or a workplace is blocking it. Any note for your " +
+                "make of phone is below these steps. If it still won't work, do the last step anyway.",
             grantCommands(packageName, user, computer.adb),
         ),
         GuideStep(

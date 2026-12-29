@@ -31,6 +31,7 @@ class PhoneHealthTest {
         restrictions = ok(emptySet()), privateDns = ok(PrivateDns("opportunistic", null)), proxy = ok(null),
         keyboards = ok(Keyboards("com.sys.messages", setOf("com.sys.messages"))), securityPatch = ok("2026-11-05"),
         playSystem = ok("2026-10-01"), sims = ok(Sims(listOf("Telstra"), false)), spaces = ok(Spaces(0, true, true)),
+        companyOwned = ok(false),
     )
 
     private fun check(id: String, r: PhoneReadings = quiet, apps: List<AppProfile> = ordinary) = PhoneHealth.checks(r, apps).single { it.id == id }
@@ -178,7 +179,7 @@ class PhoneHealthTest {
         assertEquals(HealthState.GOOD, check("private_dns", quiet.copy(privateDns = ok(PrivateDns(null, null)))).state)
         assertEquals(HealthState.COULD_NOT_CHECK, check("private_dns", quiet.copy(privateDns = ok(PrivateDns("new_mode", null)))).state)
         assertEquals(HealthState.LOOK, check("proxy", quiet.copy(proxy = ok("10.0.0.2:8080"))).state)
-        assertEquals("2 added: mitmproxy, Acme", check("ca_certificates", quiet.copy(userCerts = ok(listOf("mitmproxy", "Acme")))).found)
+        assertEquals("2 added: Acme, mitmproxy", check("ca_certificates", quiet.copy(userCerts = ok(listOf("mitmproxy", "Acme")))).found)
         assertTrue(check("ca_certificates", quiet.copy(userCerts = ok(listOf("a", "b", "c", "d")))).found.endsWith("a, b, c and 1 more"))
     }
 
@@ -206,10 +207,123 @@ class PhoneHealthTest {
         assertEquals("Messages: messages, Phone: messages, Home screen: messages", check("default_apps").found)
         val swapped = listOf(app("com.sys.messages", Power.DEFAULT_PHONE, system = true), app("com.evil", Power.DEFAULT_SMS, source = InstallSource.FILE))
         assertEquals(HealthState.LOOK to listOf("com.evil"), check("default_apps", apps = swapped).let { it.state to it.packages })
-        assertEquals("SIM 1: Telstra, SIM 2: Optus (eSIM)", check("sim", quiet.copy(sims = ok(Sims(listOf("Telstra", "Optus (eSIM)"), true)))).found)
+        assertEquals("SIM 1: Telstra, SIM 2: Optus (eSIM), changed since an earlier scan", check("sim", quiet.copy(sims = ok(Sims(listOf("Telstra", "Optus (eSIM)"), true)))).found)
         assertEquals(HealthState.LOOK, check("sim", quiet.copy(sims = ok(Sims(emptyList(), true)))).state)
         assertEquals(HealthState.GOOD, check("sim", quiet.copy(sims = ok(Sims(listOf("Telstra"), null)))).state)
     }
+
+    // ---- Never better than what was read ----
+
+    @Test fun appsThatHaveThePowerAreNotDeniedBecauseAnotherWasUnread() {
+        val unread = app("com.x", unknown = setOf(Power.OVERLAY))
+        val shop = app("com.chat", Power.OVERLAY)
+        assertFalse("None of the others" in check("overlay", apps = ordinary + shop + unread).meaning)
+        assertFalse("None of the others" in check("overlay", apps = listOf(app("com.sys", Power.OVERLAY, system = true), unread)).meaning)
+        assertTrue("None of the others" in check("overlay", apps = listOf(app("com.b"), unread)).meaning)
+    }
+
+    @Test fun developerOptionsAloneIsNotSaidWhenUsbWasNotRead() {
+        val c = check("debugging", quiet.copy(developerOptions = ok("1"), usbDebugging = no(WhyNot.FAILED)))
+        assertEquals(HealthState.LOOK, c.state)
+        assertFalse("don't let anyone in" in c.meaning)
+        assertTrue("couldn't read" in c.meaning && "USB debugging" in c.meaning)
+    }
+
+    @Test fun profileManagerThatWasNotReadIsNotNoOne() {
+        assertEquals(HealthState.COULD_NOT_CHECK, check("managed", apps = ordinary + app("com.q", unknown = setOf(Power.PROFILE_OWNER))).state)
+    }
+
+    @Test fun workPhoneWithASeparateWorkProfile() {
+        // Android names no manager on the personal side of such a phone, though the employer can set rules for all of it.
+        val c = check("managed", quiet.copy(companyOwned = ok(true)))
+        assertEquals(HealthState.LOOK, c.state)
+        assertTrue("work" in c.meaning)
+        assertEquals(HealthState.COULD_NOT_CHECK, check("managed", quiet.copy(companyOwned = no(WhyNot.FAILED))).state)
+        assertEquals(HealthState.GOOD, check("managed", quiet.copy(sdk = 29, companyOwned = no(WhyNot.ANDROID_TOO_OLD))).state)
+    }
+
+    @Test fun defaultAppsThatWereNotReadAreNamed() {
+        fun phone(vararg unread: Power) = listOf(app("com.sys", Power.LAUNCHER, system = true, unknown = unread.toSet()), app("com.shop.notes", unknown = unread.toSet()))
+        val sms = check("default_apps", apps = phone(Power.DEFAULT_SMS))
+        assertEquals(HealthState.COULD_NOT_CHECK, sms.state)
+        assertTrue("Messages" in sms.found, sms.found)
+        // Phones where no assistant was ever chosen don't answer, and that is ordinary.
+        val assistant = check("default_apps", apps = phone(Power.ASSISTANT))
+        assertEquals(HealthState.GOOD, assistant.state)
+        assertTrue("Assistant" in assistant.meaning)
+    }
+
+    @Test fun rememberingOffPromisesNothing() {
+        val off = quiet.copy(remembers = false, biometrics = no(WhyNot.FIRST_SCAN), sims = ok(Sims(listOf("Telstra"), null)))
+        for (id in listOf("new_biometric", "sim", "default_apps")) {
+            val c = check(id, off)
+            assertFalse("next scan" in c.meaning || "We'll tell you" in c.meaning, c.meaning)
+        }
+        assertEquals("Remember scans is off", check("new_biometric", off).found)
+        assertTrue("Remember scans" in check("sim", off).meaning)
+    }
+
+    @Test fun phoneWithoutASimStillMakesCalls() {
+        val c = check("call_forwarding", quiet.copy(forwarding = Reading.NotRead(WhyNot.FAILED, PhoneHealth.NO_SIM)))
+        assertEquals(HealthState.COULD_NOT_CHECK to "No SIM ready", c.state to c.found)
+        assertTrue("*#21#" in c.meaning)
+        assertTrue(HealthIntents.intents(c).isNotEmpty())
+    }
+
+    @Test fun simsThatAreNotReady() {
+        val c = check("sim", quiet.copy(sims = ok(Sims(emptyList(), null, ready = false))))
+        assertEquals(HealthState.COULD_NOT_CHECK to WhyNot.FAILED, c.state to c.why)
+        assertTrue("flight mode" in c.meaning)
+    }
+
+    @Test fun proxyNames() {
+        assertEquals("10.0.0.2:8080", PhoneHealth.proxyName("10.0.0.2", "8080", null))
+        assertEquals("proxy.example.net", PhoneHealth.proxyName("proxy.example.net", null, null))
+        assertEquals("a script at pac.example.net", PhoneHealth.proxyName("localhost", "41235", "https://me:secret@pac.example.net/p.pac?key=1"))
+        assertEquals("a script", PhoneHealth.proxyName("localhost", "-1", "data:text/plain,x"))
+        // The port is a new one after every restart.
+        assertEquals(PhoneHealth.proxyName("localhost", "41235", null), PhoneHealth.proxyName("127.0.0.1", "38111", null))
+        for (none in listOf(null, "", " ")) assertNull(PhoneHealth.proxyName(none, "0", ""))
+    }
+
+    @Test fun certificateNamesFromTheirSubject() {
+        assertEquals("mitmproxy", PhoneHealth.certName("CN=mitmproxy,O=mitm"))
+        assertEquals("Acme, Pty", PhoneHealth.certName("O=Acme\\, Pty,C=AU"))
+        assertEquals("no name", PhoneHealth.certName(""))
+        assertEquals("no name", PhoneHealth.certName("C=AU,OU=x"))
+        // Whoever made the certificate chose the name.
+        val long = PhoneHealth.certName("CN=" + "a".repeat(200_000))
+        assertTrue(long.length < 80, "${long.length}")
+        assertEquals("ab", PhoneHealth.certName("CN=a\u202E\nb"))
+        assertEquals("no name", PhoneHealth.certName("CN=\u202E"))
+    }
+
+    // ---- What the change tracker makes of it ----
+
+    private fun changes(a: PhoneReadings, b: PhoneReadings, apps: List<AppProfile> = ordinary) =
+        ScanDiff.diff(ScanSnapshot.of(apps, PhoneHealth.checks(a, apps), a.nowMs, 1, "b"), ScanSnapshot.of(apps, PhoneHealth.checks(b, apps), b.nowMs, 1, "b")).changes
+
+    @Test fun timePassingIsNotAChange() {
+        val day = 86_400_000L
+        for (n in 0..500) {
+            val c = changes(quiet.copy(nowMs = now + n * day), quiet.copy(nowMs = now + (n + 1) * day))
+            assertEquals(emptyList(), c, "day $n")
+        }
+    }
+
+    @Test fun reportedChangesEndQuietly() {
+        val finger = quiet.copy(biometrics = ok(BiometricState.CHANGED))
+        assertEquals(listOf(":phone:new_biometric"), changes(quiet, finger).map { it.packageName })
+        assertEquals(emptyList(), changes(finger, quiet), "a week went by, or the owner said it was them")
+        val swapped = quiet.copy(sims = ok(Sims(listOf("Telstra"), true)))
+        val c = changes(quiet, swapped).single()
+        assertEquals(ChangeLevel.WORTH_A_LOOK, c.level)
+        assertTrue(c.before != c.after, "a swap within one carrier must not read as Telstra to Telstra")
+        assertEquals(emptyList(), changes(swapped, quiet))
+    }
+
+    @Test fun orderOfCertificatesIsNotAChange() =
+        assertEquals(emptyList(), changes(quiet.copy(userCerts = ok(listOf("b", "A", "c", "d"))), quiet.copy(userCerts = ok(listOf("d", "c", "b", "A")))))
 
     @Test fun placesWeCannotSee() {
         assertEquals(HealthState.LOOK, check("other_profile", quiet.copy(spaces = ok(Spaces(1, true, true)))).state)
@@ -231,7 +345,11 @@ class PhoneHealthTest {
             PhoneHealth.checks(PhoneReadings(37, now, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n), ordinary)
         }
         val boots = BootState.entries.flatMap { s -> listOf(true, false).map { check("system", quiet.copy(boot = ok(BootReport(s, it, "")))) } }
-        return PhoneHealth.checks(quiet, ordinary) + PhoneHealth.checks(bad, spy) + PhoneHealth.checks(quiet, ordinary + app("com.shop", *on)) + unread + boots
+        val half = quiet.copy(developerOptions = ok("1"), usbDebugging = no(WhyNot.FAILED), companyOwned = ok(true), remembers = false, biometrics = no(WhyNot.FIRST_SCAN),
+            sims = ok(Sims(emptyList(), null, ready = false)), forwarding = Reading.NotRead(WhyNot.FAILED, PhoneHealth.NO_SIM))
+        val gone = listOf(app("com.sys", Power.LAUNCHER, system = true, unknown = Power.entries.toSet() - Power.LAUNCHER))
+        val between = PhoneHealth.checks(half, ordinary) + PhoneHealth.checks(half.copy(sims = ok(Sims(listOf("A"), null))), gone)
+        return between + PhoneHealth.checks(quiet, ordinary) + PhoneHealth.checks(bad, spy) + PhoneHealth.checks(quiet, ordinary + app("com.shop", *on)) + unread + boots
     }
 
     @Test fun wording() {

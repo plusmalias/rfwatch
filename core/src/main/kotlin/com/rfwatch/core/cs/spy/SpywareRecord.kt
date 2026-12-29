@@ -318,20 +318,20 @@ object SpywareRecord {
                 is Reading.NotRead -> facts("Use of the mic, camera, location and more" to notChecked(deep))
                 is Reading.Read -> {
                     val d = deep.value
-                    fun <T> row(reading: Reading<List<T>>, mine: (T) -> Boolean, say: (T) -> String): String = when (reading) {
+                    fun <T> row(part: DeepPart, reading: Reading<List<T>>, mine: (T) -> Boolean, say: (T) -> String): String = when (reading) {
                         is Reading.NotRead -> notChecked(reading)
                         is Reading.Read -> reading.value.filter(mine).let { hits ->
-                            if (hits.isEmpty()) "None recorded"
+                            if (hits.isEmpty()) if (part in d.incomplete) "None in the part that could be read" else "None recorded"
                             else list(hits.take(MAX_ROWS).map(say)) + if (hits.size > MAX_ROWS) "$MAX_ROWS of ${hits.size} shown" else ""
                         }
                     }
                     facts(
                         "Use of the mic, camera, location and more" to if (r.sensorUse.isNotEmpty() && d.sensorUse is Reading.NotRead) list(r.sensorUse.take(MAX_ROWS).map(::use))
-                        else row(d.sensorUse, { it.packageName == pkg }, ::use),
-                        "Running at the time" to row(d.running, { it.packageName == pkg }) { s ->
+                        else row(DeepPart.SENSOR_USE, d.sensorUse, { it.packageName == pkg }, ::use),
+                        "Running at the time" to row(DeepPart.RUNNING, d.running, { it.packageName == pkg }) { s ->
                             "<code>${esc(s.service)}</code>" + (s.sinceMs?.let { " since ${time(it)}" } ?: "") + if (s.types.isEmpty()) "" else ", using ${esc(s.types.sorted().joinToString())}"
                         },
-                        "Wakes itself" to row(d.wakes, { it.packageName == pkg }) { w -> esc(w.what) + (w.everyMs?.let { ", every ${duration(it)}" } ?: "") + (w.count?.let { ", $it times" } ?: "") },
+                        "Wakes itself" to row(DeepPart.WAKES, d.wakes, { it.packageName == pkg }) { w -> esc(w.what) + (w.everyMs?.let { ", every ${duration(it)}" } ?: "") + (w.count?.let { ", $it times" } ?: "") },
                         "Recording the screen at the time" to when (val s = d.screenCapture) {
                             is Reading.NotRead -> notChecked(s)
                             is Reading.Read -> if (pkg in s.value) "Yes" else "No"
@@ -341,12 +341,12 @@ object SpywareRecord {
             }
         }
 
-        private fun use(u: SensorUse) = "${sensorWords(u.what)}, ${time(u.atMs)}" + (u.durationMs?.let { " for ${duration(it)}" } ?: "") + when (u.state) {
+        private fun use(u: SensorUse) = "${sensorWords(u.what)}, ${time(u.atMs)}" + (u.durationMs?.let { " for ${if (it % 60_000 == 0L) "up to " else ""}${duration(it)}" } ?: "") + when (u.state) {
             UseState.ON_SCREEN -> ", while on screen"
             UseState.SERVICE -> ", from a background service"
             UseState.BACKGROUND -> ", in the background"
             UseState.UNKNOWN -> ""
-        }
+        } + if (u.running) ", still in use when checked" else ""
 
         private fun health() {
             h2("Phone health")

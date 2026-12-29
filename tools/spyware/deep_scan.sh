@@ -9,7 +9,9 @@ set -u
 PKG=com.rfwatch.app
 PERMS="android.permission.DUMP android.permission.PACKAGE_USAGE_STATS"
 
-stop() { printf '%s\n' "$@" >&2; exit 1; }
+LATER="Not trying again now? Turn USB debugging off: Developer options, Revoke USB debugging authorisations, then USB debugging off. Left on, it is a risk in itself."
+# Once a phone shows up at all, debugging is on, so every way out says to turn it off.
+stop() { printf '%s\n' "$@" >&2; [ -z "${LIST:-}" ] || printf '%s\n' "$LATER" >&2; exit 1; }
 
 ADB=$(command -v adb || true)
 for place in ./adb "$HOME/Library/Android/sdk/platform-tools/adb" "$HOME/Android/Sdk/platform-tools/adb"; do

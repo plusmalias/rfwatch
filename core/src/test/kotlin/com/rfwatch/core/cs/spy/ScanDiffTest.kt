@@ -260,9 +260,7 @@ class ScanDiffTest {
     /** An update that has only got old, or a stricter new version of RF Watch: nobody touched the phone. */
     @Test fun aCheckThatIsJudgedDifferentlyIsNotShownAsASettingThatMoved() {
         val fresh = check("patch", HealthState.GOOD, "5 June 2026"); val old = check("patch", HealthState.LOOK, "5 June 2026")
-        val c = phone(fresh, old).single()
-        assertEquals(WORTH_A_LOOK to null, c.level to c.before)
-        assertEquals("Worth a look now: 5 June 2026", ScanDiff.sentence(c))
+        assertEquals("it only got old", emptyList<AppChange>(), phone(fresh, old))
         assertEquals("judged by a new version of RF Watch", emptyList<AppChange>(), phone(fresh, old, scanner = 2))
         assertEquals("back to ordinary", emptyList<AppChange>(), phone(old, fresh))
     }

@@ -6,6 +6,7 @@ import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.WhyNot
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -51,9 +52,12 @@ internal class DumpRunner(
                 val lines = CappedLines(process.inputStream, maxBytes)
                 val result = parse(lines.sequence())
                 ensureActive()
+                // Android kills a background app's programs when it wants the memory, and then the text just ends.
+                val died = lines.hitEnd && !(process.waitFor(EXIT_WAIT_MS, TimeUnit.MILLISECONDS) && process.exitValue() == 0)
+                ensureActive()
                 val stopped = when {
                     timedOut -> WhyNot.TIMED_OUT
-                    lines.hitCap -> WhyNot.FAILED
+                    lines.hitCap || died -> WhyNot.FAILED
                     else -> null
                 }
                 val reading = result.reading
@@ -83,6 +87,9 @@ internal class DumpRunner(
     private class CappedLines(private val input: InputStream, private val maxBytes: Long) {
         var hitCap = false
             private set
+        /** The parser read to the end, rather than stopping once it had all it needed. */
+        var hitEnd = false
+            private set
 
         fun sequence(): Sequence<String> = sequence {
             val buffer = ByteArray(16 * 1024)
@@ -91,7 +98,7 @@ internal class DumpRunner(
             while (true) {
                 // Killed while waiting: on some versions that is an error rather than the end of the stream.
                 val n = try { input.read(buffer) } catch (_: IOException) { -1 }
-                if (n < 0) break
+                if (n < 0) { hitEnd = true; break }
                 total += n
                 for (i in 0 until n) {
                     val b = buffer[i]
@@ -108,6 +115,7 @@ internal class DumpRunner(
 
     private companion object {
         const val OWN_LIMIT_S = "20"
+        const val EXIT_WAIT_MS = 2_000L
         const val MAX_LINE = 16 * 1024
         const val NEW_LINE = '\n'.code.toByte()
     }
