@@ -109,6 +109,7 @@ object SpyScorer {
         val play = app.install.source == InstallSource.PLAY
         val store = play || app.install.source == InstallSource.OTHER_STORE
         val held = app.granted
+        val outside = origin(app, real, nowMs, s) && !real
 
         // Hiding and pretending
         when {
@@ -153,7 +154,7 @@ object SpyScorer {
         if (app.has(Power.USAGE_ACCESS)) s.add(EvidenceGroup.READS_YOU, 3, "It can see which apps you use and when.")
         if (app.has(Power.ALL_FILES)) s.add(EvidenceGroup.READS_YOU, 2, "It can open all the files on your phone.")
         if (app.has(Power.KEYBOARD)) when {
-            store || real -> s.add(EvidenceGroup.READS_YOU, 0, "It is one of your keyboards, so it sees what you type with it. That is how every keyboard works.")
+            !outside -> s.add(EvidenceGroup.READS_YOU, 0, "It is one of your keyboards, so it sees what you type with it. That is how every keyboard works.")
             else -> { t.reads += "what you type"; s.add(EvidenceGroup.READS_YOU, 15, "It is one of your keyboards, so it sees what you type, and it didn't come from a store.") }
         }
 
@@ -185,8 +186,6 @@ object SpyScorer {
         if (app.selfStart.atBoot) s.add(EvidenceGroup.STARTS_ITSELF, 2, "It starts by itself when the phone starts.")
         if (app.has(Power.BATTERY_EXEMPT)) s.add(EvidenceGroup.STARTS_ITSELF, 2, "It is allowed to keep running when the phone would normally put apps to sleep.")
 
-        origin(app, real, nowMs, s)
-
         // Worth more together than apart
         val kinds = listOf(
             app.has(Power.NOTIFICATIONS) || sms || P + "RECEIVE_SMS" in held, P + "READ_CALL_LOG" in held, follows || P + "ACCESS_FINE_LOCATION" in held,
@@ -195,8 +194,8 @@ object SpyScorer {
         ).count { it }
         val strong = listOf(seesScreen, app.has(Power.NOTIFICATIONS), t.admin).count { it }
         if (sly && (strong > 0 || kinds >= 3)) s.add(EvidenceGroup.HIDING, 20, "It hides or pretends to be something else, and it can also read or follow you. Honest apps rarely do both.")
-        if (!store && !real && strong >= 2) s.add(EvidenceGroup.READS_YOU, 10, "It holds more than one of the strongest powers an app can have, and it didn't come from a store.")
-        if (!store && !real && kinds >= 5) s.add(EvidenceGroup.READS_YOU, 10, "It can collect $kinds different kinds of personal information, and it didn't come from a store.")
+        if (outside && strong >= 2) s.add(EvidenceGroup.READS_YOU, 10, "It holds more than one of the strongest powers an app can have, and it didn't come from a store.")
+        if (outside && kinds >= 5) s.add(EvidenceGroup.READS_YOU, 10, "It can collect $kinds different kinds of personal information, and it didn't come from a store.")
         if (follows && t.admin) s.add(EvidenceGroup.RESISTS_REMOVAL, 8, "It can follow your location and it is hard to remove.")
 
         if (app.signedByPlatform && app.certSha1.firstOrNull()?.uppercase() !in PUBLIC_KEYS && !sly) s.add(EvidenceGroup.REASSURING, -15, "It is signed by the phone's maker.")
@@ -285,7 +284,8 @@ object SpyScorer {
         return screen || keys
     }
 
-    private fun origin(app: AppProfile, real: Boolean, nowMs: Long, s: Sheet) {
+    /** Returns whether we know it came from outside a store. No record, or copied from an old phone, is not knowing. */
+    private fun origin(app: AppProfile, real: Boolean, nowMs: Long, s: Sheet): Boolean {
         val by = app.install.installer
         val outside = when (app.install.source) {
             InstallSource.PLAY, InstallSource.OTHER_STORE, InstallSource.BUILT_IN -> false
@@ -300,6 +300,7 @@ object SpyScorer {
         }
         if (app.install.firstInstallMs > 0 && nowMs - app.install.firstInstallMs in 0 until RECENT_MS) s.add(EvidenceGroup.ORIGIN, if (outside && !real) 3 else 0, "It was installed in the last 30 days.")
         if (app.certSha1.firstOrNull()?.uppercase() in PUBLIC_KEYS) s.add(EvidenceGroup.ORIGIN, 8, "It is signed with a sample key that anyone can use, so we can't tell who made it.")
+        return outside
     }
 
     private fun notRead(app: AppProfile, s: Sheet) {

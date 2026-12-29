@@ -190,6 +190,16 @@ class SpyScorerTest {
         assertEquals("an empty permission list may be a failed read", 0, judge(app(source = FILE, perms = emptyArray())).evidence.count { "internet" in it.text })
     }
 
+    @Test fun unknownOriginIsNotTreatedAsOutsideAStore() {
+        val chatPerms = net + arrayOf("RECEIVE_SMS", "READ_CONTACTS", "RECORD_AUDIO", "CAMERA", "ACCESS_FINE_LOCATION", "READ_MEDIA_IMAGES")
+        listOf(null, "com.sec.android.easyMover").forEach { by ->
+            val v = judge(app("Chat", UNKNOWN, by, days = 2, perms = chatPerms, on = setOf(Power.KEYBOARD)))
+            assertEquals("$by ${v.score}", ORDINARY, v.level)
+            assertFalse(v.evidence.any { "from a store" in it.text })
+        }
+        assertTrue(judge(app("Chat", FILE, perms = chatPerms)).evidence.any { "didn't come from a store" in it.text })
+    }
+
     // ---- Apps that bring others in
 
     @Test fun whatBroughtASpyInIsWorthALookToo() {
