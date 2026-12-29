@@ -90,12 +90,7 @@ class SpywareScan(private val parts: SpywareScanParts) {
         gaps.addFailure("What ran in the background", background)
         gaps += background.valueOrNull()?.gaps.orEmpty()
         gaps.addFailure("The deep scan", deep)
-        deep.valueOrNull()?.let {
-            gaps.addFailure("Who used the microphone, camera and location", it.sensorUse)
-            gaps.addFailure("What is running now", it.running)
-            gaps.addFailure("What wakes itself up", it.wakes)
-            gaps.addFailure("Who is recording the screen", it.screenCapture)
-        }
+        gaps += deep.valueOrNull()?.gaps.orEmpty()
         if (health == null) gaps += Gap("Phone health", WhyNot.FAILED)
 
         val activity = background.valueOrNull()?.apps.orEmpty().associateBy { it.packageName }
