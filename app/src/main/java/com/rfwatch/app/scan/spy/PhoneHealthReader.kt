@@ -3,10 +3,14 @@ package com.rfwatch.app.scan.spy
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.net.ConnectivityManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.UserManager
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
@@ -27,14 +31,18 @@ import com.rfwatch.core.cs.spy.PhoneReadings
 import com.rfwatch.core.cs.spy.PowerRules
 import com.rfwatch.core.cs.spy.PrivateDns
 import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.SimChange
 import com.rfwatch.core.cs.spy.Sims
 import com.rfwatch.core.cs.spy.Spaces
 import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.valueOrNull
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -56,13 +64,21 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
     /** How the phone started can't change until it restarts, and asking the chip is slow. */
     @Volatile private var boot: Reading.Read<BootReport>? = null
 
+    /** Goes up when everything is forgotten, so a scan that was already running can't write its notes back. */
+    private val forgotten = AtomicInteger()
+
     suspend fun read(apps: List<AppProfile>): List<HealthCheck> = withContext(Dispatchers.IO) {
         val nowMs = System.currentTimeMillis()
         val keep = remember()
-        if (!keep) forget()
+        if (!keep && prefs.all.isNotEmpty()) forget()
+        val round = forgotten.get()
+        val save = { edit: SharedPreferences.Editor.() -> Unit ->
+            synchronized(forgotten) { if (forgotten.get() == round) prefs.edit().apply(edit).commit() }
+            Unit
+        }
         val readings = coroutineScope {
             val start = async { boot ?: bounded(CHIP_MS) { startUp() }.also { if (it is Reading.Read) boot = it } }
-            val finger = async { if (keep) bounded(CHIP_MS) { tripwire.check(nowMs) } else Reading.NotRead(WhyNot.FIRST_SCAN) }
+            val finger = async { if (keep) bounded(CHIP_MS) { tripwire.check(nowMs, save) } else Reading.NotRead(WhyNot.FIRST_SCAN) }
             val forwarding = async { forwarding() }
             PhoneReadings(
                 sdk = Build.VERSION.SDK_INT,
@@ -72,18 +88,20 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
                 usbDebugging = global("adb_enabled"),
                 wifiDebugging = global("adb_wifi_enabled"),
                 userCerts = userCerts(),
-                playProtect = if (installed("com.google.android.gms")) global("package_verifier_user_consent") else Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE),
+                playProtect = playProtect(),
                 restrictions = read { users()!!.userRestrictions.let { b -> b.keySet().filter { k -> b.getBoolean(k) }.toSet() } },
                 privateDns = if (Build.VERSION.SDK_INT < 28) Reading.NotRead(WhyNot.ANDROID_TOO_OLD) else privateDns(),
                 proxy = proxy(),
                 keyboards = keyboards(),
                 securityPatch = read { Build.VERSION.SECURITY_PATCH.orEmpty() },
                 playSystem = playSystem(),
-                sims = sims(nowMs, keep),
+                sims = sims(nowMs, keep, save),
                 spaces = spaces(),
                 boot = start.await(),
                 biometrics = finger.await(),
                 forwarding = forwarding.await(),
+                companyOwned = companyOwned(),
+                remembers = keep,
             )
         }
         PhoneHealth.checks(readings, apps.filter { it.packageName != context.packageName })
@@ -97,10 +115,16 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
         }
     }
 
-    /** For a wipe, or when the user turns remembering off. */
+    /**
+     * For a wipe, or when the user turns remembering off. The notes go at once. The two keys mean nothing without them,
+     * and the security chip can hang, so a wipe doesn't wait long for it.
+     */
     fun forget() {
-        tripwire.forget()
-        prefs.edit().clear().apply()
+        synchronized(forgotten) {
+            forgotten.incrementAndGet()
+            prefs.edit().clear().commit()
+        }
+        thread(name = "health-forget", isDaemon = true) { read { tripwire.deleteKeys() } }.join(FORGET_MS)
     }
 
     // ---- Settings -----------------------------------------------------------------------------
@@ -113,16 +137,40 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
     }
 
     /** A phone-wide proxy, or the one the current Wi-Fi network sets for every app. ":0" is how Android writes "none". */
-    private fun proxy(): Reading<String?> = read {
-        val cr = context.contentResolver
-        val host = Settings.Global.getString(cr, "global_http_proxy_host")
-        listOf(
-            Settings.Global.getString(cr, "http_proxy"),
-            host?.takeIf { it.isNotBlank() }?.let { "$it:${Settings.Global.getString(cr, "global_http_proxy_port").orEmpty()}" },
-            Settings.Global.getString(cr, "global_proxy_pac_url"),
-            System.getProperty("http.proxyHost")?.takeIf { it.isNotBlank() }?.let { "$it:${System.getProperty("http.proxyPort").orEmpty()}" },
-        ).firstOrNull { !it.isNullOrBlank() && it != ":0" }
+    private fun proxy(): Reading<String?> {
+        fun get(key: String) = Settings.Global.getString(context.contentResolver, key)
+        // The only one that names the script of a Wi-Fi network. The property below has the rest, so it may fail.
+        val network = read {
+            context.getSystemService(ConnectivityManager::class.java)?.defaultProxy
+                ?.let { PhoneHealth.proxyName(it.host, it.port.toString(), it.pacFileUrl?.toString()) }
+        }.valueOrNull()
+        val found = listOf<Reading<String?>>(
+            read { PhoneHealth.proxyName(get("global_http_proxy_host"), get("global_http_proxy_port"), get("global_proxy_pac_url")) },
+            read { get("http_proxy").orEmpty().let { PhoneHealth.proxyName(it.substringBeforeLast(':'), it.substringAfterLast(':', ""), null) } },
+            read { network ?: PhoneHealth.proxyName(System.getProperty("http.proxyHost"), System.getProperty("http.proxyPort"), null) },
+        )
+        return found.firstOrNull { it.valueOrNull() != null } ?: found.firstOrNull { it is Reading.NotRead } ?: Reading.Read(null)
     }
+
+    /**
+     * Google Play services keeps the switch and the Play Store app does the checking. With either one turned off, the
+     * switch can still say "on" while nothing is checked.
+     */
+    private fun playProtect(): Reading<String?> = read {
+        for (pkg in listOf("com.google.android.gms", "com.android.vending")) {
+            val app = try {
+                context.packageManager.getApplicationInfo(pkg, 0)
+            } catch (_: PackageManager.NameNotFoundException) {
+                return Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE)
+            }
+            if (!app.enabled) return Reading.Read("0")
+        }
+        Settings.Global.getString(context.contentResolver, "package_verifier_user_consent")
+    }
+
+    private fun companyOwned(): Reading<Boolean> =
+        if (Build.VERSION.SDK_INT < 30) Reading.NotRead(WhyNot.ANDROID_TOO_OLD)
+        else read { context.getSystemService(DevicePolicyManager::class.java)!!.isOrganizationOwnedDeviceWithManagedProfile }
 
     private fun keyboards(): Reading<Keyboards> = read {
         Keyboards(
@@ -134,9 +182,9 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
     /** "user:" marks certificates someone added; the rest came with Android. */
     private fun userCerts(): Reading<List<String>> = read {
         val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
-        store.aliases().toList().filter { it.startsWith("user:") }.map { alias ->
-            val subject = (store.getCertificate(alias) as? X509Certificate)?.subjectX500Principal?.name.orEmpty()
-            Regex("""(?:^|,)(?:CN|O)=((?:\\.|[^,\\])+)""").find(subject)?.groupValues?.get(1)?.replace("\\", "") ?: "no name"
+        // Every phone comes with over a hundred. None at all means the list didn't open.
+        store.aliases().toList().also { check(it.isNotEmpty()) }.filter { it.startsWith("user:") }.map { alias ->
+            PhoneHealth.certName(read { (store.getCertificate(alias) as? X509Certificate)?.subjectX500Principal?.name }.valueOrNull().orEmpty())
         }
     }
 
@@ -148,8 +196,6 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
         val version = names.distinct().firstNotNullOfOrNull { n -> (read { context.packageManager.getPackageInfo(n, 0).versionName } as? Reading.Read)?.value }
         return version?.let { Reading.Read(it) } ?: Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE)
     }
-
-    private fun installed(pkg: String): Boolean = read { context.packageManager.getPackageInfo(pkg, 0) } is Reading.Read
 
     private fun users(): UserManager? = context.getSystemService(UserManager::class.java)
 
@@ -166,10 +212,10 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
 
     // ---- Phone calls and SIMs -----------------------------------------------------------------
 
-    private fun phone(): Reading<TelephonyManager> = when {
-        !context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) -> Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE)
-        context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED -> Reading.NotRead(WhyNot.NEEDS_PERMISSION)
-        else -> read { context.getSystemService(TelephonyManager::class.java)!! }
+    private fun phone(): Reading<TelephonyManager> = read {
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE)
+        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return Reading.NotRead(WhyNot.NEEDS_PERMISSION)
+        context.getSystemService(TelephonyManager::class.java)!!
     }
 
     @SuppressLint("MissingPermission") // phone() checked it
@@ -179,29 +225,49 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
     private suspend fun forwarding(): Reading<Boolean> {
         val tm = when (val p = phone()) { is Reading.Read -> p.value; is Reading.NotRead -> return p }
         return read {
-            val lines = activeSims().map { tm.createForSubscriptionId(it.subscriptionId) }.ifEmpty { return Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE) }
+            val lines = activeSims().map { tm.createForSubscriptionId(it.subscriptionId) }.ifEmpty { return Reading.NotRead(WhyNot.FAILED, PhoneHealth.NO_SIM) }
             withTimeoutOrNull(CALL_MS) { lines.any { callsAreForwarded(it) } } ?: return Reading.NotRead(WhyNot.TIMED_OUT)
         }
     }
 
+    /**
+     * Whether the SIM list can be taken at its word. Android empties it at every restart and fills it in over the first
+     * minute or two, and on some phones flight mode switches the SIMs off as well.
+     */
+    @Suppress("DEPRECATION") // phoneCount, for Android 8 to 10
+    private fun simsSettled(tm: TelephonyManager, listed: Int): Boolean {
+        if (SystemClock.elapsedRealtime() < STARTING_MS) return false
+        if (Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0) return false
+        val slots = if (Build.VERSION.SDK_INT >= 30) tm.activeModemCount else tm.phoneCount
+        return listed > 0 || (0 until slots).none { tm.getSimState(it) == TelephonyManager.SIM_STATE_READY }
+    }
+
     /** The phone keeps its own small number for each SIM it has seen, so a swap shows even with the same carrier. */
-    private fun sims(nowMs: Long, keep: Boolean): Reading<Sims> {
+    private fun sims(nowMs: Long, keep: Boolean, save: (SharedPreferences.Editor.() -> Unit) -> Unit): Reading<Sims> {
         val tm = when (val p = phone()) { is Reading.Read -> p.value; is Reading.NotRead -> return p }
         return read {
             val active = activeSims()
+            val settled = simsSettled(tm, active.size)
+            val notReady = Sims(emptyList(), null, ready = false)
             val names = active.map { s ->
-                val name = tm.createForSubscriptionId(s.subscriptionId).simOperatorName?.takeIf { it.isNotBlank() }
-                    ?: s.carrierName?.toString()?.takeIf { it.isNotBlank() } ?: "carrier not named"
+                val line = tm.createForSubscriptionId(s.subscriptionId)
+                // Not the subscription's carrierName: that is the status bar text, such as "No service" or a roaming network.
+                val name = line.simOperatorName?.takeIf { it.isNotBlank() }
+                    ?: (if (Build.VERSION.SDK_INT >= 28) line.simCarrierIdName?.toString()?.takeIf { it.isNotBlank() } else null)
+                    ?: if (settled) "carrier not named" else return Reading.Read(notReady)
                 if (Build.VERSION.SDK_INT >= 28 && s.isEmbedded) "$name (eSIM)" else name
             }
-            if (!keep) return Reading.Read(Sims(names, null))
-            val ids = active.map { it.subscriptionId }.sorted().joinToString(",")
-            val before = prefs.getString(SIM_IDS, null)
-            val edit = prefs.edit().putString(SIM_IDS, ids)
-            if (before != null && before != ids) edit.putLong(SIM_CHANGED_AT, nowMs)
-            edit.commit()
+            if (!keep) return Reading.Read(if (settled || names.isNotEmpty()) Sims(names, null) else notReady)
+            val ids = active.map { it.subscriptionId }.toSet()
+            val before = prefs.getString(SIM_IDS, null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.toSet()
+            val change = HealthMemory.sims(before, ids, settled)
+            if (change == SimChange.NOT_READY) return Reading.Read(notReady)
+            if (change != SimChange.SAME) save {
+                putString(SIM_IDS, ids.sorted().joinToString(","))
+                if (change == SimChange.CHANGED) putLong(SIM_CHANGED_AT, nowMs)
+            }
             val changedAt = prefs.getLong(SIM_CHANGED_AT, -1).takeIf { it >= 0 }
-            Sims(names, if (before == null) null else HealthMemory.stillShown(changedAt, nowMs))
+            Sims(names, if (change == SimChange.NOTHING_TO_COMPARE) null else HealthMemory.stillShown(changedAt, nowMs))
         }
     }
 
@@ -242,6 +308,8 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
         const val SIM_CHANGED_AT = "sim_changed_at"
         const val CHIP_MS = 20_000L
         const val CALL_MS = 3_000L
+        const val FORGET_MS = 2_000L
+        const val STARTING_MS = 180_000L
         const val PER_USER = 100_000
     }
 }

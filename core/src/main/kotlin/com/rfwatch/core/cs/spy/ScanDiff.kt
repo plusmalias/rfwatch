@@ -92,6 +92,8 @@ object ScanDiff {
             val o = before[c.id] ?: return@mapNotNull null
             if (c.state == HealthState.COULD_NOT_CHECK || o.state == HealthState.COULD_NOT_CHECK) return@mapNotNull null
             if (c.aboutApps || o.aboutApps) return@mapNotNull null
+            // An update can turn six months old overnight, and a reported change stops being shown. Neither is news.
+            if (c.found == o.found || c.state == HealthState.GOOD && o.state != HealthState.GOOD && c.id in HealthMemory.REPEATING) return@mapNotNull null
             val level = when {
                 c.state > o.state -> if (c.state == HealthState.RISK) ChangeLevel.LOOK_NOW else ChangeLevel.WORTH_A_LOOK
                 c.state < o.state -> ChangeLevel.LISTED

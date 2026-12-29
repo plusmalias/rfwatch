@@ -52,6 +52,14 @@ class PowerRulesTest {
         assertEquals(PowerState.UNKNOWN, throwing[Power.DEVICE_OWNER])
     }
 
+    @Test fun permissionThatCouldNotBeReadIsUnknownNotOff() {
+        fun ask(mode: Int) = facts(34).powersOf("com.a", setOf(usage), { mode }, { error("package manager died") }, { false })[Power.USAGE_ACCESS]
+        // "No choice recorded" hands the question to the permission, and that wasn't answered.
+        assertEquals(PowerState.UNKNOWN, ask(PowerRules.DEFAULT))
+        assertEquals(PowerState.ON, ask(PowerRules.ALLOWED))
+        assertEquals(PowerState.AVAILABLE, ask(PowerRules.IGNORED))
+    }
+
     @Test fun cancellationIsNotSwallowed() {
         assertFailsWith<CancellationException> {
             facts(34).powersOf("com.a", emptySet(), { throw CancellationException("stop") }, { false }, { false })

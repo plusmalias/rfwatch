@@ -36,11 +36,11 @@ object PowerRules {
 
     /**
      * DEFAULT means "no choice recorded", and Android then falls back to the permission itself. A mode of null is a
-     * refused question. [offers]: the app asks for this power or has the part that uses it.
+     * refused question, and so is [granted] null. [offers]: the app asks for this power or has the part that uses it.
      */
-    fun fromMode(mode: Int?, granted: Boolean, offers: Boolean): PowerState = when (mode) {
+    fun fromMode(mode: Int?, granted: Boolean?, offers: Boolean): PowerState = when (mode) {
         ALLOWED, FOREGROUND -> PowerState.ON
-        DEFAULT -> if (granted) PowerState.ON else notOn(offers)
+        DEFAULT -> when (granted) { true -> PowerState.ON; false -> notOn(offers); null -> PowerState.UNKNOWN }
         IGNORED, ERRORED -> notOn(offers)
         else -> PowerState.UNKNOWN
     }
@@ -138,7 +138,7 @@ data class PowerFacts(
             // The owner can't switch it on for an app that never asks. Any other app may hold it, and Android won't say.
             sdk < PowerRules.APP_OPS_READABLE_FROM -> if (offers == false) PowerState.OFF else PowerState.UNKNOWN
             else -> PowerRules.combine(o.ops.map { op ->
-                PowerRules.fromMode(quietly { opMode(op) }, o.permission != null && quietly { granted(o.permission) } == true, offers == true)
+                PowerRules.fromMode(quietly { opMode(op) }, if (o.permission == null) false else quietly { granted(o.permission) }, offers == true)
             })
         }
     }
