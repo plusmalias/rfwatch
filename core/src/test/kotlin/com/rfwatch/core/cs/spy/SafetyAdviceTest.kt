@@ -43,6 +43,18 @@ class SafetyAdviceTest {
             assertEquals("Keep this phone as it is", SafetyAdvice.forApp(app(VerdictLevel.KNOWN_SPYWARE, it))!!.heading)
         }
 
+    /** These are on our list for certain, so "many ordinary apps look like this" would be wrong. */
+    @Test fun unwantedAppsGetTheirOwnAdvice() {
+        for (c in listOf(ThreatCategory.ADWARE, ThreatCategory.HACKTOOL, ThreatCategory.OTHER)) {
+            val a = SafetyAdvice.forApp(app(VerdictLevel.LOOK, c))!!
+            assertFalse("$c", "Many ordinary apps" in a.text)
+            assertTrue("$c", SafetyAdvice.RESPECT in a.contacts)
+            assertEquals("Work out what it is first", SafetyAdvice.forApp(app(VerdictLevel.LOOK, c, MatchStrength.WEAK))!!.heading)
+        }
+        assertEquals("Work out who put it here", SafetyAdvice.forApp(app(VerdictLevel.LOOK, ThreatCategory.HACKTOOL))!!.heading)
+        assertEquals("a hacking tool comes before ads", "Work out who put it here", SafetyAdvice.forReport(report(app(VerdictLevel.LOOK, ThreatCategory.ADWARE), app(VerdictLevel.LOOK, ThreatCategory.HACKTOOL)))!!.heading)
+    }
+
     @Test fun theMostCarefulAdviceWinsForTheWholeScan() {
         val banker = app(VerdictLevel.KNOWN_SPYWARE, ThreatCategory.BANKER)
         val stalker = app(VerdictLevel.KNOWN_SPYWARE, ThreatCategory.STALKERWARE)

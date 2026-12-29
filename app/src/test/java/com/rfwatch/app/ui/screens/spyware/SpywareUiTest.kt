@@ -42,6 +42,12 @@ class SpywareUiTest {
         assertEquals("Keep this phone as it is", PlainAdvice.forReport(report(banker, spy, app("e", VerdictLevel.KNOWN_SPYWARE, ThreatCategory.STATE)))!!.heading)
     }
 
+    @Test fun `the match that decided the verdict is the one named`() {
+        val both = app("a", VerdictLevel.KNOWN_SPYWARE, ThreatCategory.ADWARE).let { it.copy(matches = it.matches + it.matches[0].copy(family = FamilyInfo("Spy", ThreatCategory.STALKERWARE))) }
+        assertEquals("Spy", both.mainMatch?.family?.name)
+        assertEquals("Known spyware", SpywareWords.rowNote(both))
+    }
+
     @Test fun `couldn't check is counted once`() {
         val v = view(report(plain, gaps = listOf(Gap("Bootloader", WhyNot.ANDROID_HIDES_IT)), health = listOf(
             HealthCheck("boot", "Bootloader", HealthState.COULD_NOT_CHECK, "", ""),

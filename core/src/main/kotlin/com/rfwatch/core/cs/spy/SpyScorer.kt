@@ -1,5 +1,8 @@
 package com.rfwatch.core.cs.spy
 
+/** On our list, but not made to spy or steal. A sure match is worth a look; it is never called known spyware. */
+val ThreatCategory.isUnwanted: Boolean get() = this == ThreatCategory.ADWARE || this == ThreatCategory.HACKTOOL || this == ThreatCategory.OTHER
+
 /**
  * Judges one installed app. Only a strong match with the bundled list can say "known spyware". For every other app the
  * most it can say is "look at this", and that comes from combinations: hiding, reading the person, following them,
@@ -57,15 +60,17 @@ object SpyScorer {
         }
         val live = (matches - copiedName.toSet()).distinctBy { Triple(it.kind, it.family.name, it.strength) }
         val known = live.filter { it.strength == MatchStrength.STRONG || it in named }
-        val spyware = known.filterNot { it.family.category.honest }
+        val unwanted = known.filter { it.family.category.isUnwanted }
+        val spyware = known.filterNot { it.family.category.honest || it.family.category.isUnwanted }
 
         if (copiedName.isNotEmpty()) sheet.add(EvidenceGroup.REASSURING, 0, "Its name is also on a list of apps to watch for, but " + when {
             real -> "its signature shows it comes from its real maker."
             app.isSystem -> "this one came with the phone."
             else -> "it came from Google Play, which lets only the owner of a name use it."
         })
-        (spyware + (known - spyware.toSet())).forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (it.family.category.honest) 60 else 100, knownText(it)) }
-        val dualUse = known.isNotEmpty() && spyware.isEmpty()
+        (spyware + (known - spyware.toSet())).forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (it in spyware) 100 else 60, knownText(it)) }
+        unwanted.map { it.family.category }.distinct().forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, 0, unwantedText(it)) }
+        val dualUse = known.isNotEmpty() && spyware.isEmpty() && unwanted.isEmpty()
         if (dualUse) sheet.add(EvidenceGroup.KNOWN_MATCH, 0, dualUseText(known.first().family.category))
 
         val traits = if (app.isSystem) systemApp(app, identity, sheet) else userApp(app, identity, nowMs, sheet)
@@ -77,13 +82,13 @@ object SpyScorer {
         val level = when {
             spyware.isNotEmpty() -> VerdictLevel.KNOWN_SPYWARE
             dualUse -> VerdictLevel.KNOWN_DUAL_USE
-            traits.owner || score >= LOOK_AT || weak.any { askAbout(it, app) } -> VerdictLevel.LOOK
+            unwanted.isNotEmpty() || traits.owner || score >= LOOK_AT || weak.any { askAbout(it, app) } -> VerdictLevel.LOOK
             else -> VerdictLevel.ORDINARY
         }
         val headline = when (level) {
             VerdictLevel.KNOWN_SPYWARE -> categoryLabel(spyware.first().family.category)
             VerdictLevel.KNOWN_DUAL_USE -> categoryLabel(known.first().family.category)
-            VerdictLevel.LOOK -> traits.headline() ?: weak.firstOrNull()?.let(::weakHeadline) ?: "Unusual mix of access"
+            VerdictLevel.LOOK -> unwanted.firstOrNull()?.takeUnless { traits.owner }?.let { categoryLabel(it.family.category) } ?: traits.headline() ?: weak.firstOrNull()?.let(::weakHeadline) ?: "Unusual mix of access"
             VerdictLevel.ORDINARY -> "Nothing unusual found"
         }
         return SpyVerdict(level, score, headline, sheet.lines())
@@ -347,7 +352,14 @@ object SpyScorer {
     private fun dualUseText(c: ThreatCategory) = "This app is sold openly and many people use it honestly, but someone may be using this to follow you" +
         (if (c == ThreatCategory.REMOTE_ACCESS) " or control your phone" else "") + ". Did you set it up?"
 
+    private fun unwantedText(c: ThreatCategory) = when (c) {
+        ThreatCategory.ADWARE -> "Apps like this fill the phone with ads, and some also collect information about you. They aren't listed as a way to watch someone."
+        ThreatCategory.HACKTOOL -> "Some people put tools like this on their own phone, to test its security. If you didn't, someone may have used it to get into this phone."
+        else -> "We don't know enough about it to say what it does."
+    }
+
     private fun weakText(m: IndicatorMatch): String = when {
+        m.family.category == ThreatCategory.OTHER && m.kind != IndicatorKind.PACKAGE -> "It is signed with a key that many unrelated apps share, so this alone means little."
         m.kind == IndicatorKind.CERT_SHA1 || m.kind == IndicatorKind.CERT_SHA256 ->
             "Its signature also appears on ${m.family.name}, but honest apps share that signature, so this alone means little."
         m.family.category.honest -> "Its name is on a list of apps like this: ${m.family.name}. If you didn't put it here, someone may be using this to follow you."
@@ -355,7 +367,13 @@ object SpyScorer {
         else -> "It has the same name as ${m.family.name}, ${describe(m.family.category)}. Other apps can have that name too, so this isn't confirmed."
     }
 
-    private fun weakHeadline(m: IndicatorMatch) = if (m.family.category.honest) "May be a ${categoryLabel(m.family.category).replaceFirstChar { it.lowercase() }}" else "Same name as known spyware, not confirmed"
+    private fun weakHeadline(m: IndicatorMatch) = if (m.family.category.honest) "May be a ${categoryLabel(m.family.category).replaceFirstChar { it.lowercase() }}" else when (m.family.category) {
+        ThreatCategory.ADWARE -> "Same name as an app with aggressive ads, not confirmed"
+        ThreatCategory.HACKTOOL -> "Same name as a hacking tool, not confirmed"
+        ThreatCategory.FRAUD -> "Same name as a scam app, not confirmed"
+        ThreatCategory.BANKER, ThreatCategory.RAT, ThreatCategory.TROJAN, ThreatCategory.SPYLOAN -> "Same name as known malware, not confirmed"
+        else -> "Same name as known spyware, not confirmed"
+    }
 
     private fun describe(c: ThreatCategory) = when (c) {
         ThreatCategory.STALKERWARE -> "an app sold to secretly watch someone's phone"
@@ -367,10 +385,11 @@ object SpyScorer {
         ThreatCategory.BANKER -> "malware that steals bank logins"
         ThreatCategory.RAT -> "malware that lets a stranger control the phone"
         ThreatCategory.SPYLOAN -> "a loan app that takes people's personal data"
-        ThreatCategory.ADWARE -> "an app that pushes ads"
+        ThreatCategory.ADWARE -> "an app that shows aggressive ads"
         ThreatCategory.FRAUD -> "a scam app"
         ThreatCategory.HACKTOOL -> "a hacking tool"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "a harmful app"
+        ThreatCategory.TROJAN -> "a harmful app"
+        ThreatCategory.OTHER -> "an app to be careful with"
     }
 
     fun categoryLabel(c: ThreatCategory): String = when (c) {
@@ -383,10 +402,11 @@ object SpyScorer {
         ThreatCategory.BANKER -> "Steals bank logins"
         ThreatCategory.RAT -> "Remote access malware"
         ThreatCategory.SPYLOAN -> "Loan app that takes your data"
-        ThreatCategory.ADWARE -> "Pushy ads"
+        ThreatCategory.ADWARE -> "On a list of apps that show aggressive ads"
         ThreatCategory.FRAUD -> "Scam app"
-        ThreatCategory.HACKTOOL -> "Hacking tool"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "Harmful app"
+        ThreatCategory.HACKTOOL -> "A hacking tool"
+        ThreatCategory.TROJAN -> "Harmful app"
+        ThreatCategory.OTHER -> "On a list of apps to be careful with"
     }
 
     private fun orList(items: List<String>) = if (items.size == 1) items[0] else items.dropLast(1).joinToString(", ") + " or " + items.last()

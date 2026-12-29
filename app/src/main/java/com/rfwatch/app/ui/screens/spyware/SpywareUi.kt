@@ -24,6 +24,7 @@ import com.rfwatch.core.cs.spy.ThreatCategory
 import com.rfwatch.core.cs.spy.TrackerHit
 import com.rfwatch.core.cs.spy.VerdictLevel
 import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.isUnwanted
 import com.rfwatch.core.cs.spy.valueOrNull
 import java.time.Instant
 import java.time.LocalDate
@@ -97,8 +98,8 @@ val AppReport.tone: Tone
         VerdictLevel.ORDINARY -> Tone.PLAIN
     }
 
-/** The match that decided the verdict: strong before weak, made-to-spy before honest. */
-val AppReport.mainMatch get() = matches.minWithOrNull(compareBy({ it.strength != MatchStrength.STRONG }, { it.family.category.honest }))
+/** The match that decided the verdict: strong before weak, made to spy or steal before unwanted, then honest. */
+val AppReport.mainMatch get() = matches.minWithOrNull(compareBy({ it.strength != MatchStrength.STRONG }, { it.family.category.honest }, { it.family.category.isUnwanted }))
 
 /**
  * "Yes, it's mine" is never offered for something made to spy or steal: the person holding the phone may

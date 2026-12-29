@@ -36,11 +36,56 @@ class SpyScorerTest {
     // ---- Known apps
 
     @Test fun strongMatchIsKnownSpywareWhateverTheAppLooksLike() {
-        ThreatCategory.entries.filterNot { it.honest }.forEach { c ->
+        (ThreatCategory.entries - unwanted.keys).filterNot { it.honest }.forEach { c ->
             IndicatorKind.entries.forEach { k -> assertEquals("$c $k", KNOWN_SPYWARE, judge(app(), match(c, k = k)).level) }
         }
         assertEquals("Known spyware", judge(app(), match(ThreatCategory.STALKERWARE)).headline)
         assertEquals("Steals bank logins", judge(app(), match(ThreatCategory.BANKER)).headline)
+    }
+
+    private val unwanted = mapOf(
+        ThreatCategory.ADWARE to "On a list of apps that show aggressive ads", ThreatCategory.HACKTOOL to "A hacking tool", ThreatCategory.OTHER to "On a list of apps to be careful with",
+    )
+
+    @Test fun unwantedAppsAreWorthALookButNeverCalledSpyware() {
+        val worst = app(on = everything - Power.DEVICE_ADMIN, perms = allPerms, source = FILE, icon = IconState.SWITCHED_OFF)
+        unwanted.forEach { (c, headline) -> IndicatorKind.entries.forEach { k -> listOf(app(), worst, app(source = BUILT_IN).copy(isSystem = true, signedByPlatform = true)).forEach { a ->
+            val v = judge(a, match(c, k = k, name = "Example"))
+            assertEquals("$c $k", LOOK, v.level)
+            assertEquals(headline, v.headline)
+            assertTrue(v.evidence.any { it.group == EvidenceGroup.KNOWN_MATCH && "Example" in it.text })
+            assertFalse("$c", (v.evidence.map { it.text } + v.headline).any { "spyware" in it.lowercase() || "malware" in it.lowercase() })
+        } } }
+        val hacking = judge(app(), match(ThreatCategory.HACKTOOL, k = IndicatorKind.APK_SHA256)).evidence.map { it.text }
+        assertTrue("$hacking", hacking.any { "If you didn't" in it })
+        assertEquals("whoever controls the phone comes first", "Controls this whole phone", judge(app(on = setOf(Power.DEVICE_OWNER)), match(ThreatCategory.ADWARE)).headline)
+    }
+
+    @Test fun spywareWinsOverUnwanted() {
+        unwanted.keys.forEach { c ->
+            val v = judge(app(), match(c, k = IndicatorKind.APK_SHA256), match(ThreatCategory.STALKERWARE, k = IndicatorKind.CERT_SHA1))
+            assertEquals(KNOWN_SPYWARE, v.level)
+            assertEquals("Known spyware", v.headline)
+            assertEquals("a file that matches says more than a name", LOOK, judge(app(), match(ThreatCategory.PARENTAL, MatchStrength.WEAK), match(c, k = IndicatorKind.APK_SHA256)).level)
+        }
+    }
+
+    @Test fun anUnconfirmedNameSaysWhatItIsTheNameOf() {
+        val file = app(source = FILE)
+        fun headline(c: ThreatCategory) = judge(file, match(c, MatchStrength.WEAK)).headline
+        assertEquals("Same name as an app with aggressive ads, not confirmed", headline(ThreatCategory.ADWARE))
+        assertEquals("Same name as a hacking tool, not confirmed", headline(ThreatCategory.HACKTOOL))
+        assertEquals("Same name as a scam app, not confirmed", headline(ThreatCategory.FRAUD))
+        assertEquals("Same name as known malware, not confirmed", headline(ThreatCategory.BANKER))
+        assertEquals("Same name as known spyware, not confirmed", headline(ThreatCategory.STALKERWARE))
+    }
+
+    /** The list has Android's public test key under this heading; every custom Android is full of apps signed with it. */
+    @Test fun aKeyEveryoneSharesIsNotCalledHarmful() {
+        val v = judge(app(source = FILE), match(ThreatCategory.OTHER, MatchStrength.WEAK, IndicatorKind.CERT_SHA1, "Shared or public signing key"))
+        assertEquals(ORDINARY, v.level)
+        assertFalse(v.evidence.any { "harmful" in it.text })
+        assertTrue(v.evidence.any { "many unrelated apps" in it.text })
     }
 
     @Test fun honestAppsAreNeverCalledSpyware() {

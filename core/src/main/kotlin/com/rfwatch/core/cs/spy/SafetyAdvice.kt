@@ -39,7 +39,7 @@ object SafetyAdvice {
 
     private val abuseContacts = listOf(EMERGENCY, RESPECT, ESAFETY, ELSEWHERE)
 
-    private enum class Plan { KEEP_AS_IS, WAIT, REMOVE, ASK, LOOK }
+    private enum class Plan { KEEP_AS_IS, WAIT, REMOVE, ASK, HACKING_TOOL, UNWANTED, LOOK }
 
     /** Advice for the most serious finding, or null when nothing was found. */
     fun forReport(report: ScanReport): Advice? =
@@ -50,7 +50,9 @@ object SafetyAdvice {
 
     private fun plan(r: AppReport): Plan? = when (r.verdict.level) {
         VerdictLevel.ORDINARY -> null
-        VerdictLevel.LOOK -> Plan.LOOK
+        VerdictLevel.LOOK -> r.matches.filter { it.strength == MatchStrength.STRONG && it.family.category.isUnwanted }.map { it.family.category }.let { kinds ->
+            if (ThreatCategory.HACKTOOL in kinds) Plan.HACKING_TOOL else if (kinds.isNotEmpty()) Plan.UNWANTED else Plan.LOOK
+        }
         VerdictLevel.KNOWN_DUAL_USE -> Plan.ASK
         VerdictLevel.KNOWN_SPYWARE -> {
             val kinds = r.matches.filter { it.strength == MatchStrength.STRONG }.map { it.family.category }.filterNot { it.honest }
@@ -115,6 +117,26 @@ object SafetyAdvice {
                 AdviceStep("If you set it up", "Open it and check who it shares with. Turn off anything you didn't agree to."),
                 AdviceStep("If you didn't, or felt you had to say yes", "Don't remove it straight away. Whoever set it up may notice."),
                 otherPhone, saveRecord, makePlan,
+            ),
+            abuseContacts, removal(app),
+        )
+        Plan.HACKING_TOOL -> Advice(
+            "Work out who put it here",
+            "It's on our list as a hacking tool. Some people install these themselves. Others are put on a phone to get into it.",
+            listOf(
+                AdviceStep("If you installed it yourself", "Check that you still need it. Remove it if you don't."),
+                AdviceStep("If you didn't", "Don't remove it straight away. It may show who has had this phone, and whoever put it there may notice if it goes."),
+                otherPhone, saveRecord, makePlan,
+            ),
+            abuseContacts, removal(app),
+        )
+        Plan.UNWANTED -> Advice(
+            "You probably don't need this app",
+            "It's on our list of unwanted apps, not on the list of spyware.",
+            listOf(
+                AdviceStep("Do you use it?", "Apps like this often arrive with a game or a free tool. If you don't use it, you can remove it."),
+                AdviceStep("If someone close to you could have put it there", "Leave it where it is for now and get advice first. Whoever put it there may notice if it goes."),
+                saveRecord,
             ),
             abuseContacts, removal(app),
         )

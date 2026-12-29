@@ -193,6 +193,8 @@ object SpywareRecord {
                 when {
                     apps.isEmpty() -> p(if (report.apps.isEmpty()) "No app was checked." else "None found. New or hidden spyware can be missed.")
                     level == VerdictLevel.KNOWN_DUAL_USE -> p("These are sold openly for other uses, such as family location or remote help. They can also be used to watch someone.")
+                    level == VerdictLevel.LOOK && apps.any { r -> r.matches.any { it.strength == MatchStrength.STRONG } } ->
+                        p("Nothing here proves these are spyware. If one is on the list for another reason, such as ads, it says so below. Many ordinary apps look like the rest.")
                     level == VerdictLevel.LOOK -> p("Nothing here proves these are spyware. Many ordinary apps look like this.")
                 }
                 apps.sortedByDescending { it.verdict.score }.forEach(::app)
@@ -476,9 +478,10 @@ object SpywareRecord {
         ThreatCategory.BANKER -> "Steals bank logins"
         ThreatCategory.RAT -> "Remote access malware"
         ThreatCategory.SPYLOAN -> "Loan app that takes your data"
-        ThreatCategory.ADWARE -> "Pushy ads"
+        ThreatCategory.ADWARE -> "App that shows aggressive ads"
         ThreatCategory.FRAUD -> "Scam app"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "Harmful app"
+        ThreatCategory.TROJAN -> "Harmful app"
+        ThreatCategory.OTHER -> "Other, not a kind of spyware"
         ThreatCategory.HACKTOOL -> "Hacking tool"
     }
 
