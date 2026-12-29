@@ -154,6 +154,11 @@ data class AppIdentity(
     val cert: CertCheck = CertCheck.NO_RECORD,
     /** Plain sentence when the name or package copies a system part or a popular app. */
     val imitates: String? = null,
+    /**
+     * An app on our list that is what it says: its certificate matches, it came with the phone, or Google Play
+     * installed it (Play lets only the owner of a package name publish it).
+     */
+    val confirmed: Boolean = false,
 )
 
 // ---- Judgement -------------------------------------------------------------------------------
