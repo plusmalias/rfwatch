@@ -1,9 +1,8 @@
 package com.rfwatch.app.scan
 
+import com.rfwatch.core.cs.spy.PowerRules
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScanHelpersTest {
@@ -14,10 +13,8 @@ class ScanHelpersTest {
     }
 
     @Test fun enabledServiceBelongsOnlyToItsOwnPackage() {
-        val setting = "com.example.android/.Reader:org.sample.app/org.sample.app.Service"
-        assertTrue(hasEnabledComponent(setting, "com.example.android"))
-        assertTrue(hasEnabledComponent(setting, "org.sample.app"))
-        assertFalse(hasEnabledComponent(setting, "android"))
-        assertFalse(hasEnabledComponent("", "android"))
+        val on = "com.example.android/.Reader:org.sample.app/org.sample.app.Service".split(':').mapNotNull(PowerRules::packageIn)
+        assertEquals(listOf("com.example.android", "org.sample.app"), on)
+        assertNull(PowerRules.packageIn(""))
     }
 }

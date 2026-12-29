@@ -73,6 +73,8 @@ data class DbInfo(
     val builtOn: String,
     val counts: Map<IndicatorKind, Int>,
     val families: Int,
+    /** Addresses for the link check. They can't match an installed app, so [total] leaves them out. */
+    val websites: Int = 0,
 ) { val total: Int get() = counts.values.sum() }
 
 // ---- One installed app -----------------------------------------------------------------------
