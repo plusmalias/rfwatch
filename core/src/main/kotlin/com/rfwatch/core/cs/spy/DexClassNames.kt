@@ -21,7 +21,11 @@ enum class DexProblem {
 }
 
 /** [classes] names were handed over before [problem], if any, ended the reading. [dexes] is above 1 for a container (v041). */
-data class DexRead(val classes: Int, val dexes: Int, val problem: DexProblem?)
+data class DexRead(val classes: Int, val dexes: Int, val problem: DexProblem?) {
+    /** Bytes of tables and names gone through, so a caller with many files can set a limit on all of them together. */
+    var looked: Long = 0
+        internal set
+}
 
 /**
  * Reads the names of the classes a dex file defines, straight from its tables. No code is loaded or run.
@@ -171,7 +175,7 @@ object DexClassNames {
                 // Also what a corrupt zip entry gives.
                 DexProblem.READ_FAILED
             }
-            return DexRead(classes, dexes, problem)
+            return DexRead(classes, dexes, problem).also { it.looked = tableBytes + nameBytes }
         }
 
         private fun header(base: Long) {
@@ -235,9 +239,13 @@ object DexClassNames {
             table.ints?.let(use) ?: table.waiting.add(use)
         }
 
-        private fun ints(offset: Long, count: Int, stride: Int): IntArray {
-            tableBytes += count.toLong() * stride
+        private fun charge(bytes: Long) {
+            tableBytes += bytes
             if (tableBytes > limits.tableBytes) throw Stop(DexProblem.TOO_BIG)
+        }
+
+        private fun ints(offset: Long, count: Int, stride: Int): IntArray {
+            charge(count.toLong() * stride)
             // Grows as the data turns up, so a huge count in a tiny file costs nothing.
             var out = IntArray(minOf(count, 4096))
             for (i in 0 until count) {
@@ -252,6 +260,8 @@ object DexClassNames {
             val strings = dex.strings ?: return
             val types = dex.types ?: return
             val defined = dex.classes ?: return
+            // Counted as well: a thousand dex files in a container can share one table, but each needs a list of its own.
+            charge(defined.size * 4L)
             val offsets = IntArray(defined.size)
             var n = 0
             for (type in defined) {

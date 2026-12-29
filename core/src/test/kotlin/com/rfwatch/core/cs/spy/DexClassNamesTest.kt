@@ -153,6 +153,16 @@ class DexClassNamesTest {
         assertEquals(DexProblem.TOO_BIG, stream(many, DexClassNames.Limits(dexes = 10)).first.problem)
     }
 
+    @Test fun dexFilesThatShareOneTableStillCountTowardsMemory() {
+        val dexes = List(20) { listOf("a.A$it") } + listOf(List(2000) { "com.example.Name$it" })
+        val bytes = TinyDex.container(dexes)
+        val last = 20 * (0x78 + 36)
+        // Every dex says the last one's types and classes are its own.
+        for (i in 0 until 20) for (field in listOf(64, 68, 96, 100)) bytes.copyInto(bytes, i * (0x78 + 36) + field, last + field, last + field + 4)
+        assertEquals(null, stream(bytes, DexClassNames.Limits(tableBytes = 300_000)).first.problem)
+        assertEquals(DexProblem.TOO_BIG, stream(bytes, DexClassNames.Limits(tableBytes = 150_000)).first.problem)
+    }
+
     @Test fun aContainerThatPointsAtItselfEnds() {
         val two = TinyDex.container(listOf(listOf("a.A"), listOf("b.B")))
         assertEquals("a size of nothing would loop for ever", DexProblem.DAMAGED, both(two.with(32, 0)).first.problem)
