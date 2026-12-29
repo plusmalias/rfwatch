@@ -95,7 +95,8 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         onProgress(ScanStep.WHATS_RUNNING, 0, 0)
         val (background, deep, health) = coroutineScope {
             val b = async { attempt { parts.background(at) } }
-            val d = async { attempt { parts.deep(at) } }
+            // Not [at]: reading the apps can take a minute, and Android's "4 minutes ago" counts from now.
+            val d = async { attempt { parts.deep(parts.now()) } }
             val h = async { orNull { parts.health(apps) } }
             val ran = b.await() to d.await()
             onProgress(ScanStep.PHONE_HEALTH, 0, 0)

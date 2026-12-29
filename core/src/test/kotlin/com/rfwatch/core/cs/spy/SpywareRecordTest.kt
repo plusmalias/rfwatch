@@ -121,6 +121,17 @@ class SpywareRecordTest {
         assertTrue("in a form RF Watch doesn't know" in html(report(deep = deep)))
     }
 
+    @Test fun anIncompleteDeepScanNeverReadsAsNone() {
+        val none = DeepReport(Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()))
+        fun mic(d: DeepReport, use: SensorUse? = null) = html(report(app().copy(sensorUse = listOfNotNull(use)), deep = Reading.Read(d)))
+        assertTrue("None recorded" in mic(none))
+        val cut = mic(none.copy(incomplete = DeepPart.entries.toSet()))
+        assertFalse("None recorded" in cut)
+        assertTrue("None in the part that could be read" in cut)
+        val use = SensorUse(app().app.packageName, SensorKind.MICROPHONE, 1_000, 60_000, UseState.BACKGROUND, running = true)
+        assertTrue("for up to 1 min, in the background, still in use when checked" in mic(none.copy(sensorUse = Reading.Read(listOf(use))), use))
+    }
+
     @Test fun resultLineIsHonest() {
         fun result(r: ScanReport) = Regex("<p class=\"result\">(.*?)</p>").find(html(r))!!.groupValues[1]
         val ordinary = app(level = VerdictLevel.ORDINARY)

@@ -565,6 +565,9 @@ object SpywareWords {
     const val SCREEN_CAPTURED = "Capturing the screen now"
     const val NO_RUNS = "Nothing recorded for this choice."
     const val RUNS_NOT_RECORDED = "This Android version keeps no record of what ran in the background."
+    const val PART_MISSING = "Part of this couldn't be read, so something may be missing."
+    fun sensorPeriod(fromMs: Long?, t: Times) =
+        if (fromMs == null) "This phone only says when each app last used each of these." else "Mic, camera and location records: ${period(fromMs, t).replaceFirstChar { it.lowercase() }}"
     const val BY_APP = "By app"
     const val BY_TIME = "By time"
     const val NOW = "Now"
@@ -648,9 +651,10 @@ object SpywareWords {
             UseState.SERVICE, UseState.BACKGROUND -> ", in the background"
             UseState.UNKNOWN -> ""
         }
-        val long = u.durationMs?.takeIf { it >= 60_000 }?.let { " for ${duration(it)}" } ?: ""
+        // Older records round every use up to whole minutes, so a second of the mic arrives as a minute.
+        val long = u.durationMs?.takeIf { it >= 60_000 }?.let { " for ${if (it % 60_000 == 0L) "up to " else ""}${duration(it)}" } ?: ""
         val at = if (underDay == null) "Last used ${sensor(u.what)} ${t.ago(u.atMs)}" else "${t.hour(u.atMs)}: used ${sensor(u.what)}"
-        return "$at$long$how."
+        return "$at$long$how." + if (u.running) " Still in use when this phone was scanned." else ""
     }
 
     fun runningApp(a: RunningApp): String = listOfNotNull(

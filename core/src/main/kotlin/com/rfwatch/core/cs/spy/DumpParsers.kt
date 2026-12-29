@@ -83,6 +83,11 @@ object DumpParsers {
             var pkg: String? = null
             var op: String? = null
             var table: Table? = null
+            var half: String? = null // a table row broken in two by a line break in the app's own tag
+            var inTag = false
+            var tagOf: Pair<String, String>? = null
+            var blockFrom = 0
+            var blockSkipped = false
             var rejects = false // Android 9 lists refusals the same way as uses
             var lastOf9 = -1
             var packages = 0
@@ -104,18 +109,27 @@ object DumpParsers {
             for (raw in text) {
                 val line = raw.trim()
                 if (part == Part.TABLE) {
-                    if (line.isEmpty()) { part = Part.LATEST; pkg = null; op = null; continue }
+                    if (line.isEmpty() && half == null) { part = Part.LATEST; pkg = null; op = null; continue }
                     val t = table ?: continue
-                    val row = t.row(raw)
+                    val joined = half?.let { "$it $raw" }?.takeIf { !t.starts(raw) } ?: raw
+                    val row = t.row(joined)
+                    if (row == null && t.starts(joined) && joined.length < LONGEST_ROW) {
+                        if (half != null && joined === raw) historyBad++
+                        half = joined
+                        continue
+                    }
+                    half = null
                     val at = row?.let { stamp(it[t.time], zone) }?.takeIf { it <= nowMs + DAY }
                     if (row == null || at == null || !OP.matches(row[t.op]) || row[t.pkg].isBlank()) { historyBad++; continue }
                     historyGood++
                     remember(at)
-                    // Only refused, or done for another app that has its own row.
-                    if (t.count >= 0 && row[t.count].trim() == "0") continue
+                    val lasted = if (t.duration >= 0) row[t.duration].trim().toLongOrNull() else null
+                    // Only refused, or done for another app that has its own row. Android 17 writes how long a use took in a
+                    // row of its own, when it ends, with a count of 0.
+                    if (t.count >= 0 && row[t.count].trim() == "0" && (lasted ?: 0) <= 0) continue
                     if (t.flags >= 0 && !countsAsUse(row[t.flags])) continue
                     pkg = row[t.pkg].trim()
-                    use(row[t.op], at, t.duration.takeIf { it >= 0 }?.let { row[it].trim().toLongOrNull() }, if (t.state >= 0) row[t.state] else "")
+                    use(row[t.op], at, lasted, if (t.state >= 0) row[t.state] else "")
                         ?.let { history += it }
                     continue
                 }
@@ -129,6 +143,9 @@ object DumpParsers {
                 }
                 when (part) {
                     Part.TREE -> {
+                        // The tag is the app's own text. Android always prints an access under it, so skip to that.
+                        if (inTag && !line.startsWith("Access")) continue
+                        inTag = line.startsWith("Attribution: ")
                         val hit = DISCRETE.matchEntire(line)
                         val at = hit?.let { stamp(it.groupValues[3], zone) }?.takeIf { it <= nowMs + DAY }
                         when {
@@ -164,7 +181,13 @@ object DumpParsers {
                             continue
                         }
                         val opLine = OP_LINE.matchEntire(line)
-                        if (opLine != null) { op = opLine.groupValues[1]; rejects = false; lastOf9 = -1; continue }
+                        if (opLine != null) { op = opLine.groupValues[1]; rejects = false; lastOf9 = -1; tagOf = app to opLine.groupValues[1]; blockFrom = latest.size; blockSkipped = false; continue }
+                        if (line.endsWith("=[")) {
+                            // A tag always sits under an op, so without one the "Package" line above was part of the tag.
+                            if (op == null) tagOf?.let { pkg = it.first; op = it.second }
+                            blockFrom = latest.size; blockSkipped = false
+                            continue
+                        }
                         if (op == null) continue
                         if (line.startsWith("Reject:")) { rejects = true; continue }
                         val hit = ACCESS.matchEntire(line)
@@ -174,7 +197,7 @@ object DumpParsers {
                             latestGood++
                             if (countsAsUse(hit.groupValues[2])) {
                                 use(op, at, hit.groupValues[5].takeIf { it.isNotEmpty() }?.let(::duration), hit.groupValues[1])?.let { latest += it }
-                            }
+                            } else blockSkipped = true
                             continue
                         }
                         val nine = ACCESS_9.matchEntire(line)
@@ -193,7 +216,13 @@ object DumpParsers {
                         when {
                             line.startsWith("Access:") -> latestBad++
                             line.startsWith("Running start at: ") -> duration(line.substring(18).trim())?.let { ago ->
-                                KINDS[op]?.let { latest += SensorUse(app, it, nowMs - ago, null, UseState.UNKNOWN, running = true) }
+                                // From Android 11 the use still going is in the list above too, and only there does it say how.
+                                val same = (blockFrom until latest.size).lastOrNull { abs(latest[it].atMs - (nowMs - ago)) < SAME_START }
+                                val kind = KINDS[op]
+                                when {
+                                    same != null -> latest[same] = latest[same].copy(running = true)
+                                    kind != null && !(blockSkipped && latest.size == blockFrom) -> latest += SensorUse(app, kind, nowMs - ago, null, UseState.UNKNOWN, running = true)
+                                }
                             } ?: run { latestBad++ }
                             // Android 9 gives one duration, for the most recent use.
                             line.startsWith("duration=") && lastOf9 >= 0 ->
@@ -204,6 +233,7 @@ object DumpParsers {
                 }
             }
 
+            if (half != null) historyBad++
             // A phone always has apps with some use on record, so none at all means the layout has changed.
             val gotLatest = packages > 0 && latestGood > 0 && latestGood >= latestBad
             val gotHistory = sawHistory && historyGood >= historyBad && (historyGood > 0 || (historyBad == 0 && treeApps == 0))
@@ -224,6 +254,12 @@ object DumpParsers {
             if (cells.size < width || tag < 0) return null
             val extra = cells.size - width
             return cells.subList(0, tag) + cells.subList(tag, tag + extra + 1).joinToString("|") + cells.subList(tag + extra + 1, cells.size)
+        }
+
+        /** Whole up to the tag, which is the only part that can hold a line break. */
+        fun starts(line: String): Boolean {
+            val cells = line.split('|')
+            return tag > maxOf(pkg, op) && cells.size > tag && cells[0].trim().toIntOrNull() != null && OP.matches(cells[op])
         }
 
         companion object {
@@ -266,15 +302,18 @@ object DumpParsers {
         uses.filter { !it.running }.groupBy { Triple(it.packageName, it.what, it.state) }.values.forEach { group ->
             var start = 0L
             var end = 0L
+            var touches = 0L
             var cur: SensorUse? = null
             fun flush() { cur?.let { out += it.copy(atMs = start, durationMs = (end - start).takeIf { d -> d > 0 }) } }
             for (u in group.sortedBy { it.atMs }) {
                 val uEnd = u.atMs + (u.durationMs ?: 0)
-                if (cur != null && u.atMs <= end + MINUTE) {
-                    end = maxOf(end, uEnd)
+                // A row stands for its whole minute, so the next one touches it. A quiet minute in between ends the use.
+                val reach = maxOf(uEnd, u.atMs + MINUTE)
+                if (cur != null && u.atMs <= touches) {
+                    end = maxOf(end, uEnd); touches = maxOf(touches, reach)
                 } else {
                     flush()
-                    cur = u; start = u.atMs; end = uEnd
+                    cur = u; start = u.atMs; end = uEnd; touches = reach
                 }
             }
             flush()
@@ -284,7 +323,7 @@ object DumpParsers {
 
     // ---- activity services -------------------------------------------------------------------
 
-    private val SERVICE = Regex("\\* ServiceRecord\\{\\S+ u\\d+ ([^/\\s]+)/(\\S+?)(?: c:\\S+)?\\}")
+    private val SERVICE = Regex("\\* ServiceRecord\\{\\S+ u\\d+ ([^/\\s]+)/(.+?)(?: c:\\S+)?\\}")
     private val TYPES = Regex("(?:^| )types=(?:0x)?([0-9A-Fa-f]{1,8})(?: |$)")
 
     /** The names used in an app's manifest, by their bit in ServiceInfo. */
@@ -294,7 +333,11 @@ object DumpParsers {
         13 to "mediaProcessing", 30 to "specialUse",
     )
 
-    /** `dumpsys activity services`: every service running now. Ones waiting to be restarted are left out. */
+    /**
+     * `dumpsys activity services`: every service running now. Ones waiting to be restarted are left out. Any app
+     * can put its own lines into its record, in the intent or the notification, so a line that would take a service
+     * off the list, or make it look smaller, never beats one that says it's running.
+     */
     fun services(lines: Sequence<String>, nowMs: Long): DumpResult<List<RunningService>> = read(lines) { text, note ->
         val out = ArrayList<RunningService>()
         var records = 0
@@ -302,6 +345,7 @@ object DumpParsers {
         var indent = 0
         var cur: RunningService? = null
         var hosted = true
+        var stopped = 0
         val seen = HashSet<String>()
         fun flush() { cur?.takeIf { hosted }?.let { out += it }; cur = null }
 
@@ -310,6 +354,8 @@ object DumpParsers {
             if (line == "(nothing)" && records == 0) { none = true; continue }
             val depth = raw.length - raw.trimStart().length
             if (line.startsWith("* ") && (cur == null || depth <= indent)) {
+                // Android prints "packageName=" straight after the intent, so a new record can't start before it.
+                if (cur != null && "intent" in seen && "packageName" !in seen) { stopped++; continue }
                 flush()
                 if (!line.startsWith("* ServiceRecord{")) continue
                 val hit = SERVICE.matchEntire(line)
@@ -323,18 +369,21 @@ object DumpParsers {
                 continue
             }
             val s = cur ?: continue
-            // First mention only: the notification text later in the record is written by the app.
             when (val key = line.substringBefore('=', "")) {
-                "app" -> if (seen.add(key)) hosted = line != "app=null"
-                "isForeground" -> if (seen.add(key)) {
-                    cur = s.copy(foreground = line.startsWith("isForeground=true"), types = TYPES.find(line.substringBefore(" foregroundNoti="))?.let { typeNames(it.groupValues[1]) }.orEmpty())
-                }
-                "createTime", "created" -> if (seen.add("createTime")) {
-                    cur = s.copy(sinceMs = duration(line.substringAfter('=').substringBefore(' '))?.let { nowMs - abs(it) })
+                "intent" -> seen += key
+                "packageName" -> { seen += key; stopped = 0 }
+                "app" -> if (line != "app=null") { hosted = true; seen += key } else if (seen.add(key)) hosted = false
+                "isForeground" -> cur = s.copy(
+                    foreground = s.foreground || line.startsWith("isForeground=true"),
+                    types = s.types + TYPES.find(line.substringBefore(" foregroundNoti="))?.let { typeNames(it.groupValues[1]) }.orEmpty(),
+                )
+                "createTime", "created" -> duration(line.substringAfter('=').substringBefore(' '))?.let { nowMs - abs(it) }?.let { at ->
+                    cur = s.copy(sinceMs = minOf(s.sinceMs ?: at, at))
                 }
             }
         }
         flush()
+        if (stopped > 0) note(WhyNot.FORMAT_NOT_RECOGNISED)
         // Every phone runs some services, so an empty list is only believed when Android says "(nothing)".
         if (records == 0 && !none) null else out
     }
@@ -410,10 +459,11 @@ object DumpParsers {
             val line = raw.trim()
             if (!stats) {
                 if (line == "Alarm Stats:") { stats = true; pkg = null; continue }
-                val alarm = PENDING.matchEntire(line)
+                // The tag is the app's own text, so look for it first: it may read like the start of another alarm.
+                val alarm = if (line.startsWith("tag=")) null else PENDING.matchEntire(line)
                 when {
                     alarm != null -> { pkg = alarm.groupValues[1]; tag = null; pending++ }
-                    line.startsWith("tag=") && tag == null -> tag = line.substring(4)
+                    line.startsWith("tag=") -> if (tag == null) tag = line.substring(4)
                     else -> REPEAT.find(line)?.let { hit ->
                         val ms = hit.groupValues[1].toLongOrNull() ?: 0
                         val p = pkg
@@ -536,6 +586,9 @@ object DumpParsers {
 
     private const val MINUTE = 60_000L
     private const val DAY = 86_400_000L
+    /** Two ways of saying when one use began, rounded and read a moment apart. */
+    private const val SAME_START = 5_000L
+    private const val LONGEST_ROW = 2_000
 
     /**
      * Runs one parser. It returns null for "I didn't recognise this". Android's own error lines, which come in
@@ -560,7 +613,10 @@ object DumpParsers {
         line.startsWith("Permission Denial") -> WhyNot.NEEDS_DEEP_SCAN
         line.startsWith("Can't find service") -> WhyNot.ANDROID_HIDES_IT
         line.startsWith("*** SERVICE") && line.contains("DUMP TIMEOUT") -> WhyNot.TIMED_OUT
-        line.startsWith("Error dumping service") || line.startsWith("Error with poll") || line.startsWith("Error while dumping") -> WhyNot.FAILED
+        line.startsWith("Exception occurred while dumping") || line.startsWith("Security exception: ") -> WhyNot.FAILED
+        // dumpsys writes these beside the dump, so they can land in the middle of a line.
+        line.contains("Error dumping service") || line.contains("Error with service '") || line.contains("while dumping service") ||
+            line.startsWith("Error while dumping") || line.startsWith("Failed to create pipe") -> WhyNot.FAILED
         else -> null
     }
 

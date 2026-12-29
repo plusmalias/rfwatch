@@ -25,7 +25,8 @@ class SpywareScanTest {
         health: suspend (List<AppProfile>) -> List<HealthCheck> = { emptyList() },
         changes: suspend (List<AppProfile>, List<HealthCheck>, Long) -> Reading<ChangeReport> = { _, _, _ -> Reading.Read(ChangeReport(null, emptyList())) },
         deep: suspend (Long) -> Reading<DeepReport> = { Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN) },
-    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = { { AppIdentity() } }, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
+        now: () -> Long = { 1_000L },
+    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = { { AppIdentity() } }, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = now)
 
     private fun run(p: SpywareScanParts, scan: SpywareScan = SpywareScan(p)) = runBlocking { scan.scan { _, _, _ -> } }
 
@@ -63,6 +64,14 @@ class SpywareScanTest {
     @Test fun everyFailingPartIsReported() {
         val r = run(parts(background = { error("x") }, health = { error("x") }, deep = { Reading.NotRead(WhyNot.TIMED_OUT) }, changes = { _, _, _ -> error("x") })).valueOrNull()!!
         assertEquals(4, r.gaps.count { it.isFailure })
+    }
+
+    /** Reading every app can take a minute, and "4 minutes ago" counts from when the dump ran. */
+    @Test fun theDeepScanGetsTheTimeItStarts() {
+        var clock = 1_000L; var got = 0L
+        val p = parts(read = { clock = 90_000L; Reading.Read(apps) }, deep = { got = it; Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN) }, now = { clock })
+        assertEquals(1_000L, run(p).valueOrNull()!!.atMs)
+        assertEquals(90_000L, got)
     }
 
     @Test fun aReplacedMemoryFileIsNotAFailedCheck() {

@@ -79,6 +79,23 @@ class DeepReadTest {
         assertTrue(r.gaps.single().let { it.isFailure && it.what.contains("week") })
     }
 
+    @Test fun `a history with nothing in it at all is missing, not a quiet week`() {
+        val r = read(34, Fake(others + mapOf(both to latest, alone to "Discrete accesses: \n  Largest chain id: 0")))
+        assertEquals(setOf("a.b", "c.d", "e.f"), r.sensorUse.valueOrNull()!!.map { it.packageName }.toSet())
+        assertNull(r.sensorUseFromMs)
+        assertEquals(listOf(WhyNot.NOT_ON_THIS_PHONE), r.gaps.map { it.why })
+    }
+
+    @Test fun `the report says which parts are incomplete, so an empty list isn't read as none`() {
+        val cut = "\n*** SERVICE 'x' DUMP TIMEOUT (20000ms) EXPIRED ***"
+        assertEquals(emptySet(), read(34, Fake(others + (both to latest + "\n" + history))).incomplete)
+        assertEquals(setOf(DeepPart.SENSOR_USE), read(34, Fake(others + (both to latest + "\n" + history + cut))).incomplete)
+        val r = read(34, Fake(others + mapOf(both to latest + "\n" + history, "activity services" to others["activity services"] + cut, "alarm" to "new layout")))
+        assertEquals(setOf(DeepPart.RUNNING, DeepPart.WAKES), r.incomplete)
+        // The last use of everything is a full answer; how far back it goes is said by [DeepReport.sensorUseFromMs].
+        assertEquals(emptySet(), read(30, Fake(others + ("appops" to latest))).incomplete)
+    }
+
     @Test fun `without the grants every part says so, and nothing more is tried for the sensors`() {
         val no = "Permission Denial: can't dump it from pid=1, uid=2"
         val source = Fake((others.keys + both).associateWith { no })
@@ -114,6 +131,9 @@ class DeepReadTest {
             val undone = DeepScanGuide.undo("com.rfwatch.app", c).flatMap { it.commands }
             assertEquals(given, undone.map { it.replace("pm revoke", "pm grant") })
         }
+        // The phone only asks once the computer has tried to talk to it, so the command comes first.
+        val allow = DeepScanGuide.setUp("com.rfwatch.app", Computer.MAC).single { it.commands == listOf("./adb devices") }.text
+        assertTrue(allow.indexOf("run this") in 0 until allow.indexOf("tap Allow") && "Run it again" in allow)
         val words = (DeepScanGuide.BEFORE_YOU_START + DeepScanGuide.WHAT_IT_DOES + DeepScanGuide.USAGE_SWITCHED_OFF + Computer.entries.flatMap { c ->
             (DeepScanGuide.setUp("a.b", c) + DeepScanGuide.undo("a.b", c)).flatMap { listOf(it.title, it.text) }
         } + listOf("xiaomi", "OPPO").mapNotNull(DeepScanGuide::makerNote)).joinToString(" ").lowercase()
