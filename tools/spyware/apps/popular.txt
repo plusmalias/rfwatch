@@ -1,0 +1,33 @@
+# name|packages that may use it (a trailing * covers a family)|maker. Exact names only, so words like "Messenger" or "Photos" are left out.
+WhatsApp|com.whatsapp*|WhatsApp
+WhatsApp Business|com.whatsapp*|WhatsApp
+Instagram|com.instagram.*|Instagram
+Facebook|com.facebook.*|Facebook
+Telegram|org.telegram.*,org.thunderdog.challegram|Telegram
+Signal|org.thoughtcrime.securesms*,im.molly.app*|Signal
+Snapchat|com.snapchat.*|Snapchat
+TikTok|com.zhiliaoapp.musically*,com.ss.android.ugc.*,com.tiktok.*|TikTok
+YouTube|com.google.android.youtube*,com.google.android.apps.youtube.*|YouTube
+Chrome|com.android.chrome,com.chrome.*,com.google.android.apps.chrome*|Google
+Google Chrome|com.android.chrome,com.chrome.*,com.google.android.apps.chrome*|Google
+Gmail|com.google.android.gm*|Google
+Google Maps|com.google.android.apps.maps*|Google
+Google Photos|com.google.android.apps.photos*|Google
+Google Drive|com.google.android.apps.docs*|Google
+Google Authenticator|com.google.android.apps.authenticator2|Google
+Google Play Store|com.android.vending|Google
+Play Store|com.android.vending|Google
+Netflix|com.netflix.*|Netflix
+Spotify|com.spotify.*|Spotify
+PayPal|com.paypal.*|PayPal
+Viber|com.viber.voip*|Viber
+Discord|com.discord*|Discord
+LinkedIn|com.linkedin.*|LinkedIn
+Skype|com.skype.*|Skype
+Truecaller|com.truecaller*|Truecaller
+Firefox|org.mozilla.*|Mozilla
+Outlook|com.microsoft.*|Microsoft
+Microsoft Authenticator|com.azure.authenticator|Microsoft
+CommBank|com.commbank.*|Commonwealth Bank
+Westpac|org.westpac.*|Westpac
+myGov|au.gov.*|the Australian Government

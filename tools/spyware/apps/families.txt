@@ -1,0 +1,37 @@
+# pattern|what it does|maker. Used only for apps that came with the phone. * stands for anything; the longest match wins.
+*.auto_generated_rro_*|Settings the phone's maker adds to another built-in part. It does nothing on its own.|
+*.auto_generated_characteristics_rro|Settings the phone's maker adds to another built-in part. It does nothing on its own.|
+*.overlay|Changes the look or settings of another built-in part. It does nothing on its own.|
+*.overlay.*|Changes the look or settings of another built-in part. It does nothing on its own.|
+*_overlay|Changes the look or settings of another built-in part. It does nothing on its own.|
+*.gxoverlay|Changes the look or settings of another built-in part. It does nothing on its own.|
+com.android.internal.*|Changes how the screen or buttons look. It does nothing on its own.|Android
+com.android.internal.systemui.navbar.*|A choice of navigation bar or gestures. It does nothing on its own.|Android
+com.android.internal.systemui.onehanded.*|Settings for one-handed mode. It does nothing on its own.|Android
+com.android.internal.display.cutout.*|A screen layout for the camera cut-out. It does nothing on its own.|Android
+com.android.theme.*|A colour, icon or font choice. It does nothing on its own.|Android
+com.android.settings.*|Settings the phone's maker adds to the Settings app. It does nothing on its own.|
+com.android.systemui.clocks.*|A lock screen clock style.|Android
+com.android.systemui.*|Changes the look of the status bar and lock screen.|
+com.google.android.overlay.*|Settings Google adds to another built-in part. It does nothing on its own.|Google
+com.google.android.connectivity.resources.*|Network settings for this phone model. It does nothing on its own.|Google
+com.google.android.wifi.resources.*|Wi-Fi settings for this phone model. It does nothing on its own.|Google
+com.google.android.uwb.resources.*|Ultra-wideband settings for this phone model. It does nothing on its own.|Google
+com.android.uwb.resources.*|Ultra-wideband settings for this phone model. It does nothing on its own.|Google
+com.google.android.documentsui.theme.*|The look of the Files app. It does nothing on its own.|Google
+com.google.euiccpixel.*|Settings for the Pixel's eSIM and secure chip. It does nothing on its own.|Google
+com.android.partnerbrowsercustomizations.*|Sets the browser's first home page for the phone's maker or network.|
+com.samsung.internal.systemui.navbar.*|A choice of navigation bar or gestures. It does nothing on its own.|Samsung
+com.samsung.android.wifi.*|Wi-Fi settings for this phone model. It does nothing on its own.|Samsung
+com.samsung.SMT.lang_*|A voice for Samsung's text-to-speech.|Samsung
+com.samsung.gamedriver.*|Improves graphics in some games.|Samsung
+com.samsung.android.*.wallpapermulti|The wallpapers that come with the phone.|Samsung
+com.samsung.android.app.multiwindow.*|Settings for running apps side by side.|Samsung
+com.sec.android.widgetapp.*|A Samsung home screen widget.|Samsung
+com.sec.vsim.*|Shares a number with a Galaxy watch.|Samsung
+com.monotype.android.font.*|A font.|Monotype
+com.qualcomm.qti.gpudrivers.*|Runs the phone's graphics chip.|Qualcomm
+org.chromium.webapk.*|A website you added to the home screen.|The website's owner
+com.miui.miwallpaper.*|A Xiaomi wallpaper.|Xiaomi
+*.overlay20*|Changes the look or settings of another built-in part. It does nothing on its own.|
+*.rro_common|Settings the phone's maker adds to another built-in part. It does nothing on its own.|

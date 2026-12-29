@@ -201,7 +201,6 @@ com.samsung.android.forest|Digital Wellbeing|Shows how long you use the phone an
 ~knox.pushmanager|Knox Push Manager|Receives messages for work phones.
 ~knox.sandbox|Message Guard|Checks pictures sent to you in a sealed-off area.
 ~knox.zt.framework|Knox Zero Trust|Checks work phones for risky activity.
-~knox.vpn.proxyhandler|Knox VPN|Runs work VPNs.
 ~location|Samsung Location Service|Works out location for Samsung features such as geofences.
 ~lool|Device Care|Shows battery, storage and memory, and lets you put apps to sleep.
 ~mateagent|Galaxy Friends|Changes the phone's theme when you attach some covers.
@@ -256,7 +255,6 @@ com.samsung.android.forest|Digital Wellbeing|Shows how long you use the phone an
 ~server.wifi.mobilewips|Suspicious Wi-Fi Detection|Checks Wi-Fi networks for signs of attack.
 ~server.wifi.mobilewips.client|Suspicious Wi-Fi Detection|Checks Wi-Fi networks for signs of attack.
 ~service.health|Health Service|Counts steps for Samsung Health.
-~service.airviewdictionary|S Pen Translate|Translates words you point at with the S Pen.
 ~service.livedrawing|Live Message|Sends moving handwritten messages.
 ~service.pentastic|Pentastic|Changes the look of S Pen menus.
 ~service.peoplestripe|People Edge|Shows favourite contacts in the edge panel.
@@ -458,7 +456,6 @@ com.osp.app.signin|Samsung Account|Runs your Samsung account sign-in.
 com.sem.factoryapp|Factory App|A hidden factory test tool.
 com.policydm|Security Policy Updates|Downloads Samsung security rules.
 com.skms.android.agent|Samsung Key Service|Handles keys for card payments.
-com.sem.mobilecert|Mobile Certificate|Stores a mobile certificate for some Samsung services.
 com.monotype.android.font.samsungone|Samsung One Font|A font that comes with the phone.
 com.monotype.android.font.foundation|Font Foundation|A font that comes with the phone.
 com.monotype.android.font.rosemary|Rosemary Font|A font that comes with the phone.
