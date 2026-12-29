@@ -29,6 +29,15 @@ class ApkFileTest {
 
     // ---- Size and copying
 
+    /** The app that holds the file doesn't have to say how big it is. */
+    @Test fun aFileOfUnknownSizeCannotFillThePhone() {
+        val mb = 1024L * 1024
+        assertNull(ApkFile.refuse(null, 60 * mb))
+        assertEquals(10 * mb, ApkFile.limit(60 * mb))
+        assertEquals(ApkFile.NO_ROOM, ApkFile.overLimit(ApkFile.limit(60 * mb)))
+        assertEquals(ApkFile.TOO_BIG, ApkFile.overLimit(ApkFile.limit(5_000 * mb)))
+    }
+
     @Test fun refusesAFileThatSaysItIsTooBig() {
         assertNull(ApkFile.refuse(500 * mb, 5000 * mb))
         assertSame(ApkFile.TOO_BIG, ApkFile.refuse(500 * mb + 1, 5000 * mb))
@@ -114,6 +123,8 @@ class ApkFileTest {
         assertEquals("a.b", label(" \u200B\n "))
         assertEquals("gpj.exe", label("\u202Egpj.exe\u0000"))
         assertEquals(80, label("x".repeat(5000)).length)
+        assertEquals("a" + "\u0301".repeat(8) + "b", label("a" + "\u0301".repeat(70) + "b"))
+        assertEquals("กี่ บั๊ก नमस्ते", label("กี่ บั๊ก नमस्ते"))
     }
 
     @Test fun startingWithThePhoneNeedsBothThePermissionAndTheReceiver() {

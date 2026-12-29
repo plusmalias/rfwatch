@@ -31,6 +31,12 @@ internal object CheckAnswers {
         val cut = listOfNotNull(LinkCheck.CUT_SHORT.takeIf { r.cutShort })
         val worst = r.links.firstOrNull() ?: return Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, (listOf(LinkCheck.NOTHING_FOUND) + cut).joinToString(" "))
         val level = r.links.map(::level).minBy { it.ordinal }
+        // The name the phone would really look up, when it differs from how the link reads.
+        val technical = r.links.filter { it.ascii != it.host }.map { "${it.host} = ${it.ascii}" }
+        if (r.cutShort && r.links.all { it.verdict == LinkVerdict.NOT_LISTED }) {
+            // The link that matters may be in the part that wasn't read.
+            return Reading.Read(CheckAnswer(VerdictLevel.LOOK, PARTLY, cut + "$NOT_LISTED: ${r.links.joinToString(", ") { it.host }}. ${LinkCheck.NOT_OK}", technical))
+        }
         val told = r.links.filter { it.verdict != LinkVerdict.NOT_LISTED }
         val quiet = r.links.filter { it.verdict == LinkVerdict.NOT_LISTED }
         val details = when {
@@ -39,8 +45,6 @@ internal object CheckAnswers {
             else -> told.map { "${it.host}: ${it.lines.joinToString(" ")}" } +
                 listOfNotNull(quiet.takeIf { it.isNotEmpty() }?.let { q -> "$NOT_LISTED: ${q.joinToString(", ") { it.host }}. ${LinkCheck.NOT_OK}" })
         }
-        // The name the phone would really look up, when it differs from how the link reads.
-        val technical = r.links.filter { it.ascii != it.host }.map { "${it.host} = ${it.ascii}" }
         return Reading.Read(CheckAnswer(level, worst.heading, details + cut, technical))
     }
 

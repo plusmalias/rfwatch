@@ -80,7 +80,8 @@ object LinkCheck {
             val verdict = if (family != null) LinkVerdict.KNOWN else if (all.isNotEmpty()) LinkVerdict.CAREFUL else LinkVerdict.NOT_LISTED
             found[ascii] = LinkResult(shown, ascii, verdict, family, all)
         }
-        return LinkReport(found.values.sortedBy { it.verdict }, cut)
+        // Worst first: something made to spy before an app that is sold openly.
+        return LinkReport(found.values.sortedWith(compareBy({ it.verdict }, { it.family?.category?.honest == true })), cut)
     }
 
     internal fun about(f: FamilyInfo): String = when {

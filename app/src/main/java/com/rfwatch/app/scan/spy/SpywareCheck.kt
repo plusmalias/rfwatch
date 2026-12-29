@@ -22,6 +22,7 @@ import com.rfwatch.app.ui.screens.spyware.SettingsPart
 import com.rfwatch.app.ui.screens.spyware.SpywareParts
 import com.rfwatch.app.ui.screens.spyware.TrackerPart
 import com.rfwatch.core.cs.spy.AppActivity
+import com.rfwatch.core.cs.spy.AppIdentity
 import com.rfwatch.core.cs.spy.AppIdentityDb
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
@@ -91,7 +92,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }, { FileCheck.deleteLeftovers(context) }).forEach { runCatching { it() } }
     }
 
     private fun isInstalled(pkg: String): Boolean = try {
@@ -118,7 +119,12 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
         override suspend fun checkText(text: String) = CheckAnswers.text(text, IndicatorDb::domainMatch)
         override suspend fun checkFile(file: Uri): Reading<CheckAnswer> = when (val r = files.check(file)) {
             is Reading.NotRead -> r
-            is Reading.Read -> Reading.Read(CheckAnswers.file(r.value, IndicatorDb.match(r.value), identities.identify(r.value, emptySet()), System.currentTimeMillis()))
+            is Reading.Read -> {
+                val matches = IndicatorDb.match(r.value)
+                // The other lists only add who made it. Trouble with them must not hide a match.
+                val identity = (read { identities.identify(r.value, emptySet()) } as? Reading.Read)?.value ?: AppIdentity()
+                Reading.Read(CheckAnswers.file(r.value, matches, identity, System.currentTimeMillis()))
+            }
         }
     }
 
