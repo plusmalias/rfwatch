@@ -237,7 +237,15 @@ enum class SensorKind { MICROPHONE, CAMERA, LOCATION, CLIPBOARD, SMS, CONTACTS, 
 
 enum class UseState { ON_SCREEN, SERVICE, BACKGROUND, UNKNOWN }
 
-data class SensorUse(val packageName: String, val what: SensorKind, val atMs: Long, val durationMs: Long?, val state: UseState)
+data class SensorUse(
+    val packageName: String,
+    val what: SensorKind,
+    val atMs: Long,
+    val durationMs: Long?,
+    val state: UseState,
+    /** Still in use when the dump was taken. */
+    val running: Boolean = false,
+)
 
 data class RunningService(val packageName: String, val service: String, val foreground: Boolean, val sinceMs: Long?, val types: Set<String> = emptySet())
 
@@ -249,6 +257,10 @@ data class DeepReport(
     val wakes: Reading<List<SelfWake>>,
     /** Packages capturing the screen right now. */
     val screenCapture: Reading<List<String>>,
+    /** Oldest use Android returned, so the screen can say how far back this goes. Null: no history, only last uses. */
+    val sensorUseFromMs: Long? = null,
+    /** Parts of the above that are missing or were cut short. */
+    val gaps: List<Gap> = emptyList(),
 )
 
 // ---- Phone health ----------------------------------------------------------------------------
