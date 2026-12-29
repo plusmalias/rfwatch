@@ -3,6 +3,7 @@ package com.rfwatch.app.scan.spy
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.Composable
 import com.rfwatch.app.repo.RfWatchRepository
@@ -10,7 +11,9 @@ import com.rfwatch.app.ui.screens.rememberRecordSaver
 import com.rfwatch.app.ui.screens.spyware.ActivityPart
 import com.rfwatch.app.ui.screens.spyware.AdvicePart
 import com.rfwatch.app.ui.screens.spyware.DbPart
+import com.rfwatch.app.ui.screens.spyware.CheckAnswer
 import com.rfwatch.app.ui.screens.spyware.DeepPart
+import com.rfwatch.app.ui.screens.spyware.LinkPart
 import com.rfwatch.app.ui.screens.spyware.LivePart
 import com.rfwatch.app.ui.screens.spyware.LiveSensor
 import com.rfwatch.app.ui.screens.spyware.MemoryPart
@@ -72,6 +75,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             scanner = scan,
             db = KnownList,
             trackers = Trackers(),
+            links = Links(),
             memory = Memory(),
             record = Record,
             advice = Safety,
@@ -107,6 +111,15 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private inner class Trackers : TrackerPart {
         override suspend fun scanAll(apps: List<AppProfile>, onProgress: (Int, Int) -> Unit) = trackers.scanAll(apps, onProgress)
         override val credit get() = TrackerSummary.CREDIT
+    }
+
+    private inner class Links : LinkPart {
+        private val files by lazy { FileCheck(context) }
+        override suspend fun checkText(text: String) = CheckAnswers.text(text, IndicatorDb::domainMatch)
+        override suspend fun checkFile(file: Uri): Reading<CheckAnswer> = when (val r = files.check(file)) {
+            is Reading.NotRead -> r
+            is Reading.Read -> Reading.Read(CheckAnswers.file(r.value, IndicatorDb.match(r.value), identities.identify(r.value, emptySet()), System.currentTimeMillis()))
+        }
     }
 
     private inner class Memory : MemoryPart {

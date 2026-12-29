@@ -5,7 +5,7 @@ import java.text.Normalizer
 
 enum class LinkVerdict { KNOWN, CAREFUL, NOT_LISTED }
 
-enum class LinkTrick { IMITATES, LOOKALIKE_LETTERS, NAME_BEFORE_AT, IP_ADDRESS, HOME_NETWORK, SHORTENER, LOGGER, APP_FILE }
+enum class LinkTrick { ONCE_LISTED, IMITATES, LOOKALIKE_LETTERS, NAME_BEFORE_AT, IP_ADDRESS, HOME_NETWORK, SHORTENER, LOGGER, APP_FILE }
 
 data class LinkWarning(val trick: LinkTrick, val text: String)
 
@@ -32,7 +32,7 @@ data class LinkResult(
         warnings.forEach { add(it.text) }
         when (verdict) {
             LinkVerdict.KNOWN -> Unit
-            LinkVerdict.CAREFUL -> add("${LinkCheck.NOT_LISTED}. ${LinkCheck.NOT_OK}")
+            LinkVerdict.CAREFUL -> if (warnings.none { it.trick == LinkTrick.ONCE_LISTED }) add("${LinkCheck.NOT_LISTED}. ${LinkCheck.NOT_OK}")
             LinkVerdict.NOT_LISTED -> add(LinkCheck.NOT_OK)
         }
     }
@@ -53,27 +53,30 @@ object LinkCheck {
     const val NOTHING_FOUND = "No web address found in that text."
     const val CUT_SHORT = "That text is very long. Only the first part was checked."
 
-    const val MAX_TEXT = 100_000
+    const val MAX_TEXT = 20_000
     const val MAX_LINKS = 200
 
     /**
      * [known] looks a host up in the bundled list, parent domains included. If the list couldn't be loaded, don't call
      * this: "not on our list" would be untrue. Anything [known] throws comes straight back out for the same reason.
+     * [once] is for addresses that were used by something harmful but may have a new owner by now: a warning, never a
+     * finding.
      */
-    fun check(text: String, known: (String) -> FamilyInfo?): LinkReport {
+    fun check(text: String, known: (String) -> FamilyInfo?, once: (String) -> FamilyInfo? = { null }): LinkReport {
         val source = undoDisguise(text.take(MAX_TEXT))
         val found = LinkedHashMap<String, LinkResult>()
         var cut = text.length > MAX_TEXT
         for (a in addresses(source)) {
             val ascii = a.ip ?: toAscii(a.host) ?: continue
             val family = if (a.ip == null) known(ascii) else null
-            val warnings = if (a.ip != null) ipWarnings(a) else hostWarnings(a, ascii)
+            val old = if (a.ip == null && family == null) once(ascii) else null
+            val warnings = listOfNotNull(old?.let(::onceListed)) + if (a.ip != null) ipWarnings(a) else hostWarnings(a, ascii)
             val shown = a.ip ?: toUnicode(ascii)
             // An ordinary email address or a stray "word.word" only matters when there is something to say about it.
             if (a.doubtful && family == null && warnings.isEmpty()) continue
-            val old = found[ascii]
-            if (old == null && found.size >= MAX_LINKS) { cut = true; break }
-            val all = (old?.warnings.orEmpty() + warnings).distinct()
+            val before = found[ascii]
+            if (before == null && found.size >= MAX_LINKS) { cut = true; break }
+            val all = (before?.warnings.orEmpty() + warnings).distinct()
             val verdict = if (family != null) LinkVerdict.KNOWN else if (all.isNotEmpty()) LinkVerdict.CAREFUL else LinkVerdict.NOT_LISTED
             found[ascii] = LinkResult(shown, ascii, verdict, family, all)
         }
@@ -81,10 +84,20 @@ object LinkCheck {
     }
 
     internal fun about(f: FamilyInfo): String = when {
-        f.category.honest -> "This address belongs to ${f.name}, an app some people use to watch someone else's phone."
-        f.category in SPYWARE -> "This address has been used by ${f.name}, known spyware."
-        else -> "This address has been used by ${f.name}, a known harmful app."
+        f.category.honest -> "This address belongs to ${f.name}, ${kind(f)}."
+        else -> "This address has been used by ${f.name}, ${kind(f)}."
     }
+
+    private fun kind(f: FamilyInfo) = when {
+        f.category.honest -> "an app some people use to watch someone else's phone"
+        f.category in SPYWARE -> "known spyware"
+        else -> "a known harmful app"
+    }
+
+    private fun onceListed(f: FamilyInfo) = LinkWarning(
+        LinkTrick.ONCE_LISTED,
+        "This address was once used by ${f.name}, ${kind(f)}. Addresses change hands, so it may belong to someone else now.",
+    )
 
     private val SPYWARE = setOf(ThreatCategory.STALKERWARE, ThreatCategory.MERCENARY, ThreatCategory.STATE, ThreatCategory.RAT)
 

@@ -16,8 +16,8 @@ data class PrivateDns(val mode: String?, val host: String?)
 
 data class Keyboards(val current: String?, val enabled: Set<String>)
 
-/** [names]: one per SIM in slot order, carrier names only. [changed] null: nothing to compare with yet. */
-data class Sims(val names: List<String>, val changed: Boolean?)
+/** [names]: one per SIM in slot order, carrier names only. [changed] null: nothing to compare with. [ready]: see [SimChange]. */
+data class Sims(val names: List<String>, val changed: Boolean?, val ready: Boolean = true)
 
 /** [extraProfiles]: work profiles, cloned apps and the like that Android lets us see. */
 data class Spaces(val extraProfiles: Int, val extraUsersPossible: Boolean, val isMainUser: Boolean)
@@ -45,6 +45,10 @@ data class PhoneReadings(
     val playSystem: Reading<String> = NOT_READ,
     val sims: Reading<Sims> = NOT_READ,
     val spaces: Reading<Spaces> = NOT_READ,
+    /** Set up by a workplace that owns the phone, with a separate work profile. Android 11 and newer can say. */
+    val companyOwned: Reading<Boolean> = NOT_READ,
+    /** False when the owner turned remembering off, so nothing can be compared or promised. */
+    val remembers: Boolean = true,
 ) {
     private companion object { val NOT_READ = Reading.NotRead(WhyNot.FAILED) }
 }
@@ -63,6 +67,32 @@ object PhoneHealth {
 
     private const val PATCH_OLD_DAYS = 183L
     private const val PLAY_SYSTEM_OLD_DAYS = 365L
+
+    /** [Reading.NotRead.detail] when there is no SIM to ask about. */
+    const val NO_SIM = "no SIM"
+
+    /**
+     * What to call a web proxy, or null for none. [script]: address of a script that picks the proxy; Android then runs it
+     * on the phone at a port that changes with every restart, so the port isn't worth telling. Only the script's host is
+     * named, because the rest of an address can hold a password.
+     */
+    fun proxyName(host: String?, port: String?, script: String?): String? = when {
+        !script.isNullOrBlank() -> quietly { java.net.URI(script.trim()).host }?.let { "a script at $it" } ?: "a script"
+        host.isNullOrBlank() -> null
+        host.trim().lowercase() in THIS_PHONE -> "an app on this phone"
+        else -> host.trim() + port?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.let { ":$it" }.orEmpty()
+    }
+
+    private val THIS_PHONE = setOf("localhost", "127.0.0.1", "::1", "[::1]")
+
+    /** From "CN=name,O=maker". Whoever made the certificate chose the words, so they are cut short and made plain. */
+    fun certName(subject: String): String {
+        val value = CERT_NAME.find(subject.take(1000))?.groupValues?.get(1).orEmpty().replace("\\", "")
+        val plain = value.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.trim()
+        return if (plain.length > 60) plain.take(60) + "..." else plain.ifEmpty { "no name" }
+    }
+
+    private val CERT_NAME = Regex("""(?:^|,)(?:CN|O)=((?:\\.|[^,\\])+)""")
 
     /** Best first. Always one entry per check, whatever failed. */
     fun checks(r: PhoneReadings, apps: List<AppProfile>): List<HealthCheck> = CHECKS.map { (id, title, build) ->
@@ -103,13 +133,13 @@ object PhoneHealth {
             "Android normally asks every time. Skipping that question usually takes a computer. Did you set this up?"),
         app("device_admin", "Apps that are hard to remove", Power.DEVICE_ADMIN, "Settings, Security, Device admin apps",
             "A device admin app can lock or erase the phone, and has to be switched off before it can be removed. Did you allow it?"),
-        Check("managed", "Someone else manages this phone") { _, apps -> managed(apps) },
+        Check("managed", "Someone else manages this phone") { r, apps -> managed(r, apps) },
         Check("screen_lock", "Screen lock") { r, _ -> when (val s = r.screenLock) {
             is Reading.Read -> if (s.value) good("On", "The phone needs a PIN, pattern or password. If someone else knows it, change it.")
                 else risk("Off", "Anyone who picks up the phone can open it and install things.")
             is Reading.NotRead -> couldNot(s, "Look in Settings, Security.")
         } },
-        Check("new_biometric", "New fingerprint or face") { r, _ -> biometric(r.biometrics) },
+        Check("new_biometric", "New fingerprint or face") { r, _ -> biometric(r) },
         Check("call_forwarding", "Call forwarding") { r, _ -> forwarding(r.forwarding) },
         Check("debugging", "Control from a computer") { r, _ -> debugging(r) },
         Check("system", "The phone's own system") { r, _ -> system(r.boot) },
@@ -130,11 +160,11 @@ object PhoneHealth {
         Check("private_dns", "Private DNS") { r, _ -> dns(r) },
         Check("proxy", "Web proxy") { r, _ -> when (val p = r.proxy) {
             is Reading.Read -> if (p.value.isNullOrBlank()) good("None", "Web traffic isn't being sent through another computer by a phone setting.")
-                else look("Set to ${p.value}", "Your web traffic goes through this computer first, so its owner may see which sites you visit. Did you set this up?")
+                else look("Set to ${p.value}", "Your web traffic goes through it first, so whoever runs it may see which sites you visit. Did you set this up?")
             is Reading.NotRead -> couldNot(p, "Look in Settings under your Wi-Fi network, Advanced options.")
         } },
         Check("keyboard", "Your keyboard") { r, apps -> keyboard(r.keyboards, apps) },
-        Check("default_apps", "Your default apps") { _, apps -> defaults(apps) },
+        Check("default_apps", "Your default apps") { r, apps -> defaults(r, apps) },
         app("all_files", "Apps with access to all files", Power.ALL_FILES, "Settings, Apps, Special app access, All files access",
             "It can read your photos, downloads and documents. File managers need this. Did you turn it on?", quiet = true),
         Check("security_update", "Security update") { r, _ -> age(r.securityPatch, r.nowMs, PATCH_OLD_DAYS, "six months",
@@ -145,7 +175,7 @@ object PhoneHealth {
             "It keeps working while the phone sleeps. Did you allow it?", quiet = true),
         app("mock_location", "Apps that can fake your location", Power.MOCK_LOCATION, "Settings, System, Developer options",
             "It can tell other apps you're somewhere else. This is normally used by app makers. Did you set it up?"),
-        Check("sim", "SIM cards") { r, _ -> sims(r.sims) },
+        Check("sim", "SIM cards") { r, _ -> sims(r) },
         Check("other_profile", "Work profile or cloned apps") { r, _ -> when (val s = r.spaces) {
             is Reading.Read -> if (s.value.extraProfiles == 0) good("None found", "Android didn't show us a second set of apps for this user. A Private Space wouldn't show here.")
                 else look("There's a second set of apps on this phone", "This can be a work profile, cloned apps or a locked folder. Its apps were not checked. Did you set it up?")
@@ -168,7 +198,7 @@ object PhoneHealth {
             if (apps.isEmpty()) return@Check couldNot(WhyNot.FAILED, "Couldn't read the app list", "Look in $where.")
             val on = apps.filter { it.has(power) }
             val added = on.filter { !it.isSystem }
-            val unread = apps.count { (it.powers[power] ?: PowerState.UNKNOWN) == PowerState.UNKNOWN }
+            val unread = apps.count { unread(it, power) }
             val suffix = if (unread > 0) ". ${countOf(unread)} couldn't be read" else ""
             val toAsk = if (quiet) added.filter(::unusual) else added
             when {
@@ -176,7 +206,7 @@ object PhoneHealth {
                 unread > 0 -> {
                     val tooOld = r.sdk < PowerRules.APP_OPS_READABLE_FROM && PowerRules.OP_POWERS.any { it.power == power }
                     if (tooOld) couldNot(WhyNot.ANDROID_TOO_OLD, reason(WhyNot.ANDROID_TOO_OLD), "Android 11 and newer can. Look in $where.")
-                    else couldNot(WhyNot.FAILED, "${countOf(unread)} couldn't be read", "None of the others has this. Look in $where.")
+                    else couldNot(WhyNot.FAILED, "${countOf(unread)} couldn't be read", (if (on.isEmpty()) "None of the others has this." else "Nothing stood out in the others that have this.") + " Look in $where.")
                 }
                 added.isNotEmpty() -> good("${countOf(added.size)}, all with an icon and from a store", meaning.substringBeforeLast(". ") + ".", added.map { it.packageName }.sorted())
                 on.isNotEmpty() -> good("Only apps that came with the phone", "No app that was added later has this.")
@@ -184,13 +214,15 @@ object PhoneHealth {
             }
         }
 
+    private fun unread(a: AppProfile, p: Power) = (a.powers[p] ?: PowerState.UNKNOWN) == PowerState.UNKNOWN
+
     private fun countOf(n: Int) = if (n == 1) "1 app" else "$n apps"
 
     private fun unusual(a: AppProfile) = a.icon != IconState.VISIBLE || cameFromOutside(a) || a.install.source == InstallSource.UNKNOWN
 
     private fun cameFromOutside(a: AppProfile) = a.install.source == InstallSource.FILE || a.install.source == InstallSource.COMPUTER
 
-    private fun Row.managed(apps: List<AppProfile>): HealthCheck {
+    private fun Row.managed(r: PhoneReadings, apps: List<AppProfile>): HealthCheck {
         val where = "Look in Settings, Security, for a line saying the phone is managed."
         if (apps.isEmpty()) return couldNot(WhyNot.FAILED, "Couldn't read the app list", where)
         val whole = apps.filter { it.has(Power.DEVICE_OWNER) }
@@ -198,7 +230,9 @@ object PhoneHealth {
         return when {
             whole.isNotEmpty() -> look("An app manages the whole phone", "It can set rules, install apps and erase the phone. That's normal on a phone from work or school. Is this one?", whole.map { it.packageName })
             profile.isNotEmpty() -> look("An app manages this profile", "It can set rules and install apps here. That's normal in a work profile, or on a child's phone. Did you agree to it?", profile.map { it.packageName })
-            apps.any { it.powers[Power.DEVICE_OWNER].let { s -> s == null || s == PowerState.UNKNOWN } } -> couldNot(WhyNot.FAILED, "Couldn't read this for every app", where)
+            r.companyOwned.valueOrNull() == true -> look("It's set up as a work phone", "It has a separate work profile, and the workplace that owns the phone can set some rules for all of it. Is this one from work?")
+            r.companyOwned.let { it is Reading.NotRead && it.why != WhyNot.ANDROID_TOO_OLD } -> couldNot(WhyNot.FAILED, "Couldn't read this", where)
+            apps.any { unread(it, Power.DEVICE_OWNER) || unread(it, Power.PROFILE_OWNER) } -> couldNot(WhyNot.FAILED, "Couldn't read this for every app", where)
             else -> good("No one", "No app has been put in charge of this phone.")
         }
     }
@@ -238,23 +272,28 @@ object PhoneHealth {
         Power.BROWSER to "Browser", Power.ASSISTANT to "Assistant", Power.AUTOFILL to "Passwords and autofill",
     )
 
-    private fun Row.defaults(apps: List<AppProfile>): HealthCheck {
+    private fun Row.defaults(r: PhoneReadings, apps: List<AppProfile>): HealthCheck {
         val held = DEFAULTS.mapNotNull { (p, name) -> apps.firstOrNull { it.has(p) }?.let { name to it } }
         if (held.isEmpty()) return couldNot(WhyNot.FAILED, "Couldn't read your default apps", "Look in Settings, Apps, Default apps.")
         val found = held.joinToString(", ") { (name, a) -> "$name: ${a.label}" }
         val packages = held.map { it.second.packageName }.distinct()
         val odd = held.map { it.second }.filter { !it.isSystem && unusual(it) }
-        val note = "Android doesn't tell us which app screens your calls."
-        return if (odd.isEmpty()) good(found, "These see your messages, calls or browsing. We'll tell you if one changes. $note", packages)
+        val missed = DEFAULTS.filter { (p, _) -> apps.none { it.has(p) } && apps.any { unread(it, p) } }.map { it.second }
+        val note = (if (missed.isEmpty()) "" else "We couldn't read this one: ${missed.joinToString(", ")}. ") + "Android doesn't tell us which app screens your calls."
+        val promise = if (r.remembers) "We'll tell you if one changes. " else ""
+        return if (odd.isEmpty() && missed.any { it == "Messages" || it == "Phone" }) couldNot(WhyNot.FAILED, "Couldn't read: ${missed.joinToString(", ")}", "Look in Settings, Apps, Default apps. The ones we could read: $found.")
+        else if (odd.isEmpty()) good(found, "These see your messages, calls or browsing. $promise$note", packages)
         else look(found, "One of these came from outside a store or has no icon, and it sees your messages, calls or browsing. $note Did you choose it?", odd.map { it.packageName }.distinct())
     }
 
     // ---- Checks about the phone ---------------------------------------------------------------
 
-    private fun Row.biometric(b: Reading<BiometricState>): HealthCheck {
+    private fun Row.biometric(r: PhoneReadings): HealthCheck {
+        val b = r.biometrics
         val limit = "We can't see whose it is, or anything added before the first scan."
         return when (b) {
-            is Reading.NotRead -> if (b.why == WhyNot.FIRST_SCAN) couldNot(b, "From the next scan on, we can tell you if a fingerprint or face was added. Until then, look in Settings, Security.")
+            is Reading.NotRead -> if (!r.remembers) couldNot(b.why, REMEMBER_OFF, "With it on, we can tell you if a fingerprint or face is added later. For now, look in Settings, Security.")
+                else if (b.why == WhyNot.FIRST_SCAN) couldNot(b, "From the next scan on, we can tell you if a fingerprint or face was added. Until then, look in Settings, Security.")
                 else couldNot(b, "Look in Settings, Security, for fingerprints or faces you don't know.")
             is Reading.Read -> when (b.value) {
                 BiometricState.CHANGED -> look("Changed since an earlier scan", "A fingerprint or face was added, or they were all removed. Someone who knows your PIN can add their own. $limit Was it you?")
@@ -271,7 +310,11 @@ object PhoneHealth {
             is Reading.Read -> if (f.value) look("Your calls are being sent to another number", "Someone else may be getting them. $dial Did you set this up?")
                 // The phone only knows what was set on it: forwarding set up with the carrier can be missed.
                 else couldNot(WhyNot.ANDROID_HIDES_IT, "No sign of it, but the phone doesn't always know", dial)
-            is Reading.NotRead -> if (f.why == WhyNot.NOT_ON_THIS_PHONE) couldNot(f.why, "This device doesn't make calls", "There's nothing to check.") else couldNot(f, dial)
+            is Reading.NotRead -> when {
+                f.why == WhyNot.NOT_ON_THIS_PHONE -> couldNot(f.why, "This device doesn't make calls", "There's nothing to check.")
+                f.detail == NO_SIM -> couldNot(f.why, "No SIM ready", "This can only be checked with a working SIM in the phone. $dial")
+                else -> couldNot(f, dial)
+            }
         }
     }
 
@@ -281,6 +324,7 @@ object PhoneHealth {
         val where = "Look in Settings, System, Developer options, for USB debugging and Wireless debugging. If Developer options isn't there, they're off."
         val failed = listOf(r.usbDebugging, r.wifiDebugging, r.developerOptions).filterIsInstance<Reading.NotRead>().firstOrNull()
         return when {
+            on == listOf("Developer options") && failed != null -> look("Developer options are on", "They're off on a new phone, and they come before a computer can be connected. We couldn't read whether one can be. $where Did you turn them on?")
             on == listOf("Developer options") -> look("Developer options are on", "They're off on a new phone. By themselves they don't let anyone in, but they come before a computer can be connected. Did you turn them on?")
             on.isNotEmpty() -> look("On: ${on.joinToString(", ")}", "A computer you've said yes to can install apps and copy data from this phone. Did you turn this on?")
             // "0" on Android 17 is what every app is told, so it says nothing.
@@ -334,8 +378,8 @@ object PhoneHealth {
             when {
                 stuck.isNotEmpty() -> look("Blocked: ${stuck.joinToString(", ")}", "A work, school or parental control app usually sets these. Did you agree to it?")
                 "no_install_unknown_sources" in r.value || "no_install_unknown_sources_globally" in r.value ->
-                    good("Installing from outside a store is blocked", "Nothing stops you removing apps or changing settings.")
-                else -> good("None", "Nothing stops you removing apps, changing settings or erasing the phone.")
+                    good("Installing from outside a store is blocked", "No rule stops you removing apps or changing settings.")
+                else -> good("None", "No rule stops you removing apps, changing settings or erasing the phone.")
             }
         }
     }
@@ -371,15 +415,18 @@ object PhoneHealth {
         return quietly { if (m.groupValues[2].isEmpty()) YearMonth.parse(m.groupValues[1]).atDay(1) else LocalDate.parse(m.value) }
     }
 
-    private fun Row.sims(s: Reading<Sims>): HealthCheck {
+    private fun Row.sims(r: PhoneReadings): HealthCheck {
+        val s = r.sims
         val where = "Look in Settings, Network and internet, SIMs."
         return when (s) {
             is Reading.NotRead -> if (s.why == WhyNot.NOT_ON_THIS_PHONE) couldNot(s.why, "This device has no SIM slot", "There's nothing to check.") else couldNot(s, where)
-            is Reading.Read -> {
+            is Reading.Read -> if (!s.value.ready) couldNot(WhyNot.FAILED, "Not ready yet", "In flight mode, or just after a restart, the phone doesn't list every SIM. Scan again later. $where")
+            else {
                 val names = s.value.names
                 val found = if (names.isEmpty()) "No SIM in use" else names.withIndex().joinToString(", ") { (i, n) -> if (names.size == 1) n else "SIM ${i + 1}: $n" }
-                if (s.value.changed == true) look(found, "A SIM or eSIM was added, removed or swapped since an earlier scan. If your phone suddenly loses signal, call your carrier: someone may have moved your number. Was it you?")
-                else good(found, if (s.value.changed == null) "From the next scan on, we'll tell you if it's swapped." else "The same as last time.")
+                // The words have to differ from last time's, or a swap within one carrier looks like no change.
+                if (s.value.changed == true) look("$found, changed since an earlier scan", "A SIM or eSIM was added, removed or swapped since an earlier scan. If your phone suddenly loses signal, call your carrier: someone may have moved your number. Was it you?")
+                else good(found, if (!r.remembers) "$REMEMBER_OFF, so we can't tell you if it's swapped." else if (s.value.changed == null) "From the next scan on, we'll tell you if it's swapped." else "The same as last time.")
             }
         }
     }
@@ -396,5 +443,9 @@ object PhoneHealth {
 
     private const val PRIVATE_SPACE_FROM = 35
 
-    private fun short(names: List<String>) = names.take(3).joinToString(", ") + if (names.size > 3) " and ${names.size - 3} more" else ""
+    /** The switch's own name on the "What changed" page. */
+    private const val REMEMBER_OFF = "Remember scans is off"
+
+    /** In a fixed order: Android's own can differ from one time to the next. */
+    private fun short(all: List<String>) = all.sortedWith(String.CASE_INSENSITIVE_ORDER.then(naturalOrder())).let { names -> names.take(3).joinToString(", ") + if (names.size > 3) " and ${names.size - 3} more" else "" }
 }
