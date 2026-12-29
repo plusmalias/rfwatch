@@ -164,6 +164,13 @@ class SpyScorerTest {
         assertEquals("sample keys on a custom Android", ORDINARY, judge(builtIn(true, on = everything, key = testKey)).level)
     }
 
+    /** Seen on a ZTE P660: system CTS shims signed with the AOSP testkey, which the indicator list also has for AllTracker. */
+    @Test fun emptyTestPartIsOrdinary() {
+        val shim = builtIn(false, key = testKey).copy(packageName = "com.android.cts.ctsshim", label = "com.android.cts.ctsshim", requested = emptySet(), granted = emptySet())
+        val v = judge(shim, match(ThreatCategory.STALKERWARE, MatchStrength.WEAK, IndicatorKind.CERT_SHA1, "AllTracker"), imitates = "Its package name copies the ones Android uses")
+        assertEquals(ORDINARY, v.level)
+    }
+
     @Test fun builtInAppsCanStillBeWorthALook() {
         assertEquals("not the maker's, hidden, reads the screen", LOOK, judge(builtIn(false, on = setOf(Power.ACCESSIBILITY))).level)
         assertEquals("replaced, signed with a key anyone has", LOOK, judge(builtIn(true, updated = true, on = setOf(Power.ACCESSIBILITY), key = testKey)).level)

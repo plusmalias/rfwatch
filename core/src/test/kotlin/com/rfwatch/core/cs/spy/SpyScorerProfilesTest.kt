@@ -94,9 +94,16 @@ class SpyScorerProfilesTest {
         assertEquals("honest apps shown under look at these", KNOWN_FLAGGED, alarms)
     }
 
-    /** Totals only, on purpose: naming the rows here would invite tuning on them. */
+    /**
+     * First run, weights frozen (commit 9525a06, 29 December 2026): 12 of 12 spies and 4 of 12 honest apps shown. The rows were
+     * opened after that run to see why. One of the four was a fault, an empty built-in test part, and was fixed; the
+     * weights were left alone. So this set is spent: measure the next change of weights on new rows, not on these.
+     */
     @Test fun holdoutProfiles() {
-        report("holdout", judged("holdout"))
+        val all = judged("holdout")
+        report("holdout", all)
+        assertTrue("spies caught", all.count { (r, v) -> r.truth == "spy" && flagged(v) } >= 11)
+        assertTrue("honest apps shown", all.count { (r, v) -> r.truth == "honest" && flagged(v) } <= 4)
     }
 
     @Test fun noUnknownAppIsEverCalledSpyware() {

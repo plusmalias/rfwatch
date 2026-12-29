@@ -239,13 +239,17 @@ object SpyScorer {
         else if (!real) s.add(EvidenceGroup.ORIGIN, 0, "It is part of the phone's software, but it isn't signed by the phone's maker. Many phones have a few like this.")
         if (publicKey) s.add(EvidenceGroup.ORIGIN, 8, "It is signed with a sample key that anyone can use, so we can't tell who made it.")
 
+        // Empty test parts and the like have no icon, an Android name and sometimes a sample key, yet can do nothing.
+        // So how a built-in app looks counts only once it holds a power that lets it read or resist someone.
+        val holdsPower = app.has(Power.ACCESSIBILITY) || app.has(Power.NOTIFICATIONS) || app.has(Power.DEVICE_ADMIN)
+        fun ifPowerful(points: Int) = if (holdsPower) points else 0
         when {
             !app.enabled -> s.add(EvidenceGroup.REASSURING, 0, "This app is disabled, so it can't run until someone turns it back on.")
-            app.icon == IconState.SWITCHED_OFF && !real -> { t.hidden = true; s.add(EvidenceGroup.HIDING, 20, "It had an app icon, and the icon has been switched off so you won't see it.") }
-            app.icon == IconState.NONE && !real && !phoneMaker -> { t.hidden = true; s.add(EvidenceGroup.HIDING, 10, "It has no app icon. Many built-in parts don't, so this only matters together with other things.") }
+            app.icon == IconState.SWITCHED_OFF && !real -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(20), "It had an app icon, and the icon has been switched off so you won't see it.") }
+            app.icon == IconState.NONE && !real && !phoneMaker -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(10), "It has no app icon. Many built-in parts don't, so this only matters together with other things.") }
         }
-        if (!real) id.imitates?.let { t.pretends = true; s.add(EvidenceGroup.HIDING, 20, sentence(it)) }
-        if (id.cert == CertCheck.DIFFERENT) s.add(EvidenceGroup.HIDING, 10, "It uses the identity of a well-known app, but it isn't signed by that app's maker. Phone makers sometimes sign their own copy.")
+        if (!real) id.imitates?.let { t.pretends = true; s.add(EvidenceGroup.HIDING, ifPowerful(20), sentence(it)) }
+        if (id.cert == CertCheck.DIFFERENT) s.add(EvidenceGroup.HIDING, ifPowerful(10), "It uses the identity of a well-known app, but it isn't signed by that app's maker. Phone makers sometimes sign their own copy.")
         val seesScreen = accessibility(app, s, t, eased = false)
         if (app.has(Power.NOTIFICATIONS)) {
             t.reads += "your notifications"
