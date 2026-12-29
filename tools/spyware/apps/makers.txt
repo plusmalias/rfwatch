@@ -1,0 +1,114 @@
+# package|name|what it does. Built-in apps from other phone makers and networks.
+@maker Xiaomi
+com.miui.securitycenter|Security|Xiaomi's settings for permissions, battery, storage and virus scans.
+com.miui.securityadd|Security Add-ons|Extra parts for Xiaomi's Security app.
+com.miui.home|System Launcher|Xiaomi's home screen.
+com.miui.gallery|Gallery|Xiaomi's photo gallery.
+com.miui.calculator|Calculator|Xiaomi's calculator.
+com.miui.weather2|Weather|Xiaomi's weather app.
+com.miui.notes|Notes|Xiaomi's notes app.
+com.miui.player|Music|Xiaomi's music player.
+com.miui.videoplayer|Mi Video|Xiaomi's video player.
+com.miui.screenrecorder|Screen Recorder|Records the screen when you start it.
+com.miui.cloudservice|Xiaomi Cloud|Backs up and syncs your data with Xiaomi.
+com.miui.cloudbackup|Cloud Backup|Backs up the phone to Xiaomi.
+com.miui.backup|Backup|Backs up the phone.
+com.miui.analytics|Analytics|Sends usage statistics to Xiaomi.
+com.miui.daemon|MIUI Daemon|Sends performance statistics to Xiaomi.
+com.miui.msa.global|MSA|Shows ads inside Xiaomi's apps.
+com.miui.system|MIUI System|Shared parts of Xiaomi's software.
+com.miui.packageinstaller|Package Installer|Shows the screens for installing apps.
+com.miui.guardprovider|Guard Provider|Runs virus scans for Xiaomi's Security app.
+com.miui.touchassistant|Quick Ball|A floating shortcut button.
+com.miui.bugreport|Feedback|Sends fault reports to Xiaomi when you choose to.
+com.miui.misound|Earphones|Sound settings.
+com.xiaomi.account|Xiaomi Account|Runs your Xiaomi account sign-in.
+com.xiaomi.finddevice|Find Device|Lets you find, lock or erase the phone from Xiaomi's website.
+com.xiaomi.mipicks|GetApps|Xiaomi's app store.
+com.xiaomi.market|GetApps|Xiaomi's app store.
+com.xiaomi.xmsf|Xiaomi Service Framework|Delivers notifications for Xiaomi apps.
+com.xiaomi.discover|System App Updater|Updates Xiaomi's built-in apps.
+com.xiaomi.joyose|Joyose|Tunes speed in games and sends statistics to Xiaomi.
+com.xiaomi.mircs|MiRCS|Chat messaging in Xiaomi's messages app.
+com.xiaomi.midrop|ShareMe|Sends files to nearby phones.
+com.mi.globalbrowser|Mi Browser|Xiaomi's web browser.
+com.android.thememanager|Themes|Xiaomi's store for themes and wallpapers.
+com.android.updater|System Updater|Installs Xiaomi system updates.
+com.android.fileexplorer|File Manager|Xiaomi's file manager.
+@maker OPPO, realme or OnePlus
+com.coloros.safecenter|Phone Manager|Settings for permissions, battery and virus scans.
+com.coloros.phonemanager|Phone Manager|Settings for permissions, battery and virus scans.
+com.coloros.filemanager|File Manager|The phone's file manager.
+com.coloros.gallery3d|Photos|The phone's photo gallery.
+com.coloros.weather2|Weather|The phone's weather app.
+com.coloros.calculator|Calculator|The phone's calculator.
+com.coloros.alarmclock|Clock|The phone's clock and alarm app.
+com.coloros.screenrecorder|Screen Recorder|Records the screen when you start it.
+com.coloros.oshare|OPPO Share|Sends files to nearby phones.
+com.coloros.findmyphone|Find My Device|Lets you find, lock or erase the phone from the maker's website.
+com.coloros.backuprestore|Clone Phone|Moves your data to a new phone.
+com.coloros.sau|System App Updater|Updates the maker's built-in apps.
+com.heytap.market|App Market|The maker's app store.
+com.heytap.browser|Browser|The maker's web browser.
+com.heytap.cloud|HeyTap Cloud|Backs up and syncs your data.
+com.heytap.usercenter|HeyTap Account|Runs your account sign-in.
+com.heytap.mcs|System Messages|Delivers notifications for the maker's apps.
+com.oplus.battery|Battery|Battery settings.
+com.oplus.camera|Camera|The phone's camera app.
+com.oplus.safecenter|Privacy|App lock and private files.
+com.oplus.games|Game Space|Tools that open while you play a game.
+com.oplus.screenshot|Screenshot|Takes screenshots.
+com.oplus.ota|Software Update|Installs system updates.
+com.oneplus.backuprestore|Clone Phone|Moves your data to a new phone.
+com.oneplus.camera|Camera|OnePlus's camera app.
+com.oneplus.gallery|Gallery|OnePlus's photo gallery.
+com.oneplus.calculator|Calculator|OnePlus's calculator.
+com.oneplus.deskclock|Clock|OnePlus's clock and alarm app.
+com.oneplus.note|Notes|OnePlus's notes app.
+com.oneplus.filemanager|File Manager|OnePlus's file manager.
+@maker Motorola
+com.motorola.launcher3|Moto App Launcher|Motorola's home screen.
+com.motorola.camera3|Moto Camera|Motorola's camera app.
+com.motorola.camera5|Moto Camera|Motorola's camera app.
+com.motorola.moto|Moto|Motorola's tips and gestures.
+com.motorola.actions|Moto Actions|Turns gestures such as a double chop into the torch.
+com.motorola.ccc.ota|Motorola Update Services|Installs Motorola system updates.
+com.motorola.ccc.notification|Motorola Notifications|Shows news and offers from Motorola.
+com.motorola.help|Device Help|Motorola's help app.
+com.motorola.timeweatherwidget|Moto Widget|Shows the time and weather on the home screen.
+com.motorola.gamemode|Moto Gametime|Tools that open while you play a game.
+@maker Huawei or Honor
+com.huawei.systemmanager|Optimiser|Huawei's settings for battery, storage, permissions and virus scans.
+com.huawei.hwid|Huawei Mobile Services|Runs Huawei account sign-in, notifications and location for apps.
+com.huawei.appmarket|AppGallery|Huawei's app store.
+com.huawei.android.launcher|Huawei Home|Huawei's home screen.
+com.huawei.browser|Huawei Browser|Huawei's web browser.
+com.huawei.camera|Camera|Huawei's camera app.
+com.huawei.health|Huawei Health|Shows steps, sleep and heart rate from a Huawei watch.
+com.huawei.android.hwouc|Software Update|Installs Huawei system updates.
+com.huawei.hidisk|Files|Huawei's file manager and cloud storage.
+com.huawei.vassistant|Celia|Huawei's voice assistant.
+com.hihonor.systemmanager|System Manager|Honor's settings for battery, storage and permissions.
+com.hihonor.appmarket|App Market|Honor's app store.
+@maker vivo
+com.vivo.abe|vivo Battery Service|Limits background apps to save battery.
+com.vivo.appstore|V-Appstore|vivo's app store.
+com.iqoo.secure|iManager|vivo's settings for permissions, storage and virus scans.
+com.vivo.easyshare|EasyShare|Moves data to a new phone and sends files nearby.
+com.bbk.launcher2|vivo Home|vivo's home screen.
+com.vivo.gallery|Albums|vivo's photo gallery.
+com.vivo.browser|vivo Browser|vivo's web browser.
+@maker Nothing
+com.nothing.launcher|Nothing Launcher|Nothing's home screen.
+com.nothing.camera|Camera|Nothing's camera app.
+com.nothing.weather|Weather|Nothing's weather app.
+@maker Sony
+com.sonyericsson.album|Album|Sony's photo gallery.
+com.sonymobile.xperiatransfermobile|Xperia Transfer|Moves your data to a new phone.
+@maker Your mobile network, or the phone's maker
+com.dti.samsung|App suggestions|Installs apps chosen by your mobile network when the phone is set up.
+com.aura.oobe.samsung|AppCloud|Installs apps chosen by your mobile network when the phone is set up.
+com.aura.oobe.samsung.gl|AppCloud|Installs apps chosen by your mobile network when the phone is set up.
+com.ironsource.appcloud.oobe|AppCloud|Installs apps chosen by your mobile network when the phone is set up.
+com.ironsource.appcloud.oobe.hutchison|AppCloud|Installs apps chosen by your mobile network when the phone is set up.
+com.LogiaGroup.LogiaDeck|DT Ignite|Installs apps chosen by your mobile network when the phone is set up.

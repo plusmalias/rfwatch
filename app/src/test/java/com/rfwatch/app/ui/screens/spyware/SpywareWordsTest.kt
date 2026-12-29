@@ -1,0 +1,157 @@
+package com.rfwatch.app.ui.screens.spyware
+
+import com.rfwatch.core.cs.spy.*
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+internal val zone: ZoneId = ZoneId.of("Australia/Sydney")
+internal fun at(day: Int, hour: Int, minute: Int = 0, month: Int = 12, year: Int = 2026) =
+    ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+internal val NOW = at(29, 14, 0) // a Tuesday
+internal val times = Times(NOW, zone, locale = Locale.ENGLISH)
+
+internal fun app(
+    pkg: String, level: VerdictLevel = VerdictLevel.ORDINARY, category: ThreatCategory? = null, strength: MatchStrength = MatchStrength.STRONG,
+    label: String = pkg.substringAfterLast('.'), score: Int = 0, profile: (AppProfile) -> AppProfile = { it },
+) = AppReport(
+    profile(AppProfile(pkg, label)), AppIdentity(),
+    if (category == null) emptyList() else listOf(IndicatorMatch(IndicatorKind.CERT_SHA1, "AA", FamilyInfo("ExampleSpy", category), strength)),
+    SpyVerdict(level, score, "Reads the screen", emptyList()),
+)
+
+internal fun report(vararg apps: AppReport, gaps: List<Gap> = emptyList(), health: List<HealthCheck> = emptyList(), atMs: Long = NOW - 5 * 60_000,
+    background: Reading<BackgroundReport> = Reading.NotRead(WhyNot.NEEDS_USAGE_ACCESS), deep: Reading<DeepReport> = Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN),
+    changes: Reading<ChangeReport> = Reading.Read(ChangeReport(null, emptyList())),
+) = ScanReport(atMs, DbInfo("2026-12-20", emptyMap(), 0), apps.toList(), health, background, deep, changes, gaps)
+
+internal fun view(r: ScanReport, mine: Set<String> = emptySet()) = ReportView(r, mine, NOW)
+
+class SpywareWordsTest {
+    private val folder = listOf("src/main/java", "app/src/main/java").map { File(it, "com/rfwatch/app/ui/screens/spyware") }.first { it.isDirectory }
+
+    /** Text between quotes, without comments and imports. A `${"$"}{…}` with quotes inside is cut into pieces, each still checked. */
+    private fun literals(file: File): List<String> {
+        val code = file.readText().replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").lines()
+            .filterNot { it.startsWith("import ") }.joinToString("\n") { it.replace(Regex("(^|\\s)//.*"), "") }
+        return Regex("\"((?:\\\\.|[^\"\\\\])*)\"").findAll(code).map { it.groupValues[1] }.toList()
+    }
+
+    @Test fun `no sentence promises too much or frightens`() {
+        val banned = Regex("\\b(clean(ed|er)?|safe(ly|ty)?|protected|all clear|infected|infection|hacked|threats?)\\b", RegexOption.IGNORE_CASE)
+        val words = literals(File(folder, "SpywareWords.kt"))
+        assertTrue(words.size > 300, "the words weren't found: ${words.size}")
+        assertEquals(emptyList(), words.filter { banned.containsMatchIn(it) })
+        assertEquals(emptyList(), words.filter { '!' in it || '—' in it || '✓' in it })
+        // Only the advice about what to do may say it.
+        assertTrue(words.filter { it.contains("danger", ignoreCase = true) }.all { "get advice first" in it })
+    }
+
+    @Test fun `every sentence is in SpywareWords, so the check above sees all of them`() {
+        val sentence = Regex("[A-Za-z']{2,} [A-Za-z']")
+        folder.listFiles()!!.filter { it.name != "SpywareWords.kt" }.forEach { f ->
+            assertEquals(emptyList(), literals(f).filter { sentence.containsMatchIn(it) }, f.name)
+        }
+    }
+
+    private fun words(r: ScanReport, mine: Set<String> = emptySet()) = SpywareWords.result(view(r, mine), times)
+
+    @Test fun `known spyware is counted and named as such`() {
+        val r = words(report(app("a.spy", VerdictLevel.KNOWN_SPYWARE, ThreatCategory.STALKERWARE), app("b.ok")))
+        assertEquals("1 known spyware app", r.heading)
+        assertEquals(listOf("2 apps checked · 5 min ago"), r.lines)
+        assertEquals("2 known spyware apps", words(report(app("a", VerdictLevel.KNOWN_SPYWARE), app("b", VerdictLevel.KNOWN_SPYWARE))).heading)
+    }
+
+    @Test fun `nothing known still says it can miss some`() {
+        val r = words(report(app("b.ok")))
+        assertEquals("No known spyware found", r.heading)
+        assertTrue("New or hidden spyware can be missed." in r.lines)
+        assertTrue("1 app to look at." in words(report(app("b", VerdictLevel.LOOK))).lines)
+    }
+
+    @Test fun `a failure is never a good result`() {
+        val failed = Gap("App files", WhyNot.FAILED, listOf("a", "b"))
+        val r = words(report(app("a"), app("b"), app("c"), gaps = listOf(failed, Gap("Records", WhyNot.TIMED_OUT, listOf("b")))))
+        assertEquals("Only partly checked", r.heading)
+        assertTrue("2 of 3 apps couldn't be fully checked." in r.lines, r.lines.toString())
+        // A finding still comes first.
+        assertEquals("1 known spyware app", words(report(app("a", VerdictLevel.KNOWN_SPYWARE), gaps = listOf(failed))).heading)
+        assertEquals("No result", words(report()).heading)
+        // Something Android never tells anyone doesn't spoil the result.
+        assertEquals("No known spyware found", words(report(app("a"), gaps = listOf(Gap("x", WhyNot.ANDROID_HIDES_IT)))).heading)
+    }
+
+    @Test fun `an old result says when it was`() {
+        val r = words(report(app("a"), atMs = at(12, 9)))
+        assertEquals("Last checked 12 December", r.heading)
+        assertEquals("1 known spyware app", words(report(app("a", VerdictLevel.KNOWN_SPYWARE), atMs = at(12, 9))).heading)
+    }
+
+    @Test fun `result cards have three lines at most`() {
+        val gap = Gap("App files", WhyNot.FAILED, listOf("a"))
+        listOf(VerdictLevel.LOOK, VerdictLevel.ORDINARY, VerdictLevel.KNOWN_SPYWARE).forEach { l ->
+            listOf(emptyList(), listOf(gap)).forEach { g -> listOf(NOW, at(1, 1)).forEach { t ->
+                assertTrue(words(report(app("a", l), gaps = g, atMs = t)).lines.size <= 3)
+            } }
+        }
+    }
+
+    @Test fun `days and times read naturally`() {
+        assertEquals("just now", times.ago(NOW - 5_000))
+        assertEquals("3 h ago", times.ago(NOW - 3 * 3_600_000 - 9))
+        assertEquals("yesterday", times.ago(at(28, 9)))
+        assertEquals("Sunday", times.ago(at(27, 9)))
+        assertEquals("12 December", times.ago(at(12, 9)))
+        assertEquals("12 December 2025", times.day(LocalDate.of(2025, 12, 12)))
+        // The clock was moved back since: never "just now".
+        assertFalse(times.ago(NOW + 86_400_000 * 3).contains("ago") || times.ago(NOW + 86_400_000 * 3) == "just now")
+        assertEquals("21:41", Times(NOW, zone, h24 = true, locale = Locale.ENGLISH).hour(at(28, 21, 41)))
+    }
+
+    private fun run(start: Long?, end: Long?, known: Boolean = true, off: Long = 0, types: Set<String> = emptySet()) =
+        SpywareWords.run(ServiceRun("a", null, start, end, known, off, types), LocalDate.of(2026, 12, 28), times)
+
+    @Test fun `runs say only what was recorded`() {
+        assertEquals("2:10 PM to 3:20 PM. Screen off for 1 h 5 min. Allowed to use the mic, location.",
+            run(at(28, 14, 10), at(28, 15, 20), off = 65 * 60_000, types = setOf("microphone", "location")).replace("pm", "PM"))
+        assertEquals("Started 9:41 PM. No stop recorded, so it may still be running.", run(at(28, 21, 41), null).replace("pm", "PM"))
+        // Over midnight the end names its day.
+        assertEquals("9:41 PM to today, 6:02 AM.", run(at(28, 21, 41), at(29, 6, 2)).replace("pm", "PM").replace("am", "AM"))
+        assertTrue(run(null, at(28, 6)).startsWith("Already running when the records begin."))
+        assertTrue("wasn't recorded" in run(at(28, 1), at(28, 6), known = false))
+    }
+
+    @Test fun `what an app can do counts only what is on`() {
+        val a = AppProfile("a", "A", granted = setOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"),
+            requested = setOf("android.permission.CAMERA"), powers = mapOf(Power.OVERLAY to PowerState.AVAILABLE, Power.VPN to PowerState.UNKNOWN, Power.NOTIFICATIONS to PowerState.ON))
+        assertEquals(listOf("Read notifications", "See your location, even in the background"), SpywareWords.canDo(a))
+        assertEquals(listOf("Draw over apps"), SpywareWords.offNow(a))
+        assertEquals(listOf("Carry your internet traffic"), SpywareWords.powersNotRead(a))
+        assertEquals(listOf("Use Accessibility"), SpywareWords.canDo(AppProfile("a", "A", powers = mapOf(Power.ACCESSIBILITY to PowerState.ON))))
+    }
+
+    @Test fun `a shared name is never called spyware`() {
+        val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK)
+        assertTrue("honest apps can use that name too" in SpywareWords.whatItIs(r)!!)
+        assertFalse(SpywareWords.rowNote(r)!!.startsWith("Known"))
+    }
+
+    @Test fun `every kind of thing has words`() {
+        ThreatCategory.entries.forEach { c ->
+            assertNotNull(SpywareWords.whatItIs(app("a", VerdictLevel.KNOWN_SPYWARE, c)))
+            assertTrue(SpywareWords.category(c).isNotBlank())
+        }
+        ChangeType.entries.forEach { c -> assertTrue(SpywareWords.change(AppChange("a", "A", c, null, null, ChangeLevel.LISTED, NOW), times).isNotBlank()) }
+        // Weekly totals and hashes stay readable.
+        assertEquals("58,214", SpywareWords.number(58214))
+        assertEquals("2 h", SpywareWords.duration(2 * 3_600_000L))
+    }
+}

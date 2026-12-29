@@ -1,0 +1,1310 @@
+# package	name	what it does	maker. Made by tools/spyware/build_apps.py
+android	Android System	The core of Android itself: every other part of the phone depends on it.	Android
+android.AbcApplication	ABC News	News from the ABC in Australia.	Various
+android.ext.shared	Android Shared Library	Shared code that other Android parts use; it does nothing on its own.	Android
+app.attestation.auditor	Auditor	Checks that a GrapheneOS or Pixel phone's software hasn't been changed.	Volunteers (open source)
+app.grapheneos.apps	GrapheneOS App Store	Installs GrapheneOS's own apps.	Volunteers (open source)
+app.vanadium.browser	Vanadium	GrapheneOS's web browser.	Volunteers (open source)
+au.com.ingdirect.android	ING Australia	ING's banking app.	Various
+au.com.kayosports	Kayo Sports	Live sport, sold in Australia.	Various
+au.com.nab.mobile	NAB	National Australia Bank's banking app.	Various
+au.com.optus.selfservice	My Optus	Manages an Optus account.	Various
+au.com.up.money	Up	An Australian banking app.	Various
+au.gov.ato.mygovid.droid	myID	Proves who you are to Australian Government services.	Various
+au.gov.mygov.mygovapp	myGov	Signs in to Australian Government services.	Various
+au.net.abc.iview	ABC iview	TV shows from the ABC in Australia.	Various
+ch.protonmail.android	Proton Mail	Encrypted email.	Various
+ch.protonvpn.android	Proton VPN	Sends your internet traffic through another server.	Various
+co.hinge.app	Hinge	Dating app.	Various
+com.LogiaGroup.LogiaDeck	DT Ignite	Installs apps chosen by your mobile network when the phone is set up.	Your mobile network, or the phone's maker
+com.Slack	Slack	Work chat.	Various
+com.UCMobile.intl	UC Browser	A web browser.	Various
+com.accuweather.android	AccuWeather	Weather. Uses your location.	Various
+com.adobe.reader	Adobe Acrobat Reader	Opens PDF files.	Various
+com.afterpaymobile	Afterpay	Pays for shopping in instalments.	Various
+com.airbnb.android	Airbnb	Books places to stay.	Various
+com.alibaba.aliexpresshd	AliExpress	Online shop.	Various
+com.amazon.avod.thirdpartyclient	Prime Video	Films and TV from Amazon.	Various
+com.amazon.dee.app	Amazon Alexa	Sets up Echo speakers and smart home devices.	Various
+com.amazon.kindle	Kindle	Amazon's e-book reader.	Various
+com.amazon.mShop.android.shopping	Amazon Shopping	Amazon's shop.	Various
+com.amazon.venezia	Amazon Appstore	Amazon's app store.	Various
+com.android.DeviceAsWebcam	Webcam	Lets a computer use this phone as a webcam over USB.	Android
+com.android.adservices.api	Android AdServices	Android's built-in advertising features, such as ad topics and ad measurement.	Android
+com.android.angle	ANGLE	Helps games and apps draw graphics.	Android
+com.android.apps.tag	NFC Tags	Reads NFC tags when you tap one with the phone.	Android
+com.android.avatarpicker	Avatar Picker	Lets you choose a picture for a user profile or contact.	Android
+com.android.backup	Backup	A phone maker's backup and restore app.	Android
+com.android.backupconfirm	Backup Confirmation	Shows the "allow backup?" screen when a computer asks the phone for a full backup.	Android
+com.android.basicsmsreceiver	Basic SMS Receiver	Shows a notice when a text arrives on devices with no messages app.	Android
+com.android.bips	Default Print Service	Finds and prints to printers on your Wi-Fi.	Android
+com.android.bluetooth	Bluetooth	Runs the phone's Bluetooth connections.	Android
+com.android.bluetooth.bthelper	Bluetooth Helper	Shows battery level for some earbuds.	Android
+com.android.bluetoothmidiservice	Bluetooth MIDI	Connects Bluetooth musical instruments.	Android
+com.android.bookmarkprovider	Bookmark Provider	An empty leftover kept so old apps that ask for browser bookmarks don't crash.	Android
+com.android.browser	Browser	The basic web browser that some phone makers include.	Android
+com.android.calculator2	Calculator	The basic Android calculator.	Android
+com.android.calendar	Calendar	The basic Android or phone maker's calendar app.	Android
+com.android.calllogbackup	Call Log Backup	Includes your call history in the phone's own backups.	Android
+com.android.camera	Camera	The basic or phone maker's camera app.	Android
+com.android.cameraextensions	Camera Extensions	Lets other camera apps use night mode and similar features.	Android
+com.android.captiveportallogin	Captive Portal Login	Shows the sign-in page when you join Wi-Fi in a hotel, cafe or airport.	Android
+com.android.carrierconfig	Carrier Config	Holds the settings the phone needs for each mobile network.	Android
+com.android.carrierdefaultapp	Carrier Communications	Shows messages from your mobile network, such as when your data has run out.	Android
+com.android.cellbroadcastreceiver	Emergency Alerts	Shows government and emergency warning messages sent to all phones in an area.	Android
+com.android.cellbroadcastreceiver.module	Emergency Alerts	Shows government and emergency warning messages sent to all phones in an area.	Android
+com.android.cellbroadcastservice	Cell Broadcast Service	Receives emergency warnings from the mobile network and passes them to the alerts app.	Android
+com.android.certinstaller	Certificate Installer	Installs security certificates when you or an employer add one.	Android
+com.android.chrome	Google Chrome	Google's web browser.	Google
+com.android.companiondevicemanager	Companion Device Manager	Handles pairing with watches, earbuds and other companion devices.	Android
+com.android.companiondevicemanager.auto_generated_characteristics_rro	Companion Device Settings	Settings used when pairing watches and earbuds.	Android
+com.android.compos.payload	Compilation Service	Prepares Android system updates ahead of time inside a small virtual machine.	Android
+com.android.connectivity.resources	Connectivity Resources	Settings used by Android's network system.	Android
+com.android.contacts	Contacts	The basic or phone maker's contacts app.	Android
+com.android.credentialmanager	Credential Manager	Shows the box where you pick a saved password or passkey.	Android
+com.android.cts.ctsshim	Android Test Shim	An empty test placeholder that Google requires on every phone; it does nothing.	Android
+com.android.cts.priv.ctsshim	Android Test Shim	An empty test placeholder that Google requires on every phone; it does nothing.	Android
+com.android.defcontainer	Package Access Helper	Helps Android measure and copy app files during installs.	Android
+com.android.deskclock	Clock	The basic or phone maker's clock, alarm and timer app.	Android
+com.android.devicediagnostics	Device Diagnostics	Checks the battery and screen when you hand a phone in or buy one used.	Android
+com.android.devicelockcontroller	Device Lock Controller	Lets a finance company restrict a phone that is being paid off in instalments; inactive on phones that aren't.	Android
+com.android.dialer	Phone	The basic or phone maker's calling app.	Android
+com.android.documentsui	Files	The file picker that opens when an app asks you to choose a file.	Android
+com.android.dreams.basic	Basic Daydreams	A simple screen saver.	Android
+com.android.dreams.phototable	Photo Screensavers	A screen saver that shows your photos.	Android
+com.android.dynsystem	Dynamic System Updates	Lets developers try a test version of Android without replacing the real one.	Android
+com.android.egg	Android Easter Egg	The hidden mini-game you find by tapping the Android version number.	Android
+com.android.email	Email	The basic Android email app.	Android
+com.android.email.partnerprovider	Email Partner Settings	Holds a phone maker's settings for the built-in email app.	Android
+com.android.emergency	Emergency Information	Shows your medical details and emergency contacts from the lock screen.	Android
+com.android.exchange	Exchange Services	Connects the built-in email and calendar apps to work accounts.	Android
+com.android.ext.adservices.api	Android AdServices	Part of Android's built-in advertising features.	Android
+com.android.externalstorage	External Storage	Lets apps open files on shared storage and SD cards.	Android
+com.android.facelock	Face Unlock	Unlocks the phone with your face on some models.	Android
+com.android.federatedcompute.services	Federated Compute	Lets Android improve shared models using on-phone results, without sending the raw data.	Android
+com.android.fileexplorer	File Manager	Xiaomi's file manager.	Xiaomi
+com.android.fmradio	FM Radio	Plays FM radio on phones that have a tuner.	Android
+com.android.frameworks.telresources	Telephony Resources	An empty part that holds phone settings.	Android
+com.android.galaxy4	Black Hole Wallpaper	A moving wallpaper.	Android
+com.android.gallery3d	Gallery	The basic Android photo gallery.	Android
+com.android.health.connect.backuprestore	Health Connect Backup	Backs up and restores the data held in Health Connect.	Android
+com.android.healthconnect.controller	Health Connect	Stores health and fitness data and controls which apps can read it.	Android
+com.android.hotspot2	Hotspot 2.0	Joins Wi-Fi networks that support automatic sign-in.	Android
+com.android.hotspot2.osulogin	Hotspot Sign-up	Handles sign-up for Wi-Fi networks that support automatic sign-in.	Android
+com.android.hotwordenrollment.okgoogle	"OK Google" Setup	Teaches the phone to recognise your voice saying "OK Google".	Android
+com.android.hotwordenrollment.xgoogle	"Hey Google" Setup	Teaches the phone to recognise your voice saying "Hey Google".	Android
+com.android.htmlviewer	HTML Viewer	Opens web page files saved on the phone.	Android
+com.android.imsserviceentitlement	Wi-Fi Calling Setup	Checks whether your mobile plan allows Wi-Fi calling.	Android
+com.android.incallui	In-Call Screen	Shows the screen you see during a phone call.	Android
+com.android.inputdevices	Input Devices	Layouts for physical keyboards you plug in or pair.	Android
+com.android.inputmethod.latin	Android Keyboard	The basic Android keyboard.	Android
+com.android.intentresolver	Share and Open Menu	Shows the "Share" and "Open with" menus.	Android
+com.android.internal.display.cutout.emulation.corner	Corner Cutout	A screen layout setting for testing.	Android
+com.android.keepass	KeePassDroid	Saves passwords.	Volunteers (open source)
+com.android.keychain	Key Chain	Stores security certificates and lets apps ask to use them.	Android
+com.android.launcher	Home Screen	The older Android home screen.	Android
+com.android.launcher3	Home Screen	The basic Android home screen and app drawer.	Android
+com.android.localtransport	Local Backup	A test backup method that keeps data on the phone.	Android
+com.android.location.fused	Fused Location	Combines GPS, Wi-Fi and mobile signals to work out where the phone is, for apps you allow.	Android
+com.android.magicsmoke	Magic Smoke Wallpapers	A moving wallpaper.	Android
+com.android.managedprovisioning	Work Setup	Sets up a work profile, or puts the phone under an organisation's control when someone starts that setup.	Android
+com.android.messaging	Messages	The basic Android text message app.	Android
+com.android.microdroid.empty_payload	Virtual Machine Placeholder	An empty part used by Android's mini virtual machines.	Android
+com.android.mms	Messages	The basic or phone maker's text message app.	Android
+com.android.mms.service	MMS Service	Sends and receives picture messages for your messaging app.	Android
+com.android.modulemetadata	Main Components	Lists which Android system modules are installed and their versions.	Android
+com.android.mtp	MTP Host	Transfers files over USB between the phone and a computer or camera.	Android
+com.android.multiuser	Multiple Users	Helps switch between user profiles on the phone.	Android
+com.android.music	Music	The basic Android music player.	Android
+com.android.musicfx	Sound Effects	The basic equaliser and sound effects panel.	Android
+com.android.musicvis	Music Visualisation Wallpapers	Moving wallpapers that follow your music.	Android
+com.android.nearby.halfsheet	Nearby Pairing	Shows the pop-up that offers to pair a nearby accessory.	Android
+com.android.networkstack	Network Manager	Checks that Wi-Fi and mobile connections work.	Android
+com.android.networkstack.inprocess	Network Stack	Checks whether networks really have internet access and gets network addresses.	Android
+com.android.networkstack.permissionconfig	Network Permission Settings	Holds a permission that Android's network parts need.	Android
+com.android.networkstack.tethering	Tethering	Shares the phone's internet connection with other devices.	Android
+com.android.networkstack.tethering.inprocess	Tethering	Shares the phone's internet connection with other devices.	Android
+com.android.nfc	NFC Service	Runs NFC, used for tap-to-pay and reading tags.	Android
+com.android.noisefield	Bubbles Wallpaper	A moving wallpaper.	Android
+com.android.omadm.service	OMA Device Management	Lets some mobile networks send settings to the phone.	Android
+com.android.ondevicepersonalization.services	On-Device Personalisation	Lets apps and ads personalise content on the phone itself.	Android
+com.android.onetimeinitializer	One Time Init	Runs small set-up jobs once after a system update.	Android
+com.android.ons	Opportunistic Network Service	Switches between SIMs or networks when a better one is available.	Android
+com.android.packageinstaller	Package Installer	Shows the screen that installs or removes an app.	Android
+com.android.pacprocessor	Proxy Auto-Config	Works out which network proxy to use when an organisation has set one up.	Android
+com.android.permissioncontroller	Permission Controller	Shows permission requests and controls what each app is allowed to do.	Android
+com.android.phasebeam	Phase Beam Wallpaper	A moving wallpaper.	Android
+com.android.phone	Phone Services	Runs the phone's connection to the mobile network and its call settings.	Android
+com.android.pixeldisplayservice	Pixel Display Service	Controls brightness and refresh rate on Pixel screens.	Android
+com.android.printservice.recommendation	Print Service Suggestions	Suggests which printing app to install for a nearby printer.	Android
+com.android.printspooler	Print Spooler	Manages print jobs.	Android
+com.android.protips	Home Screen Tips	Shows tips on older Android home screens.	Android
+com.android.providers.applications	App Search Provider	Lets search find your installed apps.	Android
+com.android.providers.blockednumber	Blocked Numbers Storage	Stores the list of numbers you have blocked.	Android
+com.android.providers.calendar	Calendar Storage	Stores your calendar events for calendar apps.	Android
+com.android.providers.contactkeys	Contact Keys Storage	Stores the keys used to check who you are messaging.	Android
+com.android.providers.contacts	Contacts Storage	Stores your contacts and call log for apps you allow.	Android
+com.android.providers.downloads	Download Manager	Downloads files for other apps in the background.	Android
+com.android.providers.downloads.ui	Downloads	Shows the list of files you have downloaded.	Android
+com.android.providers.drm	DRM Storage	Holds licences for old copy-locked media.	Android
+com.android.providers.media	Media Storage	Keeps the index of photos, videos and music for apps you allow.	Android
+com.android.providers.media.module	Media Provider	Keeps the index of photos, videos and music for apps you allow.	Android
+com.android.providers.partnerbookmarks	Partner Bookmarks	Holds web bookmarks preset by the phone maker or network.	Android
+com.android.providers.partnerbrowsercustomizations	Browser Partner Settings	Holds a phone maker's or network's browser home page.	Android
+com.android.providers.settings	Settings Storage	Stores the phone's settings.	Android
+com.android.providers.telephony	Phone and Messaging Storage	Stores your text messages and mobile network settings for apps you allow.	Android
+com.android.providers.tv	TV Storage	Stores TV channel listings.	Android
+com.android.providers.userdictionary	User Dictionary	Stores words you have added to the keyboard's dictionary.	Android
+com.android.provision	Setup	Marks the phone as set up after its first start.	Android
+com.android.proxyhandler	Proxy Handler	Applies network proxy settings.	Android
+com.android.qns	Qualified Networks Service	Chooses between Wi-Fi and mobile for calls.	Android
+com.android.quicksearchbox	Search	The basic Android search box.	Android
+com.android.remoteprovisioner	Remote Provisioner	Fetches the security keys that prove this is a genuine device.	Android
+com.android.rkpdapp	Remote Key Provisioning	Fetches the security keys that prove this is a genuine device.	Android
+com.android.safetycenter.resources	Safety Centre Resources	Text and settings for the Security and privacy page.	Android
+com.android.safetyregulatoryinfo	Safety and Regulatory Information	Shows the phone's legal and radio certification details.	Android
+com.android.screenshot	Screenshot	Takes screenshots on some phones.	Android
+com.android.sdksandbox	SDK Sandbox	Runs advertising code from other companies in a separate, restricted space.	Android
+com.android.se	Secure Element	Talks to the secure chip used for payments and digital keys.	Android
+com.android.server.NetworkPermissionConfig	Network Permission Settings	Holds a permission that Android's network parts need.	Android
+com.android.server.deviceconfig.resources	Device Config Resources	Settings used by Android's update system.	Android
+com.android.server.telecom	Call Management	Connects and routes calls between the network, your calling app, headset and car.	Android
+com.android.service.ims	Contact Capability Service	Checks which contacts can take video calls.	Android
+com.android.settings	Settings	The phone's Settings app.	Android
+com.android.settings.intelligence	Settings Suggestions	Powers search and suggestions inside Settings.	Android
+com.android.sharedstoragebackup	Shared Storage Backup	Copies shared files during a computer backup.	Android
+com.android.shell	Shell	Runs commands sent from a computer over USB or wireless debugging, and makes bug reports; idle when debugging is off.	Android
+com.android.simappdialog	SIM App Dialog	Offers to install your mobile network's app when you insert its SIM.	Android
+com.android.smspush	WAP Push Manager	Handles special service messages from the mobile network.	Android
+com.android.soundpicker	Sounds	Lets you choose ringtones and notification sounds.	Android
+com.android.soundrecorder	Sound Recorder	The basic or phone maker's voice recorder.	Android
+com.android.statementservice	Link Verifier	Checks which app is allowed to open a website's links.	Android
+com.android.stk	SIM Toolkit	Shows the menu of extra services stored on your SIM card.	Android
+com.android.stk2	SIM Toolkit 2	Shows the menu of extra services stored on your second SIM.	Android
+com.android.storagemanager	Storage Manager	Offers to free space by removing old backed-up photos and downloads.	Android
+com.android.supl	Assisted GPS Service	Gets satellite data from the network so GPS starts faster.	Android
+com.android.systemui	System UI	Draws the status bar, notifications, lock screen and quick settings.	Android
+com.android.systemui.accessibility.accessibilitymenu	Accessibility Menu	A large on-screen menu for controlling the phone, for people who find gestures hard.	Android
+com.android.systemui.plugin.globalactions.wallet	Quick Access Wallet	Shows your payment cards when you hold the power button.	Android
+com.android.telephony.imsmedia	Call Media Service	Handles sound for calls over 4G, 5G and Wi-Fi.	Android
+com.android.thememanager	Themes	Xiaomi's store for themes and wallpapers.	Xiaomi
+com.android.timezone.updater	Time Zone Updater	Keeps the list of time zones current.	Android
+com.android.traceur	System Tracing	Records performance details for developers when switched on in Developer options.	Android
+com.android.updater	System Updater	Installs Xiaomi system updates.	Xiaomi
+com.android.uwb.resources	Ultra-Wideband Resources	Settings for the short-range radio used for precise distance, such as finding tags and digital keys.	Android
+com.android.vending	Google Play Store	Installs and updates apps from Google Play, and runs Play Protect checks.	Google
+com.android.virtualmachine.res	Virtual Machine Resources	Settings for Android's mini virtual machines.	Android
+com.android.voicedialer	Voice Dialler	Lets you call someone by speaking on older phones.	Android
+com.android.vpndialogs	VPN Dialogs	Shows the warning that asks before an app may watch or route your internet traffic as a VPN.	Android
+com.android.wallpaper	Wallpaper and Style	Changes the phone's wallpaper and colours.	Android
+com.android.wallpaper.holospiral	Holo Spiral Wallpaper	A moving wallpaper.	Android
+com.android.wallpaper.livepicker	Live Wallpaper Picker	Lets you choose a moving wallpaper.	Android
+com.android.wallpaperbackup	Wallpaper Backup	Includes your wallpaper in backups.	Android
+com.android.wallpapercropper	Wallpaper Cropper	Crops a picture to fit as wallpaper.	Android
+com.android.wallpaperpicker	Wallpaper Picker	Lets you choose a wallpaper.	Android
+com.android.webview	Android System WebView	Shows web pages inside other apps.	Android
+com.android.wifi.dialog	Wi-Fi Dialog	Shows Wi-Fi pop-ups, such as connection requests.	Android
+com.android.wifi.resources	Wi-Fi Resources	Settings for the phone's Wi-Fi.	Android
+com.android.wm.shell	Window Manager Shell	Runs split screen and picture-in-picture.	Android
+com.anthropic.claude	Claude	Anthropic's AI assistant.	Various
+com.anydesk.anydeskandroid	AnyDesk	Lets devices see and control each other. Scammers often ask people to install it.	Various
+com.anz.android.gomoney	ANZ	ANZ's banking app.	Various
+com.audible.application	Audible	Audiobooks.	Various
+com.aura.oobe.samsung	AppCloud	Installs apps chosen by your mobile network when the phone is set up.	Your mobile network, or the phone's maker
+com.aura.oobe.samsung.gl	AppCloud	Installs apps chosen by your mobile network when the phone is set up.	Your mobile network, or the phone's maker
+com.aurora.store	Aurora Store	Installs apps from Google Play without a Google account.	Volunteers (open source)
+com.avast.android.mobilesecurity	Avast	Scans for harmful apps.	Various
+com.azure.authenticator	Microsoft Authenticator	Gives sign-in codes.	Various
+com.bbk.launcher2	vivo Home	vivo's home screen.	vivo
+com.beemdevelopment.aegis	Aegis	Gives sign-in codes.	Volunteers (open source)
+com.bendigobank.mobile	Bendigo Bank	Bendigo Bank's banking app.	Various
+com.bereal.ft	BeReal	Shares one photo a day with friends.	Various
+com.binance.dev	Binance	Buys and stores crypto.	Various
+com.bitdefender.security	Bitdefender	Scans for harmful apps and can find a lost phone.	Various
+com.booking	Booking.com	Books hotels.	Various
+com.brave.browser	Brave	A web browser that blocks ads.	Various
+com.bumble.app	Bumble	Dating app.	Various
+com.bunnings.retail	Bunnings	Shopping.	Various
+com.camerasideas.instashot	InShot	Edits videos.	Various
+com.canva.editor	Canva	Makes designs.	Various
+com.chrome.beta	Chrome Beta	A test version of Google's web browser.	Google
+com.chrome.canary	Chrome Canary	A very early test version of Google's web browser.	Google
+com.chrome.dev	Chrome Dev	An early test version of Google's web browser.	Google
+com.cloudflare.onedotonedotonedotone	1.1.1.1 and WARP	Sends your internet traffic through Cloudflare.	Various
+com.coinbase.android	Coinbase	Buys and stores crypto.	Various
+com.coloros.alarmclock	Clock	The phone's clock and alarm app.	OPPO, realme or OnePlus
+com.coloros.backuprestore	Clone Phone	Moves your data to a new phone.	OPPO, realme or OnePlus
+com.coloros.calculator	Calculator	The phone's calculator.	OPPO, realme or OnePlus
+com.coloros.filemanager	File Manager	The phone's file manager.	OPPO, realme or OnePlus
+com.coloros.findmyphone	Find My Device	Lets you find, lock or erase the phone from the maker's website.	OPPO, realme or OnePlus
+com.coloros.gallery3d	Photos	The phone's photo gallery.	OPPO, realme or OnePlus
+com.coloros.oshare	OPPO Share	Sends files to nearby phones.	OPPO, realme or OnePlus
+com.coloros.phonemanager	Phone Manager	Settings for permissions, battery and virus scans.	OPPO, realme or OnePlus
+com.coloros.safecenter	Phone Manager	Settings for permissions, battery and virus scans.	OPPO, realme or OnePlus
+com.coloros.sau	System App Updater	Updates the maker's built-in apps.	OPPO, realme or OnePlus
+com.coloros.screenrecorder	Screen Recorder	Records the screen when you start it.	OPPO, realme or OnePlus
+com.coloros.weather2	Weather	The phone's weather app.	OPPO, realme or OnePlus
+com.commbank.netbank	CommBank	Commonwealth Bank of Australia's banking app.	Various
+com.dashlane	Dashlane	Saves passwords.	Various
+com.dd.doordash	DoorDash	Food delivery.	Various
+com.didiglobal.passenger	DiDi	Rides. Uses your location.	Various
+com.discord	Discord	Group chat and voice, popular with gamers.	Various
+com.disney.disneyplus	Disney+	Films and TV.	Various
+com.dropbox.android	Dropbox	File storage.	Various
+com.dsi.ant.plugins.antplus	ANT Plus Plugins	Connects some sports sensors, such as heart rate straps.	Android, by the chip maker
+com.dsi.ant.sample.acquirechannels	ANT Hardware Test	Tests the radio used by some sports sensors.	Android, by the chip maker
+com.dsi.ant.server	ANT Radio Service	Connects some sports sensors, such as heart rate straps.	Android, by the chip maker
+com.dsi.ant.service.socket	ANT Radio Service	Connects some sports sensors, such as heart rate straps.	Android, by the chip maker
+com.dti.samsung	App suggestions	Installs apps chosen by your mobile network when the phone is set up.	Your mobile network, or the phone's maker
+com.duckduckgo.mobile.android	DuckDuckGo	A web browser that blocks trackers.	Various
+com.duolingo	Duolingo	Teaches languages.	Various
+com.ebay.gumtree.au	Gumtree	Buys and sells things.	Various
+com.ebay.mobile	eBay	Buys and sells things.	Various
+com.einnovation.temu	Temu	Online shop.	Various
+com.evernote	Evernote	Notes.	Various
+com.expressvpn.vpn	ExpressVPN	Sends your internet traffic through another server.	Various
+com.facebook.appmanager	Facebook App Manager	Came with the phone. Updates Facebook's apps.	Meta
+com.facebook.katana	Facebook	Facebook's social network.	Meta
+com.facebook.lite	Facebook Lite	A lighter Facebook for slow phones.	Meta
+com.facebook.mlite	Messenger Lite	A lighter Messenger, now closed.	Meta
+com.facebook.orca	Messenger	Facebook's messages and calls app.	Meta
+com.facebook.pages.app	Meta Business Suite	Manages business pages on Facebook and Instagram.	Meta
+com.facebook.services	Facebook Services	Came with the phone. Shared parts for Facebook's apps.	Meta
+com.facebook.system	Facebook App Installer	Came with the phone. Installs Facebook's apps.	Meta
+com.fingerprints.fingerprintsensortest	Fingerprint Sensor Test	A factory test for the fingerprint reader.	Android, by the chip maker
+com.fitbit.FitbitMobile	Fitbit	Shows steps, sleep and heart rate from a Fitbit or Pixel Watch; owned by Google.	Google
+com.garmin.android.apps.connectmobile	Garmin Connect	Shows data from a Garmin watch.	Various
+com.goodix.fingerprint.producttest	Fingerprint Sensor Test	A factory test for the fingerprint reader.	Android, by the chip maker
+com.google.RilConfigService	Pixel Radio Settings	Applies settings to the Pixel's mobile modem.	Google
+com.google.SSRestartDetector	Subsystem Restart Detector	Notes when a part of the phone, such as the modem, crashes and restarts.	Google
+com.google.ambient.streaming	Cross-Device Services	Lets a Chromebook or another device show this phone's apps, after you connect them.	Google
+com.google.android.GoogleCamera	Pixel Camera	The camera app on Google Pixel phones.	Google
+com.google.android.accessibility.soundamplifier	Sound Amplifier	Makes nearby sounds clearer through headphones, using the microphone while it is on.	Google
+com.google.android.accessibility.switchaccess	Switch Access	Lets you control the phone with switches or a keyboard; it reads the screen when switched on.	Google
+com.google.android.adservices.api	Android AdServices	Android's built-in advertising features, such as ad topics and ad measurement.	Google
+com.google.android.aicore	AICore	Runs Google's on-phone AI model for apps that ask for it.	Google
+com.google.android.androidforwork	Assistant for Android Work	Shows consent screens for work profile set-up.	Google
+com.google.android.apps.access.wifi.consumer	Google Wifi	Sets up and manages Google Wifi routers.	Google
+com.google.android.apps.accessibility.voiceaccess	Voice Access	Lets you control the phone by speaking.	Google
+com.google.android.apps.adm	Find Hub (Find My Device)	Finds, rings, locks or erases devices signed in to a Google account; someone who knows your Google password can use it to see where this phone is.	Google
+com.google.android.apps.adwords	Google Ads	Lets a business manage its Google advertising.	Google
+com.google.android.apps.aiwallpapers	AI Wallpaper	Makes wallpapers from your choices using AI.	Google
+com.google.android.apps.assistant	Google Assistant Go	A lighter Google Assistant for low-cost phones.	Google
+com.google.android.apps.authenticator2	Google Authenticator	Makes the six-digit codes used for two-step sign-in.	Google
+com.google.android.apps.bard	Gemini	Google's AI assistant app.	Google
+com.google.android.apps.betterbug	Android Beta Feedback	Sends problem reports from people testing beta versions of Android.	Google
+com.google.android.apps.blogger	Blogger	Writes and manages Blogger blogs.	Google
+com.google.android.apps.books	Google Play Books	Google's ebook and audiobook app.	Google
+com.google.android.apps.camera.services	Pixel Camera Services	Lets other apps use Pixel camera features such as Night Sight.	Google
+com.google.android.apps.cameralite	Camera Go	A simple camera app for low-cost phones.	Google
+com.google.android.apps.carrier.carrierwifi	Wi-Fi Provisioner	Sets up automatic connection to a network's Wi-Fi hotspots.	Google
+com.google.android.apps.carrier.log	Carrier App Logging	Collects technical logs for mobile networks when a fault is being investigated.	Google
+com.google.android.apps.cbrsnetworkmonitor	CBRS Network Monitor	Helps the phone use a shared mobile band found only in the United States.	Google
+com.google.android.apps.chromecast.app	Google Home	Controls smart home devices, speakers and cameras in your home.	Google
+com.google.android.apps.classroom	Google Classroom	Shares lessons and homework between teachers and students.	Google
+com.google.android.apps.cloudconsole	Google Cloud	Lets developers manage Google Cloud projects.	Google
+com.google.android.apps.cloudprint	Cloud Print	Google's old printing service, now closed.	Google
+com.google.android.apps.credentialmanager	Google Password Manager	A shortcut to the passwords saved in your Google account.	Google
+com.google.android.apps.cultural	Google Arts and Culture	Shows art and museum collections.	Google
+com.google.android.apps.currents	Google Currents	A work social app from Google, now closed.	Google
+com.google.android.apps.customization.pixel	Pixel Themes	Colour choices for the Pixel look.	Google
+com.google.android.apps.diagnosticstool	Device Diagnostics	Runs hardware checks when Google support or a repairer asks.	Google
+com.google.android.apps.diagnostictool	Diagnostic Tool	A hidden hardware test tool for repairers.	Google
+com.google.android.apps.docs	Google Drive	Stores and shares your files in your Google account.	Google
+com.google.android.apps.docs.editors.docs	Google Docs	Google's word processor.	Google
+com.google.android.apps.docs.editors.sheets	Google Sheets	Google's spreadsheet app.	Google
+com.google.android.apps.docs.editors.slides	Google Slides	Google's presentation app.	Google
+com.google.android.apps.dreamliner	Pixel Stand	Settings and screens for Google's wireless charging stand.	Google
+com.google.android.apps.dynamite	Google Chat	Google's work and group chat app.	Google
+com.google.android.apps.enterprise.cpanel	Google Admin	Lets an organisation's administrator manage its Google accounts.	Google
+com.google.android.apps.enterprise.dmagent	Google Apps Device Policy	Enforces an organisation's rules on phones that use its Google account.	Google
+com.google.android.apps.fireball	Google Allo	An old Google messaging app, now closed.	Google
+com.google.android.apps.fitness	Google Fit	Google's fitness tracking app.	Google
+com.google.android.apps.gcs	Google Connectivity Services	Connects to trusted Wi-Fi and mobile networks automatically on Pixel phones.	Google
+com.google.android.apps.genie.geniewidget	News and Weather	An old Google news and weather widget, now closed.	Google
+com.google.android.apps.giant	Google Analytics	Shows a website owner's visitor numbers.	Google
+com.google.android.apps.googleassistant	Google Assistant	A shortcut icon that opens Google Assistant.	Google
+com.google.android.apps.googlevoice	Google Voice	Google's phone number service, sold in the United States.	Google
+com.google.android.apps.handwriting.ime	Google Handwriting Input	Lets you write with a finger instead of typing.	Google
+com.google.android.apps.hangoutsdialer	Hangouts Dialer	Made calls through Hangouts, now closed.	Google
+com.google.android.apps.healthdata	Health Connect (older)	The older downloadable version of Health Connect.	Google
+com.google.android.apps.helprtc	Google Support Services	Lets a Google support agent see your screen during a help call, only when you agree.	Google
+com.google.android.apps.inbox	Inbox by Gmail	An old Google email app, now closed.	Google
+com.google.android.apps.inputmethod.hindi	Google Indic Keyboard	Google's older keyboard for Indian languages.	Google
+com.google.android.apps.internal.betterbug	Android Beta Feedback	Sends problem reports from people testing beta versions of Android.	Google
+com.google.android.apps.jam	Jamboard	Google's shared whiteboard app, now closed.	Google
+com.google.android.apps.kids.familylink	Google Family Link	The parent's app for supervising a child's phone, including its location and app use.	Google
+com.google.android.apps.kids.familylinkhelper	Family Link (child or teen)	The supervised side of Family Link: a parent can see location and app use and set limits.	Google
+com.google.android.apps.kids.home	Google Kids Space	A home screen for children on some tablets.	Google
+com.google.android.apps.labs.language.tailwind	NotebookLM	Answers questions about documents you add to it.	Google
+com.google.android.apps.m4b	Google My Maps	Makes custom maps.	Google
+com.google.android.apps.magazines	Google News	Google's news app.	Google
+com.google.android.apps.maps	Google Maps	Maps and navigation; can share your live location with people you choose.	Google
+com.google.android.apps.mapslite	Google Maps Go	A lighter Google Maps for low-cost phones.	Google
+com.google.android.apps.mediahome.launcher	Entertainment Space	Gathers films, games and books on one screen on tablets.	Google
+com.google.android.apps.mediashell	Chromecast built-in	Lets phones send video and music to this device.	Google
+com.google.android.apps.meetings	Google Meet (original)	Google's older video meeting app.	Google
+com.google.android.apps.messaging	Google Messages	Google's text and chat message app; can be linked to a computer's web browser.	Google
+com.google.android.apps.navlite	Navigation for Google Maps Go	Adds turn-by-turn directions to Google Maps Go.	Google
+com.google.android.apps.nbu.files	Files by Google	Google's file manager and storage cleaner.	Google
+com.google.android.apps.nbu.paisa.user	Google Pay	Google's payment app used mainly in India and Singapore.	Google
+com.google.android.apps.nexuslauncher	Pixel Launcher	The home screen and app drawer on Pixel phones.	Google
+com.google.android.apps.paidtasks	Google Opinion Rewards	Pays you small amounts for answering surveys, some based on places you visit.	Google
+com.google.android.apps.pdfviewer	Google PDF Viewer	Opens PDF files.	Google
+com.google.android.apps.photos	Google Photos	Google's photo gallery, which can back up your pictures to your Google account.	Google
+com.google.android.apps.photos.scanner	PhotoScan	Scans printed photos with the camera.	Google
+com.google.android.apps.photosgo	Gallery by Google	A small photo gallery for low-cost phones.	Google
+com.google.android.apps.pixel.creativeassistant	Pixel Studio	Makes images from your text descriptions on Pixel phones.	Google
+com.google.android.apps.pixel.subzero	Daily Hub	Shows a daily summary of your calendar, reminders and suggestions on Pixel phones.	Google
+com.google.android.apps.pixel.support	Pixel Troubleshooting	Runs help and hardware checks on Pixel phones.	Google
+com.google.android.apps.pixelmigrate	Data Transfer Tool	Copies data from your old phone during set-up.	Google
+com.google.android.apps.playconsole	Google Play Console	Lets app developers manage their apps on Google Play.	Google
+com.google.android.apps.plus	Google Plus	Google's old social network, now closed.	Google
+com.google.android.apps.podcasts	Google Podcasts	Google's podcast app, now closed.	Google
+com.google.android.apps.privacy.wildlife	Pixel VPN by Google	Google's built-in VPN on Pixel phones.	Google
+com.google.android.apps.recorder	Pixel Recorder	A voice recorder with transcripts; it records when you start it.	Google
+com.google.android.apps.restore	Android Switch	Restores apps and data when you set up a new phone.	Google
+com.google.android.apps.retaildemo.preload	Retail Demo	Runs the shop display demo; it shouldn't be active on your own phone.	Google
+com.google.android.apps.safetyhub	Personal Safety	Pixel's emergency app: emergency sharing, car crash detection and safety check.	Google
+com.google.android.apps.santatracker	Google Santa Tracker	A Christmas game app from Google.	Google
+com.google.android.apps.scone	Adaptive Connectivity Services	Switches between 5G, 4G and Wi-Fi to save battery on Pixel phones.	Google
+com.google.android.apps.searchlite	Google Go	A lighter Google search app for low-cost phones.	Google
+com.google.android.apps.security.securityhub	Security and Privacy Hub	Shows the phone's security status page on Pixel phones.	Google
+com.google.android.apps.seekh	Read Along	Helps children learn to read out loud.	Google
+com.google.android.apps.setupwizard.searchselector	Search Engine Selector	Lets you choose a search engine during set-up in some countries.	Google
+com.google.android.apps.speechservices	Google Speech Services	Speech support for Google apps.	Google
+com.google.android.apps.subscriptions.red	Google One	Manages your Google storage plan and phone backup.	Google
+com.google.android.apps.tachyon	Google Meet	Google's video calling app.	Google
+com.google.android.apps.tasks	Google Tasks	Google's to-do list app.	Google
+com.google.android.apps.tips	Pixel Tips	Tips on how to use a Pixel phone.	Google
+com.google.android.apps.translate	Google Translate	Google's translation app.	Google
+com.google.android.apps.turbo	Device Health Services	Estimates battery life and learns your charging and usage habits.	Google
+com.google.android.apps.tv.dreamx	Ambient Mode	Shows pictures when a TV is idle.	Google
+com.google.android.apps.tv.launcherx	Google TV Home	The home screen on a Google TV device.	Google
+com.google.android.apps.tycho	Google Fi Wireless	Manages Google's own mobile plan, sold in the United States.	Google
+com.google.android.apps.vega	Google Business Profile	Lets a business manage its Google listing.	Google
+com.google.android.apps.walletnfcrel	Google Wallet	Stores payment cards, tickets and passes for tap-to-pay.	Google
+com.google.android.apps.wallpaper	Wallpaper and Style	Lets you change the wallpaper and colours.	Google
+com.google.android.apps.wallpaper.pixel	Pixel Wallpapers	Wallpaper choices for Pixel phones.	Google
+com.google.android.apps.wearable.settings	Wear OS Settings	The settings app on a Wear OS watch.	Google
+com.google.android.apps.wearables.maestro.companion	Pixel Buds	Controls Google's earbuds.	Google
+com.google.android.apps.weather	Pixel Weather	Google's weather app.	Google
+com.google.android.apps.wellbeing	Digital Wellbeing	Shows how long you use each app and lets you set limits; it keeps a record of app use.	Google
+com.google.android.apps.work.clouddpc	Android Device Policy	Lets an employer or school manage this phone or a work profile.	Google
+com.google.android.apps.work.oobconfig	Device Setup (work)	Checks during set-up whether an organisation manages this phone.	Google
+com.google.android.apps.youtube.creator	YouTube Studio	Lets you manage a YouTube channel.	Google
+com.google.android.apps.youtube.kids	YouTube Kids	Google's video app for children.	Google
+com.google.android.apps.youtube.mango	YouTube Go	A lighter YouTube app that Google has closed.	Google
+com.google.android.apps.youtube.music	YouTube Music	Google's music app.	Google
+com.google.android.apps.youtube.music.setupwizard	YouTube Music Setup	Offers YouTube Music while the phone is being set up.	Google
+com.google.android.apps.youtube.producer	YouTube Create	Edits videos for YouTube.	Google
+com.google.android.apps.youtube.unplugged	YouTube TV	Google's paid live TV service in the United States.	Google
+com.google.android.apps.youtube.vr	YouTube VR	YouTube for virtual reality headsets.	Google
+com.google.android.appsearch.apk	AppSearch	A search index that lets apps find content stored on the phone.	Google
+com.google.android.as	Android System Intelligence	Powers smart features on the phone such as Live Caption, Now Playing, copy suggestions and Smart Reply.	Google
+com.google.android.as.oss	Private Compute Services	The guarded gateway that lets Android System Intelligence get updates without direct internet access.	Google
+com.google.android.avatarpicker	Avatar Picker	Lets you choose a picture for a user profile.	Google
+com.google.android.backdrop	Chromecast Screen Saver	Shows pictures on an idle TV.	Google
+com.google.android.backup	Google Backup Transport	Backs up app data to your Google account on older phones.	Google
+com.google.android.backuptransport	Google Backup Transport	Sends the phone's backup to your Google account.	Google
+com.google.android.bluetooth	Bluetooth	Runs the phone's Bluetooth connections.	Google
+com.google.android.calculator	Google Calculator	Google's calculator.	Google
+com.google.android.calendar	Google Calendar	Google's calendar app.	Google
+com.google.android.captiveportallogin	Captive Portal Login	Shows the sign-in page when you join Wi-Fi in a hotel, cafe or airport.	Google
+com.google.android.carrier	Carrier Settings	Downloads settings for your mobile network on Pixel phones.	Google
+com.google.android.carrierconfig	Carrier Config	Holds the settings the phone needs for each mobile network.	Google
+com.google.android.carrierlocation	Carrier Location Services	Lets a mobile network find a phone, mainly for emergency calls.	Google
+com.google.android.carriersetup	Carrier Setup	Sets up your mobile network when the phone is first used.	Google
+com.google.android.cellbroadcastreceiver	Emergency Alerts	Shows government and emergency warning messages sent to all phones in an area.	Google
+com.google.android.cellbroadcastservice	Cell Broadcast Service	Receives emergency warnings from the mobile network and passes them to the alerts app.	Google
+com.google.android.compos.payload	Compilation Service	Prepares Android system updates ahead of time inside a small virtual machine.	Google
+com.google.android.configupdater	Config Updater	Updates small safety lists, such as blocked certificates and carrier details.	Google
+com.google.android.connectivity.resources	Connectivity Resources	Settings used by Android's network system.	Google
+com.google.android.connectivitythermalpowermanager	Connectivity Thermal Power Manager	Slows the mobile radio when the phone gets hot.	Google
+com.google.android.contactkeys	Android System Key Verifier	Lets you check that you are messaging the right person by comparing security keys.	Google
+com.google.android.contacts	Google Contacts	Google's contacts app.	Google
+com.google.android.deskclock	Google Clock	Google's clock, alarm and timer app.	Google
+com.google.android.devicelockcontroller	Device Lock Controller	Lets a finance company restrict a phone that is being paid off in instalments; inactive on phones that aren't.	Google
+com.google.android.dialer	Phone by Google	Google's calling app.	Google
+com.google.android.diskusage	DiskUsage	Shows what fills up your storage.	Volunteers (open source)
+com.google.android.documentsui	Files	The file picker that opens when an app asks you to choose a file.	Google
+com.google.android.dreamlinerupdater	Pixel Stand Updater	Updates the software in Google's charging stand.	Google
+com.google.android.email	Email	The older Google version of Android's email app.	Google
+com.google.android.euicc	eSIM Manager	Downloads and switches eSIM plans.	Google
+com.google.android.ext.services	Android Services Library	Support services for Android, such as notification ranking and autofill help.	Google
+com.google.android.ext.shared	Android Shared Library	Shared code that other Android parts use; it does nothing on its own.	Google
+com.google.android.factoryota	Factory OTA Mode	Updates phones at the factory before they are sold.	Google
+com.google.android.federatedcompute	Federated Compute	Lets Android improve shared models using on-phone results, without sending the raw data.	Google
+com.google.android.feedback	Market Feedback Agent	Sends a crash report to an app's maker when you choose to.	Google
+com.google.android.flipendo	Extreme Battery Saver	Pauses most apps when Extreme Battery Saver is on.	Google
+com.google.android.gallery3d	Gallery	The older Google version of Android's photo gallery.	Google
+com.google.android.gm	Gmail	Google's email app.	Google
+com.google.android.gm.exchange	Exchange Services	Lets Gmail work with Microsoft Exchange email.	Google
+com.google.android.gm.lite	Gmail Go	A lighter Gmail for low-cost phones.	Google
+com.google.android.gms	Google Play Services	Google's core background service: sign-in, notifications, location for apps, Find Hub, backups and security checks.	Google
+com.google.android.gms.location.history	Location History	A small support part for Google's location timeline.	Google
+com.google.android.gms.policy_sidecar_aps	Play Services Device Policy	A support part of Google Play services for managed-device rules.	Google
+com.google.android.gms.supervision	Family Link Parental Controls	Lets a parent supervise this phone through Google Family Link; only active if supervision was set up.	Google
+com.google.android.gmsintegration	Google Home Screen Setup	Places Google's folder and widgets on a new phone's home screen.	Google
+com.google.android.googlequicksearchbox	Google	The Google search app, which also listens for "Hey Google" if you turned that on.	Google
+com.google.android.grilservice	Pixel Radio Service	Links the Pixel's mobile modem with Android.	Google
+com.google.android.gsf	Google Services Framework	An older support part that Google Play services relies on.	Google
+com.google.android.gsf.login	Google Account Manager	Handled Google sign-in on older phones.	Google
+com.google.android.hardwareinfo	Hardware Information	Records details such as battery and part numbers for repairs on Pixel phones.	Google
+com.google.android.health.connect.backuprestore	Health Connect Backup	Backs up and restores the data held in Health Connect.	Google
+com.google.android.healthconnect.controller	Health Connect	Stores health and fitness data and controls which apps can read it.	Google
+com.google.android.hotspot2.osulogin	Hotspot Sign-up	Handles sign-up for Wi-Fi networks that support automatic sign-in.	Google
+com.google.android.ims	Carrier Services	Supports chat messages (RCS) in Google Messages.	Google
+com.google.android.inputmethod.japanese	Google Japanese Input	Google's Japanese keyboard.	Google
+com.google.android.inputmethod.korean	Google Korean Input	Google's older Korean keyboard.	Google
+com.google.android.inputmethod.latin	Gboard	Google's keyboard.	Google
+com.google.android.inputmethod.pinyin	Google Pinyin Input	Google's older Chinese keyboard.	Google
+com.google.android.instantapps.supervisor	Google Play Instant	Runs small apps without installing them.	Google
+com.google.android.iwlan	Wi-Fi Calling Service	Carries calls and texts over Wi-Fi.	Google
+com.google.android.katniss	Google app for Android TV	Voice search on a television.	Google
+com.google.android.keep	Google Keep	Google's notes and lists app.	Google
+com.google.android.launcher	Google Now Launcher	An old Google home screen app.	Google
+com.google.android.location	Google Location Service	Works out location from Wi-Fi and mobile signals on older phones.	Google
+com.google.android.markup	Markup	Lets you draw on and crop screenshots.	Google
+com.google.android.marvin.talkback	Android Accessibility Suite	TalkBack screen reader, Select to Speak and other help for people with low vision; it reads the screen when switched on.	Google
+com.google.android.microdroid.empty_payload	Virtual Machine Placeholder	An empty part used by Android's mini virtual machines.	Google
+com.google.android.modulemetadata	Main Components	Lists which Android system modules are installed and their versions.	Google
+com.google.android.music	Google Play Music	Google's old music app, now closed.	Google
+com.google.android.nearby.halfsheet	Nearby Pairing	Shows the pop-up that offers to pair a nearby accessory.	Google
+com.google.android.networkstack	Network Manager	Checks whether networks really have internet access and gets network addresses.	Google
+com.google.android.networkstack.tethering	Tethering	Runs Wi-Fi hotspot, USB and Bluetooth internet sharing.	Google
+com.google.android.odad	Google Play Protect Service	Watches for harmful app behaviour on the phone itself.	Google
+com.google.android.ondevicepersonalization.services	On-Device Personalisation	Lets apps and ads personalise content on the phone itself.	Google
+com.google.android.onetimeinitializer	One Time Init	Runs small set-up jobs once after a system update.	Google
+com.google.android.packageinstaller	Package Installer	Shows the screen that installs or removes an app.	Google
+com.google.android.partnersetup	Google Partner Setup	Applies phone-maker and network settings to Google apps during set-up.	Google
+com.google.android.permissioncontroller	Permission Controller	Shows permission requests and controls what each app is allowed to do.	Google
+com.google.android.photopicker	Photo Picker	Lets you give an app only the photos you choose.	Google
+com.google.android.pixel.avatarpicker	Avatar Picker	Lets you choose a picture for a user profile.	Google
+com.google.android.pixel.setupwizard	Pixel Setup	The welcome screens when a Pixel is first set up.	Google
+com.google.android.pixelnfc	Pixel NFC	Settings for NFC on Pixel phones, such as payment support in Japan.	Google
+com.google.android.pixelsystemservice	Pixel System Service	Support service for Pixel-only features.	Google
+com.google.android.play.games	Google Play Games	Game scores, achievements and instant games from Google.	Google
+com.google.android.printservice.recommendation	Print Service Suggestions	Suggests which printing app to install for a nearby printer.	Google
+com.google.android.projection.gearhead	Android Auto	Shows maps, calls and music on your car's screen.	Google
+com.google.android.providers.media.module	Media Provider	Keeps the index of photos, videos and music for apps you allow.	Google
+com.google.android.repairmode	Repair Mode	Hides your data while the phone is being repaired.	Google
+com.google.android.retaildemo	Retail Demo Mode	Runs the shop display demo; it shouldn't be active on your own phone.	Google
+com.google.android.rilextension	Pixel Radio Extension	Extra functions for the Pixel's mobile modem.	Google
+com.google.android.rkpdapp	Remote Key Provisioning	Fetches the security keys that prove this is a genuine device.	Google
+com.google.android.safetycenter.resources	Safety Centre Resources	Text and settings for the Security and privacy page.	Google
+com.google.android.safetycore	Android System SafetyCore	Classifies content on the phone itself for features such as sensitive-image warnings in Google Messages; other apps have to call it.	Google
+com.google.android.sdksandbox	SDK Sandbox	Runs advertising code from other companies in a separate, restricted space.	Google
+com.google.android.server.deviceconfig.resources	Device Config Resources	Settings used by Android's update system.	Google
+com.google.android.settings.future.biometrics.faceenroll	Face Unlock Setup	Records your face when you set up Face Unlock.	Google
+com.google.android.settings.intelligence	Settings Services	Powers search, battery details and suggestions inside Settings.	Google
+com.google.android.setupwizard	Android Setup	The welcome screens when a phone is first set up.	Google
+com.google.android.soundpicker	Google Sounds	Lets you choose ringtones and notification sounds.	Google
+com.google.android.speech.pumpkin	Pumpkin Service	Helps Google's voice features understand short commands.	Google
+com.google.android.sss.authbridge	Second Screen Setup	Helps sign in to your Google account when setting up another device.	Google
+com.google.android.stardroid	Sky Map	Shows the stars and planets above you.	Google
+com.google.android.storagemanager	Storage Manager	Offers to free space by removing old backed-up photos and downloads.	Google
+com.google.android.street	Street View	Google's old Street View app, now closed.	Google
+com.google.android.syncadapters.bookmarks	Google Bookmarks Sync	Copied browser bookmarks to a Google account on older phones.	Google
+com.google.android.syncadapters.calendar	Google Calendar Sync	Copies calendar events between the phone and your Google account.	Google
+com.google.android.syncadapters.contacts	Google Contacts Sync	Copies contacts between the phone and your Google account.	Google
+com.google.android.tag	NFC Tags	Reads NFC tags when you tap one with the phone.	Google
+com.google.android.talk	Hangouts	Google's old chat app, now shut down.	Google
+com.google.android.telephony	Phone Services	Runs calls and mobile data.	Google
+com.google.android.tetheringentitlement	Tethering Check	Checks whether your mobile plan allows a hotspot.	Google
+com.google.android.trichromelibrary	Trichrome Library	Shared code used by both Chrome and Android System WebView.	Google
+com.google.android.tts	Speech Recognition and Synthesis	Turns text into speech and speech into text for other apps.	Google
+com.google.android.turboadapter	Device Health Adapter	Connects Device Health Services to the phone's hardware.	Google
+com.google.android.tv	Live Channels	Watches broadcast TV on a device with a tuner.	Google
+com.google.android.tv.remote.service	Android TV Remote Service	Lets a phone act as the remote for this TV.	Google
+com.google.android.tvlauncher	Android TV Home	The home screen on an Android TV device.	Google
+com.google.android.tvrecommendations	Android TV Core Services	Suggests shows on an Android TV home screen.	Google
+com.google.android.uvexposurereporter	UV Exposure Reporter	Reports how much sunlight the phone has been exposed to, for hardware records.	Google
+com.google.android.uwb.resources	Ultra-Wideband Resources	Settings for the short-range radio used for precise distance, such as finding tags and digital keys.	Google
+com.google.android.videos	Google TV	Google's app for films and TV shows.	Google
+com.google.android.virtualmachine.res	Virtual Machine Resources	Settings for Android's mini virtual machines.	Google
+com.google.android.voicesearch	Voice Search	Google's old voice search app.	Google
+com.google.android.vr.home	Daydream	Google's virtual reality home screen, now closed.	Google
+com.google.android.vr.inputmethod	Daydream Keyboard	The keyboard for Google's old virtual reality headset.	Google
+com.google.android.wallpaper.effects	Wallpaper Effects	Adds effects such as motion to a wallpaper picture.	Google
+com.google.android.wearable.app	Wear OS	Pairs and manages an older Wear OS watch.	Google
+com.google.android.wearable.assistant	Google Assistant for Wear OS	Google Assistant on a watch.	Google
+com.google.android.wearable.healthservices	Health Services	Reads heart rate and exercise sensors on a watch.	Google
+com.google.android.webview	Android System WebView	Shows web pages inside other apps.	Google
+com.google.android.wfcactivation	Carrier Setup	Sets up Wi-Fi calling and asks for your emergency address.	Google
+com.google.android.wifi.dialog	Wi-Fi Dialog	Shows Wi-Fi pop-ups, such as connection requests.	Google
+com.google.android.wifi.resources	Wi-Fi Resources	Settings for the phone's Wi-Fi.	Google
+com.google.android.youtube	YouTube	Google's video app.	Google
+com.google.android.youtube.tv	YouTube for TV	YouTube on a television.	Google
+com.google.ar.core	Google Play Services for AR	Lets apps place virtual objects in the camera view.	Google
+com.google.ar.lens	Google Lens	Searches using your camera or a picture.	Google
+com.google.audio.hearing.visualization.accessibility.scribe	Live Transcribe	Turns nearby speech into text for people who are deaf or hard of hearing, using the microphone while it is on.	Google
+com.google.chromeremotedesktop	Chrome Remote Desktop	Lets this phone view and control a computer you own.	Google
+com.google.earth	Google Earth	Google's 3D globe app.	Google
+com.google.euiccpixel	Pixel eSIM Support	Updates the eSIM, NFC and secure chip software on Pixel phones.	Google
+com.google.euiccpixel.permissions	Pixel eSIM Permissions	Holds the permissions the Pixel eSIM parts need.	Google
+com.google.mainline.adservices	AdServices Module Versions	Records which advertising module version is installed.	Google
+com.google.mainline.telemetry	System Module Versions	Records which Android module versions are installed, so Google can update them.	Google
+com.google.omadm.trigger	OMA Device Management	Lets some mobile networks send settings to the phone.	Google
+com.google.pixel.camera.services	Pixel Camera Hardware Service	Support part for the Pixel's camera hardware.	Google
+com.google.pixel.digitalkey.timesync	Digital Car Key Time Sync	Keeps the clock right for unlocking a car with the phone.	Google
+com.google.pixel.iwlan	Pixel Wi-Fi Calling	Carries calls and texts over Wi-Fi on Pixel phones.	Google
+com.google.pixel.livewallpaper	Pixel Live Wallpaper	Moving wallpapers for Pixel phones.	Google
+com.google.tango.measure	Measure	Google's old measuring app, now closed.	Google
+com.google.vr.cyclops	Cardboard Camera	Takes virtual reality photos.	Google
+com.google.vr.vrcore	Google VR Services	Runs virtual reality features on older phones.	Google
+com.google.zxing.client.android	Barcode Scanner	An older app that scans barcodes and QR codes.	Google
+com.grindrapp.android	Grindr	Dating app. Shows how far away you are.	Various
+com.heytap.browser	Browser	The maker's web browser.	OPPO, realme or OnePlus
+com.heytap.cloud	HeyTap Cloud	Backs up and syncs your data.	OPPO, realme or OnePlus
+com.heytap.market	App Market	The maker's app store.	OPPO, realme or OnePlus
+com.heytap.mcs	System Messages	Delivers notifications for the maker's apps.	OPPO, realme or OnePlus
+com.heytap.usercenter	HeyTap Account	Runs your account sign-in.	OPPO, realme or OnePlus
+com.hihonor.appmarket	App Market	Honor's app store.	Huawei or Honor
+com.hihonor.systemmanager	System Manager	Honor's settings for battery, storage and permissions.	Huawei or Honor
+com.hiya.star	Smart Call	Checks unknown callers for Samsung, using Hiya.	Samsung
+com.huawei.android.hwouc	Software Update	Installs Huawei system updates.	Huawei or Honor
+com.huawei.android.launcher	Huawei Home	Huawei's home screen.	Huawei or Honor
+com.huawei.appmarket	AppGallery	Huawei's app store.	Huawei or Honor
+com.huawei.browser	Huawei Browser	Huawei's web browser.	Huawei or Honor
+com.huawei.camera	Camera	Huawei's camera app.	Huawei or Honor
+com.huawei.health	Huawei Health	Shows steps, sleep and heart rate from a Huawei watch.	Huawei or Honor
+com.huawei.hidisk	Files	Huawei's file manager and cloud storage.	Huawei or Honor
+com.huawei.hwid	Huawei Mobile Services	Runs Huawei account sign-in, notifications and location for apps.	Huawei or Honor
+com.huawei.systemmanager	Optimiser	Huawei's settings for battery, storage, permissions and virus scans.	Huawei or Honor
+com.huawei.vassistant	Celia	Huawei's voice assistant.	Huawei or Honor
+com.imo.android.imoim	imo	Messages and calls over the internet.	Various
+com.ingka.ikea.app	IKEA	Shopping.	Various
+com.instagram.android	Instagram	Shares photos and videos.	Meta
+com.instagram.barcelona	Threads	Short posts, linked to Instagram.	Meta
+com.instagram.lite	Instagram Lite	A lighter Instagram.	Meta
+com.intsig.camscanner	CamScanner	Scans documents with the camera.	Various
+com.iqoo.secure	iManager	vivo's settings for permissions, storage and virus scans.	vivo
+com.ironsource.appcloud.oobe	AppCloud	Installs apps chosen by your mobile network when the phone is set up.	Your mobile network, or the phone's maker
+com.ironsource.appcloud.oobe.hutchison	AppCloud	Installs apps chosen by your mobile network when the phone is set up.	Your mobile network, or the phone's maker
+com.kakao.talk	KakaoTalk	Messages and calls, popular in Korea.	Various
+com.king.candycrushsaga	Candy Crush Saga	A puzzle game.	Various
+com.kms.free	Kaspersky	Scans for harmful apps.	Various
+com.kunzisoft.keepass.libre	KeePassDX	Saves passwords.	Volunteers (open source)
+com.lastpass.lpandroid	LastPass	Saves passwords.	Various
+com.lemon.lvoverseas	CapCut	Edits videos.	Various
+com.life360.android.safetymapd	Life360	Shows a family group where each member is.	Various
+com.linkedin.android	LinkedIn	Work contacts and jobs.	Various
+com.lookout	Lookout	Scans for harmful apps and can find a lost phone.	Various
+com.mcdonalds.mobileapp	McDonald's	Food orders.	Various
+com.mediatek	MediaTek Resources	Settings for phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.batterywarning	Battery Warning	Warns when the charger or battery has a fault.	Android, by the chip maker
+com.mediatek.callrecorder	Call Recorder	Records phone calls when you press the button, on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.duraspeed	DuraSpeed	Limits background apps on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.engineermode	Engineer Mode	A hidden hardware test menu on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.ims	MediaTek IMS Service	Runs calls over 4G, 5G and Wi-Fi on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.location.lppe.main	MediaTek Location	Improves GPS on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.mtklogger	MediaTek Logger	Records technical logs for repairers on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.omacp	Network Settings Messages	Receives set-up messages from mobile networks.	Android, by the chip maker
+com.mediatek.simprocessor	SIM Processor	Reads contacts saved on the SIM card.	Android, by the chip maker
+com.mediatek.telephony	MediaTek Telephony	Runs calls and mobile data on phones with a MediaTek chip.	Android, by the chip maker
+com.mediatek.ygps	YGPS	A GPS test screen on phones with a MediaTek chip.	Android, by the chip maker
+com.mi.globalbrowser	Mi Browser	Xiaomi's web browser.	Xiaomi
+com.microsoft.appmanager	Link to Windows	Links the phone with a Windows computer you pair. That computer can show its messages, calls and photos.	Various
+com.microsoft.copilot	Microsoft Copilot	Microsoft's AI assistant.	Various
+com.microsoft.emmx	Microsoft Edge	Microsoft's web browser.	Various
+com.microsoft.familysafety	Microsoft Family Safety	Lets a family group see each other's location and limit a child's apps.	Various
+com.microsoft.launcher	Microsoft Launcher	A home screen from Microsoft.	Various
+com.microsoft.office.excel	Microsoft Excel	Edits spreadsheets.	Various
+com.microsoft.office.officehubrow	Microsoft 365	Word, Excel and PowerPoint in one app.	Various
+com.microsoft.office.onenote	OneNote	Microsoft's notes app.	Various
+com.microsoft.office.outlook	Outlook	Microsoft's email and calendar app.	Various
+com.microsoft.office.powerpoint	Microsoft PowerPoint	Edits presentations.	Various
+com.microsoft.office.word	Microsoft Word	Edits documents.	Various
+com.microsoft.skydrive	OneDrive	Microsoft's file storage.	Various
+com.microsoft.teams	Microsoft Teams	Work chat and video meetings.	Various
+com.microsoft.windowsintune.companyportal	Intune Company Portal	Lets an employer manage this phone or its work area.	Various
+com.microsoft.xboxone.smartglass	Xbox	Messages and purchases for Xbox.	Various
+com.miui.analytics	Analytics	Sends usage statistics to Xiaomi.	Xiaomi
+com.miui.backup	Backup	Backs up the phone.	Xiaomi
+com.miui.bugreport	Feedback	Sends fault reports to Xiaomi when you choose to.	Xiaomi
+com.miui.calculator	Calculator	Xiaomi's calculator.	Xiaomi
+com.miui.cloudbackup	Cloud Backup	Backs up the phone to Xiaomi.	Xiaomi
+com.miui.cloudservice	Xiaomi Cloud	Backs up and syncs your data with Xiaomi.	Xiaomi
+com.miui.daemon	MIUI Daemon	Sends performance statistics to Xiaomi.	Xiaomi
+com.miui.gallery	Gallery	Xiaomi's photo gallery.	Xiaomi
+com.miui.guardprovider	Guard Provider	Runs virus scans for Xiaomi's Security app.	Xiaomi
+com.miui.home	System Launcher	Xiaomi's home screen.	Xiaomi
+com.miui.misound	Earphones	Sound settings.	Xiaomi
+com.miui.msa.global	MSA	Shows ads inside Xiaomi's apps.	Xiaomi
+com.miui.notes	Notes	Xiaomi's notes app.	Xiaomi
+com.miui.packageinstaller	Package Installer	Shows the screens for installing apps.	Xiaomi
+com.miui.player	Music	Xiaomi's music player.	Xiaomi
+com.miui.screenrecorder	Screen Recorder	Records the screen when you start it.	Xiaomi
+com.miui.securityadd	Security Add-ons	Extra parts for Xiaomi's Security app.	Xiaomi
+com.miui.securitycenter	Security	Xiaomi's settings for permissions, battery, storage and virus scans.	Xiaomi
+com.miui.system	MIUI System	Shared parts of Xiaomi's software.	Xiaomi
+com.miui.touchassistant	Quick Ball	A floating shortcut button.	Xiaomi
+com.miui.videoplayer	Mi Video	Xiaomi's video player.	Xiaomi
+com.miui.weather2	Weather	Xiaomi's weather app.	Xiaomi
+com.mojang.minecraftpe	Minecraft	A building game.	Various
+com.monotype.android.font.chococooky	Choco Cooky Font	A font that comes with the phone.	Samsung
+com.monotype.android.font.cooljazz	Cool Jazz Font	A font that comes with the phone.	Samsung
+com.monotype.android.font.foundation	Font Foundation	A font that comes with the phone.	Samsung
+com.monotype.android.font.rosemary	Rosemary Font	A font that comes with the phone.	Samsung
+com.monotype.android.font.samsungone	Samsung One Font	A font that comes with the phone.	Samsung
+com.motorola.actions	Moto Actions	Turns gestures such as a double chop into the torch.	Motorola
+com.motorola.camera3	Moto Camera	Motorola's camera app.	Motorola
+com.motorola.camera5	Moto Camera	Motorola's camera app.	Motorola
+com.motorola.ccc.notification	Motorola Notifications	Shows news and offers from Motorola.	Motorola
+com.motorola.ccc.ota	Motorola Update Services	Installs Motorola system updates.	Motorola
+com.motorola.gamemode	Moto Gametime	Tools that open while you play a game.	Motorola
+com.motorola.help	Device Help	Motorola's help app.	Motorola
+com.motorola.launcher3	Moto App Launcher	Motorola's home screen.	Motorola
+com.motorola.moto	Moto	Motorola's tips and gestures.	Motorola
+com.motorola.timeweatherwidget	Moto Widget	Shows the time and weather on the home screen.	Motorola
+com.mxtech.videoplayer.ad	MX Player	Plays videos.	Various
+com.myfitnesspal.android	MyFitnessPal	Counts calories.	Various
+com.netflix.mediaclient	Netflix	Films and TV.	Various
+com.nianticlabs.pokemongo	Pokémon GO	A game that uses your location.	Various
+com.niksoftware.snapseed	Snapseed	Google's photo editor.	Google
+com.nordvpn.android	NordVPN	Sends your internet traffic through another server.	Various
+com.nothing.camera	Camera	Nothing's camera app.	Nothing
+com.nothing.launcher	Nothing Launcher	Nothing's home screen.	Nothing
+com.nothing.weather	Weather	Nothing's weather app.	Nothing
+com.nutomic.syncthingandroid	Syncthing	Copies files between your own devices.	Volunteers (open source)
+com.oculus.twilight	Meta Horizon	Sets up Meta Quest headsets.	Meta
+com.onepassword.android	1Password	Saves passwords.	Various
+com.oneplus.backuprestore	Clone Phone	Moves your data to a new phone.	OPPO, realme or OnePlus
+com.oneplus.calculator	Calculator	OnePlus's calculator.	OPPO, realme or OnePlus
+com.oneplus.camera	Camera	OnePlus's camera app.	OPPO, realme or OnePlus
+com.oneplus.deskclock	Clock	OnePlus's clock and alarm app.	OPPO, realme or OnePlus
+com.oneplus.filemanager	File Manager	OnePlus's file manager.	OPPO, realme or OnePlus
+com.oneplus.gallery	Gallery	OnePlus's photo gallery.	OPPO, realme or OnePlus
+com.oneplus.note	Notes	OnePlus's notes app.	OPPO, realme or OnePlus
+com.openai.chatgpt	ChatGPT	OpenAI's AI assistant.	Various
+com.opera.browser	Opera	A web browser.	Various
+com.opera.mini.native	Opera Mini	A light web browser.	Various
+com.oplus.battery	Battery	Battery settings.	OPPO, realme or OnePlus
+com.oplus.camera	Camera	The phone's camera app.	OPPO, realme or OnePlus
+com.oplus.games	Game Space	Tools that open while you play a game.	OPPO, realme or OnePlus
+com.oplus.ota	Software Update	Installs system updates.	OPPO, realme or OnePlus
+com.oplus.safecenter	Privacy	App lock and private files.	OPPO, realme or OnePlus
+com.oplus.screenshot	Screenshot	Takes screenshots.	OPPO, realme or OnePlus
+com.osp.app.signin	Samsung Account	Runs your Samsung account sign-in.	Samsung
+com.paypal.android.p2pmobile	PayPal	Payments.	Various
+com.philips.lighting.hue2	Philips Hue	Controls smart lights.	Various
+com.picsart.studio	Picsart	Edits photos.	Various
+com.pinterest	Pinterest	Saves pictures and ideas.	Various
+com.plexapp.android	Plex	Plays films from your own computer.	Various
+com.policydm	Security Policy Updates	Downloads Samsung security rules.	Samsung
+com.qti.dpmserviceapp	Data Power Management	Saves battery while mobile data is on.	Android, by the chip maker
+com.qti.qualcomm.datastatusnotification	Data Status Notification	Shows notices about mobile data on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.atfwd	AT Command Forwarder	Passes test commands to the modem on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.embms	LTE Broadcast Service	Receives broadcast TV over mobile networks.	Android, by the chip maker
+com.qualcomm.location	Qualcomm Location	Runs GPS on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.location.XT	Qualcomm Location Extras	Extra GPS services on phones with a Qualcomm chip, with its own terms to accept.	Android, by the chip maker
+com.qualcomm.qcrilmsgtunnel	Qualcomm Modem Messages	Passes messages between Android and a Qualcomm modem.	Android, by the chip maker
+com.qualcomm.qti.callfeaturessetting	Call Features Settings	Extra call settings on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.cne	Qualcomm Connectivity Engine	Chooses between Wi-Fi and mobile data on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.confdialer	Conference Dialler	Starts group phone calls.	Android, by the chip maker
+com.qualcomm.qti.gpudrivers.taro.api31	Graphics Driver	Runs the phone's graphics chip.	Android, by the chip maker
+com.qualcomm.qti.ims	Qualcomm IMS	Runs calls over 4G and 5G on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.performancemode	Performance Mode	Runs the chip faster when you turn it on.	Android, by the chip maker
+com.qualcomm.qti.powersavemode	Power Save Mode	Slows the chip to save battery.	Android, by the chip maker
+com.qualcomm.qti.qms.service.connectionsecurity	Qualcomm Mobile Security	Looks for fake mobile towers on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.qms.service.trustzoneaccess	Qualcomm Trusted Area Service	Runs a sealed-off area of a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.simsettings	SIM Settings	Settings for two SIM cards on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.telephony.vodafonepack	Qualcomm Vodafone Pack	Vodafone network settings on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.telephonyservice	Qualcomm Telephony Service	Runs calls and mobile data on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.qti.uceShimService	Qualcomm Contact Capability	Checks which contacts can take video calls.	Android, by the chip maker
+com.qualcomm.qti.workloadclassifier	Workload Classifier	Tunes the chip's speed to the app you are using.	Android, by the chip maker
+com.qualcomm.timeservice	Qualcomm Time Service	Keeps the clock right on phones with a Qualcomm chip.	Android, by the chip maker
+com.qualcomm.uimremoteclient	Remote SIM Client	Uses a SIM that sits in another device, such as a car.	Android, by the chip maker
+com.qualcomm.uimremoteserver	Remote SIM Server	Lets another device, such as a car, use this phone's SIM.	Android, by the chip maker
+com.qualcomm.wfd.service	Wi-Fi Display	Sends the screen to a TV over Wi-Fi.	Android, by the chip maker
+com.reddit.frontpage	Reddit	Discussion groups.	Various
+com.revolut.revolut	Revolut	Money and cards.	Various
+com.ringapp	Ring	Shows video from Ring doorbells and cameras.	Various
+com.roblox.client	Roblox	Online games with chat.	Various
+com.samsung.SMT	Samsung Text-to-Speech	Reads text out loud.	Samsung
+com.samsung.aasaservice	AASA Service	Downloads Samsung's rules on which apps may use the most battery or be installed.	Samsung
+com.samsung.accessibility	Samsung Accessibility	Settings and tools for vision, hearing and movement.	Samsung
+com.samsung.accessory	Samsung Accessory Service	Connects Galaxy watches and earbuds.	Samsung
+com.samsung.accessory.budsunitemgr	Galaxy Buds Manager	Shows Galaxy Buds battery and settings inside the phone's menus.	Samsung
+com.samsung.accessory.safiletransfer	Samsung Accessory File Transfer	Sends files to Galaxy watches and other accessories.	Samsung
+com.samsung.advp.imssettings	Call Network Settings	Settings for calls over 4G and 5G.	Samsung
+com.samsung.android.MtpApplication	MTP Application	Shows the "allow access to data?" box when you plug into a computer.	Samsung
+com.samsung.android.SettingsReceiver	Settings Helper	A helper for Samsung's Settings app.	Samsung
+com.samsung.android.accessibility.talkback	TalkBack	Reads the screen out loud for people who can't see it.	Samsung
+com.samsung.android.adaptivebrightnessgo	Adaptive Brightness	Sets screen brightness to suit the light around you.	Samsung
+com.samsung.android.agent.storage	Gallery Cloud Agent	Syncs Samsung Gallery with cloud storage.	Samsung
+com.samsung.android.aircommandmanager	Air Command	The menu that opens when you take out the S Pen.	Samsung
+com.samsung.android.alive.service	Content Suggestions	Finds text and subjects on the screen for Samsung features.	Samsung
+com.samsung.android.aliveprivacy	Content Suggestions Privacy	Shows the privacy choices for content suggestions.	Samsung
+com.samsung.android.allshare.service.fileshare	Wi-Fi Direct Sharing	Sends files to nearby devices.	Samsung
+com.samsung.android.allshare.service.mediashare	Nearby Media Sharing	Shares photos and video with a TV on the same Wi-Fi.	Samsung
+com.samsung.android.app.accesscontrol	Interaction Control	Blocks parts of the screen from being touched when you set it up.	Samsung
+com.samsung.android.app.advsounddetector	Sound Notifications	Alerts deaf users to a doorbell or crying baby.	Samsung
+com.samsung.android.app.amcagent	Mobile Cloud Agent	Runs apps from the cloud on some networks.	Samsung
+com.samsung.android.app.aodservice	Always On Display	Shows the clock and notices on a locked screen.	Samsung
+com.samsung.android.app.appupdater	App Updater	Updates Samsung's built-in apps.	Samsung
+com.samsung.android.app.assistantmenu	Assistant Menu	An on-screen menu for people who find buttons hard to press.	Samsung
+com.samsung.android.app.clockpack	Clock Styles	Clock faces for the lock screen and Always On Display.	Samsung
+com.samsung.android.app.cocktailbarservice	Edge Panels	The panel that slides in from the edge of the screen.	Samsung
+com.samsung.android.app.color	Colour Lens	Tints the screen for people who find it hard to read.	Samsung
+com.samsung.android.app.colorblind	Colour Adjustment	Changes screen colours for colour blindness.	Samsung
+com.samsung.android.app.contacts	Contacts	Samsung's contacts app.	Samsung
+com.samsung.android.app.dofviewer	Live Focus Viewer	Changes the blur in portrait photos.	Samsung
+com.samsung.android.app.dressroom	Wallpaper and Style	Changes wallpaper, clock and colours.	Samsung
+com.samsung.android.app.earphonetypec	USB-C Earphones	Settings for wired USB-C earphones.	Samsung
+com.samsung.android.app.episodes	Video Stories	Makes story videos from your gallery.	Samsung
+com.samsung.android.app.filterinstaller	Photo Filter Installer	Adds camera filters.	Samsung
+com.samsung.android.app.galaxyfinder	Finder	Searches apps, files and settings on the phone.	Samsung
+com.samsung.android.app.interactivepanoramaviewer	Panorama Viewer	Shows moving panorama photos.	Samsung
+com.samsung.android.app.interpreter	Interpreter	Translates a conversation out loud.	Samsung
+com.samsung.android.app.ledbackcover	LED Cover	Runs the lights on a Samsung LED cover.	Samsung
+com.samsung.android.app.ledcoverdream	LED Cover	Runs the lights on a Samsung LED cover.	Samsung
+com.samsung.android.app.memo	Samsung Memo	Samsung's older notes app.	Samsung
+com.samsung.android.app.motionpanoramaviewer	Motion Panorama Viewer	Shows moving panorama photos.	Samsung
+com.samsung.android.app.multiwindow	Multi Window	Runs two apps side by side.	Samsung
+com.samsung.android.app.news	Samsung News	Shows news on the home screen.	Samsung
+com.samsung.android.app.notes	Samsung Notes	Samsung's notes app.	Samsung
+com.samsung.android.app.notes.addons	Samsung Notes Add-ons	Extra tools for Samsung Notes.	Samsung
+com.samsung.android.app.omcagent	App Recommendations	Suggests or installs apps chosen by your network when the phone is set up.	Samsung
+com.samsung.android.app.parentalcare	Parental Controls	Samsung's controls for a child's phone.	Samsung
+com.samsung.android.app.pinboard	Samsung Scrapbook	Saves clippings from the screen.	Samsung
+com.samsung.android.app.reminder	Reminder	Samsung's reminders app.	Samsung
+com.samsung.android.app.routines	Modes and Routines	Changes settings by itself at a time or place you choose.	Samsung
+com.samsung.android.app.scrollcapture	Scroll Capture	Takes long screenshots.	Samsung
+com.samsung.android.app.selfmotionpanoramaviewer	Selfie Panorama Viewer	Shows wide selfies.	Samsung
+com.samsung.android.app.settings.bixby	Settings for Bixby	Lets Bixby change settings.	Samsung
+com.samsung.android.app.sharelive	Quick Share	Sends files to nearby phones and computers.	Samsung
+com.samsung.android.app.simplesharing	Link Sharing	Shares large files with a web link.	Samsung
+com.samsung.android.app.siofviewer	Selfie Focus Viewer	Changes the blur in selfies.	Samsung
+com.samsung.android.app.sketchbook	Samsung Sketch	A drawing tool in the edge panel.	Samsung
+com.samsung.android.app.smartcapture	Samsung Capture	Takes and edits screenshots and screen recordings.	Samsung
+com.samsung.android.app.smartwidget	Smart Widget	Stacks several widgets in one spot.	Samsung
+com.samsung.android.app.social	What's New	Shows Samsung news and tips.	Samsung
+com.samsung.android.app.soundpicker	Sound Picker	Lets you choose ringtones and notification sounds.	Samsung
+com.samsung.android.app.spage	Samsung Free	Samsung's page of news, games and TV beside the home screen.	Samsung
+com.samsung.android.app.talkback	Voice Assistant	Reads the screen out loud for people who can't see it.	Samsung
+com.samsung.android.app.taskedge	Apps Edge	Shows your favourite apps in the edge panel.	Samsung
+com.samsung.android.app.telephonyui	Call Settings	Samsung's screens for calls and mobile networks.	Samsung
+com.samsung.android.app.telephonyui.esimclient	eSIM Client	Sets up eSIM plans.	Samsung
+com.samsung.android.app.tips	Tips	Shows how to use the phone.	Samsung
+com.samsung.android.app.updatecenter	Update Centre	Updates Samsung's built-in parts.	Samsung
+com.samsung.android.app.vex.scanner	Vision Scanner	Reads text and codes in photos.	Samsung
+com.samsung.android.app.watchmanager	Galaxy Wearable	Sets up Galaxy watches and earbuds.	Samsung
+com.samsung.android.app.watchmanagerstub	Galaxy Wearable Installer	Installs Galaxy Wearable when you pair a watch.	Samsung
+com.samsung.android.app.withtv	Smart View	Sends the screen to a TV.	Samsung
+com.samsung.android.applock	App Lock	Locks chosen apps behind a PIN or fingerprint.	Samsung
+com.samsung.android.appseparation	Separated Apps	Keeps personal apps apart on a work phone.	Samsung
+com.samsung.android.ardrawing	AR Doodle	Draws on people and places in camera view.	Samsung
+com.samsung.android.aremoji	AR Emoji	Makes a cartoon of your face.	Samsung
+com.samsung.android.aremojieditor	AR Emoji Editor	Dresses your cartoon character.	Samsung
+com.samsung.android.arzone	AR Zone	Gathers Samsung's camera effects in one place.	Samsung
+com.samsung.android.asksmanager	Install Checker	Checks new apps against Samsung's list of risky ones.	Samsung
+com.samsung.android.authfw	Samsung Authentication Framework	Runs fingerprint and face checks for Samsung apps.	Samsung
+com.samsung.android.authservice	Samsung Authentication Service	Runs fingerprint and face checks for Samsung apps.	Samsung
+com.samsung.android.aware.service	Quick Share Agent	Finds nearby Galaxy devices for sharing.	Samsung
+com.samsung.android.bbc.bbcagent	Knox Agent	Runs work features such as separated apps.	Samsung
+com.samsung.android.beaconmanager	Beacon Manager	Finds nearby SmartThings devices over Bluetooth.	Samsung
+com.samsung.android.bio.face.service	Face Recognition	Unlocks the phone with your face.	Samsung
+com.samsung.android.biometrics	Biometrics	Runs fingerprint, face and iris checks.	Samsung
+com.samsung.android.biometrics.app.setting	Biometrics Settings	Records your face, fingerprint or iris when you set them up.	Samsung
+com.samsung.android.biometrics.service	Biometrics Service	Runs fingerprint, face and iris checks.	Samsung
+com.samsung.android.bixby.agent	Bixby Voice	Samsung's voice assistant.	Samsung
+com.samsung.android.bixby.agent.dummy	Bixby Placeholder	An empty placeholder for Bixby.	Samsung
+com.samsung.android.bixby.es.globalaction	Bixby Global Action	Lets Bixby press system buttons for you.	Samsung
+com.samsung.android.bixby.plmsync	Bixby Model Sync	Updates how Bixby hears your voice.	Samsung
+com.samsung.android.bixby.service	Bixby Service	Runs Samsung's assistant features.	Samsung
+com.samsung.android.bixby.voiceinput	Bixby Dictation	Types what you say.	Samsung
+com.samsung.android.bixby.wakeup	Bixby Wake-up	Listens for "Hi Bixby" when you turn it on.	Samsung
+com.samsung.android.bixbytouch	Bixby Touch	Finds things you hold your finger on.	Samsung
+com.samsung.android.bixbyvision.framework	Bixby Vision	Searches or translates what the camera sees.	Samsung
+com.samsung.android.bluelightfilter	Eye Comfort Shield	Makes the screen warmer at night.	Samsung
+com.samsung.android.brightnessbackupservice	Brightness Backup	Includes your brightness setting in backups.	Samsung
+com.samsung.android.calendar	Samsung Calendar	Samsung's calendar app.	Samsung
+com.samsung.android.callassistant	Call Assist	Translates or answers calls with text when you turn it on.	Samsung
+com.samsung.android.callbgprovider	Call Background	Shows a picture behind calls.	Samsung
+com.samsung.android.camerasdkservice	Camera Tools for Apps	Lets other apps use Samsung camera features.	Samsung
+com.samsung.android.cameraxservice	Camera Extensions	Lets other apps use Samsung camera features.	Samsung
+com.samsung.android.carkey	Digital Car Key	Unlocks some cars with the phone.	Samsung
+com.samsung.android.carlink	Car Link	Connects some cars.	Samsung
+com.samsung.android.cidmanager	Country Setup Manager	Applies settings for your country and network.	Samsung
+com.samsung.android.clipboarduiservice	Clipboard	Shows things you have copied.	Samsung
+com.samsung.android.cmfa.framework	Continuous Sign-in	Checks it is still you on some work phones.	Samsung
+com.samsung.android.coldwalletservice	Blockchain Keystore Service	Links hardware wallets to Samsung's crypto wallet.	Samsung
+com.samsung.android.communicationservice	Messaging Service	Runs Samsung's chat features.	Samsung
+com.samsung.android.contacts	Contacts	Samsung's older contacts app.	Samsung
+com.samsung.android.container	Work Container	Runs the separate work area on a managed phone.	Samsung
+com.samsung.android.coreapps	Samsung Core Services	Runs sharing between Samsung apps and accounts.	Samsung
+com.samsung.android.da.daagent	Dual Messenger	Runs a second copy of a chat app when you set it up.	Samsung
+com.samsung.android.dck.timesync	Digital Car Key Time Sync	Keeps the clock right for unlocking a car with the phone.	Samsung
+com.samsung.android.deviceidservice	Device ID Service	Gives apps an advertising ID you can reset.	Samsung
+com.samsung.android.dialer	Phone	Samsung's calling app.	Samsung
+com.samsung.android.digitalkey	Digital Key	Opens some cars and doors with the phone.	Samsung
+com.samsung.android.dkey	Digital Key	Opens some cars and doors with the phone.	Samsung
+com.samsung.android.dlp.service	Data Leak Prevention	Guards work files on a managed phone.	Samsung
+com.samsung.android.dqagent	Device Quality Agent	Sends fault reports to Samsung if you agreed to share them.	Samsung
+com.samsung.android.drivingplus	Driving Plus	Simplifies the phone while you drive.	Samsung
+com.samsung.android.dsms	Security Log Agent	Reports security faults to Samsung.	Samsung
+com.samsung.android.dynamiclock	Dynamic Lock Screen	Changes the lock screen picture during the day.	Samsung
+com.samsung.android.easysetup	SmartThings Setup	Finds nearby Samsung devices to set up.	Samsung
+com.samsung.android.email.provider	Samsung Email	Samsung's email app.	Samsung
+com.samsung.android.emergency	Emergency SOS	Calls for help and messages your contacts when you press the side button quickly.	Samsung
+com.samsung.android.emojiupdater	Emoji Updater	Adds new emoji.	Samsung
+com.samsung.android.fast	Secure Wi-Fi	Samsung's VPN for public Wi-Fi.	Samsung
+com.samsung.android.fingerprint.service	Fingerprint Service	Runs the fingerprint reader.	Samsung
+com.samsung.android.fmm	Find My Mobile	Lets you find, lock or erase the phone from Samsung's website.	Samsung
+com.samsung.android.forest	Digital Wellbeing	Shows how long you use the phone and sets limits.	Samsung
+com.samsung.android.framework.res	Samsung Interface Resources	Pictures and text used across Samsung's screens.	Samsung
+com.samsung.android.galaxycontinuity	Samsung Flow	Links the phone with a tablet or computer you pair.	Samsung
+com.samsung.android.gallery.plugins	Gallery Add-ons	Extra tools for Samsung Gallery.	Samsung
+com.samsung.android.game.gamehome	Game Launcher	Gathers your games in one place.	Samsung
+com.samsung.android.game.gametools	Game Booster	Tools that open while you play a game.	Samsung
+com.samsung.android.game.gos	Game Optimising Service	Sets speed and heat limits while you play a game.	Samsung
+com.samsung.android.gametuner.thin	Game Tuner	Changes game graphics to save battery.	Samsung
+com.samsung.android.globalpostprocmgr	Photo Processing Manager	Finishes photos after you take them.	Samsung
+com.samsung.android.gru	Update Rollout Service	Checks which Samsung feature updates this phone should get.	Samsung
+com.samsung.android.hmt.vrshell	Gear VR Shell	Runs Samsung's old virtual reality headset.	Samsung
+com.samsung.android.hmt.vrsvc	Gear VR Service	Starts when a Samsung virtual reality headset is attached.	Samsung
+com.samsung.android.homemode	Daily Board	Shows photos and weather while a tablet charges.	Samsung
+com.samsung.android.honeyboard	Samsung Keyboard	Samsung's keyboard.	Samsung
+com.samsung.android.icecone	Icecone Emoji Service	Emoji suggestions for Samsung Keyboard.	Samsung
+com.samsung.android.incall.contentprovider	Call Screen Storage	Stores details shown during calls.	Samsung
+com.samsung.android.incallui	Call Screen	Shows the screen you see during a phone call.	Samsung
+com.samsung.android.inputshare	Multi Control	Uses a Galaxy Book's mouse and keyboard on this device.	Samsung
+com.samsung.android.intelligenceservice2	Customisation Service	Learns how you use the phone to suggest things.	Samsung
+com.samsung.android.intellivoiceservice	Voice Focus	Reduces background noise in calls.	Samsung
+com.samsung.android.ipsgeofence	Visit In	Notices when you reach or leave places used in routines.	Samsung
+com.samsung.android.keycustomizationinfobackupservice	Button Settings Backup	Backs up what your side button does.	Samsung
+com.samsung.android.keyguardwallpaperupdator	Lock Screen Wallpaper Updater	Changes lock screen pictures.	Samsung
+com.samsung.android.kgclient	Payment Services	Lets a network or lender lock a phone that isn't paid off.	Samsung
+com.samsung.android.kidsinstaller	Samsung Kids Installer	Installs Samsung Kids when you open it.	Samsung
+com.samsung.android.kmxservice	Knox Matrix	Checks that your Samsung devices trust each other.	Samsung
+com.samsung.android.knox.analytics.uploader	Knox Analytics	Sends security statistics to Samsung.	Samsung
+com.samsung.android.knox.app.networkfilter	Knox Network Filter	Filters internet use on work phones.	Samsung
+com.samsung.android.knox.attestation	Knox Attestation	Checks that the phone's software hasn't been changed.	Samsung
+com.samsung.android.knox.containeragent	Work Profile Agent	Runs the separate work area on a managed phone.	Samsung
+com.samsung.android.knox.containercore	Work Profile Core	Runs the separate work area on a managed phone.	Samsung
+com.samsung.android.knox.containerdesktop	Work Profile on DeX	Runs the work area on a big screen.	Samsung
+com.samsung.android.knox.er	Knox Emergency Service	Handles forgotten passwords on work phones.	Samsung
+com.samsung.android.knox.kfbp	Knox Framework	Runs work and security features.	Samsung
+com.samsung.android.knox.kpecore	Knox Platform Core	Runs work and security features.	Samsung
+com.samsung.android.knox.mpos	Knox Card Reader	Lets a shop take card payments on the phone.	Samsung
+com.samsung.android.knox.pushmanager	Knox Push Manager	Receives messages for work phones.	Samsung
+com.samsung.android.knox.sandbox	Message Guard	Checks pictures sent to you in a sealed-off area.	Samsung
+com.samsung.android.knox.zt.framework	Knox Zero Trust	Checks work phones for risky activity.	Samsung
+com.samsung.android.location	Samsung Location Service	Works out location for Samsung features such as geofences.	Samsung
+com.samsung.android.lool	Device Care	Shows battery, storage and memory, and lets you put apps to sleep.	Samsung
+com.samsung.android.mateagent	Galaxy Friends	Changes the phone's theme when you attach some covers.	Samsung
+com.samsung.android.mcf.autohotspot	Auto Hotspot	Shares your internet with your other Galaxy devices.	Samsung
+com.samsung.android.mcfds	Continuity Service	Links your Galaxy devices.	Samsung
+com.samsung.android.mcfserver	Continuity Server	Links your Galaxy devices.	Samsung
+com.samsung.android.mdecservice	Call and Text on Other Devices	Shows calls and texts on your other Galaxy devices.	Samsung
+com.samsung.android.mdm	Knox Device Management	Applies an organisation's rules on a work phone.	Samsung
+com.samsung.android.mdx	Link to Windows	Links the phone with a Windows computer you pair.	Samsung
+com.samsung.android.mdx.kit	Samsung Multi-Device Kit	Links your Galaxy devices.	Samsung
+com.samsung.android.mdx.quickboard	Media and Devices	Controls music and smart home devices from the quick panel.	Samsung
+com.samsung.android.mediacontroller	Media Controller	Controls music playing on other devices.	Samsung
+com.samsung.android.messaging	Samsung Messages	Samsung's text message app.	Samsung
+com.samsung.android.mobileservice	Samsung Account	Runs your Samsung account sign-in.	Samsung
+com.samsung.android.mocca	Context Service	Notices things like walking or driving for Samsung features.	Samsung
+com.samsung.android.motionphoto.app	Motion Photo Editor	Edits photos that include a short clip.	Samsung
+com.samsung.android.motionphoto.viewer	Motion Photo Viewer	Plays photos that include a short clip.	Samsung
+com.samsung.android.mtp	MTP	Shares files with a computer over USB.	Samsung
+com.samsung.android.net.wifi.wifiguider	Wi-Fi Tips	Helps when Wi-Fi won't connect.	Samsung
+com.samsung.android.networkdiagnostic	Network Diagnostic	Checks for network faults.	Samsung
+com.samsung.android.networkstack	Network Manager	Checks that Wi-Fi and mobile connections work.	Samsung
+com.samsung.android.nfc.resources.default	NFC Settings	Settings used by the phone's NFC chip.	Samsung
+com.samsung.android.oneconnect	SmartThings	Controls smart home devices and finds lost Galaxy devices and tags.	Samsung
+com.samsung.android.opencalendar	Calendar Panel	A wide calendar for foldable phones.	Samsung
+com.samsung.android.packageinstaller	Package Installer	Shows the screens for installing and removing apps.	Samsung
+com.samsung.android.peripheral.framework	Accessories Framework	Runs accessories such as covers and pens.	Samsung
+com.samsung.android.personalpage.service	Private Mode	Hid chosen files on older Galaxy phones.	Samsung
+com.samsung.android.photoremasterservice	Photo Remaster	Improves old or blurry photos.	Samsung
+com.samsung.android.privacydashboard	Privacy Dashboard	Shows which apps used your location, camera and microphone.	Samsung
+com.samsung.android.privateaccesstokens	Private Access Tokens	Lets websites check you are human without a puzzle.	Samsung
+com.samsung.android.privateshare	Private Share	Sends files that expire.	Samsung
+com.samsung.android.provider.filterprovider	Photo Filter Storage	Stores camera filters.	Samsung
+com.samsung.android.provider.shootingmodeprovider	Camera Mode Storage	Stores camera modes.	Samsung
+com.samsung.android.providers.carrier	Carrier Settings Storage	Stores settings for your mobile network.	Samsung
+com.samsung.android.providers.contacts	Contacts Storage	Stores your contacts and call history for apps you allow.	Samsung
+com.samsung.android.providers.context	Context Storage	Stores usage details for Samsung features.	Samsung
+com.samsung.android.providers.media	Media Storage	Keeps the list of photos, music and videos.	Samsung
+com.samsung.android.providers.trash	Recycle Bin	Keeps deleted photos and files for 30 days.	Samsung
+com.samsung.android.rampart	Auto Blocker	Blocks apps from outside the store and commands over USB when you turn it on.	Samsung
+com.samsung.android.rubin.app	Customisation Service	Uses how you use the phone to show ads and suggestions, if you agreed.	Samsung
+com.samsung.android.samsungpass	Samsung Pass	Saves passwords and fills them in.	Samsung
+com.samsung.android.samsungpassautofill	Autofill with Samsung Pass	Fills in saved passwords.	Samsung
+com.samsung.android.samsungpositioning	Samsung Positioning	Works out location from Wi-Fi and mobile signals.	Samsung
+com.samsung.android.scloud	Samsung Cloud	Backs up and syncs your data with Samsung.	Samsung
+com.samsung.android.scpm	Settings Update Service	Downloads settings for Samsung's built-in apps.	Samsung
+com.samsung.android.scs	Samsung Search Service	Finds things on the phone for Samsung's search and Gallery.	Samsung
+com.samsung.android.sdk.handwriting	Handwriting Service	Turns S Pen writing into text.	Samsung
+com.samsung.android.sdm.config	Configuration Update	Downloads small settings updates.	Samsung
+com.samsung.android.secsoundpicker	Sound Picker	Lets you choose ringtones and notification sounds.	Samsung
+com.samsung.android.securitylogagent	Security Log Agent	Warns when the phone's software may have been changed.	Samsung
+com.samsung.android.server.iris	Iris Scanner	Unlocks the phone with your eyes on some models.	Samsung
+com.samsung.android.server.wifi.mobilewips	Suspicious Wi-Fi Detection	Checks Wi-Fi networks for signs of attack.	Samsung
+com.samsung.android.server.wifi.mobilewips.client	Suspicious Wi-Fi Detection	Checks Wi-Fi networks for signs of attack.	Samsung
+com.samsung.android.service.health	Health Service	Counts steps for Samsung Health.	Samsung
+com.samsung.android.service.livedrawing	Live Message	Sends moving handwritten messages.	Samsung
+com.samsung.android.service.pentastic	Pentastic	Changes the look of S Pen menus.	Samsung
+com.samsung.android.service.peoplestripe	People Edge	Shows favourite contacts in the edge panel.	Samsung
+com.samsung.android.service.stplatform	SmartThings Framework	Links the phone with smart home devices.	Samsung
+com.samsung.android.service.tagservice	Tags	Reads NFC tags when you tap one with the phone.	Samsung
+com.samsung.android.service.travel	Travel Service	Travel details in some Samsung apps.	Samsung
+com.samsung.android.setting.multisound	Separate App Sound	Plays one app's sound on another speaker.	Samsung
+com.samsung.android.shealthmonitor	Samsung Health Monitor	Takes blood pressure and heart readings with a Galaxy watch.	Samsung
+com.samsung.android.shortcutbackupservice	Shortcut Backup	Backs up lock screen shortcuts.	Samsung
+com.samsung.android.singletake.service	Single Take	Takes several photos and clips at once.	Samsung
+com.samsung.android.sm	Smart Manager	The older name for Device Care.	Samsung
+com.samsung.android.sm.devicesecurity	Device Protection	Scans for harmful apps, using McAfee.	Samsung
+com.samsung.android.sm.policy	Device Care Policy	Downloads Samsung's list of apps to put to sleep.	Samsung
+com.samsung.android.sm.provider	Device Care Storage	Stores Device Care's settings.	Samsung
+com.samsung.android.smartcallprovider	Smart Call Provider	Looks up unknown callers.	Samsung
+com.samsung.android.smartface	Smart Face Service	Keeps the screen on while you look at it.	Samsung
+com.samsung.android.smartfitting	Smart Fitting Service	Fits photos to the screen.	Samsung
+com.samsung.android.smartsuggestions	Smart Suggestions	Suggests apps and actions on the home screen.	Samsung
+com.samsung.android.smartswitchassistant	Smart Switch Assistant	Helps move data to a new phone over a cable.	Samsung
+com.samsung.android.spay	Samsung Wallet	Pays with your cards and stores passes and keys.	Samsung
+com.samsung.android.spayfw	Samsung Pay Framework	Runs card payments for Samsung Wallet.	Samsung
+com.samsung.android.spaymini	Samsung Pay Mini	Pays online with saved cards.	Samsung
+com.samsung.android.spdfnote	Write on PDF	Writes on PDF files with the S Pen.	Samsung
+com.samsung.android.sskds	Private Share Keys	Handles keys for sending files that expire.	Samsung
+com.samsung.android.stextclassifier	Text Classifier	Finds phone numbers and addresses in text.	Samsung
+com.samsung.android.sume.nn.service	Neural Network Service	Runs image tools on the phone.	Samsung
+com.samsung.android.svcagent	SVC Agent	Links Samsung voice features with the phone.	Samsung
+com.samsung.android.svoice	S Voice	Samsung's old voice assistant.	Samsung
+com.samsung.android.tadownloader	Trusted App Downloader	Updates small apps in the phone's sealed-off chip area.	Samsung
+com.samsung.android.tapack.authfw	Authentication Pack	Runs fingerprint and face checks for Samsung apps.	Samsung
+com.samsung.android.themecenter	Theme Service	Applies Galaxy Themes.	Samsung
+com.samsung.android.themestore	Galaxy Themes	Samsung's store for themes and wallpapers.	Samsung
+com.samsung.android.timezone.updater	Time Zone Updater	Keeps the list of time zones current.	Samsung
+com.samsung.android.tzdata.update	Time Zone Data	Keeps the list of time zones current.	Samsung
+com.samsung.android.uds	Ultra Data Saving	Squeezes data on mobile networks.	Samsung
+com.samsung.android.unifiedprofile	Profile Sharing	Shares your profile picture with contacts who have Galaxy phones.	Samsung
+com.samsung.android.universalswitch	Universal Switch	Controls the phone with switches for people who can't touch the screen.	Samsung
+com.samsung.android.uwb	Ultra-Wideband	Finds the direction of nearby devices and tags.	Samsung
+com.samsung.android.vdc	Video Call Effects	Backgrounds and effects for video calls.	Samsung
+com.samsung.android.video	Samsung Video	Plays videos on the phone.	Samsung
+com.samsung.android.videolist	Samsung Video Library	Lists videos on the phone.	Samsung
+com.samsung.android.visionarapps	Bixby Vision Apps	Extra tools for Bixby Vision.	Samsung
+com.samsung.android.visioncloudagent	Vision Cloud Agent	Sends pictures to Samsung when you use its online photo tools.	Samsung
+com.samsung.android.visionintelligence	Bixby Vision	Searches or translates what the camera sees.	Samsung
+com.samsung.android.visual.cloudcore	Visual Cloud Core	Syncs Samsung Gallery with OneDrive.	Samsung
+com.samsung.android.voc	Samsung Members	Samsung's help and support app.	Samsung
+com.samsung.android.voicewakeup	Voice Wake-up	Listens for Samsung's wake word when you turn it on.	Samsung
+com.samsung.android.vtcamerasettings	Video Call Settings	Settings for video calls.	Samsung
+com.samsung.android.wallpaper.live	Live Wallpaper	Moving wallpapers.	Samsung
+com.samsung.android.wallpaper.res	Wallpaper Pack	The wallpapers that come with the phone.	Samsung
+com.samsung.android.warrantycare	Samsung Care	Shows warranty details.	Samsung
+com.samsung.android.wcmurlsnetworkstack	Network Check Settings	Web addresses used to check that Wi-Fi works.	Samsung
+com.samsung.android.weather	Samsung Weather	Samsung's weather app.	Samsung
+com.samsung.android.wellbeing	Digital Wellbeing	Shows how long you use the phone and sets limits.	Samsung
+com.samsung.android.widget.pictureframe	Picture Frame	A photo widget.	Samsung
+com.samsung.android.wifi.ai	Wi-Fi Intelligence	Improves Wi-Fi connections.	Samsung
+com.samsung.android.wifi.resources	Wi-Fi Resources	Settings used by the phone's Wi-Fi.	Samsung
+com.samsung.app.highlightplayer	Highlight Player	Plays short highlight clips from your gallery.	Samsung
+com.samsung.app.newtrim	Video Trim	Cuts videos.	Samsung
+com.samsung.app.slowmotion	Slow Motion	Edits slow motion videos.	Samsung
+com.samsung.cmh	Media Search Index	Sorts your photos and videos by place and subject so you can search them.	Samsung
+com.samsung.crane	Call and Message Continuity	Links calls and texts with other Galaxy devices.	Samsung
+com.samsung.desktopsystemui	Samsung DeX Interface	The task bar you see when the phone runs a big screen.	Samsung
+com.samsung.euicc	Samsung eSIM Manager	Downloads and switches eSIM plans.	Samsung
+com.samsung.faceservice	Face Service	Groups people in your gallery by face.	Samsung
+com.samsung.gamedriver.ex2100	Game Driver	Improves graphics in some games.	Samsung
+com.samsung.gamedriver.sm8250	Game Driver	Improves graphics in some games.	Samsung
+com.samsung.gamedriver.sm8550	Game Driver	Improves graphics in some games.	Samsung
+com.samsung.ipservice	Image Processing Service	Finds scenes and subjects in your photos.	Samsung
+com.samsung.klmsagent	Knox Licence Agent	Checks licences for work phones managed by a company.	Samsung
+com.samsung.knox.appsupdateagent	Knox Apps Update Agent	Updates apps in Samsung's work and Secure Folder areas.	Samsung
+com.samsung.knox.keychain	Knox Key Chain	Stores security certificates for work features.	Samsung
+com.samsung.knox.rcp.components	Knox Shared Data	Shares chosen data between the phone and its work or Secure Folder area.	Samsung
+com.samsung.knox.securefolder	Secure Folder	Keeps apps and files behind a separate lock.	Samsung
+com.samsung.knox.securefolder.setuppage	Secure Folder Setup	Sets up Secure Folder.	Samsung
+com.samsung.networkui	Mobile Networks	The mobile network settings screens.	Samsung
+com.samsung.oda.service	On-Device Activation	Sets up an eSIM plan from your mobile network.	Samsung
+com.samsung.oh	Samsung Members	Samsung's older help and support app.	Samsung
+com.samsung.safetyinformation	Safety Information	Shows the phone's safety leaflet.	Samsung
+com.samsung.sait.sohservice	Battery Health Service	Works out how worn the battery is.	Samsung
+com.samsung.sdm	Device Management	Sends settings and update checks for work and network features.	Samsung
+com.samsung.slsi.telephony.oem.oemrilhookservice	Modem Hook Service	Passes messages between Android and the phone's Samsung-made modem.	Android, by the chip maker
+com.samsung.slsi.telephony.oemril	Modem Service	Links the phone's Samsung-made mobile modem with Android.	Android, by the chip maker
+com.samsung.storyservice	Story Service	Makes stories from your photos.	Samsung
+com.samsung.systemui.bixby2	Bixby Screen Interface	Lets Bixby control screens and settings.	Samsung
+com.samsung.ucs.agent.boot	Credential Storage Start-up	Handles smart card locks on work phones.	Samsung
+com.samsung.ucs.agent.ese	Credential Storage	Stores work certificates on the phone's secure chip.	Samsung
+com.samsung.unifiedtp	Unified Touch	A placeholder used by Samsung's Bixby and voice features.	Samsung
+com.samsung.vvm	Visual Voicemail	Shows voicemails as a list.	Samsung
+com.sand.airdroid	AirDroid	Lets a computer or web page reach this phone's files, messages and screen.	Various
+com.scee.psxandroid	PlayStation App	Messages and purchases for PlayStation.	Various
+com.sec.allsharecastplayer	Screen Mirroring Player	Shows another device's screen on this one.	Samsung
+com.sec.android.AutoPreconfig	Automatic Region Setup	Applies your country and network settings when the phone is first used.	Samsung
+com.sec.android.CcInfo	Country Information	Holds country and network details.	Samsung
+com.sec.android.Preconfig	Region Setup	Applies your country and network settings when the phone is first used.	Samsung
+com.sec.android.RilServiceModeApp	Service Mode	A hidden mobile radio test screen for repairers.	Samsung
+com.sec.android.allshare.service.controlshare	Screen Control Sharing	Controls a TV from the phone.	Samsung
+com.sec.android.app.DataCreate	Test Data Creator	A hidden factory test tool.	Samsung
+com.sec.android.app.SecSetupWizard	Samsung Setup Wizard	Sets up a new Samsung phone.	Samsung
+com.sec.android.app.apex	Photo Enhancer	Improves photos for Samsung Gallery.	Samsung
+com.sec.android.app.billing	Samsung Checkout	Takes payments in Samsung's store.	Samsung
+com.sec.android.app.bluetoothagent	Bluetooth Agent	A factory test tool for Bluetooth.	Samsung
+com.sec.android.app.camera	Camera	Samsung's camera app.	Samsung
+com.sec.android.app.camera.plb	Camera Tools	Tools for Samsung's camera app.	Samsung
+com.sec.android.app.chromecustomizations	Chrome Partner Settings	Sets Chrome's first home page.	Samsung
+com.sec.android.app.clockpackage	Clock	Samsung's clock, alarm and timer app.	Samsung
+com.sec.android.app.desktoplauncher	Samsung DeX Home	The home screen when the phone runs a big screen.	Samsung
+com.sec.android.app.dexonpc	Samsung DeX	Shows the phone's desktop view on a computer.	Samsung
+com.sec.android.app.dictionary	Dictionary	Looks up words.	Samsung
+com.sec.android.app.easylauncher	Easy Mode Home	A simple home screen with large icons.	Samsung
+com.sec.android.app.easysetup	SmartThings Setup	Finds nearby Samsung devices to set up.	Samsung
+com.sec.android.app.factorykeystring	Factory Test Codes	Opens hidden test screens for repairers.	Samsung
+com.sec.android.app.fm	Samsung Radio	Plays FM radio.	Samsung
+com.sec.android.app.gamehub	Game Hub	Samsung's old games store.	Samsung
+com.sec.android.app.hwmoduletest	Hardware Module Test	A hidden hardware test for repairers.	Samsung
+com.sec.android.app.kidshome	Samsung Kids	A home screen for children.	Samsung
+com.sec.android.app.launcher	One UI Home	Samsung's home screen and app drawer.	Samsung
+com.sec.android.app.magnifier	Magnifier	Uses the camera as a magnifying glass.	Samsung
+com.sec.android.app.mt	Mobile Tracker	Texts a chosen number if someone puts a new SIM in the phone.	Samsung
+com.sec.android.app.music	Samsung Music	Plays music saved on the phone.	Samsung
+com.sec.android.app.myfiles	My Files	Samsung's file manager.	Samsung
+com.sec.android.app.ocr	Text Reader	Reads text in photos.	Samsung
+com.sec.android.app.parser	Factory Test Codes	Opens hidden test screens for repairers.	Samsung
+com.sec.android.app.personalization	Factory Settings Reader	A hidden factory tool.	Samsung
+com.sec.android.app.popupcalculator	Samsung Calculator	Samsung's calculator.	Samsung
+com.sec.android.app.quicktool	Quick Tools	A torch, compass and ruler in the edge panel.	Samsung
+com.sec.android.app.ringtoneBR	Ringtone Backup	Includes ringtones in backups.	Samsung
+com.sec.android.app.safetyassurance	SOS Messages	Sends your location to chosen contacts in an emergency.	Samsung
+com.sec.android.app.samsungapps	Galaxy Store	Samsung's app store.	Samsung
+com.sec.android.app.sbrowser	Samsung Internet	Samsung's web browser.	Samsung
+com.sec.android.app.sbrowser.beta	Samsung Internet Beta	The test version of Samsung's web browser.	Samsung
+com.sec.android.app.servicemodeapp	Service Mode	A hidden mobile radio test screen for repairers.	Samsung
+com.sec.android.app.setupwizard	Samsung Setup Wizard	Sets up a new Samsung phone.	Samsung
+com.sec.android.app.setupwizardlegalprovider	Setup Legal Text	Holds the terms shown while setting up the phone.	Samsung
+com.sec.android.app.shealth	Samsung Health	Tracks steps, exercise and sleep.	Samsung
+com.sec.android.app.simsettingmgr	SIM Card Manager	Settings for phones with two SIMs.	Samsung
+com.sec.android.app.soundalive	SoundAlive	Changes how music sounds.	Samsung
+com.sec.android.app.suwscriptplayer	Setup Helper	Plays guides while setting up the phone.	Samsung
+com.sec.android.app.sysscope	Software Status Check	Checks whether the phone's software has been changed.	Samsung
+com.sec.android.app.tfstatus	Network Unlock Status	Shows whether the phone is locked to a network.	Samsung
+com.sec.android.app.tfunlock	Network Unlock	Unlocks a phone from its network.	Samsung
+com.sec.android.app.translator	S Translator	Samsung's old translation app.	Samsung
+com.sec.android.app.ve.vebgm	Video Editor Music	Music for Samsung's video editor.	Samsung
+com.sec.android.app.vepreload	Video Editor	Samsung's video editor.	Samsung
+com.sec.android.app.videoplayer	Video Player	Plays videos.	Samsung
+com.sec.android.app.voicenote	Voice Recorder	Records sound when you press record.	Samsung
+com.sec.android.app.volumemonitorprovider	Volume Monitor	Keeps track of how loud your earphones are.	Samsung
+com.sec.android.app.wallpaperchooser	Wallpapers	Lets you choose a wallpaper.	Samsung
+com.sec.android.app.wfdbroker	Smart View Helper	Helps send the screen to a TV.	Samsung
+com.sec.android.app.wlantest	Wi-Fi Test	A factory test for Wi-Fi.	Samsung
+com.sec.android.autodoodle.service	Auto Doodle	Adds drawings to photos.	Samsung
+com.sec.android.cover.ledcover	LED Cover Service	Runs the lights on a Samsung LED cover.	Samsung
+com.sec.android.daemonapp	Weather Service	Updates the weather widget.	Samsung
+com.sec.android.desktopmode.uiservice	Samsung DeX	Runs the phone's desktop view on a big screen.	Samsung
+com.sec.android.dexsystemui	Samsung DeX Interface	The task bar you see when the phone runs a big screen.	Samsung
+com.sec.android.diagmonagent	Diagnostics Monitor	Sends fault reports to Samsung if you agreed to share them.	Samsung
+com.sec.android.easyMover	Smart Switch	Moves your data to a new phone.	Samsung
+com.sec.android.easyMover.Agent	Smart Switch Agent	Helps Smart Switch copy data.	Samsung
+com.sec.android.easyonehand	One-Handed Mode	Shrinks the screen for one hand.	Samsung
+com.sec.android.emergencylauncher	Emergency Mode Home	The home screen used in emergency mode.	Samsung
+com.sec.android.emergencymode.service	Emergency Mode Service	Saves battery in an emergency.	Samsung
+com.sec.android.fido.uaf.asm	FIDO Authenticator	Signs in to apps with your fingerprint.	Samsung
+com.sec.android.fido.uaf.client	FIDO Client	Signs in to apps with your fingerprint.	Samsung
+com.sec.android.fotaclient	Update Installer	Downloads and installs Samsung system updates.	Samsung
+com.sec.android.gallery3d	Samsung Gallery	Samsung's photo gallery.	Samsung
+com.sec.android.gallery3d.panorama360view	360 Panorama Viewer	Shows wide photos.	Samsung
+com.sec.android.iaft	Factory Test	A factory test tool.	Samsung
+com.sec.android.inputmethod	Samsung Keyboard	Samsung's older keyboard.	Samsung
+com.sec.android.mimage.avatarstickers	AR Emoji Stickers	Stickers made from your cartoon character.	Samsung
+com.sec.android.mimage.gear360editor	Gear 360 Editor	Edits all-round video.	Samsung
+com.sec.android.mimage.photoretouching	Photo Editor	Edits photos.	Samsung
+com.sec.android.nearby.mediaserver	Nearby Devices	Shares photos and video on the same Wi-Fi.	Samsung
+com.sec.android.omc	Network Customisation	Applies your mobile network's settings and apps.	Samsung
+com.sec.android.preloadinstaller	Preload Installer	Installs apps chosen by your network when the phone is set up.	Samsung
+com.sec.android.provider.badge	Badge Storage	Counts the red dots on app icons.	Samsung
+com.sec.android.provider.emergencymode	Emergency Mode Storage	Stores settings for emergency mode.	Samsung
+com.sec.android.providers.mapcon	Wi-Fi Calling Settings	Stores settings for calls over Wi-Fi.	Samsung
+com.sec.android.providers.security	Security Storage	Stores security settings for work features.	Samsung
+com.sec.android.providers.tasks	Tasks Storage	Stores your to-do items.	Samsung
+com.sec.android.sdhms	Device Health Manager	Watches heat and battery to keep the phone running well.	Samsung
+com.sec.android.settingsmaps	Settings Maps	Draws maps inside Settings.	Samsung
+com.sec.android.smartfpsadjuster	Screen Smoothness Adjuster	Changes the screen refresh rate.	Samsung
+com.sec.android.soagent	Software Update Agent	Checks for Samsung system updates.	Samsung
+com.sec.android.splitsound	Split Sound	Plays one app's sound on another speaker.	Samsung
+com.sec.android.systemupdate	Software Update	Shows and installs system updates.	Samsung
+com.sec.android.uibcvirtualsoftkey	Smart View Buttons	On-screen buttons while the screen shows on a TV.	Samsung
+com.sec.android.usermanual	User Manual	Opens the phone's manual.	Samsung
+com.sec.android.wallpapercropper2	Wallpaper Cropper	Trims a picture to fit your screen.	Samsung
+com.sec.android.wfds.printplugin	Wi-Fi Direct Printing	Prints straight to a printer.	Samsung
+com.sec.android.widgetapp.easymodecontactswidget	Easy Mode Contacts	Large contact buttons for easy mode.	Samsung
+com.sec.android.widgetapp.webmanual	User Manual Widget	A link to the phone's manual.	Samsung
+com.sec.app.TransmitPowerService	Transmit Power Service	Lowers radio power when the phone is near your body.	Samsung
+com.sec.app.samsungprintservice	Samsung Print Service	Finds and prints to printers on your Wi-Fi.	Samsung
+com.sec.automation	Tethering Automation	A test tool used by mobile networks.	Samsung
+com.sec.bcservice	Broadcast Service	Passes test codes to Samsung's hidden menus.	Samsung
+com.sec.downloadablekeystore	Certificate Download	Downloads security certificates for work features.	Samsung
+com.sec.enterprise.knox.cloudmdm.smdms	Knox Enrolment	Sets the phone up for an organisation that owns it.	Samsung
+com.sec.enterprise.mdm.services.simpin	Work SIM PIN	Locks the SIM on a work phone.	Samsung
+com.sec.epdg	Wi-Fi Calling Gateway	Runs calls over Wi-Fi.	Samsung
+com.sec.esdk.elm	Enterprise Licence Agent	Checks licences for work phones managed by a company.	Samsung
+com.sec.facatfunction	Factory Function Test	A factory test tool.	Samsung
+com.sec.factory	Factory Test	A hidden hardware test tool for repairers.	Samsung
+com.sec.factory.camera	Camera Test	A factory test for the camera.	Samsung
+com.sec.factory.cameralyzer	Camera Analyser	A factory test for the camera.	Samsung
+com.sec.hearingadjust	Adapt Sound	Adjusts sound to suit your hearing.	Samsung
+com.sec.hiddenmenu	Hidden Menu	Mobile network test screens for repairers.	Samsung
+com.sec.ims	IMS Service	Runs calls over 4G and 5G.	Samsung
+com.sec.imslogger	IMS Logger	Records technical logs about calls over 4G and 5G.	Samsung
+com.sec.imsservice	IMS Service	Runs calls over 4G and 5G.	Samsung
+com.sec.knox.bluetooth	Knox Bluetooth	Runs Bluetooth rules on work phones.	Samsung
+com.sec.knox.foldercontainer	Knox Folder	Runs a separate folder of work apps.	Samsung
+com.sec.knox.packageverifier	Knox Package Checker	Checks apps on work phones.	Samsung
+com.sec.knox.switcher	Knox Switcher	Switches between the phone and its work area.	Samsung
+com.sec.location.nfwlocationprivacy	Network Location Privacy	Shows which networks asked for your location.	Samsung
+com.sec.location.nsflp2	Samsung Location	Works out location from Wi-Fi and mobile signals.	Samsung
+com.sec.mhs.smarttethering	Auto Hotspot	Shares your internet with your other Galaxy devices.	Samsung
+com.sec.mldapchecker	Machine Learning Checker	Checks which photo tools the phone can run.	Samsung
+com.sec.modem.settings	Silent Log	Records technical logs from the mobile modem for repairers.	Samsung
+com.sec.phone	Phone Service	Links the phone's modem with Samsung's calling features.	Samsung
+com.sec.providers.assisteddialing	Assisted Dialling	Adds country codes when you travel.	Samsung
+com.sec.setdefaultlauncher	Default Home Screen	Sets the home screen on a new phone.	Samsung
+com.sec.smartcard.manager	Smart Card Manager	Reads smart cards on work phones.	Samsung
+com.sec.spen.flashannotate	Screen Write	Draws on screenshots with the S Pen.	Samsung
+com.sec.spp.push	Samsung Push Service	Delivers notifications for Samsung apps.	Samsung
+com.sec.sve	Secure Video Service	Runs video calls.	Samsung
+com.sec.tcpdumpservice	Network Log Service	Records network traffic when a repairer turns it on.	Samsung
+com.sec.unifiedwfc	Wi-Fi Calling	Settings for calls over Wi-Fi.	Samsung
+com.sec.usbsettings	USB Settings	A hidden USB test screen for repairers.	Samsung
+com.sec.vsimservice	Virtual SIM Service	Shares a number with a Galaxy watch.	Samsung
+com.sem.factoryapp	Factory App	A hidden factory test tool.	Samsung
+com.shannon.imsservice	Shannon IMS Service	Runs calls over 4G and 5G on phones with a Samsung-made modem, including Pixels.	Android, by the chip maker
+com.shannon.qualifiednetworksservice	Qualified Networks Service	Chooses between Wi-Fi and mobile for calls on phones with a Samsung-made modem.	Android, by the chip maker
+com.shannon.rcsservice	Shannon RCS Service	Runs chat messaging on phones with a Samsung-made modem, including Pixels.	Android, by the chip maker
+com.shazam.android	Shazam	Names the song that is playing. Uses the microphone.	Various
+com.skms.android.agent	Samsung Key Service	Handles keys for card payments.	Samsung
+com.skype.raider	Skype	Calls and messages, now closed.	Various
+com.snapchat.android	Snapchat	Photos and messages that disappear. Can share your location with friends.	Various
+com.sonos.acr2	Sonos	Controls Sonos speakers.	Various
+com.sonyericsson.album	Album	Sony's photo gallery.	Sony
+com.sonymobile.xperiatransfermobile	Xperia Transfer	Moves your data to a new phone.	Sony
+com.soundcloud.android	SoundCloud	Music.	Various
+com.spotify.music	Spotify	Music and podcasts.	Various
+com.squareup.cash	Cash App	Payments between friends in the United States.	Various
+com.ss.android.ugc.trill	TikTok	Short videos. This is the version used in parts of Asia.	Various
+com.strava	Strava	Records runs and rides, with your location.	Various
+com.supercell.clashofclans	Clash of Clans	A strategy game.	Various
+com.tailscale.ipn	Tailscale	Links your own devices in a private network.	Various
+com.teamviewer.quicksupport.market	TeamViewer QuickSupport	Lets someone else see and control this phone while you share a code.	Various
+com.teamviewer.teamviewer.market.mobile	TeamViewer	Controls another device from this one.	Various
+com.telstra.mobile.android.mytelstra	My Telstra	Manages a Telstra account.	Various
+com.tencent.mm	WeChat	Messages, calls and payments, popular in China.	Various
+com.termux	Termux	A command line for technical users.	Volunteers (open source)
+com.thetileapp.tile	Tile	Finds lost things with Bluetooth tags.	Various
+com.tinder	Tinder	Dating app.	Various
+com.touchtype.swiftkey	Microsoft SwiftKey	A keyboard from Microsoft.	Various
+com.tplink.kasa_android	Kasa Smart	Controls smart plugs, lights and cameras.	Various
+com.transferwise.android	Wise	Sends money overseas.	Various
+com.tripadvisor.tripadvisor	Tripadvisor	Travel reviews.	Various
+com.truecaller	Truecaller	Names unknown callers. Uploads contacts if you allow it.	Various
+com.trustonic.teeservice	Trustonic Service	Runs a sealed-off area of the chip that keeps keys and fingerprints.	Android, by the chip maker
+com.tumblr	Tumblr	Blogs and pictures.	Various
+com.tuya.smart	Tuya Smart	Controls smart home devices.	Various
+com.twitter.android	X (Twitter)	Short posts and news.	Various
+com.ubercab	Uber	Rides. Uses your location.	Various
+com.ubercab.eats	Uber Eats	Food delivery.	Various
+com.valvesoftware.android.steam.community	Steam	Steam game shop, chat and sign-in codes.	Various
+com.venmo	Venmo	Payments between friends in the United States.	Various
+com.viber.voip	Viber	Messages and calls over the internet.	Various
+com.vivaldi.browser	Vivaldi	A web browser.	Various
+com.vivo.abe	vivo Battery Service	Limits background apps to save battery.	vivo
+com.vivo.appstore	V-Appstore	vivo's app store.	vivo
+com.vivo.browser	vivo Browser	vivo's web browser.	vivo
+com.vivo.easyshare	EasyShare	Moves data to a new phone and sends files nearby.	vivo
+com.vivo.gallery	Albums	vivo's photo gallery.	vivo
+com.waze	Waze	Driving directions with traffic reports from other drivers; owned by Google.	Google
+com.weather.Weather	The Weather Channel	Weather. Uses your location.	Various
+com.whatsapp	WhatsApp	Messages and calls over the internet.	WhatsApp (Meta)
+com.whatsapp.w4b	WhatsApp Business	WhatsApp for shops and businesses.	WhatsApp (Meta)
+com.wireguard.android	WireGuard	Runs VPN connections you set up.	Various
+com.woolworths	Woolworths	Shopping and rewards.	Various
+com.ws.dm	Samsung Device Management	Sends settings and update checks for the phone.	Samsung
+com.wsandroid.suite	McAfee	Scans for harmful apps.	Various
+com.wsomacp	Network Settings Messages	Receives set-up messages from mobile networks.	Samsung
+com.wssyncmldm	Software Update	Downloads and installs Samsung system updates.	Samsung
+com.x8bit.bitwarden	Bitwarden	Saves passwords.	Various
+com.xiaomi.account	Xiaomi Account	Runs your Xiaomi account sign-in.	Xiaomi
+com.xiaomi.discover	System App Updater	Updates Xiaomi's built-in apps.	Xiaomi
+com.xiaomi.finddevice	Find Device	Lets you find, lock or erase the phone from Xiaomi's website.	Xiaomi
+com.xiaomi.joyose	Joyose	Tunes speed in games and sends statistics to Xiaomi.	Xiaomi
+com.xiaomi.market	GetApps	Xiaomi's app store.	Xiaomi
+com.xiaomi.midrop	ShareMe	Sends files to nearby phones.	Xiaomi
+com.xiaomi.mipicks	GetApps	Xiaomi's app store.	Xiaomi
+com.xiaomi.mircs	MiRCS	Chat messaging in Xiaomi's messages app.	Xiaomi
+com.xiaomi.smarthome	Xiaomi Home	Controls Xiaomi smart home devices.	Various
+com.xiaomi.xmsf	Xiaomi Service Framework	Delivers notifications for Xiaomi apps.	Xiaomi
+com.zhiliaoapp.musically	TikTok	Short videos.	Various
+com.zing.zalo	Zalo	Messages and calls, popular in Vietnam.	Various
+com.zzkko	SHEIN	Online clothes shop.	Various
+deezer.android.app	Deezer	Music.	Various
+dev.imranr.obtainium	Obtainium	Installs and updates apps straight from their makers' pages.	Volunteers (open source)
+flipboard.boxer.app	Briefing	A news page that came with some Samsung phones.	Samsung
+io.github.muntashirakon.AppManager	App Manager	Shows details of installed apps, for technical users.	Volunteers (open source)
+io.metamask	MetaMask	A crypto wallet.	Various
+jp.naver.line.android	LINE	Messages and calls over the internet.	Various
+net.mullvad.mullvadvpn	Mullvad VPN	Sends your internet traffic through another server.	Various
+net.typeblog.shelter	Shelter	Runs apps in a separate work area.	Volunteers (open source)
+org.codeaurora.ims	IMS Service	Runs calls over 4G, 5G and Wi-Fi on phones with a Qualcomm chip.	Android, by the chip maker
+org.eu.exodus_privacy.exodusprivacy	Exodus Privacy	Lists trackers inside your apps.	Volunteers (open source)
+org.fdroid.fdroid	F-Droid	A store for open source apps.	Volunteers (open source)
+org.iggymedia.periodtracker	Flo	Period tracker.	Various
+org.malwarebytes.antimalware	Malwarebytes	Scans for harmful apps.	Various
+org.mozilla.firefox	Firefox	Mozilla's web browser.	Various
+org.mozilla.focus	Firefox Focus	A small web browser that forgets your history.	Various
+org.schabi.newpipe	NewPipe	Plays YouTube videos.	Volunteers (open source)
+org.stgeorge.bank	St.George	St.George Bank's banking app.	Various
+org.telegram.messenger	Telegram	Messages and calls over the internet.	Telegram
+org.telegram.messenger.web	Telegram	The version of Telegram from Telegram's own website.	Telegram
+org.thoughtcrime.securesms	Signal	Private messages and calls.	Signal
+org.thunderdog.challegram	Telegram X	A second Telegram app from the same maker.	Telegram
+org.torproject.torbrowser	Tor Browser	A web browser that hides where you are connecting from.	Various
+org.videolan.vlc	VLC	Plays videos and music.	Various
+org.westpac.bank	Westpac	Westpac's banking app.	Various
+proton.android.pass	Proton Pass	Saves passwords.	Various
+tv.twitch.android.app	Twitch	Live video, mostly games.	Various
+us.zoom.videomeetings	Zoom	Video meetings.	Various
+xyz.blueskyweb.app	Bluesky	Short posts and news.	Various
+*.auto_generated_rro_*		Settings the phone's maker adds to another built-in part. It does nothing on its own.	
+*.auto_generated_characteristics_rro		Settings the phone's maker adds to another built-in part. It does nothing on its own.	
+*.overlay		Changes the look or settings of another built-in part. It does nothing on its own.	
+*.overlay.*		Changes the look or settings of another built-in part. It does nothing on its own.	
+*_overlay		Changes the look or settings of another built-in part. It does nothing on its own.	
+*.gxoverlay		Changes the look or settings of another built-in part. It does nothing on its own.	
+com.android.internal.*		Changes how the screen or buttons look. It does nothing on its own.	Android
+com.android.internal.systemui.navbar.*		A choice of navigation bar or gestures. It does nothing on its own.	Android
+com.android.internal.systemui.onehanded.*		Settings for one-handed mode. It does nothing on its own.	Android
+com.android.internal.display.cutout.*		A screen layout for the camera cut-out. It does nothing on its own.	Android
+com.android.theme.*		A colour, icon or font choice. It does nothing on its own.	Android
+com.android.settings.*		Settings the phone's maker adds to the Settings app. It does nothing on its own.	
+com.android.systemui.clocks.*		A lock screen clock style.	Android
+com.android.systemui.*		Changes the look of the status bar and lock screen.	
+com.google.android.overlay.*		Settings Google adds to another built-in part. It does nothing on its own.	Google
+com.google.android.connectivity.resources.*		Network settings for this phone model. It does nothing on its own.	Google
+com.google.android.wifi.resources.*		Wi-Fi settings for this phone model. It does nothing on its own.	Google
+com.google.android.uwb.resources.*		Ultra-wideband settings for this phone model. It does nothing on its own.	Google
+com.android.uwb.resources.*		Ultra-wideband settings for this phone model. It does nothing on its own.	Google
+com.google.android.documentsui.theme.*		The look of the Files app. It does nothing on its own.	Google
+com.google.euiccpixel.*		Settings for the Pixel's eSIM and secure chip. It does nothing on its own.	Google
+com.android.partnerbrowsercustomizations.*		Sets the browser's first home page for the phone's maker or network.	
+com.samsung.internal.systemui.navbar.*		A choice of navigation bar or gestures. It does nothing on its own.	Samsung
+com.samsung.android.wifi.*		Wi-Fi settings for this phone model. It does nothing on its own.	Samsung
+com.samsung.SMT.lang_*		A voice for Samsung's text-to-speech.	Samsung
+com.samsung.gamedriver.*		Improves graphics in some games.	Samsung
+com.samsung.android.*.wallpapermulti		The wallpapers that come with the phone.	Samsung
+com.samsung.android.app.multiwindow.*		Settings for running apps side by side.	Samsung
+com.sec.android.widgetapp.*		A Samsung home screen widget.	Samsung
+com.sec.vsim.*		Shares a number with a Galaxy watch.	Samsung
+com.monotype.android.font.*		A font.	Monotype
+com.qualcomm.qti.gpudrivers.*		Runs the phone's graphics chip.	Qualcomm
+org.chromium.webapk.*		A website you added to the home screen.	The website's owner
+com.miui.miwallpaper.*		A Xiaomi wallpaper.	Xiaomi
+*.overlay20*		Changes the look or settings of another built-in part. It does nothing on its own.	
+*.rro_common		Settings the phone's maker adds to another built-in part. It does nothing on its own.	

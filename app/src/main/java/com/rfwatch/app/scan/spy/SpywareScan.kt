@@ -1,5 +1,6 @@
 package com.rfwatch.app.scan.spy
 
+import com.rfwatch.app.ui.screens.spyware.SpywareScanner
 import com.rfwatch.core.cs.spy.AppIdentity
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
@@ -21,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
@@ -32,13 +36,16 @@ class SpywareScanParts(
     /** Null when the bundled list can't be opened or fails its own test. */
     val list: suspend () -> DbInfo?,
     val match: (AppProfile) -> List<IndicatorMatch>,
-    val identify: (AppProfile) -> AppIdentity,
+    /** Given the whole list first, because what came with the phone helps to tell who made the rest. */
+    val identifier: (List<AppProfile>) -> (AppProfile) -> AppIdentity,
     val background: suspend (nowMs: Long) -> Reading<BackgroundReport>,
     val deep: suspend (nowMs: Long) -> Reading<DeepReport>,
     val health: suspend (List<AppProfile>) -> List<HealthCheck>,
     val changes: suspend (List<AppProfile>, List<HealthCheck>, Long) -> Reading<ChangeReport>,
     /** Writes the check to the event log. */
     val log: suspend (ScanReport) -> Unit = {},
+    /** Runs what saves to disk, unless everything is being wiped. False: it didn't run. */
+    val save: suspend (suspend () -> Unit) -> Boolean = { it(); true },
     val now: () -> Long = System::currentTimeMillis,
 )
 
@@ -46,17 +53,22 @@ class SpywareScanParts(
  * The whole spyware check. Only a missing app list ends it. Anything else that fails becomes a [Gap], so the
  * result says "partly checked" instead of quietly looking better than it is.
  */
-class SpywareScan(private val parts: SpywareScanParts) {
+class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
 
     @Volatile private var last: ScanReport? = null
+    private val _wipes = MutableStateFlow(0)
 
-    fun lastReport(): ScanReport? = last
+    /** Goes up by one at every wipe, so the screens can drop what they hold too. */
+    val wipes: StateFlow<Int> = _wipes
 
-    /** For "wipe everything". */
-    fun forget() { last = null }
+    override fun lastReport(): ScanReport? = last
 
-    suspend fun scan(onProgress: (step: ScanStep, done: Int, total: Int) -> Unit): Reading<ScanReport> = withContext(Dispatchers.Default) {
+    /** For "wipe everything". A scan that is still running then saves nothing and ends. */
+    fun forget() { _wipes.update { it + 1 }; last = null }
+
+    override suspend fun scan(onProgress: (step: ScanStep, done: Int, total: Int) -> Unit): Reading<ScanReport> = withContext(Dispatchers.Default) {
         val at = parts.now()
+        val before = _wipes.value
         onProgress(ScanStep.APP_LIST, 0, 0)
         val apps = when (val r = attempt { parts.apps(onProgress) }) {
             is Reading.NotRead -> return@withContext r
@@ -69,10 +81,11 @@ class SpywareScan(private val parts: SpywareScanParts) {
         val list = orNull { parts.list() }
         if (list == null) gaps += Gap("The list of known spyware", WhyNot.FAILED)
         val unmatched = ArrayList<String>()
+        val identify = orNull { parts.identifier(apps) } ?: { AppIdentity() }
         val judged = apps.mapIndexed { i, app ->
             coroutineContext.ensureActive()
             val matches = if (list == null) emptyList() else orNull { parts.match(app) } ?: emptyList<IndicatorMatch>().also { unmatched += app.packageName }
-            val identity = orNull { parts.identify(app) } ?: AppIdentity()
+            val identity = orNull { identify(app) } ?: AppIdentity()
             onProgress(ScanStep.KNOWN_SPYWARE, i + 1, apps.size)
             AppReport(app, identity, matches, SpyScorer.assess(app, matches, identity, at))
         }
@@ -98,15 +111,19 @@ class SpywareScan(private val parts: SpywareScanParts) {
         val reports = SpyScorer.withInstallers(judged).map { it.copy(activity = activity[it.app.packageName], sensorUse = used[it.app.packageName].orEmpty()) }
 
         onProgress(ScanStep.CHANGES, 0, 0)
-        val changes = attempt { parts.changes(apps, health.orEmpty(), at) }
+        var changes: Reading<ChangeReport> = Reading.NotRead(WhyNot.FAILED)
+        onlyIfNotWiped(before) { changes = attempt { parts.changes(apps, health.orEmpty(), at) } }
         // A saved scan that can't be read is replaced by this one and says so on its own row; nothing in this check was missed.
-        if (changes is Reading.NotRead && changes.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure("What changed since the last scan", changes)
+        if ((changes as? Reading.NotRead)?.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure("What changed since the last scan", changes)
 
         val report = ScanReport(at, list ?: NO_LIST, reports, health.orEmpty(), background, deep, changes, gaps)
-        orNull { parts.log(report) }
-        coroutineContext.ensureActive()
-        last = report
+        onlyIfNotWiped(before) { orNull { parts.log(report) }; coroutineContext.ensureActive(); last = report }
         Reading.Read(report)
+    }
+
+    private suspend fun onlyIfNotWiped(before: Int, block: suspend () -> Unit) {
+        val ran = parts.save { if (_wipes.value == before) block() }
+        if (!ran || _wipes.value != before) throw CancellationException("Everything was wiped during the scan")
     }
 
     private fun MutableList<Gap>.addFailure(what: String, r: Reading<*>) {

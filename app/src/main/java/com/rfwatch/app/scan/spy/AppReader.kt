@@ -1,0 +1,362 @@
+package com.rfwatch.app.scan.spy
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.content.pm.Signature
+import android.os.Build
+import com.rfwatch.app.BuildConfig
+import com.rfwatch.app.scan.spy.read as attempt
+import com.rfwatch.core.cs.spy.ApkHashCache
+import com.rfwatch.core.cs.spy.ApkHasher
+import com.rfwatch.core.cs.spy.ApkHashes
+import com.rfwatch.core.cs.spy.AppIdentityDb
+import com.rfwatch.core.cs.spy.AppProfile
+import com.rfwatch.core.cs.spy.AppRules
+import com.rfwatch.core.cs.spy.Gap
+import com.rfwatch.core.cs.spy.IconPart
+import com.rfwatch.core.cs.spy.IconState
+import com.rfwatch.core.cs.spy.InstallFacts
+import com.rfwatch.core.cs.spy.InstallInfo
+import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.ScanStep
+import com.rfwatch.core.cs.spy.SelfStart
+import com.rfwatch.core.cs.spy.WhyNot
+import java.io.File
+import java.io.FileNotFoundException
+import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+
+/**
+ * Reads every installed app into an [AppProfile]. One broken app never ends the scan: it stays in the list with
+ * whatever could be read, and [gaps] names it. A list that is empty or far too short is a failure, not a quiet phone.
+ */
+class AppReader(private val context: Context, private val powers: PowerReader, private val identity: AppIdentityDb = AppIdentityDb()) {
+
+    private val pm: PackageManager get() = context.packageManager
+    private val cache = ApkHashCache(File(context.applicationContext.noBackupFilesDir, "spy_apk_hashes.tsv"))
+
+    /** What the last [read] could not find out, including the special powers Android wouldn't answer for. */
+    @Volatile var gaps: List<Gap> = emptyList()
+        private set
+
+    /** Forgets the saved file fingerprints, for "delete everything". */
+    fun wipe() = cache.wipe()
+
+    suspend fun read(onProgress: (ScanStep, Int, Int) -> Unit = { _, _, _ -> }): Reading<List<AppProfile>> = withContext(Dispatchers.IO) {
+        gaps = emptyList()
+        if (!BuildConfig.ALLOW_STALKERWARE_SCAN) return@withContext Reading.NotRead(WhyNot.NEEDS_PERMISSION, "This edition can't list apps")
+        val trouble = Trouble()
+
+        onProgress(ScanStep.APP_LIST, 0, 0)
+        val listed = when (val r = listApps()) {
+            is Reading.Read -> r.value
+            is Reading.NotRead -> return@withContext r
+        }
+        AppRules.listProblem(listed.map { it.packageName }, listed.count { it.isSystem() }, context.packageName)?.let {
+            return@withContext Reading.NotRead(if (listMayBeFiltered()) WhyNot.NEEDS_PERMISSION else WhyNot.FAILED, it)
+        }
+        if (listMayBeFiltered()) trouble.add("Apps this phone may be keeping off the list", WhyNot.NEEDS_PERMISSION)
+
+        val apps = listed.filter { it.packageName != context.packageName }
+        val shared = shared(listed, trouble)
+        val found = apps.mapIndexed { i, p ->
+            coroutineContext.ensureActive()
+            onProgress(ScanStep.APP_LIST, i + 1, apps.size)
+            describe(p, shared, trouble)
+        }
+
+        onProgress(ScanStep.SPECIAL_POWERS, 0, found.size)
+        val snapshot = powers.snapshot()
+        val powered = found.mapIndexed { i, a ->
+            coroutineContext.ensureActive()
+            onProgress(ScanStep.SPECIAL_POWERS, i + 1, found.size)
+            val on = attempt { snapshot.powersOf(a.packageName, a.uid, a.requested) }
+            if (on is Reading.NotRead) trouble.add(POWERS, on.why, a.packageName)
+            a.copy(
+                powers = on.valueOrEmpty(),
+                accessibility = attempt { snapshot.accessibilityOf(a.packageName) }.let { (it as? Reading.Read)?.value.orEmpty() },
+            )
+        }
+
+        val done = hashAll(powered, trouble, onProgress)
+        gaps = trouble.gaps() + snapshot.gaps
+        Reading.Read(done)
+    }
+
+    // ---- The list --------------------------------------------------------------------------------
+
+    /** The full request can fail on phones where one app's record is damaged, so fall back to asking app by app. */
+    private fun listApps(): Reading<List<PackageInfo>> = when (val all = attempt { installed(DETAILS) }) {
+        is Reading.Read -> all
+        is Reading.NotRead -> attempt { installed(0) }.map { plain ->
+            plain.map { p -> (attempt { info(p.packageName, DETAILS) } as? Reading.Read)?.value ?: p }
+        }
+    }
+
+    @SuppressLint("QueryPermissionsNeeded")
+    private fun installed(flags: Int): List<PackageInfo> =
+        if (Build.VERSION.SDK_INT >= 33) pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
+        else @Suppress("DEPRECATION") pm.getInstalledPackages(flags)
+
+    private fun info(pkg: String, flags: Int): PackageInfo =
+        if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        else @Suppress("DEPRECATION") pm.getPackageInfo(pkg, flags)
+
+    /** Android 11 hides apps without QUERY_ALL_PACKAGES. Some Chinese phone makers add a permission of their own on top. */
+    private fun listMayBeFiltered(): Boolean {
+        fun lacks(permission: String) = context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 30 && lacks(Manifest.permission.QUERY_ALL_PACKAGES)) return true
+        return attempt { pm.getPermissionInfo(MAKER_LIST_PERMISSION, 0) } is Reading.Read && lacks(MAKER_LIST_PERMISSION)
+    }
+
+    // ---- Answers that cover every app at once ----------------------------------------------------
+
+    /** Null maps mean Android refused, which is not the same as "none". */
+    private class Shared(
+        val icons: Map<String, List<ResolveInfo>>?,
+        val shownIcons: Set<ComponentName>,
+        val bootApps: Set<String>?,
+        val platform: Set<String>,
+        /** Apps the owner added that use a store's package name without that store's certificate. */
+        val fakeStores: Set<String>,
+    )
+
+    @SuppressLint("QueryPermissionsNeeded")
+    private fun shared(listed: List<PackageInfo>, trouble: Trouble): Shared {
+        // A TV's home screen lists only leanback icons. On a phone such an icon shows nowhere, which is a way to hide.
+        val tv = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        val homes = listOf(Intent.CATEGORY_LAUNCHER) + if (tv) listOf(Intent.CATEGORY_LEANBACK_LAUNCHER) else emptyList()
+        fun icons(flags: Int) = homes.flatMap { pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), flags) }
+            .filter { it.activityInfo != null }
+        val shown = attempt { icons(0) }
+        val declared = attempt { icons(PackageManager.MATCH_DISABLED_COMPONENTS) }
+        if (shown is Reading.NotRead) trouble.add(ICONS, shown.why)
+        val boot = attempt {
+            BOOT_ACTIONS.flatMap { pm.queryBroadcastReceivers(Intent(it), 0) }.mapNotNull { it.activityInfo?.packageName }.toSet()
+        }
+        if (boot is Reading.NotRead) trouble.add(STARTS, boot.why)
+        val platform = attempt { signers(info("android", SIGNERS)).firstOrNull()?.let { hex("SHA-256", it) } }
+        return Shared(
+            icons = if (shown is Reading.Read) (shown.value + declared.orEmptyList()).distinctBy { it.component() }.groupBy { it.activityInfo.packageName } else null,
+            shownIcons = shown.orEmptyList().map { it.component() }.toSet(),
+            bootApps = (boot as? Reading.Read)?.value,
+            platform = setOfNotNull((platform as? Reading.Read)?.value),
+            fakeStores = listed.filter { !it.isSystem() && it.packageName in AppRules.INSTALLERS }.filterNot { p ->
+                val certs = attempt { signers(p).flatMap { listOf(hex("SHA-256", it), hex("SHA-1", it)) } }.orEmptyList()
+                certs.isEmpty() || identity.isRealStore(p.packageName, certs)
+            }.map { it.packageName }.toSet(),
+        )
+    }
+
+    private fun ResolveInfo.component() = ComponentName(activityInfo.packageName, activityInfo.name)
+
+    // ---- One app ---------------------------------------------------------------------------------
+
+    private fun describe(p: PackageInfo, shared: Shared, trouble: Trouble): AppProfile {
+        val pkg = p.packageName
+        val app: ApplicationInfo? = p.applicationInfo
+        /** Keeps the rest of the app when one part of it can't be read. */
+        fun <T> part(what: String, otherwise: T, block: () -> T): T = when (val r = attempt(block)) {
+            is Reading.Read -> r.value
+            is Reading.NotRead -> otherwise.also { trouble.add(what, r.why, pkg) }
+        }
+        val label = part(DETAILS_OF, pkg) { app?.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: pkg }
+        val certs = part(CERTS, emptyList()) { signers(p).also { check(it.isNotEmpty()) { "no signer" } } }
+        val sha256 = certs.map { hex("SHA-256", it) }
+        val icons = shared.icons?.get(pkg).orEmpty()
+        val requested = p.requestedPermissions.orEmpty().filterNotNull()
+        val granted = requested.filterIndexed { i, _ ->
+            (p.requestedPermissionsFlags?.getOrNull(i) ?: 0) and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
+        }.toSet()
+        val enabled = app?.enabled ?: true
+        return AppProfile(
+            packageName = pkg,
+            label = label,
+            uid = app?.uid ?: 0,
+            versionName = p.versionName,
+            versionCode = if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong(),
+            targetSdk = app?.targetSdkVersion ?: 0,
+            isSystem = p.isSystem(),
+            isUpdatedSystem = app.has(ApplicationInfo.FLAG_UPDATED_SYSTEM_APP),
+            signedByPlatform = sha256.any { it in shared.platform },
+            enabled = enabled,
+            stopped = app.has(ApplicationInfo.FLAG_STOPPED),
+            // Android wouldn't list the icons: say nothing rather than call every app hidden. [gaps] has it.
+            icon = if (shared.icons == null) IconState.VISIBLE else part(ICONS, IconState.VISIBLE) {
+                AppRules.icon(icons.map { IconPart(it.component() in shared.shownIcons, switchedOff(it.component())) }, enabled)
+            },
+            install = install(p, shared.fakeStores, trouble),
+            certSha256 = sha256,
+            certSha1 = certs.map { hex("SHA-1", it) },
+            requested = requested.toSet(),
+            granted = granted,
+            selfStart = selfStart(pkg, Manifest.permission.RECEIVE_BOOT_COMPLETED in granted && shared.bootApps?.contains(pkg) == true, trouble),
+            apkPaths = listOfNotNull(app?.sourceDir) + app?.splitSourceDirs.orEmpty().filterNotNull(),
+            iconLabels = icons.takeIf { !p.isSystem() }.orEmpty()
+                .mapNotNull { (attempt { it.loadLabel(pm)?.toString() } as? Reading.Read)?.value }
+                .filter { it.isNotBlank() && it != label }.distinct().take(MAX_ICON_LABELS),
+        )
+    }
+
+    private fun switchedOff(part: ComponentName): Boolean = when (pm.getComponentEnabledSetting(part)) {
+        PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+        PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> true
+        else -> false
+    }
+
+    private fun install(p: PackageInfo, fakeStores: Set<String>, trouble: Trouble): InstallInfo {
+        var facts = InstallFacts(isSystem = p.isSystem())
+        val names = attempt {
+            if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(p.packageName).let {
+                facts.copy(
+                    initiating = it.initiatingPackageName, installing = it.installingPackageName,
+                    packageSource = if (Build.VERSION.SDK_INT >= 33) it.packageSource else 0,
+                )
+            } else @Suppress("DEPRECATION") facts.copy(installing = pm.getInstallerPackageName(p.packageName))
+        }
+        if (names is Reading.Read) facts = names.value else trouble.add(ORIGIN, (names as Reading.NotRead).why, p.packageName)
+        return InstallInfo(
+            source = AppRules.installSource(facts) { it !in fakeStores },
+            installer = (facts.installing ?: facts.initiating)?.takeIf { it.isNotBlank() },
+            firstInstallMs = p.firstInstallTime.coerceAtLeast(0),
+            lastUpdateMs = p.lastUpdateTime.coerceAtLeast(0),
+        )
+    }
+
+    /** Asked app by app: an app with hundreds of services can be too big for Android to send, and that must cost only that app. */
+    private fun selfStart(pkg: String, atBoot: Boolean, trouble: Trouble): SelfStart {
+        val services = when (val r = attempt { info(pkg, PackageManager.GET_SERVICES or PackageManager.MATCH_DISABLED_COMPONENTS).services.orEmpty() }) {
+            is Reading.Read -> r.value
+            is Reading.NotRead -> { trouble.add(STARTS, r.why, pkg); emptyArray() }
+        }
+        return SelfStart(
+            atBoot = atBoot,
+            serviceTypes = if (Build.VERSION.SDK_INT >= 29) AppRules.serviceTypes(services.fold(0) { bits, s -> bits or s.foregroundServiceType }) else emptySet(),
+            declaresJobs = services.any { it.permission == "android.permission.BIND_JOB_SERVICE" },
+        )
+    }
+
+    /** Current signer first. Android 8 knows only one flag for this and has no history. */
+    private fun signers(p: PackageInfo): List<Signature> = if (Build.VERSION.SDK_INT >= 28) {
+        p.signingInfo?.let { s ->
+            AppRules.signers(s.apkContentsSigners.orEmpty().toList(), if (s.hasMultipleSigners()) emptyList() else s.signingCertificateHistory.orEmpty().toList())
+        }.orEmpty()
+    } else @Suppress("DEPRECATION") p.signatures.orEmpty().filterNotNull()
+
+    private fun hex(algorithm: String, s: Signature) = ApkHasher.hex(MessageDigest.getInstance(algorithm).digest(s.toByteArray()))
+
+    // ---- App files -------------------------------------------------------------------------------
+
+    /** Apps the owner added come first, so a scan stopped early has done the ones that matter. */
+    private suspend fun hashAll(apps: List<AppProfile>, trouble: Trouble, onProgress: (ScanStep, Int, Int) -> Unit): List<AppProfile> {
+        val hashes = HashMap<String, Reading<ApkHashes>>()
+        val order = apps.sortedBy { if (!it.isSystem) 0 else if (it.isUpdatedSystem) 1 else 2 }
+        val lane = Semaphore(Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_PARALLEL))
+        var complete = false
+        onProgress(ScanStep.APP_FILES, 0, order.size)
+        try {
+            coroutineScope {
+                order.map { a ->
+                    async {
+                        val h = lane.withPermit { hash(a) }
+                        synchronized(hashes) {
+                            hashes[a.packageName] = h
+                            onProgress(ScanStep.APP_FILES, hashes.size, order.size)
+                        }
+                    }
+                }.awaitAll()
+            }
+            complete = true
+        } finally {
+            withContext(NonCancellable) { cache.save(complete) }
+        }
+        return apps.mapNotNull { a ->
+            val h = hashes[a.packageName] ?: Reading.NotRead(WhyNot.FAILED)
+            if (h is Reading.NotRead && h.why == WhyNot.FAILED) {
+                if (isGone(a.packageName)) return@mapNotNull null
+                trouble.add(FILES, h.why, a.packageName)
+            }
+            a.copy(hashes = h)
+        }
+    }
+
+    /** Removed while the scan ran, so there is nothing left to check. */
+    private fun isGone(pkg: String): Boolean = try {
+        info(pkg, 0); false
+    } catch (e: PackageManager.NameNotFoundException) {
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    private suspend fun hash(app: AppProfile): Reading<ApkHashes> {
+        val path = app.apkPaths.firstOrNull() ?: return Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE, "This app has no file of its own")
+        val first = hash(path, app)
+        if (first !is Reading.NotRead || first.why != WhyNot.FAILED) return first
+        // Updated while we were reading: the file has moved, so ask once where it went.
+        val moved = (attempt { info(app.packageName, 0).applicationInfo?.sourceDir } as? Reading.Read)?.value
+        return if (moved != null && moved != path) hash(moved, app) else first
+    }
+
+    private suspend fun hash(path: String, app: AppProfile): Reading<ApkHashes> {
+        val job = coroutineContext
+        job.ensureActive()
+        return try {
+            val file = File(path)
+            val key = cache.key(path, file.length(), file.lastModified(), "${app.versionCode}|${if (app.isSystem) Build.FINGERPRINT else ""}")
+            Reading.Read(cache.get(key) ?: file.inputStream().use { ApkHasher.hash(it) { job.ensureActive() } }.also { cache.put(key, it) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FileNotFoundException) {
+            val hidden = attempt { File(path).let { it.exists() && !it.canRead() } }
+            Reading.NotRead(if ((hidden as? Reading.Read)?.value == true) WhyNot.ANDROID_HIDES_IT else WhyNot.FAILED, "File not found")
+        } catch (e: Exception) {
+            Reading.NotRead(WhyNot.FAILED, e.javaClass.simpleName)
+        }
+    }
+
+    // ---- What went wrong -------------------------------------------------------------------------
+
+    private class Trouble {
+        private val found = LinkedHashMap<Pair<String, WhyNot>, LinkedHashSet<String>>()
+        fun add(what: String, why: WhyNot, pkg: String? = null) { found.getOrPut(what to why) { LinkedHashSet() }.let { if (pkg != null) it += pkg } }
+        fun gaps() = found.map { (key, packages) -> Gap(key.first, key.second, packages.toList()) }
+    }
+
+    private companion object {
+        const val MAX_PARALLEL = 4
+        const val MAX_ICON_LABELS = 5
+        const val MAKER_LIST_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
+        const val DETAILS_OF = "Some details of these apps"
+        const val CERTS = "Who signed these apps"
+        const val ICONS = "App icons"
+        const val ORIGIN = "Where these apps came from"
+        const val STARTS = "What starts by itself"
+        const val POWERS = "Special powers of these apps"
+        const val FILES = "Files of these apps"
+        val BOOT_ACTIONS = listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_LOCKED_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON")
+        val SIGNERS = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+        val DETAILS = PackageManager.GET_PERMISSIONS or SIGNERS
+
+        fun ApplicationInfo?.has(flag: Int) = this != null && flags and flag != 0
+        fun PackageInfo.isSystem() = applicationInfo.has(ApplicationInfo.FLAG_SYSTEM)
+        fun <K, V> Reading<Map<K, V>>.valueOrEmpty(): Map<K, V> = (this as? Reading.Read)?.value.orEmpty()
+    }
+}

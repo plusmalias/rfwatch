@@ -853,24 +853,6 @@ class RfWatchRepository(
         }
     }
 
-    /** Logs a stalkerware scan (verbose, local only) and alerts on CRITICAL/HIGH apps — no speech, discreet. */
-    suspend fun logStalkerwareScan(results: List<com.rfwatch.core.cs.AppAssessment>) {
-        wipeGate.run {
-            val now = System.currentTimeMillis()
-            val flagged = results.filter { it.risk == com.rfwatch.core.cs.AppRisk.CRITICAL || it.risk == com.rfwatch.core.cs.AppRisk.HIGH }
-            val summary = "Stalkerware check: ${results.size} apps, ${flagged.size} critical/high, " +
-                "${results.count { it.risk == com.rfwatch.core.cs.AppRisk.MEDIUM }} medium. " + flagged.joinToString(" | ") {
-                "${it.risk} ${it.score} ${it.facts.label} (${it.facts.packageName})${it.family?.let { f -> " = ${f.name}" } ?: ""}: ${it.reasons.joinToString("; ")}"
-            }
-            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = now, detail = summary))
-            if (flagged.isNotEmpty()) {
-                val detail = flagged.joinToString { "${it.facts.label} (${it.risk})" }
-                alertManager.raise(AlertType.STALKERWARE, titleFor(AlertType.STALKERWARE), detail, null, 1.0, speak = false)
-                database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.STALKERWARE.name, timestampMs = now, deviceId = null, message = summary))
-            }
-        }
-    }
-
     /**
      * Records a spyware check in the event log. No notification, sound or on-screen alert: spyware that reads
      * notifications would see it was found, and the person is already looking at the result.
@@ -2009,6 +1991,9 @@ class RfWatchRepository(
             flushPending()
         }
     }
+
+    /** Runs [block] unless a wipe is under way, and makes a wipe wait for it. False: it didn't run. */
+    suspend fun unlessWiping(block: suspend () -> Unit): Boolean = wipeGate.run { block(); true } ?: false
 
     /** Deletes every stored record and the in-memory caches built from them. */
     suspend fun wipeAllData() {
