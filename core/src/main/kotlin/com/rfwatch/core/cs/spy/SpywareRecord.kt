@@ -586,5 +586,5 @@ object SpywareRecord {
             "th{background:#eee}.facts th{width:30%}ul{margin:4px 0;padding-left:20px}code{font-family:monospace;font-size:12px;overflow-wrap:anywhere}" +
             ".result{font-size:20px;font-weight:bold;border:2px solid #111;padding:10px}.note{color:#444;font-size:13px}" +
             "h2{margin-top:28px;border-bottom:2px solid #111}h4{margin:14px 0 4px}.app{border-left:4px solid #111;padding-left:10px;margin:16px 0}.every table{font-size:12px}" +
-            "@page{margin:14mm}@media print{body{max-width:none;padding:0;font-size:11pt}thead{display:table-header-group}tr{break-inside:avoid}h2,h3,h4{break-after:avoid}}"
+            "@page{margin:14mm}@media print{body{max-width:none;padding:0 1px;font-size:11pt}thead{display:table-header-group}tr{break-inside:avoid}h2,h3,h4{break-after:avoid}}"
 }

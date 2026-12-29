@@ -871,6 +871,20 @@ class RfWatchRepository(
         }
     }
 
+    /**
+     * Records a spyware check in the event log. No notification, sound or on-screen alert: spyware that reads
+     * notifications would see it was found, and the person is already looking at the result.
+     */
+    suspend fun logSpywareScan(report: com.rfwatch.core.cs.spy.ScanReport) {
+        val line = com.rfwatch.core.cs.spy.SpywareLog.line(report)
+        wipeGate.run {
+            database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "STALKERWARE_SCAN", timestampMs = report.atMs, detail = line))
+            if (report.known.isNotEmpty()) {
+                database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.STALKERWARE.name, timestampMs = report.atMs, deviceId = null, message = line))
+            }
+        }
+    }
+
     /** Logs a car sweep's findings (with location) to the event log. */
     suspend fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) {
         val fix = fixHolder.current

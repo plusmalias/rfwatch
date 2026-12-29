@@ -120,9 +120,9 @@ class CheckVerdictsTest {
         assertEquals(VerdictTone.UNKNOWN, skim(0, 0, 0))
         assertEquals(VerdictTone.GOOD, skim(4, 0, 0))
         assertEquals(VerdictTone.WARN, stalkerwareHub("Stalkerware check: 0 apps, 0 critical/high. ", "Mon").tone)
-        assertEquals(VerdictTone.GOOD, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high. ", "Mon").tone)
+        assertEquals(VerdictTone.UNKNOWN, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high. ", "Mon").tone)
         assertEquals(VerdictTone.DANGER, stalkerwareHub("Stalkerware check: 210 apps, 2 critical/high. ", "Mon").tone)
-        assertEquals(VerdictTone.GOOD, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high, 0 medium. ", "Mon").tone)
+        assertEquals(VerdictTone.UNKNOWN, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high, 0 medium. ", "Mon").tone)
         assertEquals("Last scan Mon: 3 app(s) worth a look", stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high, 3 medium. ", "Mon").text)
         assertEquals(VerdictTone.WARN, stalkerwareHub("Stalkerware check: 210 apps, 0 critical/high, 3 medium. ", "Mon").tone)
         assertEquals(VerdictTone.DANGER, stalkerwareHub("Stalkerware check: 210 apps, 1 critical/high, 3 medium. ", "Mon").tone)
@@ -131,6 +131,29 @@ class CheckVerdictsTest {
         assertEquals(VerdictTone.WARN, ultrasonicHub("Ultrasonic check: No ultrasonic tones · 17.0–22.0 kHz, 400 frames @ 48000 Hz · mic may not hear this band well", "Mon")!!.tone)
         assertEquals(VerdictTone.WARN, ultrasonicHub("Ultrasonic check: Brief ultrasonic blips only", "Mon")!!.tone)
         assertEquals(VerdictTone.GOOD, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon")!!.tone)
+    }
+
+    @Test fun spywareCheckIsNeverGreenAndGoesStale() {
+        val day = 86_400_000L
+        val now = 1_798_513_509_000L
+        fun line(known: Int = 0, look: Int = 0, gaps: Int = 0, partly: Boolean = false, apps: Int = 343) =
+            "Spyware check: $apps apps, $known known spyware, $look to look at, $gaps not checked${if (partly) ", only partly done" else ""}. List built 2026-12-28."
+        fun hub(detail: String, ageDays: Int = 0) = stalkerwareHub(detail, "Mon", now - ageDays * day, now)
+
+        for (known in 0..1) for (look in 0..1) for (gaps in 0..2) for (partly in listOf(true, false)) for (apps in listOf(0, 343)) for (age in listOf(-3, 0, 7, 8, 400)) {
+            val v = hub(line(known, look, gaps, partly, apps), age)
+            assertTrue(v.text, v.tone != VerdictTone.GOOD)
+            assertEquals(v.text, known > 0, v.tone == VerdictTone.DANGER) // a finding never ages away
+            assertTrue(v.text, known > 0 || apps == 0 || age in 0..7 || "Apps may have changed since" in v.text)
+        }
+        assertTrue(hub(line(gaps = 4)).text.let { it.startsWith("No known spyware found on ") && it.endsWith("4 things not checked") })
+        assertEquals(VerdictTone.UNKNOWN, hub(line()).tone)
+        assertTrue("only partly checked" in hub(line(partly = true, gaps = 1)).text)
+        assertTrue("couldn't read the app list" in hub(line(apps = 0)).text)
+        assertEquals("No known spyware found on Mon. 1 app to look at", stalkerwareHub(line(look = 1), "Mon").text)
+        // Lines written before the rebuilt scan.
+        assertEquals(VerdictTone.WARN, hub("Stalkerware check: 210 apps, 0 critical/high, 0 medium. ", 30).tone)
+        assertEquals(VerdictTone.DANGER, hub("Stalkerware check: 210 apps, 2 critical/high, 0 medium. ", 30).tone)
     }
 
     @Test fun oldReadingsAreNotLive() {

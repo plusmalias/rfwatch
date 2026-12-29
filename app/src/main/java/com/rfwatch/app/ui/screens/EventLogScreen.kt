@@ -92,7 +92,7 @@ private fun alertTitle(type: String): String = when (type) {
     "BLE_SPAM" -> "Bluetooth spam burst"
     "EVIL_TWIN" -> "Possible fake Wi-Fi network"
     "SKIMMER_SUSPECTED" -> "Possible card skimmer"
-    "STALKERWARE" -> "Possible stalkerware detected"
+    "STALKERWARE" -> "Possible spyware found"
     "SWEEP_HIT" -> "Room sweep hit"
     else -> humanizeCode(type)
 }
@@ -108,7 +108,7 @@ private fun alertCategory(type: String): Pair<LogFilter, Color> = when (type) {
 }
 
 internal fun eventTitle(kind: String): String = when (kind) {
-    "STALKERWARE_SCAN" -> "Stalkerware check"
+    "STALKERWARE_SCAN" -> "Spyware check"
     "SKIMMER_CHECK" -> "Card skimmer check"
     "ULTRASONIC_CHECK" -> "Ultrasonic beacon check"
     "CAR_SWEEP" -> "Car check"
