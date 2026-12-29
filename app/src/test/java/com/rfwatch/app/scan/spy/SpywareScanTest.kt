@@ -1,10 +1,15 @@
 package com.rfwatch.app.scan.spy
 
 import com.rfwatch.core.cs.spy.*
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,7 +30,10 @@ class SpywareScanTest {
         health: suspend (List<AppProfile>) -> List<HealthCheck> = { emptyList() },
         changes: suspend (List<AppProfile>, List<HealthCheck>, Long) -> Reading<ChangeReport> = { _, _, _ -> Reading.Read(ChangeReport(null, emptyList())) },
         deep: suspend (Long) -> Reading<DeepReport> = { Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN) },
-    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = { { AppIdentity() } }, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
+        identifier: (List<AppProfile>) -> (AppProfile) -> AppIdentity = { { AppIdentity() } },
+        judge: (AppProfile, List<IndicatorMatch>, AppIdentity, Long) -> SpyVerdict = SpyScorer::assess,
+        save: suspend (suspend () -> Unit) -> Boolean = { it(); true },
+    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = identifier, judge = judge, save = save, secondMs = 5, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
 
     private fun run(p: SpywareScanParts, scan: SpywareScan = SpywareScan(p)) = runBlocking { scan.scan { _, _, _ -> } }
 
@@ -63,6 +71,51 @@ class SpywareScanTest {
     @Test fun everyFailingPartIsReported() {
         val r = run(parts(background = { error("x") }, health = { error("x") }, deep = { Reading.NotRead(WhyNot.TIMED_OUT) }, changes = { _, _, _ -> error("x") })).valueOrNull()!!
         assertEquals(4, r.gaps.count { it.isFailure })
+    }
+
+    @Test fun anErrorInOnePartIsAGapNotACrash() {
+        val r = run(parts(
+            list = { throw NoClassDefFoundError() }, background = { throw OutOfMemoryError() }, health = { throw StackOverflowError() },
+            deep = { throw LinkageError() }, changes = { _, _, _ -> throw InternalError() }, identifier = { throw ExceptionInInitializerError() },
+        )).valueOrNull()!!
+        assertEquals(6, r.gaps.count { it.isFailure })
+        assertTrue(run(parts(read = { throw OutOfMemoryError() })) is Reading.NotRead)
+    }
+
+    @Test fun aPartThatHangsIsLeftBehind() {
+        val never = CountDownLatch(1)
+        // One waits politely, one blocks its thread as a stuck system service does.
+        val r = run(parts(background = { CompletableDeferred<Reading<BackgroundReport>>().await() }, health = { withContext(Dispatchers.IO) { never.await() }; emptyList() })).valueOrNull()!!
+        never.countDown()
+        assertEquals(listOf(WhyNot.TIMED_OUT, WhyNot.TIMED_OUT), r.gaps.map { it.why })
+        assertEquals("the rest still counts", 1, r.known.size)
+        assertEquals(WhyNot.TIMED_OUT, (r.background as Reading.NotRead).why)
+    }
+
+    @Test fun aPartThatGivesUpWithItsOwnTimeoutDoesNotEndTheScan() {
+        val r = run(parts(deep = { withTimeout(1) { CompletableDeferred<Reading<DeepReport>>().await() } }, identifier = { { withoutWaiting() } })).valueOrNull()!!
+        assertEquals(2, r.gaps.count { it.isFailure })
+    }
+    private fun withoutWaiting(): AppIdentity = throw CancellationException("not ours")
+
+    @Test fun notKnowingWhatAppsAreIsReported() {
+        assertTrue(run(parts(identifier = { error("x") })).valueOrNull()!!.partlyChecked)
+        val one = run(parts(identifier = { { if (it.packageName == "com.good") error("x") else AppIdentity() } })).valueOrNull()!!
+        assertEquals(listOf("com.good"), one.gaps.single { it.isFailure }.packages)
+    }
+
+    @Test fun anAppThatCantBeJudgedIsNeverOrdinary() {
+        val r = run(parts(judge = { _, _, _, _ -> error("x") })).valueOrNull()!!
+        assertEquals("a match with the list still shows", listOf("com.bad"), r.known.map { it.app.packageName })
+        assertEquals(listOf("com.good"), r.toLookAt.map { it.app.packageName })
+        assertEquals(listOf("com.good", "com.bad"), r.gaps.single { it.isFailure }.packages)
+    }
+
+    @Test fun aWipeThatIsStillGoingEndsTheScanWithAnAnswer() {
+        val scan = SpywareScan(parts(save = { false }))
+        assertTrue("not left waiting for ever", runBlocking { scan.scan { _, _, _ -> } } is Reading.NotRead)
+        assertNull(scan.lastReport())
+        assertTrue(logged.isEmpty())
     }
 
     @Test fun aReplacedMemoryFileIsNotAFailedCheck() {
