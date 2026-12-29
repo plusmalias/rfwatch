@@ -88,6 +88,17 @@ class SpywareUiTest {
         assertEquals(60_000, runningApps(view(r), true).single().longestScreenOffMs)
     }
 
+    @Test fun `data counted for several apps together says so`() {
+        val r = report(app("a"), background = Reading.Read(BackgroundReport(at(20, 8), NOW, listOf(AppActivity("a", listOf(run("a", at(28, 9), at(28, 10))), dataBytes = 800_000_000, dataSharedWith = 4)))))
+        val line = SpywareWords.runningApp(runningApps(view(r), true).single())
+        assertTrue(line.endsWith("about 800 MB of data, counted together with 4 other apps"), line)
+    }
+
+    @Test fun `a run whose start the clock hid sits at its end`() {
+        val r = report(app("a"), background = background(run("a", null, at(28, 9)).copy(startUnclear = true)))
+        assertEquals(at(28, 9), timeline(view(r), TimelineFilter.ALL, true, zone).items.filterIsInstance<TimelineItem.Run>().single().atMs)
+    }
+
     @Test fun `a built-in app that needs a look is never folded away`() {
         val r = report(app("sys", VerdictLevel.LOOK) { it.copy(isSystem = true) }, background = background(run("sys", at(28, 9), null)))
         assertEquals(0, timeline(view(r), TimelineFilter.ALL, showBuiltIn = false, zone).builtInHidden)

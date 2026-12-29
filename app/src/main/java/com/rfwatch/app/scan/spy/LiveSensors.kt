@@ -49,17 +49,22 @@ class LiveSensors(context: Context) {
 
         val stopCamera = watchCamera(tracker, handler, ::tell)
         val stopMicrophone = watchMicrophone(tracker, handler, ::tell)
-        var stopGps = watchGps(tracker, handler, ::tell)
         // Our own use, a missed GPS stop and a permission given meanwhile come without a callback.
         launch {
-            while (isActive) {
-                tell()
-                delay(TICK_MS)
-                if (stopGps == null) stopGps = watchGps(tracker, handler, ::tell)
+            // Started and stopped in one place, so that closing the screen just as it starts can't leave it listening.
+            var stopGps: (() -> Unit)? = null
+            try {
+                while (isActive) {
+                    if (stopGps == null) stopGps = watchGps(tracker, handler, ::tell)
+                    tell()
+                    delay(TICK_MS)
+                }
+            } finally {
+                runCatching { stopGps?.invoke() }
             }
         }
         awaitClose {
-            listOf(stopCamera, stopMicrophone, stopGps).forEach { stop -> runCatching { stop?.invoke() } }
+            listOf(stopCamera, stopMicrophone).forEach { stop -> runCatching { stop?.invoke() } }
             thread.quitSafely()
         }
     }.distinctUntilChanged().conflate().flowOn(Dispatchers.Default)
@@ -88,7 +93,8 @@ class LiveSensors(context: Context) {
             override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) { count(configs); tell() }
         }
         audio.registerAudioRecordingCallback(callback, handler)
-        handler.post { runCatching { count(audio.activeRecordingConfigurations) }; tell() } // it only reports changes
+        // It only reports changes. If asking fails, the tracker has heard nothing and says so.
+        handler.post { runCatching { count(audio.activeRecordingConfigurations) }; tell() }
         return@watch { audio.unregisterAudioRecordingCallback(callback) }
     }
 

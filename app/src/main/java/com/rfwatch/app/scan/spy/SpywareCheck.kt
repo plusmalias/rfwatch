@@ -39,6 +39,7 @@ import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.SafetyAdvice
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.SensorKind
+import com.rfwatch.core.cs.spy.SpywareCredits
 import com.rfwatch.core.cs.spy.TrackerSummary
 import kotlinx.coroutines.flow.map
 
@@ -65,7 +66,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             background = { background.read(it) },
             deep = { deep.read(it) },
             health = { health.read(it) },
-            changes = { list, checks, at -> memory.compareAndSave(list, checks, at) },
+            changes = { list, checks, at -> memory.compareAndSave(list, checks, at, apps.gaps) },
             log = { repository().logSpywareScan(it) },
             save = { repository().unlessWiping(it) },
         ),
@@ -106,7 +107,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private object KnownList : DbPart {
         override suspend fun info() = IndicatorDb.info().copy(websites = IndicatorDb.domainCount())
         override suspend fun selfTest() = IndicatorDb.selfTest()
-        override fun sources() = IndicatorDb.notices()
+        override fun sources() = SpywareCredits.all()
     }
 
     private inner class Trackers : TrackerPart {

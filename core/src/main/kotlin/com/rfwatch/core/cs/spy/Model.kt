@@ -202,7 +202,7 @@ data class TrackerHit(
 
 // ---- Activity over time ----------------------------------------------------------------------
 
-/** A foreground service seen running. Null [startMs]: already running when the records begin. */
+/** A foreground service seen running. Null [startMs]: already running when the records begin, unless [startUnclear]. */
 data class ServiceRun(
     val packageName: String,
     val service: String?,
@@ -213,6 +213,8 @@ data class ServiceRun(
     val screenOffMs: Long,
     /** Types this service is allowed to use, from the manifest. */
     val allowedTypes: Set<String> = emptySet(),
+    /** Its start was recorded, but the clock was moved since, so we can't say when it was. */
+    val startUnclear: Boolean = false,
 )
 
 data class AppActivity(
@@ -260,6 +262,8 @@ data class RunningService(val packageName: String, val service: String, val fore
 
 data class SelfWake(val packageName: String, val what: String, val everyMs: Long?, val count: Int?, val survivesRestart: Boolean)
 
+enum class DeepPart { SENSOR_USE, RUNNING, WAKES, SCREEN_CAPTURE }
+
 data class DeepReport(
     val sensorUse: Reading<List<SensorUse>>,
     val running: Reading<List<RunningService>>,
@@ -270,6 +274,8 @@ data class DeepReport(
     val sensorUseFromMs: Long? = null,
     /** Parts of the above that are missing or were cut short. */
     val gaps: List<Gap> = emptyList(),
+    /** Parts where something was lost. An empty list there doesn't mean there was none. */
+    val incomplete: Set<DeepPart> = emptySet(),
 )
 
 // ---- Phone health ----------------------------------------------------------------------------

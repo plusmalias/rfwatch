@@ -297,17 +297,18 @@ object SpywareRecord {
             facts(
                 "Android's records" to when (background) {
                     is Reading.NotRead -> notChecked(background)
-                    is Reading.Read -> "From ${time(background.value.fromMs)} to ${time(background.value.toMs)}" + if (a == null) "<br>Nothing recorded for this app" else ""
+                    is Reading.Read -> "From ${time(background.value.fromMs)} to ${time(background.value.toMs)}" + (if (a == null) "<br>Nothing recorded for this app" else "") +
+                        if (background.value.clockChanged) "<br>${BackgroundWords.CLOCK_CHANGED}" else ""
                 },
                 "Last opened" to a?.lastOpenedMs?.let(::time),
                 "Times opened" to a?.timesOpened?.toString(),
-                "Data sent and received" to a?.dataBytes?.let { bytes(it) },
+                "Data sent and received" to a?.dataBytes?.let { bytes(it) + BackgroundWords.shared(a.dataSharedWith) },
             )
             if (a != null && a.runs.isNotEmpty()) {
                 p("Times it ran in the background, newest first" + (if (a.runs.size > MAX_ROWS) " ($MAX_ROWS of ${a.runs.size} shown)" else "") + ":")
                 grid(listOf("Started", "Stopped", "With the screen off", "Allowed to use", "Service"), a.runs.sortedByDescending { it.startMs ?: 0 }.take(MAX_ROWS).map { run ->
                     listOf(
-                        run.startMs?.let(::time) ?: "Before the records begin",
+                        run.startMs?.let(::time) ?: if (run.startUnclear) "Not known, the clock was changed" else "Before the records begin",
                         run.endMs?.let { time(it) + if (run.endKnown) "" else " (about)" } ?: "No stop recorded",
                         duration(run.screenOffMs), esc(run.allowedTypes.sorted().joinToString()), "<code>${esc(run.service)}</code>",
                     )
@@ -317,20 +318,20 @@ object SpywareRecord {
                 is Reading.NotRead -> facts("Use of the mic, camera, location and more" to notChecked(deep))
                 is Reading.Read -> {
                     val d = deep.value
-                    fun <T> row(reading: Reading<List<T>>, mine: (T) -> Boolean, say: (T) -> String): String = when (reading) {
+                    fun <T> row(part: DeepPart, reading: Reading<List<T>>, mine: (T) -> Boolean, say: (T) -> String): String = when (reading) {
                         is Reading.NotRead -> notChecked(reading)
                         is Reading.Read -> reading.value.filter(mine).let { hits ->
-                            if (hits.isEmpty()) "None recorded"
+                            if (hits.isEmpty()) if (part in d.incomplete) "None in the part that could be read" else "None recorded"
                             else list(hits.take(MAX_ROWS).map(say)) + if (hits.size > MAX_ROWS) "$MAX_ROWS of ${hits.size} shown" else ""
                         }
                     }
                     facts(
                         "Use of the mic, camera, location and more" to if (r.sensorUse.isNotEmpty() && d.sensorUse is Reading.NotRead) list(r.sensorUse.take(MAX_ROWS).map(::use))
-                        else row(d.sensorUse, { it.packageName == pkg }, ::use),
-                        "Running at the time" to row(d.running, { it.packageName == pkg }) { s ->
+                        else row(DeepPart.SENSOR_USE, d.sensorUse, { it.packageName == pkg }, ::use),
+                        "Running at the time" to row(DeepPart.RUNNING, d.running, { it.packageName == pkg }) { s ->
                             "<code>${esc(s.service)}</code>" + (s.sinceMs?.let { " since ${time(it)}" } ?: "") + if (s.types.isEmpty()) "" else ", using ${esc(s.types.sorted().joinToString())}"
                         },
-                        "Wakes itself" to row(d.wakes, { it.packageName == pkg }) { w -> esc(w.what) + (w.everyMs?.let { ", every ${duration(it)}" } ?: "") + (w.count?.let { ", $it times" } ?: "") },
+                        "Wakes itself" to row(DeepPart.WAKES, d.wakes, { it.packageName == pkg }) { w -> esc(w.what) + (w.everyMs?.let { ", every ${duration(it)}" } ?: "") + (w.count?.let { ", $it times" } ?: "") },
                         "Recording the screen at the time" to when (val s = d.screenCapture) {
                             is Reading.NotRead -> notChecked(s)
                             is Reading.Read -> if (pkg in s.value) "Yes" else "No"
@@ -340,12 +341,12 @@ object SpywareRecord {
             }
         }
 
-        private fun use(u: SensorUse) = "${sensorWords(u.what)}, ${time(u.atMs)}" + (u.durationMs?.let { " for ${duration(it)}" } ?: "") + when (u.state) {
+        private fun use(u: SensorUse) = "${sensorWords(u.what)}, ${time(u.atMs)}" + (u.durationMs?.let { " for ${if (it % 60_000 == 0L) "up to " else ""}${duration(it)}" } ?: "") + when (u.state) {
             UseState.ON_SCREEN -> ", while on screen"
             UseState.SERVICE -> ", from a background service"
             UseState.BACKGROUND -> ", in the background"
             UseState.UNKNOWN -> ""
-        }
+        } + if (u.running) ", still in use when checked" else ""
 
         private fun health() {
             h2("Phone health")
@@ -369,7 +370,7 @@ object SpywareRecord {
                     val shown = if (scope == RecordScope.EVERY_APP) all else all.filter { it.level != ChangeLevel.LISTED }
                     p("Compared with ${time(since)}. " + if (shown.isEmpty()) "Nothing to look at." else "")
                     if (shown.isNotEmpty()) grid(listOf("App", "What changed", "Before", "After"), shown.sortedBy { it.level }.map { c ->
-                        listOf("<bdi>${esc(c.label)}</bdi><br><code>${esc(c.packageName)}</code>", changeWords(c.type), esc(c.before), esc(c.after))
+                        listOf("<bdi>${esc(c.label)}</bdi>" + if (c.type == ChangeType.PHONE_SETTING) "" else "<br><code>${esc(c.packageName)}</code>", changeWords(c.type), esc(c.before), esc(c.after))
                     })
                     if (shown.size < all.size) p("${count(all.size - shown.size, "ordinary change")} left out.", "note")
                 }

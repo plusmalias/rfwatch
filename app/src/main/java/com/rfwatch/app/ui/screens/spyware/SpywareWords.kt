@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens.spyware
 
+import com.rfwatch.core.cs.spy.BackgroundWords
 import com.rfwatch.core.cs.spy.HelpContact
 import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AccessibilityAbility
@@ -542,6 +543,9 @@ object SpywareWords {
     const val NOBODY_NAMED = "Android doesn't say which app."
     const val SCREEN_CAPTURED = "Capturing the screen now"
     const val NO_RUNS = "Nothing recorded for this choice."
+    const val PART_MISSING = "Part of this couldn't be read, so something may be missing."
+    fun sensorPeriod(fromMs: Long?, t: Times) =
+        if (fromMs == null) "This phone only says when each app last used each of these." else "Mic, camera and location records: ${period(fromMs, t).replaceFirstChar { it.lowercase() }}"
     const val BY_APP = "By app"
     const val BY_TIME = "By time"
     const val NOW = "Now"
@@ -599,10 +603,12 @@ object SpywareWords {
             start != null && end != null && end - start < 60_000 -> "$from, for less than a minute."
             start != null && end != null -> "$from to $until."
             start != null -> "Started $from. No stop recorded, so it may still be running."
+            r.startUnclear -> "The phone's clock was changed, so we don't know when it started. " + (until?.let { "${if (r.endKnown) "Stopped" else "Last seen"} $it." } ?: "No stop recorded.")
+            end != null && !r.endKnown -> "Already running when the records begin. The end wasn't recorded, last seen $until."
             end != null -> "Already running when the records begin. Stopped $until."
             else -> "Already running when the records begin. No stop recorded."
         }
-        val off = if (r.screenOffMs >= 60_000) " Screen off for ${duration(r.screenOffMs)}." else ""
+        val off = if (r.screenOffMs >= 60_000) " Screen off for ${if (r.endKnown) "" else "up to "}${duration(r.screenOffMs)}." else ""
         return (time + off + mayUse(r.allowedTypes)).replaceFirstChar { it.uppercase() }
     }
 
@@ -625,16 +631,17 @@ object SpywareWords {
             UseState.SERVICE, UseState.BACKGROUND -> ", in the background"
             UseState.UNKNOWN -> ""
         }
-        val long = u.durationMs?.takeIf { it >= 60_000 }?.let { " for ${duration(it)}" } ?: ""
+        // Older records round every use up to whole minutes, so a second of the mic arrives as a minute.
+        val long = u.durationMs?.takeIf { it >= 60_000 }?.let { " for ${if (it % 60_000 == 0L) "up to " else ""}${duration(it)}" } ?: ""
         val at = if (underDay == null) "Last used ${sensor(u.what)} ${t.ago(u.atMs)}" else "${t.hour(u.atMs)}: used ${sensor(u.what)}"
-        return "$at$long$how."
+        return "$at$long$how." + if (u.running) " Still in use when this phone was scanned." else ""
     }
 
     fun runningApp(a: RunningApp): String = listOfNotNull(
         n(a.runs, "run", "runs"),
         a.longestScreenOffMs.takeIf { it >= 60_000 }?.let { "up to ${duration(it)} with the screen off" },
         "may still be running".takeIf { a.maybeRunning },
-        a.dataBytes?.takeIf { it > 0 }?.let { "${bytes(it)} of data" },
+        a.dataBytes?.takeIf { it > 0 }?.let { "${bytes(it)} of data" + BackgroundWords.shared(a.dataSharedWith) },
     ).joinToString(" · ")
 
     fun duration(ms: Long): String {
@@ -692,7 +699,7 @@ object SpywareWords {
     // ---- Changes
     fun since(ms: Long, t: Times) = "Since ${t.dayInside(ms)}, ${t.hour(ms)}"
     const val FIRST_SCAN_LONG = "Scan again another day to see what changed."
-    const val NOTHING_CHANGED = "Nothing changed."
+    const val NOTHING_CHANGED = "No changes found."
     const val REMEMBER = "Remember scans"
     const val REMEMBER_LINE = "Needed to show changes. Kept on this phone."
     const val REMEMBER_OFF = "Remember scans is off"
@@ -700,6 +707,7 @@ object SpywareWords {
     const val NOT_SAVED = "Couldn't save that."
     const val FORGET = "Forget earlier scans"
     const val FORGOTTEN = "Earlier scans and marks are gone."
+    const val NOT_FORGOTTEN = "Couldn't delete that. Please try again."
 
     fun changeGroup(t: ChangeType) = when (t) {
         ChangeType.INSTALLED, ChangeType.REINSTALLED -> "New apps"
@@ -715,7 +723,8 @@ object SpywareWords {
         val to = c.after?.ifBlank { null }
         val from = c.before?.ifBlank { null }
         return when (c.type) {
-            ChangeType.INSTALLED -> listOfNotNull(t.day(c.atMs), to).joinToString(" · ")
+            // The day of the scan that found it. When it was installed is on the app's own page.
+            ChangeType.INSTALLED -> listOfNotNull("First seen ${t.dayInside(c.atMs)}", to).joinToString(" · ")
             ChangeType.REINSTALLED -> "Removed and put back · ${t.dayInside(c.atMs)}"
             ChangeType.REMOVED -> "No longer on this phone"
             ChangeType.POWER_ON, ChangeType.PERMISSION_ON -> "Now on: ${to ?: "special access"}"
