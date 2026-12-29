@@ -93,7 +93,10 @@ internal fun RunningPage(vm: SpywareViewModel) {
             heading("able-title", SpywareWords.canStart(able.size))
             block("able-line") { Note(SpywareWords.CAN_START_LINE) }
             group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
-        } else if (background is Reading.Read) block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
+        } else if (background is Reading.Read) {
+            block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
+            if (!v.runsRecorded) block("no-runs") { Note(SpywareWords.RUNS_NOT_RECORDED, color = WarnAmber) }
+        }
 
         // The deep scan can have records of its own when usage access is off.
         val deep = v.report.deep.valueOrNull()

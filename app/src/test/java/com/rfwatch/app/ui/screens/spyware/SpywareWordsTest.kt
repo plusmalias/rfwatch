@@ -23,7 +23,7 @@ internal fun app(
     label: String = pkg.substringAfterLast('.'), score: Int = 0, profile: (AppProfile) -> AppProfile = { it },
 ) = AppReport(
     profile(AppProfile(pkg, label)), AppIdentity(),
-    if (category == null) emptyList() else listOf(IndicatorMatch(IndicatorKind.CERT_SHA1, "AA", FamilyInfo("ExampleSpy", category), strength)),
+    if (category == null) emptyList() else listOf(IndicatorMatch(if (strength == MatchStrength.WEAK) IndicatorKind.PACKAGE else IndicatorKind.CERT_SHA1, "AA", FamilyInfo("ExampleSpy", category), strength)),
     SpyVerdict(level, score, "Reads the screen", emptyList()),
 )
 
@@ -138,7 +138,7 @@ class SpywareWordsTest {
 
     @Test fun `what an app can do counts only what is on`() {
         val a = AppProfile("a", "A", granted = setOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"),
-            requested = setOf("android.permission.CAMERA"), powers = mapOf(Power.OVERLAY to PowerState.AVAILABLE, Power.VPN to PowerState.UNKNOWN, Power.NOTIFICATIONS to PowerState.ON))
+            requested = setOf("android.permission.CAMERA"), powers = Power.entries.associateWith { PowerState.OFF } + mapOf(Power.OVERLAY to PowerState.AVAILABLE, Power.VPN to PowerState.UNKNOWN, Power.NOTIFICATIONS to PowerState.ON))
         assertEquals(listOf("Read notifications", "See your location, even in the background"), SpywareWords.canDo(a))
         assertEquals(listOf("Draw over apps"), SpywareWords.offNow(a))
         assertEquals(listOf("Carry your internet traffic"), SpywareWords.powersNotRead(a))
@@ -153,7 +153,7 @@ class SpywareWordsTest {
 
     @Test fun `every kind of thing has words`() {
         ThreatCategory.entries.forEach { c ->
-            assertNotNull(SpywareWords.whatItIs(app("a", VerdictLevel.KNOWN_SPYWARE, c)))
+            assertNotNull(SpywareWords.whatItIs(app("a", if (c.honest) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.KNOWN_SPYWARE, c)))
             assertTrue(SpywareWords.category(c).isNotBlank())
         }
         ChangeType.entries.forEach { c -> assertTrue(SpywareWords.change(AppChange("a", "A", c, null, null, ChangeLevel.LISTED, NOW), times).isNotBlank()) }

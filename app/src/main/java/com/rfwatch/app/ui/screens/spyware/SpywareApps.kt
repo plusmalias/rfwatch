@@ -61,12 +61,12 @@ internal fun LookAtPage(vm: SpywareViewModel) {
     val open = { p: String -> vm.open(SpywarePage.App(p)) }
     PageList(vm, SpywarePage.LookAt) {
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
-        if (v.known.isEmpty()) block("known-none") { Note(SpywareWords.KNOWN_NONE) }
+        if (v.known.isEmpty()) block("known-none") { Note(SpywareWords.knownNone(v)) }
         else {
             heading("known-title", SpywareWords.KNOWN_HEADING)
             group("known", v.known, { it.packageName }) { AppRowItem(it, onOpen = open) }
         }
-        if (v.toLookAt.isEmpty()) block("look-none") { Note(SpywareWords.LOOK_NONE) }
+        if (v.toLookAt.isEmpty()) block("look-none") { Note(SpywareWords.lookNone(v)) }
         else {
             heading("look-title", SpywareWords.LOOK_HEADING)
             block("look-line") { Note(SpywareWords.LOOK_LINE) }
@@ -179,7 +179,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
         heading("can-title", SpywareWords.CAN_DO)
         block("can") {
             val can = remember(r) { SpywareWords.canDo(r.app) }
-            if (can.isEmpty()) Note(SpywareWords.CAN_DO_NOTHING) else Words(can)
+            if (can.isEmpty()) Note(SpywareWords.canDoNothing(r.app)) else Words(can)
         }
         block("folds") {
             val background = v.report.background
@@ -192,6 +192,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
                 add {
                     Fold(SpywareWords.ACTIVITY) {
                         Lines(r.lastUses(v.report.deep).map { SpywareWords.use(it, null, times) })
+                        if (background is Reading.Read && !v.runsRecorded) Lines(listOf(SpywareWords.RUNS_NOT_RECORDED))
                         when (background) {
                             is Reading.Read -> Lines(vm.parts.activity.recorded(r.app, r.activityOr(background), background.value))
                             is Reading.NotRead -> Lines(listOf(SpywareWords.activityNotRead(background.why)))

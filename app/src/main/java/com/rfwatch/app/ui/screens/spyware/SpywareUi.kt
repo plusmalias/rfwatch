@@ -97,8 +97,18 @@ val AppReport.tone: Tone
         VerdictLevel.ORDINARY -> Tone.PLAIN
     }
 
-/** The match that decided the verdict: strong before weak, made-to-spy before honest. */
-val AppReport.mainMatch get() = matches.minWithOrNull(compareBy({ it.strength != MatchStrength.STRONG }, { it.family.category.honest }))
+/**
+ * The match that decided the verdict. The scorer sets a name match aside when the app has its real maker's signature; the
+ * verdict is then softer than the match, and showing that match as the answer would accuse a real app.
+ */
+val AppReport.mainMatch get() = matches.firstOrNull {
+    val strong = it.strength == MatchStrength.STRONG
+    when (verdict.level) {
+        VerdictLevel.KNOWN_SPYWARE -> strong && !it.family.category.honest
+        VerdictLevel.KNOWN_DUAL_USE -> strong && it.family.category.honest
+        VerdictLevel.LOOK, VerdictLevel.ORDINARY -> !strong
+    }
+}
 
 /**
  * "Yes, it's mine" is never offered for something made to spy or steal: the person holding the phone may
@@ -176,8 +186,11 @@ class ReportView(val report: ScanReport, val mine: Set<String>, nowMs: Long, sta
     val healthToLookAt: Int = report.health.count { it.state == HealthState.LOOK || it.state == HealthState.RISK }
     val healthChecked: Int = report.health.count { it.state != HealthState.COULD_NOT_CHECK }
 
-    /** Apps with a recorded background run. Null: not read. */
-    val seenRunning: Int? = report.background.valueOrNull()?.apps?.count { it.runs.isNotEmpty() }
+    /** Android 8 and 9 keep no record of what ran in the background, so an empty list there says nothing. */
+    val runsRecorded: Boolean = report.background.valueOrNull()?.gaps.orEmpty().none { it.why == WhyNot.ANDROID_TOO_OLD }
+
+    /** Apps with a recorded background run. Null: not read, or this Android doesn't record it. */
+    val seenRunning: Int? = if (runsRecorded) report.background.valueOrNull()?.apps?.count { it.runs.isNotEmpty() } else null
 }
 
 fun List<AppRow>.shown(filter: AppFilter?, query: String, sort: AppSort): List<AppRow> {

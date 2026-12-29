@@ -97,7 +97,7 @@ internal fun ChangesPage(vm: SpywareViewModel) {
     PageList(vm, SpywarePage.Changes) {
         when (val r = v?.report?.changes) {
             null -> block("none") { Note(SpywareWords.SCAN_FIRST) }
-            is Reading.NotRead -> block("not-read") { Note(r.detail ?: SpywareWords.activityNotRead(r.why)) }
+            is Reading.NotRead -> block("not-read") { Note(SpywareWords.changesNotRead(r)) }
             is Reading.Read -> {
                 val since = r.value.sinceMs
                 if (since == null) block("first") { Note(SpywareWords.FIRST_SCAN_LONG) }

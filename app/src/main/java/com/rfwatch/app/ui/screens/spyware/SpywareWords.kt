@@ -162,6 +162,8 @@ object SpywareWords {
 
     private const val CAN_BE_MISSED = "New or hidden spyware can be missed."
 
+    private const val NONE_KNOWN_PARTLY = "No known spyware in what we could check."
+
     private const val LIST_BROKEN = "The list of known spyware couldn't be opened, so your apps weren't compared with it."
 
     /** At most three lines: the result card must be readable at a glance. */
@@ -180,7 +182,7 @@ object SpywareWords {
             total == 0 -> ResultWords(NO_RESULT, listOf(NO_RESULT_LINE))
             v.report.db.total == 0 -> ResultWords("Only partly checked", listOfNotNull(LIST_BROKEN, look))
             v.report.partlyChecked -> ResultWords(
-                "Only partly checked", listOfNotNull("No known spyware in what we could check.", missed, look),
+                "Only partly checked", listOfNotNull(NONE_KNOWN_PARTLY, missed, look),
             )
             stale -> ResultWords(
                 "Last checked ${t.dayInside(v.report.atMs)}",
@@ -196,7 +198,7 @@ object SpywareWords {
     fun markedNote(marked: Int): String? = if (marked == 0) null else "$marked marked as yours"
 
     fun runningNote(v: ReportView): String = when (val b = v.report.background) {
-        is Reading.Read -> "${apps(v.seenRunning ?: 0)} ran in the background"
+        is Reading.Read -> v.seenRunning?.let { "${apps(it)} ran in the background" } ?: why(WhyNot.ANDROID_TOO_OLD)
         is Reading.NotRead -> why(b.why)
     }
 
@@ -208,8 +210,11 @@ object SpywareWords {
             .let { if (it > 0) "${apps(it)} worth a look" else "${apps(s.checked)} checked" }
     }
 
-    fun healthNote(v: ReportView): String =
-        if (v.healthToLookAt > 0) "${v.healthToLookAt} to look at" else healthSummary(v)
+    fun healthNote(v: ReportView): String = when {
+        v.report.health.isEmpty() -> HEALTH_NONE
+        v.healthToLookAt > 0 -> "${v.healthToLookAt} to look at"
+        else -> healthSummary(v)
+    }
 
     fun changesNote(r: Reading<ChangeReport>, t: Times): String = when (r) {
         is Reading.NotRead -> if (r.why == WhyNot.NEEDS_PERMISSION) REMEMBER_OFF else why(r.why)
@@ -318,7 +323,6 @@ object SpywareWords {
     const val WHAT_WE_SAW = "What we saw"
     const val IN_ITS_FAVOUR = "In its favour"
     const val CAN_DO = "What it can do now"
-    const val CAN_DO_NOTHING = "No special access is on."
     const val OFF_NOW = "Built in, but off now"
     const val POWERS_NOT_READ = "Couldn't check"
     const val ACTIVITY = "When it was active"
@@ -345,7 +349,12 @@ object SpywareWords {
         val m = r.mainMatch ?: return r.identity.what
         val name = m.family.name
         if (m.strength == MatchStrength.WEAK) return listOfNotNull(
-            r.identity.what, "It has the same name as $name, but honest apps can use that name too.",
+            r.identity.what,
+            when (m.kind) {
+                IndicatorKind.PACKAGE -> "It has the same name as $name, but honest apps can use that name too."
+                IndicatorKind.CERT_SHA1, IndicatorKind.CERT_SHA256 -> "It has the same signature as $name, but honest apps share that signature too."
+                else -> "Its file is on a list under $name, but that isn't confirmed."
+            },
         ).joinToString(" ")
         return when (m.family.category) {
             ThreatCategory.PARENTAL -> "This is $name, made for watching a child's phone. It can also be used to watch an adult."
@@ -426,7 +435,9 @@ object SpywareWords {
     }
 
     fun offNow(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.AVAILABLE }.map(::power)
-    fun powersNotRead(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.UNKNOWN }.map(::power)
+    /** A power that is missing altogether wasn't read either. */
+    fun powersNotRead(a: AppProfile): List<String> = Power.entries.filter { (a.powers[it] ?: PowerState.UNKNOWN) == PowerState.UNKNOWN }.map(::power)
+    fun canDoNothing(a: AppProfile): String = "No special access is on" + if (powersNotRead(a).isEmpty()) "." else ", in what we could check."
 
     fun originLines(i: InstallInfo, builtIn: Boolean, t: Times): List<String> = buildList {
         add(source(if (builtIn) InstallSource.BUILT_IN else i.source) + ".")
@@ -503,8 +514,12 @@ object SpywareWords {
     const val KNOWN_HEADING = "Known spyware"
     const val LOOK_HEADING = "Look at these"
     const val MINE_HEADING = "Marked as yours"
-    const val KNOWN_NONE = "No known spyware found. New or hidden spyware can be missed."
-    const val LOOK_NONE = "No apps to look at."
+    fun knownNone(v: ReportView): String = when {
+        v.report.db.total == 0 -> LIST_BROKEN
+        v.report.partlyChecked -> "$NONE_KNOWN_PARTLY $CAN_BE_MISSED"
+        else -> "No known spyware found. $CAN_BE_MISSED"
+    }
+    fun lookNone(v: ReportView): String = if (v.report.partlyChecked) "No apps to look at, in what we could check." else "No apps to look at."
     const val LOOK_LINE = "Often fine. Check that you know each one."
     fun someOf(shown: Int, total: Int) = "$shown of ${apps(total)}"
     fun sort(s: AppSort) = when (s) {
@@ -542,6 +557,7 @@ object SpywareWords {
     const val NOBODY_NAMED = "Android doesn't say which app."
     const val SCREEN_CAPTURED = "Capturing the screen now"
     const val NO_RUNS = "Nothing recorded for this choice."
+    const val RUNS_NOT_RECORDED = "This Android version keeps no record of what ran in the background."
     const val BY_APP = "By app"
     const val BY_TIME = "By time"
     const val NOW = "Now"
@@ -665,8 +681,12 @@ object SpywareWords {
         TrackerTier.ADVERTS -> "Adverts and profiling"
         TrackerTier.ORDINARY -> "Ordinary services only"
     }
-    fun trackersDone(s: TrackerState.Done) =
-        if (s.apps.isEmpty()) "No known tracking code found in ${apps(s.checked)}." else "Found in ${s.apps.size} of ${apps(s.checked)}."
+    fun trackersDone(s: TrackerState.Done) = when {
+        s.checked == 0 && s.notRead.isNotEmpty() -> "Not checked. No app files could be read."
+        s.checked == 0 -> "Not checked. Every app came with the phone."
+        s.apps.isEmpty() -> "No known tracking code found in ${apps(s.checked)}."
+        else -> "Found in ${s.apps.size} of ${apps(s.checked)}."
+    }
     fun trackersNotRead(count: Int) = "${apps(count)} couldn't be read"
     fun trackedApp(a: TrackedApp): String {
         val who = a.hits.filter { tierOf(it, a.canSeeLocation) != TrackerTier.ORDINARY }.map { it.company.ifBlank { it.name } }.distinct()
@@ -693,6 +713,8 @@ object SpywareWords {
     fun since(ms: Long, t: Times) = "Since ${t.dayInside(ms)}, ${t.hour(ms)}"
     const val FIRST_SCAN_LONG = "Scan again another day to see what changed."
     const val NOTHING_CHANGED = "Nothing changed."
+    /** The reason in full where there is one. After a crash it is only the name of the error, which tells a person nothing. */
+    fun changesNotRead(r: Reading.NotRead) = r.detail?.takeIf { ' ' in it } ?: activityNotRead(r.why)
     const val REMEMBER = "Remember scans"
     const val REMEMBER_LINE = "Needed to show changes. Kept on this phone."
     const val REMEMBER_OFF = "Remember scans is off"
