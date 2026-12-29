@@ -134,6 +134,27 @@ class SpywareWordsTest {
         assertEquals("9:41 PM to today, 6:02 AM.", run(at(28, 21, 41), at(29, 6, 2)).replace("pm", "PM").replace("am", "AM"))
         assertTrue(run(null, at(28, 6)).startsWith("Already running when the records begin."))
         assertTrue("wasn't recorded" in run(at(28, 1), at(28, 6), known = false))
+        // The end is a restart, not a stop that was recorded.
+        val untilRestart = run(null, at(28, 6), known = false, off = 9 * 3_600_000L)
+        assertTrue("The end wasn't recorded, last seen" in untilRestart && "Stopped" !in untilRestart, untilRestart)
+        assertTrue(untilRestart.endsWith("Screen off for up to 9 h."), untilRestart)
+    }
+
+    @Test fun `a run whose start the clock hid is not called already running`() {
+        val r = ServiceRun("a", null, null, at(28, 6), true, 0, startUnclear = true)
+        assertEquals("The phone's clock was changed, so we don't know when it started. Stopped 6:00 AM.", SpywareWords.run(r, LocalDate.of(2026, 12, 28), times).replace("am", "AM"))
+        assertTrue("No stop recorded" in SpywareWords.run(r.copy(endMs = null, endKnown = false), null, times))
+    }
+
+    @Test fun `a new app is dated by when we saw it, not as if it was put there that day`() {
+        assertTrue(SpywareWords.change(AppChange("a", "A", ChangeType.INSTALLED, null, "from a file", ChangeLevel.LISTED, NOW), times).startsWith("First seen "))
+    }
+
+    @Test fun `an app whose icon vanished comes before a pile of ordinary changes`() {
+        fun c(t: ChangeType, l: ChangeLevel) = AppChange("a", "A", t, null, null, l, NOW)
+        val groups = changeGroups(List(90) { c(ChangeType.POWER_ON, ChangeLevel.LISTED) } + c(ChangeType.REMOVED, ChangeLevel.LISTED) + c(ChangeType.POWER_OFF, ChangeLevel.LISTED) + c(ChangeType.ICON_GONE, ChangeLevel.LOOK_NOW))
+        assertEquals(ChangeType.ICON_GONE, groups.first().second.first().type)
+        assertEquals(listOf("New apps", "New powers"), changeGroups(listOf(c(ChangeType.POWER_ON, ChangeLevel.LISTED), c(ChangeType.INSTALLED, ChangeLevel.LISTED))).map { it.first })
     }
 
     @Test fun `what an app can do counts only what is on`() {

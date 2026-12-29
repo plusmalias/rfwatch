@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.BackgroundWords
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.valueOrNull
@@ -93,7 +94,9 @@ internal fun RunningPage(vm: SpywareViewModel) {
             heading("able-title", SpywareWords.canStart(able.size))
             block("able-line") { Note(SpywareWords.CAN_START_LINE) }
             group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
-        } else if (background is Reading.Read) block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
+        } else if (background is Reading.Read) block("period") {
+            Note(SpywareWords.period(background.value.fromMs, times) + if (background.value.clockChanged) ". ${BackgroundWords.CLOCK_CHANGED}." else "")
+        }
 
         // The deep scan can have records of its own when usage access is off.
         val deep = v.report.deep.valueOrNull()

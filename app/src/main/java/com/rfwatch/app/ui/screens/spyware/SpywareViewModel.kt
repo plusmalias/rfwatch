@@ -175,11 +175,16 @@ class SpywareViewModel(
     }
 
     fun setRemember(on: Boolean) = changeMemory { it.remember = on }
-    fun forgetScans() = changeMemory { it.wipe() }
+    /** [done] is told whether it is really gone. */
+    fun forgetScans(done: (Boolean) -> Unit = {}) {
+        var gone = false
+        changeMemory({ done(gone) }) { gone = it.wipe() }
+    }
 
-    private fun changeMemory(change: (MemoryPart) -> Unit) {
+    private fun changeMemory(after: () -> Unit = {}, change: (MemoryPart) -> Unit) {
         viewModelScope.launch {
             attempt { withContext(work) { parts.memory?.let(change) } }
+            after()
             readMemory()
             _view.value?.report?.let { refresh(it) }
         }
