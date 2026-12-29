@@ -114,16 +114,35 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) = launchHistory(CHECK_NOT_SAVED) { repo.logUltrasonicCheck(r) }
     fun logCarSweep(lines: List<String>, heard: Int) = launchHistory(CHECK_NOT_SAVED) { repo.logCarSweep(lines, heard) }
 
-    /** Build an evidence report and hand back the share-sheet intent. */
-    fun exportEvidence(context: android.content.Context, deviceId: String?, onReady: (android.content.Intent) -> Unit) {
+    /** A report someone asked for: of one device, or of everything for null. */
+    data class ReportRequest(val deviceId: String?)
+    private val _reportRequest = MutableStateFlow<ReportRequest?>(null)
+    val reportRequest: StateFlow<ReportRequest?> = _reportRequest
+    private val _reportBusy = MutableStateFlow(false)
+    val reportBusy: StateFlow<Boolean> = _reportBusy
+
+    /** Asks for an evidence report. MainActivity first says what is in it, whichever screen asked, then opens the share sheet. */
+    @Suppress("UNUSED_PARAMETER") // [context] and [onReady]: the Devices tab still passes them
+    fun exportEvidence(context: android.content.Context, deviceId: String?, onReady: (android.content.Intent) -> Unit) = requestReport(deviceId)
+    fun requestReport(deviceId: String?) { if (!_reportBusy.value) _reportRequest.value = ReportRequest(deviceId) }
+    fun cancelReport() { _reportRequest.value = null }
+
+    /** The person has read the warning: builds the report and hands back the share-sheet intent. */
+    fun makeReport(onReady: (android.content.Intent) -> Unit) {
+        val deviceId = (_reportRequest.value ?: return).deviceId
+        _reportRequest.value = null
+        if (!_reportBusy.compareAndSet(false, true)) return
+        val context = appContext
         viewModelScope.launch {
             try {
-                onReady(repo.evidenceIntent(context.applicationContext, deviceId))
+                onReady(repo.evidenceIntent(context, deviceId))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // e.g. storage full
                 android.util.Log.e("RFWatchExport", "report failed", e)
-                android.widget.Toast.makeText(context.applicationContext, "Report failed — nothing was shared", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(context.applicationContext, "Report failed. Nothing was shared.", android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                _reportBusy.value = false
             }
         }
     }

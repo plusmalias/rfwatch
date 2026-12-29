@@ -13,9 +13,6 @@ import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.spy.SpywareLog
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
@@ -80,19 +77,15 @@ internal fun clockMoved(wallMs: Long, elapsedMs: Long): Boolean = kotlin.math.ab
 /** Reads "<number> [pattern]" back out of a saved check summary. */
 internal fun count(detail: String, pattern: String): Int? = Regex("(\\d+) $pattern").find(detail)?.groupValues?.get(1)?.toIntOrNull()
 
-/** After this long the last spyware check says little about the phone now. */
-internal const val SPYWARE_CHECK_STALE_MS = 7 * 86_400_000L
-
 /**
  * Hub status lines, read back from the summaries the repository writes to the event log. A spyware check is
- * never green: finding nothing known doesn't mean nothing is there. [atMs] is when the check ran; without it
- * only [at] is shown and an old check can't be told from a new one.
+ * never green: finding nothing known doesn't mean nothing is there. [at] is [atMs] in words; without [atMs] an
+ * old check can't be told from a new one.
  */
 internal fun stalkerwareHub(detail: String?, at: String, atMs: Long? = null, nowMs: Long = System.currentTimeMillis()): Verdict {
-    detail ?: return Verdict("No recent scan — tap to scan", VerdictTone.WARN)
-    val on = atMs?.let { SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(it)) } ?: at
-    // A check dated tomorrow or later means the clock was changed, so its age isn't known.
-    val stale = atMs != null && nowMs - atMs !in -86_400_000L..SPYWARE_CHECK_STALE_MS
+    detail ?: return Verdict("No saved scan — tap to scan", VerdictTone.WARN)
+    val on = at
+    val stale = atMs != null && isOldCheck(atMs, nowMs)
     val old = Verdict("Last checked $on. Apps may have changed since", VerdictTone.WARN)
     val s = SpywareLog.read(detail) ?: return olderStalkerwareHub(detail, on, if (stale) old else null)
     return when {

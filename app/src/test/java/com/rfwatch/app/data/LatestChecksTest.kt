@@ -30,4 +30,27 @@ class LatestChecksTest {
             assertEquals(mapOf(CheckKinds.CAR to (1L to 200L), CheckKinds.ROOM to (4L to 50L)), rows)
         }
     }
+
+    /** What the page would show for each kind after [rows] were saved in this order and [then] was run. */
+    private fun latest(rows: List<Pair<String, Long>>, then: String? = null): Map<String, Long> =
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { db ->
+            db.createStatement().use { it.execute("CREATE TABLE events (rowId INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, timestampMs INTEGER NOT NULL)") }
+            rows.forEach { (kind, at) -> db.createStatement().use { it.execute("INSERT INTO events(kind, timestampMs) VALUES ('$kind', $at)") } }
+            if (then != null) db.createStatement().use { it.execute(then) }
+            val query = sql.replace(":kinds", CheckKinds.ALL.joinToString(",") { "'$it'" })
+            buildMap { db.createStatement().use { s -> s.executeQuery(query).use { r -> while (r.next()) put(r.getString("kind"), r.getLong("timestampMs")) } } }
+        }
+
+    @Test fun aCheckDatedInTheFutureDoesNotHideLaterOnes() {
+        val now = System.currentTimeMillis()
+        val nextYear = now + 365L * 86_400_000L
+        assertEquals(mapOf(CheckKinds.CAR to now), latest(listOf(CheckKinds.CAR to nextYear, CheckKinds.CAR to now - 5_000, CheckKinds.CAR to now)))
+        assertEquals("the only one there is still shows", mapOf(CheckKinds.CAR to nextYear), latest(listOf(CheckKinds.CAR to nextYear)))
+    }
+
+    @Test fun purgedAndWipedChecksAreGone() {
+        val rows = listOf(CheckKinds.CAR to 100L, CheckKinds.ROOM to 100L, CheckKinds.ROOM to 900L)
+        assertEquals(mapOf(CheckKinds.ROOM to 900L), latest(rows, "DELETE FROM events WHERE timestampMs < 500"))
+        assertEquals(emptyMap<String, Long>(), latest(rows, "DELETE FROM events"))
+    }
 }
