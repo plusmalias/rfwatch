@@ -345,7 +345,11 @@ class PhoneHealthTest {
             PhoneHealth.checks(PhoneReadings(37, now, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n), ordinary)
         }
         val boots = BootState.entries.flatMap { s -> listOf(true, false).map { check("system", quiet.copy(boot = ok(BootReport(s, it, "")))) } }
-        return PhoneHealth.checks(quiet, ordinary) + PhoneHealth.checks(bad, spy) + PhoneHealth.checks(quiet, ordinary + app("com.shop", *on)) + unread + boots
+        val half = quiet.copy(developerOptions = ok("1"), usbDebugging = no(WhyNot.FAILED), companyOwned = ok(true), remembers = false, biometrics = no(WhyNot.FIRST_SCAN),
+            sims = ok(Sims(emptyList(), null, ready = false)), forwarding = Reading.NotRead(WhyNot.FAILED, PhoneHealth.NO_SIM))
+        val gone = listOf(app("com.sys", Power.LAUNCHER, system = true, unknown = Power.entries.toSet() - Power.LAUNCHER))
+        val between = PhoneHealth.checks(half, ordinary) + PhoneHealth.checks(half.copy(sims = ok(Sims(listOf("A"), null))), gone)
+        return between + PhoneHealth.checks(quiet, ordinary) + PhoneHealth.checks(bad, spy) + PhoneHealth.checks(quiet, ordinary + app("com.shop", *on)) + unread + boots
     }
 
     @Test fun wording() {

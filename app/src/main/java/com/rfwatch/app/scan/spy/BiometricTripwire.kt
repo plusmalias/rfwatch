@@ -49,10 +49,11 @@ internal class BiometricTripwire(private val biometrics: BiometricManager, priva
                 else -> deleteKeys()
             }
         }
-        // Without a new key there is nothing to compare with next time. Comparing with the old one would report this change for ever.
-        if (key != TripwireKey.WORKS) save {
-            if (ready is Reading.Read) putString(BEFORE, (if (enrolled) BiometricBefore.KEY_MADE else BiometricBefore.NONE_SET_UP).name) else remove(BEFORE)
+        if (ready is Reading.Read) {
+            if (key != TripwireKey.WORKS) save { putString(BEFORE, (if (enrolled) BiometricBefore.KEY_MADE else BiometricBefore.NONE_SET_UP).name) }
         }
+        // Comparing with a destroyed key again would report this change for ever. A lost one may only be out of reach for now.
+        else if (key == TripwireKey.DESTROYED || key == TripwireKey.MISSING) save { remove(BEFORE) }
         val changedAt = prefs.getLong(CHANGED_AT, -1).takeIf { it >= 0 }
         when {
             HealthMemory.stillShown(changedAt, nowMs) -> Reading.Read(BiometricState.CHANGED)
