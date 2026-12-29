@@ -15,10 +15,10 @@ object TrackerFiles {
     private const val MAX_DEX = 1000
 
     /**
-     * Never throws for a bad file. [checkpoint] may throw to stop, and is called often. [bufferBytes]: the most memory one dex may
-     * take in the rare case where it can't be streamed.
+     * Never throws for a bad file. [checkpoint] may throw to stop, and is called often. [memoryBytes]: the most memory one dex may
+     * take, for its name tables or, in the rare case where it can't be streamed, for the whole file.
      */
-    fun read(apks: List<File>, into: TrackerDb.Matcher, bufferBytes: Int = 32 shl 20, checkpoint: () -> Unit = {}): TrackerFileRead {
+    fun read(apks: List<File>, into: TrackerDb.Matcher, memoryBytes: Int = 32 shl 20, checkpoint: () -> Unit = {}): TrackerFileRead {
         var classes = 0; var read = 0; var unread = 0; var problem: DexProblem? = null
         fun failed(why: DexProblem) { unread++; if (problem == null) problem = why }
         for (apk in apks) {
@@ -39,7 +39,7 @@ object TrackerFiles {
                 if (dexes.size > MAX_DEX) { failed(DexProblem.TOO_BIG); return@use }
                 for (entry in dexes) {
                     checkpoint()
-                    val result = dex(zip, entry, into, bufferBytes, checkpoint)
+                    val result = dex(zip, entry, into, memoryBytes, checkpoint)
                     classes += result.classes
                     if (result.problem == null) read++ else failed(result.problem)
                 }
@@ -48,19 +48,20 @@ object TrackerFiles {
         return TrackerFileRead(classes, read, unread, problem)
     }
 
-    private fun dex(zip: ZipFile, entry: ZipEntry, into: TrackerDb.Matcher, bufferBytes: Int, checkpoint: () -> Unit): DexRead {
+    private fun dex(zip: ZipFile, entry: ZipEntry, into: TrackerDb.Matcher, memoryBytes: Int, checkpoint: () -> Unit): DexRead {
+        val limits = DexClassNames.Limits(tableBytes = memoryBytes.toLong())
         try {
             val first = zip.getInputStream(entry).use {
-                DexClassNames.read(it, cheapSkip = entry.method == ZipEntry.STORED, checkpoint = checkpoint, onClass = into::className)
+                DexClassNames.read(it, cheapSkip = entry.method == ZipEntry.STORED, limits = limits, checkpoint = checkpoint, onClass = into::className)
             }
             if (first.problem != DexProblem.OUT_OF_ORDER) return first
-            if (entry.size !in 0..bufferBytes.toLong()) return first.copy(problem = DexProblem.TOO_BIG)
+            if (entry.size !in 0..memoryBytes.toLong()) return first.copy(problem = DexProblem.TOO_BIG)
             val bytes = ByteArray(entry.size.toInt())
             var n = 0
             zip.getInputStream(entry).use {
                 while (n < bytes.size) { checkpoint(); val got = it.read(bytes, n, minOf(bytes.size - n, 1 shl 16)); if (got <= 0) break; n += got }
             }
-            return DexClassNames.read(ByteBuffer.wrap(bytes, 0, n), checkpoint = checkpoint, onClass = into::className)
+            return DexClassNames.read(ByteBuffer.wrap(bytes, 0, n), limits, checkpoint = checkpoint, onClass = into::className)
         } catch (_: IOException) {
             return DexRead(0, 0, DexProblem.READ_FAILED)
         } catch (_: OutOfMemoryError) {

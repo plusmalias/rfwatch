@@ -84,7 +84,8 @@ class TrackerFilesTest {
         val apk = apk("a.apk", "classes.dex" to TinyDex.build(names, dataFirst = true).bytes)
         assertEquals(listOf("Gimbal"), names(scan(apk).second))
         val m = TrackerDb.bundled.matcher()
-        assertEquals("but not past the memory limit", DexProblem.TOO_BIG, TrackerFiles.read(listOf(apk), m, bufferBytes = 1000).problem)
+        assertEquals("but not past the memory limit", DexProblem.TOO_BIG, TrackerFiles.read(listOf(apk), m, memoryBytes = 200_000).problem)
+        assertEquals("nor when only its tables are too big", DexProblem.TOO_BIG, TrackerFiles.read(listOf(apk), m, memoryBytes = 1000).problem)
     }
 
     @Test fun stopsWhenAsked() {

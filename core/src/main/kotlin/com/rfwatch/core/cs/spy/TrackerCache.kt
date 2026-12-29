@@ -10,10 +10,13 @@ data class AppCopy(val packageName: String, val versionCode: Long, val updatedMs
  * Remembers which trackers each app holds, because unpacking every app takes a while. One small text file: only package names,
  * version numbers and tracker ids. Dropped as a whole when the tracker lists change. Safe to use from several threads.
  */
-class TrackerCache(private val file: File, private val db: TrackerDb) {
+class TrackerCache(private val file: File, private val lists: () -> TrackerDb) {
+    constructor(file: File, db: TrackerDb) : this(file, { db })
+
     private class Entry(val copy: AppCopy, val ids: List<String>)
 
-    private val header = "rfwatch-trackers-1 ${db.version}"
+    // Not worked out for a wipe, which must work even if the lists are broken.
+    private val header by lazy { "rfwatch-trackers-1 ${lists().version}" }
     private var entries: LinkedHashMap<String, Entry>? = null
     private var unsaved = false
     private var wipes = 0
@@ -24,6 +27,7 @@ class TrackerCache(private val file: File, private val db: TrackerDb) {
     /** Null: not known, or known only for another version of the app. */
     @Synchronized fun get(copy: AppCopy): List<TrackerHit>? {
         val e = loaded()[copy.packageName]?.takeIf { it.copy == copy } ?: return null
+        val db = lists()
         return e.ids.map { db.byId(it) ?: return null }
     }
 
