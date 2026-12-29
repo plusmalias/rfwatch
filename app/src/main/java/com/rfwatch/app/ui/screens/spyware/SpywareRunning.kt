@@ -59,7 +59,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
 
     PageList(vm, SpywarePage.Running) {
         if (live.isNotEmpty()) {
-            heading("live title", SpywareWords.RIGHT_NOW)
+            heading("live-title", SpywareWords.RIGHT_NOW)
             block("live") {
                 Panel {
                     Lines(live.map { it.text }, Color.Unspecified)
@@ -70,7 +70,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
         val captured = v.report.deep.valueOrNull()?.screenCapture?.valueOrNull().orEmpty().distinct()
         if (captured.isNotEmpty()) {
-            heading("capture title", SpywareWords.SCREEN_CAPTURED)
+            heading("capture-title", SpywareWords.SCREEN_CAPTURED)
             group("capture", captured, { it }) { p ->
                 NavRow(v.labelOf(p), v.app(p)?.let(SpywareWords::rowNote), tone = v.app(p)?.tone ?: Tone.PLAIN, lead = { AppTile(p, v.labelOf(p), v.app(p)?.tone ?: Tone.PLAIN) }) { open(p) }
             }
@@ -78,7 +78,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
 
         val background = v.report.background
         if (background is Reading.NotRead) {
-            block("no access") {
+            block("no-access") {
                 Panel {
                     val access = background.why == WhyNot.NEEDS_USAGE_ACCESS
                     Text(if (access) SpywareWords.HIDDEN_BY_ANDROID else SpywareWords.title(SpywarePage.Gaps), Modifier.semantics { heading() }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -87,8 +87,8 @@ internal fun RunningPage(vm: SpywareViewModel) {
                 }
             }
             val able = canStartThemselves(v)
-            heading("able title", SpywareWords.canStart(able.size))
-            block("able line") { Note(SpywareWords.CAN_START_LINE) }
+            heading("able-title", SpywareWords.canStart(able.size))
+            block("able-line") { Note(SpywareWords.CAN_START_LINE) }
             group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
         } else if (background is Reading.Read) block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
 
@@ -106,7 +106,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
                 group("ran", apps, { it.packageName }) { a ->
                     NavRow(a.label, SpywareWords.runningApp(a), tone = a.tone, lead = { AppTile(a.packageName, a.label, a.tone) }) { open(a.packageName) }
                 }
-                block("built in") { LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.SHOW_BUILT_IN_APPS) { builtIn = !builtIn } }
+                block("built-in") { LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.SHOW_BUILT_IN_APPS) { builtIn = !builtIn } }
             } else {
                 block("filters") {
                     Choices {
@@ -127,7 +127,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
                         }
                     }
                 }
-                if (t.builtInHidden > 0 || builtIn) block("built in") {
+                if (t.builtInHidden > 0 || builtIn) block("built-in") {
                     LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.showBuiltIn(t.builtInHidden)) { builtIn = !builtIn }
                 }
             }

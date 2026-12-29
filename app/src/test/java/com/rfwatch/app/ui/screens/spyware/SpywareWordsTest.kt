@@ -57,7 +57,7 @@ class SpywareWordsTest {
     @Test fun `every sentence is in SpywareWords, so the check above sees all of them`() {
         val sentence = Regex("[A-Za-z']{2,} [A-Za-z']")
         folder.listFiles()!!.filter { it.name != "SpywareWords.kt" }.forEach { f ->
-            assertEquals(emptyList(), literals(f).filter { sentence.containsMatchIn(it) && !it.matches(Regex("[a-z]+ [a-z]+")) }, f.name)
+            assertEquals(emptyList(), literals(f).filter { sentence.containsMatchIn(it) }, f.name)
         }
     }
 

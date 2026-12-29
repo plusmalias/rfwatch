@@ -1,6 +1,7 @@
 package com.rfwatch.app.ui.screens.spyware
 
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -124,7 +126,14 @@ internal fun LinksPage(vm: SpywareViewModel) {
     val state by vm.check.collectAsStateWithLifecycle()
     // Not saved with the screen: a pasted message can be private.
     var text by remember { mutableStateOf("") }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) vm.checkFile(it) }
+    // A fixed name, so the answer still finds its way back if the app locked while the file picker was open.
+    val registry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
+    var pick by remember { mutableStateOf<ActivityResultLauncher<Array<String>>?>(null) }
+    DisposableEffect(registry, vm) {
+        val launcher = registry?.register("spyware-file", ActivityResultContracts.OpenDocument()) { if (it != null) vm.checkFile(it) }
+        pick = launcher
+        onDispose { launcher?.unregister(); pick = null }
+    }
     val say = LocalSay.current
     PageList(vm, SpywarePage.Links) {
         block("line") { Note(SpywareWords.LINKS_LINE) }
@@ -137,7 +146,7 @@ internal fun LinksPage(vm: SpywareViewModel) {
                 MainButton(SpywareWords.CHECK, enabled = text.isNotBlank() && state != CheckState.Working) { vm.checkText(text) }
                 LineButton(SpywareWords.PICK_FILE, enabled = state != CheckState.Working) {
                     // Many file apps give an APK a general type, so any file can be picked and the check says if it isn't one.
-                    if (runCatching { pick.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")) }.isFailure) say(SpywareWords.NO_FILE_PICKER)
+                    if (runCatching { pick!!.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")) }.isFailure) say(SpywareWords.NO_FILE_PICKER)
                 }
             }
         }

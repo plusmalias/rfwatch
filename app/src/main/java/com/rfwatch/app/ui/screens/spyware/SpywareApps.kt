@@ -60,20 +60,20 @@ internal fun LookAtPage(vm: SpywareViewModel) {
     val open = { p: String -> vm.open(SpywarePage.App(p)) }
     PageList(vm, SpywarePage.LookAt) {
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
-        if (v.known.isEmpty()) block("known none") { Note(SpywareWords.KNOWN_NONE) }
+        if (v.known.isEmpty()) block("known-none") { Note(SpywareWords.KNOWN_NONE) }
         else {
-            heading("known title", SpywareWords.KNOWN_HEADING)
+            heading("known-title", SpywareWords.KNOWN_HEADING)
             group("known", v.known, { it.packageName }) { AppRowItem(it, onOpen = open) }
         }
-        if (v.toLookAt.isEmpty()) block("look none") { Note(SpywareWords.LOOK_NONE) }
+        if (v.toLookAt.isEmpty()) block("look-none") { Note(SpywareWords.LOOK_NONE) }
         else {
-            heading("look title", SpywareWords.LOOK_HEADING)
-            block("look line") { Note(SpywareWords.LOOK_LINE) }
+            heading("look-title", SpywareWords.LOOK_HEADING)
+            block("look-line") { Note(SpywareWords.LOOK_LINE) }
             group("look", v.toLookAt, { it.packageName }) { AppRowItem(it, onOpen = open) }
         }
         // Always listed: someone else holding the phone could have marked it.
         if (v.marked.isNotEmpty()) {
-            heading("mine title", SpywareWords.MINE_HEADING)
+            heading("mine-title", SpywareWords.MINE_HEADING)
             group("mine", v.marked, { it.packageName }) { AppRowItem(it, onOpen = open) }
         }
         block("all") { LineButton(SpywareWords.SHOW_ALL) { vm.openApps(null) } }
@@ -170,12 +170,12 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
         val good = r.verdict.evidence.filter { it.group == EvidenceGroup.REASSURING }
         val why = r.verdict.evidence - good.toSet()
         if (why.isNotEmpty()) {
-            heading("why title", if (row.tone == Tone.PLAIN) SpywareWords.WHAT_WE_SAW else SpywareWords.WHY_LISTED)
+            heading("why-title", if (row.tone == Tone.PLAIN) SpywareWords.WHAT_WE_SAW else SpywareWords.WHY_LISTED)
             block("why") { RowCard(why.map { e -> { Text(e.text, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, lineHeight = 21.sp) } }) }
         }
 
         // What it can do
-        heading("can title", SpywareWords.CAN_DO)
+        heading("can-title", SpywareWords.CAN_DO)
         block("can") {
             val can = remember(r) { SpywareWords.canDo(r.app) }
             if (can.isEmpty()) Note(SpywareWords.CAN_DO_NOTHING) else Words(can)

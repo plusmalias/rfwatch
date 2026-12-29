@@ -60,13 +60,13 @@ internal fun HealthPage(vm: SpywareViewModel) {
         block("sum") { Note(SpywareWords.healthSummary(v)) }
         val look = all.filter { it.state == HealthState.RISK } + all.filter { it.state == HealthState.LOOK }
         if (look.isNotEmpty()) {
-            heading("look title", SpywareWords.HEALTH_LOOK)
+            heading("look-title", SpywareWords.HEALTH_LOOK)
             block("careful") { Note(SpywareWords.HEALTH_CAREFUL) }
         }
         listOf(
             "look" to look, "good" to all.filter { it.state == HealthState.GOOD }, "not" to all.filter { it.state == HealthState.COULD_NOT_CHECK },
         ).forEach { (name, checks) ->
-            if (checks.isNotEmpty() && name != "look") heading("$name title", if (name == "good") SpywareWords.HEALTH_GOOD else SpywareWords.HEALTH_NOT)
+            if (checks.isNotEmpty() && name != "look") heading("$name-title", if (name == "good") SpywareWords.HEALTH_GOOD else SpywareWords.HEALTH_NOT)
             group(name, checks, { it.id }) { c -> HealthRow(vm, v, c, settings) }
         }
     }
@@ -97,7 +97,7 @@ internal fun ChangesPage(vm: SpywareViewModel) {
     PageList(vm, SpywarePage.Changes) {
         when (val r = v?.report?.changes) {
             null -> block("none") { Note(SpywareWords.SCAN_FIRST) }
-            is Reading.NotRead -> block("not read") { Note(r.detail ?: SpywareWords.activityNotRead(r.why)) }
+            is Reading.NotRead -> block("not-read") { Note(r.detail ?: SpywareWords.activityNotRead(r.why)) }
             is Reading.Read -> {
                 val since = r.value.sinceMs
                 if (since == null) block("first") { Note(SpywareWords.FIRST_SCAN_LONG) }
@@ -112,7 +112,7 @@ internal fun ChangesPage(vm: SpywareViewModel) {
         val now = (v?.report?.changes as? Reading.Read)?.value?.changes.orEmpty().toSet()
         val earlier = (memory?.earlier as? Reading.Read)?.value.orEmpty().filterNot { it in now }
         if (earlier.isNotEmpty() && v != null) {
-            heading("earlier title", SpywareWords.EARLIER_CHANGES)
+            heading("earlier-title", SpywareWords.EARLIER_CHANGES)
             changeRows(vm, v, "earlier", earlier, times, dated = true)
         }
         memory?.let { m ->
@@ -245,14 +245,14 @@ internal fun GapsPage(vm: SpywareViewModel) {
             gaps(v, "never", SpywareWords.GAPS_NEVER, v.gaps - failed.toSet() - optional.toSet(), null)
         }
         // True of every scan by any app, so it isn't counted with the rest.
-        heading("no app title", SpywareWords.NO_APP_CAN)
-        block("no app") { RowCard(SpywareWords.NO_APP_CAN_LINES.map { (what, why) -> { Fold(what) { Lines(listOf(why)) } } }) }
+        heading("no-app-title", SpywareWords.NO_APP_CAN)
+        block("no-app") { RowCard(SpywareWords.NO_APP_CAN_LINES.map { (what, why) -> { Fold(what) { Lines(listOf(why)) } } }) }
     }
 }
 
 private fun LazyListScope.gaps(v: ReportView, name: String, title: String, gaps: List<Gap>, open: (() -> Unit)?) {
     if (gaps.isEmpty()) return
-    heading("$name title", title)
+    heading("$name-title", title)
     group(name, gaps.withIndex().toList(), { "${it.index}" }) { (_, g) ->
         val why = SpywareWords.why(g.why)
         when {
