@@ -16,6 +16,9 @@ internal inline fun <T> read(block: () -> T): Reading<T> = try {
 } catch (e: LinkageError) {
     // Phone makers strip or rename framework classes.
     Reading.NotRead(WhyNot.FAILED, e.javaClass.simpleName)
+} catch (e: OutOfMemoryError) {
+    // An app can carry a name or a list of parts too big to load. Giving up on that one frees it again.
+    Reading.NotRead(WhyNot.FAILED, e.javaClass.simpleName)
 }
 
 internal inline fun <T, R> Reading<T>.map(f: (T) -> R): Reading<R> = when (this) {

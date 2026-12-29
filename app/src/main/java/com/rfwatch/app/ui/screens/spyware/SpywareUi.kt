@@ -25,6 +25,7 @@ import com.rfwatch.core.cs.spy.ThreatCategory
 import com.rfwatch.core.cs.spy.TrackerHit
 import com.rfwatch.core.cs.spy.VerdictLevel
 import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.isUnwanted
 import com.rfwatch.core.cs.spy.valueOrNull
 import java.time.Instant
 import java.time.LocalDate
@@ -102,14 +103,14 @@ val AppReport.tone: Tone
  * The match that decided the verdict. The scorer sets a name match aside when the app has its real maker's signature; the
  * verdict is then softer than the match, and showing that match as the answer would accuse a real app.
  */
-val AppReport.mainMatch get() = matches.firstOrNull {
-    val strong = it.strength == MatchStrength.STRONG
+val AppReport.mainMatch get() = matches.filter {
+    val c = it.family.category
     when (verdict.level) {
-        VerdictLevel.KNOWN_SPYWARE -> strong && !it.family.category.honest
-        VerdictLevel.KNOWN_DUAL_USE -> strong && it.family.category.honest
-        VerdictLevel.LOOK, VerdictLevel.ORDINARY -> !strong
+        VerdictLevel.KNOWN_SPYWARE -> it.strength == MatchStrength.STRONG && !c.honest && !c.isUnwanted
+        VerdictLevel.KNOWN_DUAL_USE -> c.honest
+        VerdictLevel.LOOK, VerdictLevel.ORDINARY -> it.strength == MatchStrength.WEAK || c.isUnwanted
     }
-}
+}.minWithOrNull(compareBy({ it.strength != MatchStrength.STRONG }, { it.family.category.honest }, { it.family.category.isUnwanted }))
 
 /**
  * "Yes, it's mine" is never offered for something made to spy or steal: the person holding the phone may

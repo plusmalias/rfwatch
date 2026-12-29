@@ -1,6 +1,7 @@
 package com.rfwatch.app.ui.screens.spyware
 
 import com.rfwatch.core.cs.spy.BackgroundWords
+import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HelpContact
 import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AccessibilityAbility
@@ -23,6 +24,7 @@ import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanStep
 import com.rfwatch.core.cs.spy.SensorKind
 import com.rfwatch.core.cs.spy.SensorUse
+import com.rfwatch.core.cs.spy.SpyScorer
 import com.rfwatch.core.cs.spy.ServiceRun
 import com.rfwatch.core.cs.spy.ThreatCategory
 import com.rfwatch.core.cs.spy.TrackerHit
@@ -291,14 +293,15 @@ object SpywareWords {
     fun category(c: ThreatCategory) = when (c) {
         ThreatCategory.STALKERWARE -> "Known spyware"
         ThreatCategory.MERCENARY -> "Spyware sold to governments"
-        ThreatCategory.STATE -> "Government spyware"
+        ThreatCategory.STATE -> "State-linked spyware"
         ThreatCategory.RAT -> "Remote access malware"
         ThreatCategory.BANKER -> "Steals bank logins"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "Harmful app"
+        ThreatCategory.TROJAN -> "Harmful app"
+        ThreatCategory.OTHER -> "On a list of apps to be careful with"
         ThreatCategory.FRAUD -> "Scam app"
         ThreatCategory.SPYLOAN -> "Loan app that takes your data"
-        ThreatCategory.ADWARE -> "Pushy ads"
-        ThreatCategory.HACKTOOL -> "Hacking tool"
+        ThreatCategory.ADWARE -> "On a list of apps that show aggressive ads"
+        ThreatCategory.HACKTOOL -> "A hacking tool"
         ThreatCategory.PARENTAL -> "Parental control app"
         ThreatCategory.TRACKING -> "Location tracking app"
         ThreatCategory.REMOTE_ACCESS -> "Remote control app"
@@ -308,7 +311,7 @@ object SpywareWords {
 
     fun rowNote(r: AppReport): String? = when (r.verdict.level) {
         VerdictLevel.KNOWN_SPYWARE -> r.mainMatch?.let { category(it.family.category) } ?: KNOWN_HEADING
-        VerdictLevel.KNOWN_DUAL_USE -> r.mainMatch?.let { category(it.family.category) } ?: r.verdict.headline
+        VerdictLevel.KNOWN_DUAL_USE -> r.verdict.headline.ifBlank { r.mainMatch?.let { category(it.family.category) } ?: "Can be used to watch someone" }
         VerdictLevel.LOOK -> r.verdict.headline.ifBlank { if (r.matches.isNotEmpty()) WEAK_MATCH else "Unusual access" }
         VerdictLevel.ORDINARY -> null
     }
@@ -331,6 +334,8 @@ object SpywareWords {
     const val WHAT_WE_SAW = "What we saw"
     const val IN_ITS_FAVOUR = "In its favour"
     const val CAN_DO = "What it can do now"
+    const val CAN_DO_NOTHING = "No special access is on."
+    const val CAN_DO_NOT_READ = "We didn't see any special access, but we couldn't check all of it."
     const val OFF_NOW = "Built in, but off now"
     const val POWERS_NOT_READ = "Couldn't check"
     const val ACTIVITY = "When it was active"
@@ -355,9 +360,11 @@ object SpywareWords {
 
     /** What it is, in one or two sentences. Null when we have nothing to say. */
     fun whatItIs(r: AppReport): String? {
-        val m = r.mainMatch ?: return r.identity.what
+        // On an app with nothing unusual, a shared name or key says nothing about what it is.
+        val m = r.mainMatch?.takeIf { r.verdict.level != VerdictLevel.ORDINARY } ?: return r.identity.what
         val name = m.family.name
-        if (m.strength == MatchStrength.WEAK) return listOfNotNull(
+        SpyScorer.kind(m.family)?.let { return r.identity.what ?: "Its name is on a list of $it." }
+        if (m.strength == MatchStrength.WEAK && r.verdict.level != VerdictLevel.KNOWN_DUAL_USE) return listOfNotNull(
             r.identity.what,
             when (m.kind) {
                 IndicatorKind.PACKAGE -> "It has the same name as $name, but honest apps can use that name too."
@@ -370,7 +377,8 @@ object SpywareWords {
             ThreatCategory.TRACKING -> "This is $name. People use it to find a lost phone or share where they are. It can also be used to follow someone."
             ThreatCategory.REMOTE_ACCESS -> "This is $name. People use it for tech help. It can also be used to watch a phone."
             ThreatCategory.STALKERWARE -> "It matches $name, an app used to watch someone's phone in secret."
-            ThreatCategory.MERCENARY, ThreatCategory.STATE -> "It matches $name, spyware used by governments."
+            ThreatCategory.MERCENARY -> "It matches $name, spyware sold to governments."
+            ThreatCategory.STATE -> "It matches $name, spyware used by a government or a group close to one."
             ThreatCategory.BANKER -> "It matches $name, which steals bank logins."
             ThreatCategory.RAT -> "It matches $name, which lets someone control a phone from far away."
             else -> "It matches $name."
@@ -443,10 +451,13 @@ object SpywareWords {
         }.distinct()
     }
 
+    /** An app we couldn't read all of may hold something we don't know about. */
+    fun canDoNothing(a: AppProfile, gaps: List<Gap> = emptyList()): String =
+        if (powersNotRead(a).isEmpty() && gaps.none { it.isFailure && a.packageName in it.packages }) CAN_DO_NOTHING else CAN_DO_NOT_READ
+
     fun offNow(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.AVAILABLE }.map(::power)
     /** A power that is missing altogether wasn't read either. */
     fun powersNotRead(a: AppProfile): List<String> = Power.entries.filter { (a.powers[it] ?: PowerState.UNKNOWN) == PowerState.UNKNOWN }.map(::power)
-    fun canDoNothing(a: AppProfile): String = "No special access is on" + if (powersNotRead(a).isEmpty()) "." else ", in what we could check."
 
     fun originLines(i: InstallInfo, builtIn: Boolean, t: Times): List<String> = buildList {
         add(source(if (builtIn) InstallSource.BUILT_IN else i.source) + ".")

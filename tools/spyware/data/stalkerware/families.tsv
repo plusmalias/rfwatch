@@ -77,7 +77,7 @@ Life360	tracking		location	Does not hide its name or icon.	A family location app
 LockItTight	parental						https://github.com/AssoEchap/stalkerware-indicators
 LoveSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
 MagMonitor	stalkerware	maglook					https://github.com/AssoEchap/stalkerware-indicators
-Metasploit	hacktool	ForeverSpy			A free toolkit for testing security. The phone app it makes gives control to whoever built it.		https://github.com/AssoEchap/stalkerware-indicators
+Metasploit	rat	ForeverSpy			A free toolkit for testing security. The phone app it makes gives control to whoever built it.		https://github.com/AssoEchap/stalkerware-indicators
 MeuSpy	stalkerware		contacts; call history; text messages; location	Has no icon to open, so a second app starts it.	Made by CrieDescrie in Brazil.	2023	https://par.nsf.gov/servlets/purl/10470414
 Microsoft Family Safety	parental			Does not hide its name or icon.	Microsoft's own app for families.	2025	https://arxiv.org/html/2504.16087v1
 mLite	parental	mSpy Lite	location and past locations; alerts when you leave a place; sound through the microphone; camera; which apps you use; can sound an alarm	Its notification icon is drawn in a see-through colour, so you may not notice it at the top of the screen.	The free family app from the makers of mSpy, sold for child and family safety.	2025	https://www.cl.cam.ac.uk/~ah793/papers/2025catch.pdf

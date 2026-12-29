@@ -1,5 +1,8 @@
 package com.rfwatch.core.cs.spy
 
+/** On our list, but not made to spy or steal. A sure match is worth a look; it is never called known spyware. */
+val ThreatCategory.isUnwanted: Boolean get() = this == ThreatCategory.ADWARE || this == ThreatCategory.HACKTOOL || this == ThreatCategory.OTHER
+
 /**
  * Judges one installed app. Only a strong match with the bundled list can say "known spyware". For every other app the
  * most it can say is "look at this", and that comes from combinations: hiding, reading the person, following them,
@@ -28,11 +31,6 @@ object SpyScorer {
     /** Android's published sample signing keys (SHA-1). Anyone can sign with these, so they prove nothing about who made an app. */
     private val PUBLIC_KEYS = setOf("61ED377E85D386A8DFEE6B864BD85B0BFAA5AF81", "27196E386B875E76ADF700E7EA84E4C6EEE33DFA")
 
-    /** Apps that move everything across from an old phone. What they install was usually on the old phone already. */
-    private val PHONE_MOVERS = setOf(
-        "com.sec.android.easyMover", "com.google.android.apps.restore", "com.google.android.apps.pixelmigrate",
-        "com.oneplus.backuprestore", "com.coloros.backuprestore", "com.miui.huanji", "com.hihonor.android.clone", "com.huawei.KoBackup",
-    )
     private val FILE_INSTALLERS = setOf("com.google.android.packageinstaller", "com.android.packageinstaller", "com.samsung.android.packageinstaller", "com.miui.packageinstaller")
 
     /** Powers worth telling someone about when Android won't say whether they are on. */
@@ -45,34 +43,50 @@ object SpyScorer {
     fun assess(app: AppProfile, matches: List<IndicatorMatch>, identity: AppIdentity, nowMs: Long): SpyVerdict {
         val sheet = Sheet()
         val real = identity.cert == CertCheck.MATCHES
-        // Malware copies the names of real apps, so a name says nothing about an app that carries its real maker's signature.
-        // The exception is an honest app that gets abused: there the signature confirms that it really is that app.
-        val copiedName = matches.filter { real && (it.strength == MatchStrength.WEAK || it.kind == IndicatorKind.PACKAGE && !it.family.category.honest) }
+        // For an app sold openly, the bundled list holds only its name, which is weak. Being sure the app really is the one
+        // of that name completes the answer. Google Play lets only the owner of a name use it.
+        val named = matches.filter {
+            !app.isSystem && it.kind == IndicatorKind.PACKAGE && it.family.category.honest && (real || identity.confirmed || app.install.source == InstallSource.PLAY)
+        }.toSet()
+        // Malware copies the names of real apps, so a name says nothing about an app we know is the real one.
+        val copiedName = (matches - named).filter {
+            real && (it.strength == MatchStrength.WEAK || it.kind == IndicatorKind.PACKAGE && !it.family.category.honest) ||
+                identity.confirmed && it.strength == MatchStrength.WEAK && it.kind == IndicatorKind.PACKAGE
+        }
         val live = (matches - copiedName.toSet()).distinctBy { Triple(it.kind, it.family.name, it.strength) }
-        val known = live.filter { it.strength == MatchStrength.STRONG }
-        val spyware = known.filterNot { it.family.category.honest }
+        val known = live.filter { it.strength == MatchStrength.STRONG || it in named }
+        val unwanted = known.filter { it.family.category.isUnwanted }
+        val spyware = known.filterNot { it.family.category.honest || it.family.category.isUnwanted }
 
-        if (copiedName.isNotEmpty()) sheet.add(EvidenceGroup.REASSURING, 0, "Its name is also on a list of apps to watch for, but its signature shows it comes from its real maker.")
-        (spyware + (known - spyware.toSet())).forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (it.family.category.honest) 60 else 100, knownText(it)) }
-        val dualUse = known.isNotEmpty() && spyware.isEmpty()
-        if (dualUse) sheet.add(EvidenceGroup.KNOWN_MATCH, 0, dualUseText(known.first().family.category))
+        if (copiedName.isNotEmpty()) sheet.add(EvidenceGroup.REASSURING, 0, "Its name is also on a list of apps to watch for, but " + when {
+            real -> "its signature shows it comes from its real maker."
+            app.isSystem -> "this one came with the phone."
+            else -> "it came from Google Play, which lets only the owner of a name use it."
+        })
+        (spyware + (known - spyware.toSet())).forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (it in spyware) 100 else 60, knownText(it)) }
+        unwanted.map { it.family.category }.distinct().forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, 0, unwantedText(it)) }
+        val dualUse = known.isNotEmpty() && spyware.isEmpty() && unwanted.isEmpty()
+        if (dualUse) sheet.add(EvidenceGroup.KNOWN_MATCH, 0, dualUseText(known.first().family))
 
         val traits = if (app.isSystem) systemApp(app, identity, sheet) else userApp(app, identity, nowMs, sheet)
-        val weak = live.filter { it.strength == MatchStrength.WEAK }
+        val weak = live - known.toSet()
         weak.forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (traits.builtIn) 0 else if (askAbout(it, app)) LOOK_AT else 10, weakText(it)) }
         notRead(app, sheet)
 
         val score = sheet.total().coerceAtLeast(0)
+        // A security app or a voice assistant needs most of what a spy needs. When we are sure it is that well-known app, and it
+        // isn't hiding, what it holds is listed but isn't a reason to point at it. Known apps that get misused are on the list.
+        val doesItsJob = identity.confirmed && !app.isSystem && !traits.sly
         val level = when {
             spyware.isNotEmpty() -> VerdictLevel.KNOWN_SPYWARE
             dualUse -> VerdictLevel.KNOWN_DUAL_USE
-            traits.owner || score >= LOOK_AT || weak.any { askAbout(it, app) } -> VerdictLevel.LOOK
+            unwanted.isNotEmpty() || traits.owner || score >= LOOK_AT && !doesItsJob || weak.any { askAbout(it, app) } -> VerdictLevel.LOOK
             else -> VerdictLevel.ORDINARY
         }
         val headline = when (level) {
             VerdictLevel.KNOWN_SPYWARE -> categoryLabel(spyware.first().family.category)
-            VerdictLevel.KNOWN_DUAL_USE -> categoryLabel(known.first().family.category)
-            VerdictLevel.LOOK -> traits.headline() ?: weak.firstOrNull()?.let(::weakHeadline) ?: "Unusual mix of access"
+            VerdictLevel.KNOWN_DUAL_USE -> openLabel(known.first().family)
+            VerdictLevel.LOOK -> unwanted.firstOrNull()?.takeUnless { traits.owner }?.let { categoryLabel(it.family.category) } ?: traits.headline() ?: weak.firstOrNull()?.let(::weakHeadline) ?: "Unusual mix of access"
             VerdictLevel.ORDINARY -> "Nothing unusual found"
         }
         return SpyVerdict(level, score, headline, sheet.lines())
@@ -90,7 +104,7 @@ object SpyScorer {
         }.groupBy { it.app.install.installer }
         return apps.map { r ->
             val b = brought[r.app.packageName]
-            if (b == null || r.app.isSystem || r.identity.cert == CertCheck.MATCHES || r.verdict.level == VerdictLevel.KNOWN_SPYWARE) return@map r
+            if (b == null || r.app.isSystem || r.identity.cert == CertCheck.MATCHES || r.identity.confirmed || r.verdict.level == VerdictLevel.KNOWN_SPYWARE) return@map r
             val line = Evidence(EvidenceGroup.ORIGIN, "It put ${b.joinToString(" and ") { it.app.label }} on this phone, which this scan also points out.", LOOK_AT)
             val dual = r.verdict.level == VerdictLevel.KNOWN_DUAL_USE
             r.copy(verdict = r.verdict.copy(
@@ -115,6 +129,7 @@ object SpyScorer {
         when {
             !app.enabled -> s.add(EvidenceGroup.REASSURING, 0, "This app is disabled, so it can't run until someone turns it back on.")
             app.icon == IconState.SWITCHED_OFF -> { t.hidden = true; s.add(EvidenceGroup.HIDING, 25, "It had an app icon, and the icon has been switched off so you won't see it.") }
+            app.icon == IconState.NONE && id.sameMaker && !play && !real -> s.add(EvidenceGroup.HIDING, 0, "It has no app icon. It is signed by a maker we know from other apps, and add-ons are often like that.")
             app.icon == IconState.NONE && (play || real) -> s.add(EvidenceGroup.HIDING, 0, "It has no app icon. That is normal for an add-on that comes from a store.")
             app.icon == IconState.NONE -> { t.hidden = true; s.add(EvidenceGroup.HIDING, 15, "It has no app icon, so you won't see it among your apps.") }
         }
@@ -123,15 +138,17 @@ object SpyScorer {
             t.notReal = !play
             s.add(EvidenceGroup.HIDING, if (play) 5 else 40, "It uses the identity of a well-known app, but it isn't signed by that app's maker.")
         }
-        val sly = t.hidden || t.pretends || t.notReal
+        val sly = t.sly
 
         // Jobs you gave it explain a power, but only for an app that isn't hiding.
         fun job(p: Power) = !sly && app.has(p)
-        val pairs = !sly && (store || real) && app.requested.any { it.startsWith(P + "REQUEST_COMPANION_") }
+        // Copied from the old phone, so the paired watch most likely was too.
+        val moved = app.install.source == InstallSource.UNKNOWN && app.install.installer in AppRules.PHONE_COPIERS
+        val pairs = !sly && (store || real || id.sameMaker || moved) && app.requested.any { it.startsWith(P + "REQUEST_COMPANION_") }
         val phoneApp = job(Power.DEFAULT_PHONE) || job(Power.CALL_SCREENING)
 
         // Reads you
-        val seesScreen = accessibility(app, s, t, eased = job(Power.AUTOFILL))
+        val seesScreen = accessibility(app, s, t, eased = job(Power.AUTOFILL), home = job(Power.LAUNCHER))
         if (app.has(Power.NOTIFICATIONS)) {
             t.reads += "your notifications"
             when {
@@ -198,11 +215,14 @@ object SpyScorer {
         if (outside && kinds >= 5) s.add(EvidenceGroup.READS_YOU, 10, "It can collect $kinds different kinds of personal information, and it didn't come from a store.")
         if (follows && t.admin) s.add(EvidenceGroup.RESISTS_REMOVAL, 8, "It can follow your location and it is hard to remove.")
 
-        if (app.signedByPlatform && app.certSha1.firstOrNull()?.uppercase() !in PUBLIC_KEYS && !sly) s.add(EvidenceGroup.REASSURING, -15, "It is signed by the phone's maker.")
-
         // What counts in its favour. An app that hides or pretends gets the sentence but no credit.
         val credit = if (sly) 0 else 1
-        if (real) s.add(EvidenceGroup.REASSURING, -40 * credit, "It is signed by its real maker" + (id.maker?.let { ", $it" } ?: "") + ".")
+        when {
+            real -> s.add(EvidenceGroup.REASSURING, -40 * credit, "It is signed by its real maker" + (id.maker?.let { ", $it" } ?: "") + ".")
+            id.confirmed && play -> s.add(EvidenceGroup.REASSURING, 0, "It's a well-known app, and Google Play lets only its maker use that name.")
+            app.signedByPlatform && app.certSha1.firstOrNull()?.uppercase() !in PUBLIC_KEYS -> s.add(EvidenceGroup.REASSURING, -15 * credit, "It is signed by the phone's maker.")
+            id.sameMaker -> s.add(EvidenceGroup.REASSURING, -15 * credit, "It is signed by a maker we know from other apps.")
+        }
         when (app.install.source) {
             InstallSource.PLAY -> s.add(EvidenceGroup.REASSURING, -10 * credit, "Installed from Google Play. That helps, though spy apps have got into it before.")
             InstallSource.OTHER_STORE -> s.add(EvidenceGroup.REASSURING, -8 * credit, "Installed from an app store.")
@@ -233,7 +253,10 @@ object SpyScorer {
             return t
         }
         val phoneMaker = app.signedByPlatform && !publicKey
-        if (phoneMaker) s.add(EvidenceGroup.REASSURING, -15, "It came with the phone and has been updated since. The update is signed by the phone's maker.")
+        // We hold no certificate for it, but we know the app, and Android takes an update only from whoever signed the first one.
+        val known = !real && !phoneMaker && !publicKey && id.confirmed
+        if (known) s.add(EvidenceGroup.REASSURING, -15, "It came with the phone, and it's an app we know" + (id.maker?.let { " from $it" } ?: "") + ".")
+        else if (phoneMaker) s.add(EvidenceGroup.REASSURING, -15, "It came with the phone and has been updated since. The update is signed by the phone's maker.")
         else if (app.isUpdatedSystem && !real) s.add(EvidenceGroup.ORIGIN, 5, "It came with the phone, but its file has been replaced since.")
         else if (!real) s.add(EvidenceGroup.ORIGIN, 0, "It is part of the phone's software, but it isn't signed by the phone's maker. Many phones have a few like this.")
         if (publicKey) s.add(EvidenceGroup.ORIGIN, 8, "It is signed with a sample key that anyone can use, so we can't tell who made it.")
@@ -245,11 +268,11 @@ object SpyScorer {
         when {
             !app.enabled -> s.add(EvidenceGroup.REASSURING, 0, "This app is disabled, so it can't run until someone turns it back on.")
             app.icon == IconState.SWITCHED_OFF && !real -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(20), "It had an app icon, and the icon has been switched off so you won't see it.") }
-            app.icon == IconState.NONE && !real && !phoneMaker -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(10), "It has no app icon. Many built-in parts don't, so this only matters together with other things.") }
+            app.icon == IconState.NONE && !real && !phoneMaker && !known -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(10), "It has no app icon. Many built-in parts don't, so this only matters together with other things.") }
         }
         if (!real) id.imitates?.let { t.pretends = true; s.add(EvidenceGroup.HIDING, ifPowerful(20), sentence(it)) }
         if (id.cert == CertCheck.DIFFERENT) s.add(EvidenceGroup.HIDING, ifPowerful(10), "It uses the identity of a well-known app, but it isn't signed by that app's maker. Phone makers sometimes sign their own copy.")
-        val seesScreen = accessibility(app, s, t, eased = false)
+        val seesScreen = accessibility(app, s, t, eased = false, home = false)
         if (app.has(Power.NOTIFICATIONS)) {
             t.reads += "your notifications"
             s.add(EvidenceGroup.READS_YOU, if (app.has(Power.LAUNCHER) || app.has(Power.ASSISTANT)) 0 else 15, "It can read your notifications, including messages and login codes.")
@@ -265,8 +288,11 @@ object SpyScorer {
 
     // ---- Shared pieces ---------------------------------------------------------------------------
 
-    /** Returns whether it can read the screen or the typing. [eased]: it also fills in your passwords, which explains it. */
-    private fun accessibility(app: AppProfile, s: Sheet, t: Traits, eased: Boolean): Boolean {
+    /**
+     * Returns whether it can read the screen or the typing. [eased]: it also fills in your passwords, which explains it.
+     * [home]: it is your home screen, which explains tapping but not reading.
+     */
+    private fun accessibility(app: AppProfile, s: Sheet, t: Traits, eased: Boolean, home: Boolean): Boolean {
         if (!app.has(Power.ACCESSIBILITY)) return false
         val can = app.accessibility
         val screen = AccessibilityAbility.READS_SCREEN in can || AccessibilityAbility.TAKES_SCREENSHOTS in can
@@ -277,6 +303,7 @@ object SpyScorer {
             screen && keys -> s.add(EvidenceGroup.READS_YOU, 25, "It can read your screen and see what you type in other apps.")
             screen -> s.add(EvidenceGroup.READS_YOU, 20, "It can read what is on your screen.")
             keys -> s.add(EvidenceGroup.READS_YOU, 20, "It can see what you type in other apps.")
+            taps && home -> s.add(EvidenceGroup.READS_YOU, 6, "It can tap and swipe for you in other apps. Home screen apps use this for gestures, such as a double tap to lock.")
             taps -> s.add(EvidenceGroup.READS_YOU, 12, "It can tap and swipe for you in other apps.")
             else -> s.add(EvidenceGroup.READS_YOU, 15, "It is switched on under Accessibility. Android didn't say exactly what it can do there.")
         }
@@ -292,7 +319,7 @@ object SpyScorer {
             InstallSource.COMPUTER -> { s.add(EvidenceGroup.ORIGIN, 15, "It was put on the phone from a computer over a cable."); true }
             InstallSource.FILE, InstallSource.UNKNOWN -> when {
                 by == app.packageName -> { s.add(EvidenceGroup.ORIGIN, 3, "It updates itself instead of using an app store."); true }
-                by in PHONE_MOVERS -> { s.add(EvidenceGroup.ORIGIN, 0, "It was copied across from another phone."); false }
+                by in AppRules.PHONE_COPIERS -> { s.add(EvidenceGroup.ORIGIN, 0, "It was copied across from another phone."); false }
                 by != null && by !in FILE_INSTALLERS -> { s.add(EvidenceGroup.ORIGIN, 12, "Another app on this phone put it here, not a store: $by."); true }
                 app.install.source == InstallSource.FILE -> { s.add(EvidenceGroup.ORIGIN, 8, "It was installed from a file, not from an app store."); true }
                 else -> { s.add(EvidenceGroup.ORIGIN, 0, "Android has no record of where it came from. That isn't counted for or against it."); false }
@@ -321,8 +348,20 @@ object SpyScorer {
 
     // ---- Words -----------------------------------------------------------------------------------
 
+    /** The list names some apps one by one and others by kind, such as "Call recorder apps". Null for the first sort. */
+    fun kind(f: FamilyInfo): String? = f.name.takeIf { f.category.honest && (" apps" in it || it.endsWith(" trackers") || "watchers for" in it) }
+        ?.removePrefix("Other ")?.let { if (it.drop(1).take(1).any(Char::isLowerCase)) it.replaceFirstChar(Char::lowercase) else it }
+
+    /** Not every app in the tracking group follows your location: some record calls or forward messages. */
+    private fun openLabel(f: FamilyInfo): String = when {
+        kind(f) != null -> "On a list of ${kind(f)}"
+        f.category == ThreatCategory.TRACKING && f.does.isNotEmpty() && f.does.none { "location" in it } -> "App that can be used to watch someone"
+        else -> categoryLabel(f.category)
+    }
+
     private fun knownText(m: IndicatorMatch): String {
-        val what = describe(m.family.category)
+        kind(m.family)?.let { if (m.kind == IndicatorKind.PACKAGE) return "Its name is on a list of $it." }
+        val what = if (m.family.category.honest) openLabel(m.family).let { if (it.startsWith("App ")) "an a" + it.drop(1) else describe(m.family.category) } else describe(m.family.category)
         return when (m.kind) {
             IndicatorKind.PACKAGE -> "Its name is on the known list as ${m.family.name}, $what."
             IndicatorKind.CERT_SHA1, IndicatorKind.CERT_SHA256 -> "Its signature is on the known list as ${m.family.name}, $what."
@@ -330,18 +369,33 @@ object SpyScorer {
         }
     }
 
-    private fun dualUseText(c: ThreatCategory) = "This app is sold openly and many people use it honestly, but someone may be using this to follow you" +
-        (if (c == ThreatCategory.REMOTE_ACCESS) " or control your phone" else "") + ". Did you set it up?"
+    private fun dualUseText(f: FamilyInfo) = if (kind(f) != null) "Many people use apps like this honestly, but they can also be used to watch someone. Did you set it up?"
+    else "This app is sold openly and many people use it honestly, but someone may be using this to follow you" +
+        (if (f.category == ThreatCategory.REMOTE_ACCESS) " or control your phone" else "") + ". Did you set it up?"
+
+    private fun unwantedText(c: ThreatCategory) = when (c) {
+        ThreatCategory.ADWARE -> "Apps like this fill the phone with ads, and some also collect information about you. They aren't listed as a way to watch someone."
+        ThreatCategory.HACKTOOL -> "Some people put tools like this on their own phone, to test its security. If you didn't, someone may have used it to get into this phone."
+        else -> "We don't know enough about it to say what it does."
+    }
 
     private fun weakText(m: IndicatorMatch): String = when {
+        m.family.category == ThreatCategory.OTHER && m.kind != IndicatorKind.PACKAGE -> "It is signed with a key that many unrelated apps share, so this alone means little."
         m.kind == IndicatorKind.CERT_SHA1 || m.kind == IndicatorKind.CERT_SHA256 ->
             "Its signature also appears on ${m.family.name}, but honest apps share that signature, so this alone means little."
+        m.kind == IndicatorKind.PACKAGE && kind(m.family) != null -> "Its name is on a list of ${kind(m.family)}. If you didn't put it here, someone may be using it to watch you."
         m.family.category.honest -> "Its name is on a list of apps like this: ${m.family.name}. If you didn't put it here, someone may be using this to follow you."
         m.family.category == ThreatCategory.OTHER -> "Its name is on a list of ordinary apps that are sometimes misused: ${m.family.name}."
         else -> "It has the same name as ${m.family.name}, ${describe(m.family.category)}. Other apps can have that name too, so this isn't confirmed."
     }
 
-    private fun weakHeadline(m: IndicatorMatch) = if (m.family.category.honest) "May be a ${categoryLabel(m.family.category).replaceFirstChar { it.lowercase() }}" else "Same name as known spyware, not confirmed"
+    private fun weakHeadline(m: IndicatorMatch) = if (kind(m.family) != null) openLabel(m.family) else if (m.family.category.honest) openLabel(m.family).replaceFirstChar { it.lowercase() }.let { "May be a" + (if (it.startsWith("app")) "n " else " ") + it } else when (m.family.category) {
+        ThreatCategory.ADWARE -> "Same name as an app with aggressive ads, not confirmed"
+        ThreatCategory.HACKTOOL -> "Same name as a hacking tool, not confirmed"
+        ThreatCategory.FRAUD -> "Same name as a scam app, not confirmed"
+        ThreatCategory.BANKER, ThreatCategory.RAT, ThreatCategory.TROJAN, ThreatCategory.SPYLOAN -> "Same name as known malware, not confirmed"
+        else -> "Same name as known spyware, not confirmed"
+    }
 
     private fun describe(c: ThreatCategory) = when (c) {
         ThreatCategory.STALKERWARE -> "an app sold to secretly watch someone's phone"
@@ -349,14 +403,15 @@ object SpyScorer {
         ThreatCategory.TRACKING -> "a location tracking app"
         ThreatCategory.REMOTE_ACCESS -> "a remote control app"
         ThreatCategory.MERCENARY -> "spyware sold to governments"
-        ThreatCategory.STATE -> "spyware used by a government"
+        ThreatCategory.STATE -> "spyware used by a government or a group close to one"
         ThreatCategory.BANKER -> "malware that steals bank logins"
         ThreatCategory.RAT -> "malware that lets a stranger control the phone"
         ThreatCategory.SPYLOAN -> "a loan app that takes people's personal data"
-        ThreatCategory.ADWARE -> "an app that pushes ads"
+        ThreatCategory.ADWARE -> "an app that shows aggressive ads"
         ThreatCategory.FRAUD -> "a scam app"
         ThreatCategory.HACKTOOL -> "a hacking tool"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "a harmful app"
+        ThreatCategory.TROJAN -> "a harmful app"
+        ThreatCategory.OTHER -> "an app to be careful with"
     }
 
     fun categoryLabel(c: ThreatCategory): String = when (c) {
@@ -365,14 +420,15 @@ object SpyScorer {
         ThreatCategory.TRACKING -> "Location tracking app"
         ThreatCategory.REMOTE_ACCESS -> "Remote control app"
         ThreatCategory.MERCENARY -> "Spyware sold to governments"
-        ThreatCategory.STATE -> "Government spyware"
+        ThreatCategory.STATE -> "State-linked spyware"
         ThreatCategory.BANKER -> "Steals bank logins"
         ThreatCategory.RAT -> "Remote access malware"
         ThreatCategory.SPYLOAN -> "Loan app that takes your data"
-        ThreatCategory.ADWARE -> "Pushy ads"
+        ThreatCategory.ADWARE -> "On a list of apps that show aggressive ads"
         ThreatCategory.FRAUD -> "Scam app"
-        ThreatCategory.HACKTOOL -> "Hacking tool"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "Harmful app"
+        ThreatCategory.HACKTOOL -> "A hacking tool"
+        ThreatCategory.TROJAN -> "Harmful app"
+        ThreatCategory.OTHER -> "On a list of apps to be careful with"
     }
 
     private fun orList(items: List<String>) = if (items.size == 1) items[0] else items.dropLast(1).joinToString(", ") + " or " + items.last()
@@ -383,6 +439,7 @@ object SpyScorer {
         var hidden = false; var pretends = false; var notReal = false
         var admin = false; var owner = false; var follows = false; var controls = false; var builtIn = false
         val reads = LinkedHashSet<String>()
+        val sly get() = hidden || pretends || notReal
 
         fun headline(): String? {
             if (owner) return "Controls this whole phone"

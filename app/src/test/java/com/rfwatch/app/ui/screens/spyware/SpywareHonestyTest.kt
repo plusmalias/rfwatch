@@ -57,7 +57,7 @@ class SpywareHonestyTest {
     @Test fun `powers that were never read are not called off`() {
         val unread = AppProfile("a", "A") // reading its powers failed, so there are none at all
         assertTrue("Read your screen" in SpywareWords.powersNotRead(unread))
-        assertTrue("in what we could check" in SpywareWords.canDoNothing(unread))
+        assertEquals(SpywareWords.CAN_DO_NOT_READ, SpywareWords.canDoNothing(unread))
     }
 
     @Test fun `a class name is never shown as the reason`() {
@@ -75,7 +75,7 @@ class SpywareHonestyTest {
         assertEquals("A chat app.", SpywareWords.whatItIs(real))
         assertNull(real.mainMatch)
         val honest = match(ThreatCategory.REMOTE_ACCESS, MatchStrength.STRONG, IndicatorKind.CERT_SHA1)
-        val dual = real.copy(matches = listOf(copied, honest), verdict = real.verdict.copy(level = VerdictLevel.KNOWN_DUAL_USE))
+        val dual = real.copy(matches = listOf(copied, honest), verdict = real.verdict.copy(level = VerdictLevel.KNOWN_DUAL_USE, headline = "Remote control app"))
         assertEquals("Remote control app", SpywareWords.rowNote(dual))
         assertTrue(SpywareWords.whatItIs(dual)!!.contains("tech help"))
     }

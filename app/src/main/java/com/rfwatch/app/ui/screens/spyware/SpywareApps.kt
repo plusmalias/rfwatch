@@ -177,7 +177,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
         heading("can-title", SpywareWords.CAN_DO)
         block("can") {
             val can = remember(r) { SpywareWords.canDo(r.app) }
-            if (can.isEmpty()) Note(SpywareWords.canDoNothing(r.app)) else Words(can)
+            if (can.isEmpty()) Note(SpywareWords.canDoNothing(r.app, v.report.gaps)) else Words(can)
         }
         block("folds") {
             val background = v.report.background
@@ -209,7 +209,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
                         LineButton(SpywareWords.ABOUT_TRACKERS) { vm.open(SpywarePage.Trackers) }
                     } }
                 }
-                r.mainMatch?.family?.let { f ->
+                r.mainMatch?.family?.takeIf { r.verdict.level != VerdictLevel.ORDINARY }?.let { f ->
                     val about = SpywareWords.aboutLines(f)
                     if (about.isNotEmpty()) add { Fold(SpywareWords.about(f)) { Facts(about) } }
                 }

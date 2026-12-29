@@ -5,8 +5,8 @@ Built by `build.py` (`python3 -I build.py`). Counts are from the build of 2026-1
 | id | Source | Version | Licence | Ships in a GPL-3.0 app? | Rows |
 |---|---|---|---|---|---|
 | echap | https://github.com/AssoEchap/stalkerware-indicators | 4261561, 2026-10-20 | CC BY 4.0 | Yes, with credit and a note that we changed it | 5,668: 700 pkg, 996 cert_sha1, 3,228 apk_sha256, 744 domain |
-| isdi | https://github.com/stopipv/isdi (`src/isdi/data/app-flags.csv`) | 223cf50, 2026-12-21 | MIT | Yes, with the MIT notice | 2,151 pkg, all weak but 3 |
-| play | App names and ids in Google Play addresses returned by web search | 2026-12-28 | Bare facts | Yes | 112 pkg, all weak |
+| isdi | https://github.com/stopipv/isdi (`src/isdi/data/app-flags.csv`) | 223cf50, 2026-12-21 | MIT | Yes, with the MIT notice | 2,150 pkg, all weak but 3 |
+| play | App names and ids in Google Play addresses returned by web search | 2026-12-28 | Bare facts | Yes | 111 pkg, all weak |
 | furasque | https://github.com/Furasque/static_stalkerware_artifacts | ff5b571, 2026-11-12 | None given | Hashes, one package name and dates only | 99: 98 apk_sha256, 1 pkg |
 | sebdraven | https://github.com/sebdraven/stalkerwares_analyses | 18f57d4, 2026-10-21 | None given | Package names and one domain only | 11: 10 pkg, 1 domain |
 | diskurse | https://github.com/diskurse/android-stalkerware | b7f5892, 2020-04-24 | None given | Hashes, package names and shown names only | 50: 37 apk_sha256, 13 pkg |

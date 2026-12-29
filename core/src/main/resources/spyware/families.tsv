@@ -253,8 +253,8 @@ Mayhem	rat			One version posed as a chat app called Happy Chat.	Used from Pakist
 MazarBot	banker						
 Meftadon	banker						
 MegasRAT	rat						
-Metasploit	hacktool	ForeverSpy			A free toolkit for testing security. The phone app it makes gives control to whoever built it.		https://github.com/AssoEchap/stalkerware-indicators
-Metasploit payload	hacktool	Meterpreter	remote control of the phone; text messages and one-time codes; contacts; location; sound through the microphone; camera				
+Metasploit	rat	ForeverSpy			A free toolkit for testing security. The phone app it makes gives control to whoever built it.		https://github.com/AssoEchap/stalkerware-indicators
+Metasploit payload	rat	Meterpreter	remote control of the phone; text messages and one-time codes; contacts; location; sound through the microphone; camera				
 MeuSpy	stalkerware		contacts; call history; text messages; location	Has no icon to open, so a second app starts it.	Made by CrieDescrie in Brazil.	2023	https://par.nsf.gov/servlets/purl/10470414
 Microsoft Family Safety	parental			Does not hide its name or icon.	Microsoft's own app for families.	2025	https://arxiv.org/html/2504.16087v1
 MilkyDoor	trojan						

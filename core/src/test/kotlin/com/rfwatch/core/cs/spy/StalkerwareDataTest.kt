@@ -52,6 +52,8 @@ class StalkerwareDataTest {
             "org.thoughtcrime.securesms", "org.telegram.messenger", "com.commbank.netbank", "au.gov.my.medicare", "org.fdroid.fdroid",
         )
         for (pkg in everyday) assertTrue(pkg, byName(pkg).none { it.strength == MatchStrength.STRONG })
+        // These only control another computer. They can't watch the phone they are on.
+        for (pkg in listOf("com.microsoft.rdc.android", "com.realvnc.viewer.android")) assertTrue(pkg, byName(pkg).isEmpty())
         assertTrue("Google's own finder is on most phones", byName("com.google.android.apps.adm").isEmpty())
     }
 

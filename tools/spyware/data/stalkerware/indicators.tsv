@@ -1693,7 +1693,7 @@ pkg	pl.radeal.lms4	LetMeSpy	stalkerware	strong	echap	2022-05
 pkg	com.life360.android.safetymapd	Life360	tracking	weak	echap	2022-08	open family-location app
 pkg	com.timeon.litclient	LockItTight	parental	weak	echap	2023-05	openly sold parental or accountability app
 pkg	com.example.lovespy.app	LoveSpy	stalkerware	weak	echap	2022-12	looks like a student or sample project name
-pkg	com.metasploit.stage	Metasploit	hacktool	strong	echap	2022-04	penetration-test payload
+pkg	com.metasploit.stage	Metasploit	rat	strong	echap	2022-04	penetration-test payload
 pkg	br.com.appfornecedor.legal	MeuSpy	stalkerware	strong	echap	2023-08	
 pkg	br.com.cloud.aplicativo	MeuSpy	stalkerware	weak	echap	2022-12	ordinary words another developer could pick
 pkg	br.com.cloud.backup	MeuSpy	stalkerware	weak	echap	2022-12	ordinary words another developer could pick
@@ -1891,7 +1891,6 @@ pkg	com.google.android.apps.kids.familylinkhelper	Parental control and child tra
 pkg	com.goozix.antisocial_pair	Parental control and child tracking apps	parental	weak	isdi		AntiSocial Parental Control
 pkg	com.goryf.android	Parental control and child tracking apps	parental	weak	isdi		Find My Friends, Find My Family, Kids Safely - RYF
 pkg	com.hangover.familysafety	Parental control and child tracking apps	parental	weak	isdi		Family Safety - Child Tracker
-pkg	com.heinemann.ontrackreading	Parental control and child tracking apps	parental	weak	isdi		Is Your Child on Track?
 pkg	com.infoweise.parentalcontrol.secureteen	Parental control and child tracking apps	parental	weak	play	2026-12	SecureTeen Parental Control
 pkg	com.infoweise.parentalcontrol.shieldmyteen	Parental control and child tracking apps	parental	weak	isdi		ShieldMyTeen Parental Control
 pkg	com.integratedapps.familylink	Parental control and child tracking apps	parental	weak	isdi		Family Link: Find My Phone: GPS Tracker & Locator
@@ -2549,8 +2548,6 @@ pkg	com.hbasakcioglu.remotephone	Remote control and screen sharing apps	remote_a
 pkg	com.hoptodesk.app	Remote control and screen sharing apps	remote_access	weak	play	2026-12	HopToDesk
 pkg	com.logmein.g2aexpert	Remote control and screen sharing apps	remote_access	weak	play	2026-12	GoToAssist (Remote Support)
 pkg	com.logmein.rescuemobile	Remote control and screen sharing apps	remote_access	weak	play	2026-12	LogMeIn Rescue Customer
-pkg	com.microsoft.rdc.android	Remote control and screen sharing apps	remote_access	weak	isdi		Microsoft Remote Desktop
-pkg	com.realvnc.viewer.android	Remote control and screen sharing apps	remote_access	weak	play	2026-12	RealVNC Viewer
 pkg	com.remotepc.host	Remote control and screen sharing apps	remote_access	weak	play	2026-12	RemotePC Host
 pkg	com.remoteutilities.mviewer	Remote control and screen sharing apps	remote_access	weak	play	2026-12	Remote Utilities Viewer
 pkg	com.sand.airdroid	Remote control and screen sharing apps	remote_access	weak	play	2026-12	AirDroid: File & Remote Access
@@ -7396,7 +7393,7 @@ apk_sha1	01b9c342f09f4f81853a0eb4545d84e09a440a6c	iMonitorSpy	stalkerware	strong
 apk_sha1	0974885435d59c02d3cf7ee7385b922d8b08500f	Intertel	stalkerware	strong	eset2021	2021-05	may be a file already listed by SHA-256
 apk_sha1	b29a92eb8995b310045f9e46be4367adea23dd83	KidsGuard (ClevGuard)	stalkerware	strong	eset2021	2021-05	may be a file already listed by SHA-256
 apk_sha1	e8234174971f4c50964f8b12987f1fa6ce47699a	KidsGuard (ClevGuard)	stalkerware	strong	pets2023	2023	com.kids.pro v4.0.7. copied from the report, two separate reads agree
-apk_sha1	d7bb84b4ae62bfbfa9a92ecb49025ca0d8b6bc4d	Metasploit	hacktool	strong	eset2021	2021-05	may be a file already listed by SHA-256
+apk_sha1	d7bb84b4ae62bfbfa9a92ecb49025ca0d8b6bc4d	Metasploit	rat	strong	eset2021	2021-05	may be a file already listed by SHA-256
 apk_sha1	2eb5bc667a499e44d3c77c9f16c23d278e56e9f7	MeuSpy	stalkerware	strong	pets2023	2023	br.com.sistema.aplicativo v5.20. copied from the report, two separate reads agree
 apk_sha1	837157db81a2667343d6f0922378f4505ddcd38f	MeuSpy	stalkerware	strong	eset2021	2021-05	may be a file already listed by SHA-256
 apk_sha1	ad63ff027d525b5b75ef7a47ccdd13a11c1ead7a	Mobile Tracker Free	stalkerware	strong	eset2021	2021-05	may be a file already listed by SHA-256
@@ -7760,7 +7757,7 @@ domain	life360.zendesk.com	Life360	tracking	weak	echap	2022-08	reference only; m
 domain	life360feedback.typeform.com	Life360	tracking	weak	echap	2022-08	reference only; matches its subdomains too
 domain	lockittight.com	LockItTight	parental	weak	echap	2023-05	reference only; matches its subdomains too
 domain	maglook.eu	MagMonitor	stalkerware	strong	echap	2024-05	reference only; matches its subdomains too
-domain	foreverspy.com	Metasploit	hacktool	strong	echap	2022-04	reference only; matches its subdomains too
+domain	foreverspy.com	Metasploit	rat	strong	echap	2022-04	reference only; matches its subdomains too
 domain	espiaodecelulargratis.com.br	MeuSpy	stalkerware	strong	echap	2022-10	reference only; matches its subdomains too
 domain	meuspy.com	MeuSpy	stalkerware	strong	echap	2020-08	reference only; matches its subdomains too
 domain	monitorecell.com.br	MeuSpy	stalkerware	strong	echap	2022-10	reference only; matches its subdomains too

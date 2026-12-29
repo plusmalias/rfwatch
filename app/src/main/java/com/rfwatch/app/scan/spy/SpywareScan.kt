@@ -23,6 +23,7 @@ import com.rfwatch.core.cs.spy.SpyScorer
 import com.rfwatch.core.cs.spy.SpyVerdict
 import com.rfwatch.core.cs.spy.VerdictLevel
 import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.isUnwanted
 import com.rfwatch.core.cs.spy.valueOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -163,10 +164,12 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
     /** One app that breaks the scoring mustn't pass as ordinary, or hide what the list says about it. */
     private fun notJudged(matches: List<IndicatorMatch>): SpyVerdict {
         val sure = matches.filter { it.strength == MatchStrength.STRONG }.map { it.family }
-        val spyware = sure.firstOrNull { !it.category.honest }
-        val found = (spyware ?: sure.firstOrNull())?.let { Evidence(EvidenceGroup.KNOWN_MATCH, "It matches ${it.name} on the list of apps RF Watch knows.", 0) }
+        val spyware = sure.firstOrNull { !it.category.honest && !it.category.isUnwanted }
+        // Adware and the like stay amber here too, and come before an app sold openly.
+        val unwanted = sure.firstOrNull { it.category.isUnwanted }
+        val found = (spyware ?: unwanted ?: sure.firstOrNull())?.let { Evidence(EvidenceGroup.KNOWN_MATCH, "It matches ${it.name} on the list of apps RF Watch knows.", 0) }
         return SpyVerdict(
-            level = if (spyware != null) VerdictLevel.KNOWN_SPYWARE else if (found != null) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.LOOK,
+            level = if (spyware != null) VerdictLevel.KNOWN_SPYWARE else if (unwanted == null && found != null) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.LOOK,
             score = 0,
             headline = if (found != null) "On the list of known apps" else "Couldn't be checked fully",
             evidence = listOfNotNull(found, Evidence(EvidenceGroup.ORIGIN, "RF Watch couldn't finish checking this app. That doesn't mean something is wrong with it.", 0)),

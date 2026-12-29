@@ -167,6 +167,8 @@ data class AppIdentity(
      * installed it (Play lets only the owner of a package name publish it).
      */
     val confirmed: Boolean = false,
+    /** Added later, but signed with the certificate of a maker we know: one on our list, one of the phone's own apps, or a well-known app from Google Play. */
+    val sameMaker: Boolean = false,
 )
 
 // ---- Judgement -------------------------------------------------------------------------------

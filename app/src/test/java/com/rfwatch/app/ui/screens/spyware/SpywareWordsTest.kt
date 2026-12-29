@@ -175,15 +175,41 @@ class SpywareWordsTest {
         assertEquals(listOf("Use Accessibility"), SpywareWords.canDo(AppProfile("a", "A", powers = mapOf(Power.ACCESSIBILITY to PowerState.ON))))
     }
 
+    @Test fun `an app we couldn't read all of is not said to have nothing on`() {
+        val read = AppProfile("a", "A", powers = Power.entries.associateWith { PowerState.OFF })
+        assertEquals(SpywareWords.CAN_DO_NOTHING, SpywareWords.canDoNothing(read, listOf(Gap("Files", WhyNot.FAILED, listOf("b")), Gap("Runs", WhyNot.NEEDS_USAGE_ACCESS))))
+        assertEquals(SpywareWords.CAN_DO_NOT_READ, SpywareWords.canDoNothing(read, listOf(Gap("Permissions", WhyNot.FAILED, listOf("a")))))
+        assertEquals(SpywareWords.CAN_DO_NOT_READ, SpywareWords.canDoNothing(read.copy(powers = read.powers + (Power.OVERLAY to PowerState.UNKNOWN)), emptyList()))
+    }
+
     @Test fun `a shared name is never called spyware`() {
-        val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK)
+        val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK).let { it.copy(matches = it.matches.map { m -> m.copy(kind = IndicatorKind.PACKAGE) }) }
         assertTrue("honest apps can use that name too" in SpywareWords.whatItIs(r)!!)
         assertFalse(SpywareWords.rowNote(r)!!.startsWith("Known"))
     }
 
+    @Test fun `apps sold openly are described as what they are`() {
+        fun known(level: VerdictLevel, family: String, headline: String, what: String? = null) = app("a", level, ThreatCategory.TRACKING, MatchStrength.WEAK).let {
+            it.copy(identity = AppIdentity(what), matches = listOf(it.matches[0].copy(kind = IndicatorKind.PACKAGE, family = FamilyInfo(family, ThreatCategory.TRACKING))), verdict = it.verdict.copy(headline = headline))
+        }
+        val life = known(VerdictLevel.KNOWN_DUAL_USE, "Life360", "Location tracking app")
+        assertTrue(SpywareWords.whatItIs(life)!!.startsWith("This is Life360. "))
+        // The list names some apps by kind only. A call recorder doesn't follow anyone's location.
+        val recorder = known(VerdictLevel.KNOWN_DUAL_USE, "Call recorder apps", "On a list of call recorder apps")
+        assertEquals("On a list of call recorder apps", SpywareWords.rowNote(recorder))
+        assertEquals("Its name is on a list of call recorder apps.", SpywareWords.whatItIs(recorder))
+        assertEquals("Records calls.", SpywareWords.whatItIs(known(VerdictLevel.KNOWN_DUAL_USE, "Call recorder apps", "x", "Records calls.")))
+    }
+
+    @Test fun `a shared name says nothing about an ordinary app`() {
+        val r = app("a", VerdictLevel.ORDINARY, ThreatCategory.BANKER, MatchStrength.WEAK).copy(identity = AppIdentity("Sends messages."))
+        assertEquals("Sends messages.", SpywareWords.whatItIs(r))
+        assertEquals(null, SpywareWords.whatItIs(r.copy(identity = AppIdentity())))
+    }
+
     @Test fun `every kind of thing has words`() {
         ThreatCategory.entries.forEach { c ->
-            assertNotNull(SpywareWords.whatItIs(app("a", if (c.honest) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.KNOWN_SPYWARE, c)))
+            assertNotNull(SpywareWords.whatItIs(app("a", if (c.honest) VerdictLevel.KNOWN_DUAL_USE else if (c.isUnwanted) VerdictLevel.LOOK else VerdictLevel.KNOWN_SPYWARE, c)))
             assertTrue(SpywareWords.category(c).isNotBlank())
         }
         ChangeType.entries.forEach { c -> assertTrue(SpywareWords.change(AppChange("a", "A", c, null, null, ChangeLevel.LISTED, NOW), times).isNotBlank()) }

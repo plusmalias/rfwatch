@@ -83,6 +83,10 @@ class SpywareScanTest {
         assertEquals(listOf("com.good"), r.gaps.single { it.isFailure }.packages)
     }
 
+    @Test fun anAppTooBigToReadIsNotTheEndOfTheScan() {
+        assertTrue(read { throw OutOfMemoryError() } is Reading.NotRead)
+    }
+
     @Test fun everyFailingPartIsReported() {
         val r = run(parts(background = { error("x") }, health = { error("x") }, deep = { Reading.NotRead(WhyNot.TIMED_OUT) }, changes = { _, _, _ -> error("x") })).valueOrNull()!!
         assertEquals(4, r.gaps.count { it.isFailure })
@@ -124,6 +128,16 @@ class SpywareScanTest {
         assertEquals("a match with the list still shows", listOf("com.bad"), r.known.map { it.app.packageName })
         assertEquals(listOf("com.good"), r.toLookAt.map { it.app.packageName })
         assertEquals(listOf("com.good", "com.bad"), r.gaps.single { it.isFailure }.packages)
+    }
+
+    /** On the list, but not known spyware: that holds when the scoring breaks too. */
+    @Test fun anUnwantedAppThatCantBeJudgedIsNotCalledSpyware() {
+        for (c in ThreatCategory.entries.filter { it.isUnwanted }) {
+            val m = IndicatorMatch(IndicatorKind.CERT_SHA1, "AA", FamilyInfo("Thing", c), MatchStrength.STRONG)
+            val r = run(parts(match = { listOf(m) }, judge = { _, _, _, _ -> error("x") })).valueOrNull()!!
+            assertTrue("$c", r.known.isEmpty() && r.toLookAt.size == 2)
+            assertTrue("$c", r.apps.all { it.verdict.level == VerdictLevel.LOOK && "Thing" in it.verdict.evidence.first().text })
+        }
     }
 
     @Test fun aWipeThatIsStillGoingEndsTheScanWithAnAnswer() {

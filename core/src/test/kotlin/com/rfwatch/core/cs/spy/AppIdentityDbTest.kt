@@ -109,6 +109,13 @@ class AppIdentityDbTest {
         assertNotNull(db.identify(app("com.android.core.mntan", "System Service", cert = aospTestKey, platform = true)).imitates)
     }
 
+    @Test fun `an update signed with a public test key confirms nothing`() {
+        fun talkBack(key: String, updated: Boolean) = db.identify(app("com.google.android.marvin.talkback", "TalkBack", InstallSource.BUILT_IN, key).copy(isUpdatedSystem = updated)).confirmed
+        assertTrue(talkBack(aospTestKey, updated = false))
+        assertTrue(talkBack(stranger, updated = true)) // Android takes an update only from whoever signed the original.
+        assertFalse(talkBack(aospTestKey, updated = true)) // Unless everyone has the key.
+    }
+
     @Test fun `a store's name without its certificate is not a store`() {
         assertTrue(db.isRealStore("com.android.vending", listOf(googleKey)))
         assertFalse(db.isRealStore("com.android.vending", listOf(stranger)))
@@ -150,6 +157,15 @@ class AppIdentityDbTest {
             "com.samsung.android.newpart" to "Device Services", "com.sec.android.app.camera.shootingmode.food" to "Food", "com.samsung.android.app.updatecenter" to "Software Update",
             "com.android.samsungpart" to "Samsung Core Services",
         )) honest(app(pkg, name, InstallSource.UNKNOWN, phoneMaker), certs)
+    }
+
+    @Test fun `a maker is known by its certificate, on any phone`() {
+        val samsungKey = "34DF0E7A9F1CF1892E45C056B4973CD81CCF148A4050D11AEA4AC5A65F900A42"
+        assertTrue(db.identify(app("com.samsung.android.waterplugin", "Watch Plugin", InstallSource.UNKNOWN, samsungKey)).sameMaker)
+        assertFalse(db.identify(app("com.samsung.android.waterplugin", "Watch Plugin", InstallSource.UNKNOWN)).sameMaker)
+        assertFalse(db.identify(app("com.example.a", "A", cert = aospTestKey, platform = true)).sameMaker)
+        // The maker of a well-known app from Google Play counts too, but not the maker of just any app there.
+        assertEquals(setOf("11".repeat(32)), db.builtInCerts(listOf(app("com.spotify.music", "Spotify", InstallSource.PLAY, "11".repeat(32)), app("com.example.b", "B", InstallSource.PLAY, "22".repeat(32)))))
     }
 
     @Test fun `honest apps from outside Play are left alone`() {

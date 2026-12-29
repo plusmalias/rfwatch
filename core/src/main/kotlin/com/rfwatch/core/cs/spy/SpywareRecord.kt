@@ -84,7 +84,7 @@ object SpywareRecord {
                 Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85 -> out.append(' ')
                 // Joiners shape letters in several scripts and join emoji, so they stay.
                 c == 0x200C || c == 0x200D -> out.appendCodePoint(c)
-                type == Character.FORMAT.toInt() || type == Character.UNASSIGNED.toInt() || c in BLANKS -> { out.append("[U+%04X]".format(Locale.ROOT, c)); seen = true }
+                type == Character.FORMAT.toInt() || type == Character.UNASSIGNED.toInt() || c in AppRules.DRAWN_AS_NOTHING -> { out.append("[U+%04X]".format(Locale.ROOT, c)); seen = true }
                 type == Character.CONTROL.toInt() || type == Character.SURROGATE.toInt() -> { out.append('\uFFFD'); seen = true }
                 else -> { out.appendCodePoint(c); seen = true }
             }
@@ -97,9 +97,6 @@ object SpywareRecord {
 
     /** Marks that only change how the letter before them is drawn. */
     private fun drawsNothing(c: Int) = c == 0x034F || c in 0x17B4..0x17B5 || c in 0x180B..0x180F || c in 0xFE00..0xFE0F || c in 0xE0100..0xE01EF
-
-    /** Letters by Unicode's rules, but drawn as nothing. */
-    private val BLANKS = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
 
     internal fun esc(raw: String?, max: Int = MAX_TEXT): String = visible(raw, max)
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
@@ -218,6 +215,8 @@ object SpywareRecord {
                         },
                     )
                     level == VerdictLevel.KNOWN_DUAL_USE -> p("These are sold openly for other uses, such as family location or remote help. They can also be used to watch someone.")
+                    level == VerdictLevel.LOOK && apps.any { r -> r.matches.any { it.strength == MatchStrength.STRONG } } ->
+                        p("Nothing here proves these are spyware. If one is on the list for another reason, such as ads, it says so below. Many ordinary apps look like the rest.")
                     level == VerdictLevel.LOOK -> p("Nothing here proves these are spyware. Many ordinary apps look like this.")
                 }
                 apps.sortedByDescending { it.verdict.score }.forEach(::app)
@@ -238,7 +237,7 @@ object SpywareRecord {
                 sb.append("<h4>Match with the known list</h4>")
                 facts(
                     "Name on the list" to esc(f.name) + if (f.aliases.isEmpty()) "" else " (also called ${esc(f.aliases.joinToString())})",
-                    "Kind" to categoryWords(f.category),
+                    "Kind" to (SpyScorer.kind(f)?.let { esc("On a list of $it") } ?: categoryWords(f.category)),
                     "What matched" to "${indicatorWords(m.kind)}<br><code>${esc(m.value)}</code>",
                     "How sure" to if (m.strength == MatchStrength.STRONG) "This alone identifies it." else "Not proof. Ordinary apps can share this.",
                     "What it collects" to esc(f.does.joinToString()),
@@ -507,13 +506,14 @@ object SpywareRecord {
         ThreatCategory.TRACKING -> "Location tracking app"
         ThreatCategory.REMOTE_ACCESS -> "Remote control app"
         ThreatCategory.MERCENARY -> "Spyware sold to governments"
-        ThreatCategory.STATE -> "Government spyware"
+        ThreatCategory.STATE -> "State-linked spyware"
         ThreatCategory.BANKER -> "Steals bank logins"
         ThreatCategory.RAT -> "Remote access malware"
         ThreatCategory.SPYLOAN -> "Loan app that takes your data"
-        ThreatCategory.ADWARE -> "Pushy ads"
+        ThreatCategory.ADWARE -> "App that shows aggressive ads"
         ThreatCategory.FRAUD -> "Scam app"
-        ThreatCategory.TROJAN, ThreatCategory.OTHER -> "Harmful app"
+        ThreatCategory.TROJAN -> "Harmful app"
+        ThreatCategory.OTHER -> "Other, not a kind of spyware"
         ThreatCategory.HACKTOOL -> "Hacking tool"
     }
 
