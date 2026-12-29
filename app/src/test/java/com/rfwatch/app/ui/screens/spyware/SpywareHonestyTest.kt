@@ -4,16 +4,12 @@ import com.rfwatch.core.cs.spy.AppActivity
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.BackgroundReport
 import com.rfwatch.core.cs.spy.CertCheck
-import com.rfwatch.core.cs.spy.ChangeReport
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.Gap
-import com.rfwatch.core.cs.spy.HealthCheck
-import com.rfwatch.core.cs.spy.HealthState
 import com.rfwatch.core.cs.spy.IndicatorKind
 import com.rfwatch.core.cs.spy.IndicatorMatch
 import com.rfwatch.core.cs.spy.FamilyInfo
 import com.rfwatch.core.cs.spy.MatchStrength
-import com.rfwatch.core.cs.spy.PhoneHealth
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ThreatCategory
 import com.rfwatch.core.cs.spy.VerdictLevel
