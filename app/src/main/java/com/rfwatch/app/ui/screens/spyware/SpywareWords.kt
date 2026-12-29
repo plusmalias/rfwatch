@@ -481,7 +481,7 @@ object SpywareWords {
             add("Match" to listOf(indicator(m.kind), strength, m.family.name, m.source, m.seen).filter { it.isNotBlank() }.joinToString(", "))
             add("Matched on" to m.value)
         }
-        add("Version" to "${a.versionName ?: "?"} (${a.versionCode})")
+        add("Version" to "${tidy(a.versionName ?: "?")} (${a.versionCode})")
         a.install.installer?.let { add("Installer" to it) }
         r.identity.maker?.let { add("Maker" to it) }
         when (r.identity.cert) {
@@ -498,7 +498,7 @@ object SpywareWords {
         if (a.icon != IconState.VISIBLE) add("App icon" to if (a.icon == IconState.NONE) "None" else "Switched off")
         if (a.selfStart.serviceTypes.isNotEmpty()) add("Services may use" to a.selfStart.serviceTypes.sorted().joinToString(", "))
         add("Score" to r.verdict.score.toString())
-        if (a.granted.isNotEmpty()) add("Permissions on" to a.granted.map { it.substringAfterLast('.') }.sorted().joinToString(", "))
+        if (a.granted.isNotEmpty()) add("Permissions on" to tidy(a.granted.map { it.substringAfterLast('.') }.sorted().joinToString(", "), 4_000))
     }
 
     fun indicator(k: IndicatorKind) = when (k) {

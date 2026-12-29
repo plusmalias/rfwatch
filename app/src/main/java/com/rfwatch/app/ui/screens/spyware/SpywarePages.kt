@@ -75,8 +75,8 @@ internal fun HealthPage(vm: SpywareViewModel) {
 @Composable
 private fun HealthRow(vm: SpywareViewModel, v: ReportView, c: HealthCheck, settings: SettingsPart) {
     val say = LocalSay.current
-    Fold(c.title, c.found, if (c.state == HealthState.LOOK || c.state == HealthState.RISK) Tone.LOOK else Tone.PLAIN) {
-        Lines(listOf(c.meaning).filter { it.isNotBlank() })
+    Fold(c.title, tidy(c.found, SENTENCES), if (c.state == HealthState.LOOK || c.state == HealthState.RISK) Tone.LOOK else Tone.PLAIN) {
+        Lines(listOf(tidy(c.meaning, SENTENCES)).filter { it.isNotEmpty() })
         if (c.packages.isNotEmpty()) RowCard(c.packages.distinct().take(20).map { p ->
             { NavRow(v.labelOf(p), v.app(p)?.let(SpywareWords::rowNote), tone = v.app(p)?.tone ?: Tone.PLAIN, lead = { AppTile(p, v.labelOf(p), v.app(p)?.tone ?: Tone.PLAIN) }) { vm.open(SpywarePage.App(p)) } }
         })
@@ -135,11 +135,12 @@ private fun LazyListScope.changeRows(vm: SpywareViewModel, v: ReportView, name: 
     // Two changes can be alike in every field, so the place in the list is part of the key.
     group(name, list.withIndex().toList(), { "${it.index}:${it.value.packageName}" }) { (_, c) ->
         val tone = if (c.level == ChangeLevel.LISTED) Tone.PLAIN else Tone.LOOK
-        val note = SpywareWords.change(c, times).let { if (dated && c.type != ChangeType.INSTALLED) "${times.day(c.atMs)} · $it" else it }
+        val name = nameOf(c.label, c.packageName)
+        val note = tidy(SpywareWords.change(c, times), SENTENCES).let { if (dated && c.type != ChangeType.INSTALLED) "${times.day(c.atMs)} · $it" else it }
         when {
             c.type == ChangeType.PHONE_SETTING -> InfoRow(c.label, note, tone)
-            v.app(c.packageName) == null -> InfoRow(c.label.ifBlank { c.packageName }, note, tone) { AppTile(c.packageName, c.label, Tone.PLAIN) }
-            else -> NavRow(c.label.ifBlank { c.packageName }, note, tone = tone, lead = { AppTile(c.packageName, c.label, v.app(c.packageName)?.tone ?: Tone.PLAIN) }) {
+            v.app(c.packageName) == null -> InfoRow(name, note, tone) { AppTile(c.packageName, name, Tone.PLAIN) }
+            else -> NavRow(name, note, tone = tone, lead = { AppTile(c.packageName, name, v.app(c.packageName)?.tone ?: Tone.PLAIN) }) {
                 vm.open(SpywarePage.App(c.packageName))
             }
         }

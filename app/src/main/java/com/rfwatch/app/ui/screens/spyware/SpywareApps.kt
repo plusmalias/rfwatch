@@ -172,7 +172,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
         val why = r.verdict.evidence - good.toSet()
         if (why.isNotEmpty()) {
             heading("why-title", if (row.tone == Tone.PLAIN) SpywareWords.WHAT_WE_SAW else SpywareWords.WHY_LISTED)
-            block("why") { RowCard(why.map { e -> { Text(e.text, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, lineHeight = 21.sp) } }) }
+            block("why") { RowCard(why.map { e -> { Text(tidy(e.text, SENTENCES), Modifier.padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, lineHeight = 21.sp) } }) }
         }
 
         // What it can do

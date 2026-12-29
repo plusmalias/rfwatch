@@ -150,15 +150,55 @@ fun flagsOf(r: AppReport, mine: Boolean, startsItself: Boolean, nowMs: Long): Se
 
 private val importantFirst = compareBy<AppRow>({ -it.tone.ordinal }, { AppFilter.MINE in it.flags }, { -it.score }, { it.label.lowercase() }, { it.packageName })
 
+private const val NAME_LENGTH = 60
+private const val MARKS_IN_A_ROW = 4
+/** Enough for any sentence of ours, with a name or two inside. */
+const val SENTENCES = 600
+/** Letters by Unicode's rules, but drawn as nothing. */
+private val BLANKS = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
+
+/**
+ * Text that an app, or someone who set up the phone, wrote: made into one line, with nothing invisible, nothing that turns
+ * the line around and no end that never comes. Otherwise a name could push the safety card off the screen, or leave a row
+ * without one. Empty when there is nothing to see.
+ */
+fun tidy(raw: String, max: Int = NAME_LENGTH): String {
+    val out = StringBuilder()
+    var shown = 0
+    var marks = 0
+    var i = 0
+    while (i < raw.length) {
+        val c = raw.codePointAt(i)
+        i += Character.charCount(c)
+        val type = Character.getType(c)
+        val space = Character.isWhitespace(c) || Character.isSpaceChar(c) || c in BLANKS || type == Character.CONTROL.toInt()
+        val mark = type == Character.NON_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt()
+        marks = if (mark) marks + 1 else 0
+        when {
+            space -> { if (out.isNotEmpty() && out.last() != ' ') out.append(' '); continue }
+            // Joiners shape letters in several scripts and join emoji.
+            c == 0x200C || c == 0x200D -> { if (out.isNotEmpty()) out.appendCodePoint(c); continue }
+            type == Character.FORMAT.toInt() || type == Character.SURROGATE.toInt() || type == Character.UNASSIGNED.toInt() || marks > MARKS_IN_A_ROW -> continue
+        }
+        if (shown++ == max) return out.append('…').toString()
+        out.appendCodePoint(c)
+    }
+    return out.trim().toString()
+}
+
+/** An app's name as the tab shows it, or its package when the name can't be seen. */
+fun nameOf(label: String, packageName: String): String = tidy(label).ifEmpty { packageName }
+
 /** One finished report, sorted and counted once. */
 class ReportView(val report: ScanReport, val mine: Set<String>, nowMs: Long, startsItself: (AppProfile) -> Boolean = PlainActivity::canStartItself) {
     private val byPackage = report.apps.associateBy { it.app.packageName }
     fun app(packageName: String): AppReport? = byPackage[packageName]
-    fun labelOf(packageName: String): String = byPackage[packageName]?.app?.label?.ifBlank { null } ?: packageName
+    private val names = byPackage.mapValues { nameOf(it.value.app.label, it.key) }
+    fun labelOf(packageName: String): String = names[packageName] ?: packageName
 
     val rows: List<AppRow> = byPackage.values.map { r ->
         AppRow(
-            r.app.packageName, r.app.label.ifBlank { r.app.packageName }, SpywareWords.rowNote(r), r.tone,
+            r.app.packageName, labelOf(r.app.packageName), SpywareWords.rowNote(r), r.tone,
             flagsOf(r, r.app.packageName in mine && r.canBeMine, startsItself(r.app), nowMs), r.app.install.firstInstallMs, r.verdict.score,
         )
     }.sortedWith(importantFirst)
@@ -395,7 +435,7 @@ fun tierOf(hit: TrackerHit, canSeeLocation: Boolean): TrackerTier = when {
 val TrackedApp.tier: TrackerTier? get() = hits.minOfOrNull { tierOf(it, canSeeLocation) }
 
 fun trackedApp(app: AppProfile, hits: List<TrackerHit>) = TrackedApp(
-    app.packageName, app.label.ifBlank { app.packageName }, hits.sortedWith(compareBy({ -it.invasiveness }, { it.name })),
+    app.packageName, nameOf(app.label, app.packageName), hits.sortedWith(compareBy({ -it.invasiveness }, { it.name })),
     app.granted("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION"),
 )
 

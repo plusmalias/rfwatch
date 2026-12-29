@@ -117,4 +117,18 @@ class SpywareUiTest {
         val wakes = selfWakers(v, listOf(SelfWake("a", "alarm", 15 * 60_000, 96, true), SelfWake("gone", "job", null, null, false)), showBuiltIn = false)
         assertEquals(listOf("Every 15 min · 96 times so far · carries on after a restart", "1 timer"), wakes.map(SpywareWords::wakes))
     }
+
+    /** An installed app writes its own name. It may be endless, invisible, many lines long, or turn the rest of the line around. */
+    @Test fun `a hostile name still leaves a readable row`() {
+        fun name(label: String) = view(report(app("com.x.y", VerdictLevel.LOOK, label = label))).let { v -> v.rows.single().label.also { assertEquals(it, v.labelOf("com.x.y")) } }
+        listOf("", "   ", "\n\n", "\u200B\u200E", "\u3164\u3164", "\u2800", "\u202E").forEach { assertEquals("com.x.y", name(it), it.map { c -> c.code }.toString()) }
+        assertEquals("Wi-Fi Helper", name("Wi-Fi\n\n\n\u202E Helper\t"))
+        assertTrue(name("A".repeat(2_000_000)).length <= 62)
+        assertTrue(name("a" + "\u0301".repeat(5_000)).length < 10)
+        // Real names keep their own letters, joined emoji and joiners.
+        listOf("\u0648\u0627\u062A\u0633\u0627\u0628", "\u0928\u094D\u200D\u092F", "\uD83D\uDC68\u200D\uD83D\uDC69 Family", "Cam\u00E9ra", "\u5FAE\u4FE1").forEach { assertEquals(it, name(it)) }
+        assertEquals("WhatsApp", name("\u200EWhatsApp"))
+        // Never cut through the middle of an emoji.
+        assertFalse(name("\uD83D\uDE00".repeat(80)).dropLast(1).last().isHighSurrogate())
+    }
 }
