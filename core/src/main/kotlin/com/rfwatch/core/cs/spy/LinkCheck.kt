@@ -73,7 +73,7 @@ object LinkCheck {
             val warnings = listOfNotNull(old?.let(::onceListed)) + if (a.ip != null) ipWarnings(a) else hostWarnings(a, ascii)
             val shown = a.ip ?: toUnicode(ascii)
             // An ordinary email address or a stray "word.word" only matters when there is something to say about it.
-            if (a.doubtful && family == null && warnings.isEmpty()) continue
+            if (a.doubtful && family == null && warnings.isEmpty() || a.listOnly && family == null && old == null) continue
             val before = found[ascii]
             if (before == null && found.size >= MAX_LINKS) { cut = true; break }
             val all = (before?.warnings.orEmpty() + warnings).distinct()
@@ -103,8 +103,13 @@ object LinkCheck {
 
     // ---- Finding the addresses -----------------------------------------------------------------
 
-    /** [bait] is whatever stood before an @. [doubtful]: may just be ordinary writing, so stay quiet unless it matters. */
-    private class Address(val host: String, val ip: String? = null, val bait: String? = null, val path: String = "", val doubtful: Boolean = false)
+    /**
+     * [bait] is whatever stood before an @. [doubtful]: may just be ordinary writing, so stay quiet unless it matters.
+     * [listOnly]: more likely a file name than an address, so only the list has a say and not how it is spelt.
+     */
+    private class Address(
+        val host: String, val ip: String? = null, val bait: String? = null, val path: String = "", val doubtful: Boolean = false, val listOnly: Boolean = false,
+    )
 
     /** Everything up to the last @ is thrown away by browsers, whatever it says, so that part is read first. */
     private val SCHEME = Regex("(?i)(?:https?|ftp|wss?|intent):[/\\\\]+((?:[^/\\\\?#\\s\"<>]*@)?(?:\\[[0-9a-f:.%]+\\](?::\\d+)?|[^/\\\\?#\\s\"<>()\\[\\]{}|,;@]+))([^\\s\"<>]*)")
@@ -112,16 +117,35 @@ object LinkCheck {
     private const val EDGES = ".,;:!?'\"*_~`-…()[]{}<>|“”‘’"
 
     private fun addresses(text: String): Sequence<Address> = sequence {
-        val nested = StringBuilder()
+        val inside = StringBuilder()
         for (m in SCHEME.findAll(text)) {
-            fromLink(m.groupValues[1], m.groupValues[2])?.let { yield(it) }
-            val rest = m.groupValues[2]
-            // Redirect links carry the real address inside them: site.com/go?to=https%3A%2F%2Fevil.com
-            if (rest.contains("://") || rest.contains("%3a", ignoreCase = true)) nested.append(percentDecoded(rest)).append(' ')
+            fromLink(m.groupValues[1], m.groupValues[2])?.let { yield(it); translated(it.host)?.let { t -> yield(t) } }
+            inside.append(plain(m.groupValues[2])).append(' ')
         }
-        for (m in SCHEME.findAll(nested)) fromLink(m.groupValues[1], m.groupValues[2])?.let { yield(it) }
         val alone = text.trim().none { it.isWhitespace() }
-        for (word in SCHEME.replace(text, " ").split(BREAKS)) if (word.length in 4..2000) fromWord(word, alone)?.let { yield(it) }
+        for (word in SCHEME.replace(text, " ").split(BREAKS)) if (word.length in 4..2000) fromWord(word, alone)?.let {
+            yield(it); translated(it.host)?.let { t -> yield(t) }
+            inside.append(plain(it.path)).append(' ')
+        }
+        // Redirect links carry the real address inside them: site.com/go?to=https%3A%2F%2Fevil.com, google.com/amp/s/evil.com
+        for (m in SCHEME.findAll(inside)) fromLink(m.groupValues[1], m.groupValues[2])?.let { yield(it) }
+        for (piece in inside.split(PIECES)) if (isHost(piece)) yield(Address(piece, listOnly = true))
+    }
+
+    private val PIECES = Regex("[/\\\\?&=#;:,|!+@\\s\"'<>()\\[\\]{}]+")
+
+    /** Undoes %-codes, which can be put on top of each other: %253A is %3A is a colon. */
+    private fun plain(path: String): String {
+        var p = path
+        repeat(4) { if ('%' !in p) return p; p = percentDecoded(p) }
+        return p
+    }
+
+    /** Google shows other people's pages under its own name: evil--news-com.translate.goog is evil-news.com. */
+    private fun translated(host: String): Address? {
+        if (!host.endsWith(".translate.goog", ignoreCase = true) && !host.endsWith(".cdn.ampproject.org", ignoreCase = true)) return null
+        val real = host.substringBefore('.').replace("--", " ").replace('-', '.').replace(' ', '-')
+        return if (isHost(real)) Address(real) else null
     }
 
     private fun fromLink(authority: String, path: String): Address? {
@@ -132,9 +156,9 @@ object LinkCheck {
             val v6 = h.substring(1).substringBefore(']')
             return if (IPV6.matches(v6) && v6.count { it == ':' } >= 2) Address(v6, "[" + v6.lowercase() + "]", bait, path) else null
         }
-        h = percentDecoded(h).replace(PORT, "").trim { it in EDGES }
+        h = readable(percentDecoded(h)).replace(PORT, "").trim { it in EDGES }
         ipv4(h, loose = true)?.let { return Address(it, it, bait, path) }
-        return if (isHost(h)) Address(h, null, bait, path) else null
+        return if (isHost(h, link = true)) Address(h, null, bait, path) else null
     }
 
     private fun fromWord(word: String, alone: Boolean): Address? {
@@ -152,7 +176,7 @@ object LinkCheck {
         if (!isHost(h)) return null
         val tld = h.substringAfterLast('.')
         val real = tld.length == 2 && tld.all { it in 'a'..'z' || it in 'A'..'Z' } || tld.lowercase() in ENDINGS || tld.startsWith("xn--", ignoreCase = true)
-        if (!real && !link) return null
+        if (!real && !link) return Address(h, listOnly = true)
         // "See you at 5.It was fun" is a missing space, not a web address. Someone who pastes "evil.it" alone does mean one.
         val slip = !alone && !link && h.count { it == '.' } == 1 && (tld.lowercase() in WORD_ENDINGS || tld[0].isUpperCase() && h[h.length - tld.length - 2].isLowerCase())
         val appName = !link && h.startsWith("com.") && h.count { it == '.' } >= 2 // com.example.app is an app's internal name
@@ -162,10 +186,11 @@ object LinkCheck {
     private val PORT = Regex(":\\d*$")
     private val IPV6 = Regex("[0-9A-Fa-f:.]{2,45}(?:%[\\w.-]+)?")
 
-    private fun isHost(h: String): Boolean {
+    /** Browsers open names that tidy rules refuse, such as a-.evil.com, so in a [link] those count too. */
+    private fun isHost(h: String, link: Boolean = false): Boolean {
         if (h.length !in 4..253) return false
         val labels = h.split('.')
-        return labels.size >= 2 && labels.all { l -> l.length in 1..63 && l.first() != '-' && l.last() != '-' && l.all { it.isLetterOrDigit() || it == '-' || it == '_' || it.category in MARKS || it.isSurrogate() } } &&
+        return labels.size >= 2 && labels.all { l -> l.length in 1..63 && (link || l.first() != '-' && l.last() != '-') && l.all { it.isLetterOrDigit() || it == '-' || it == '_' || it.category in MARKS || it.category == CharCategory.OTHER_SYMBOL || it.isSurrogate() } } &&
             labels.last().let { it.length >= 2 && !it.all(Char::isDigit) }
     }
 
@@ -207,6 +232,10 @@ object LinkCheck {
     /** Undoes the ways people write a bad link so nobody taps it, and drops characters that can't be seen. */
     private fun undoDisguise(text: String): String =
         DISGUISES.fold(Normalizer.normalize(text, Normalizer.Form.NFKC)) { t, (find, put) -> find.replace(t, put) }
+
+    /** The same for a name that was %-coded, which can hide such characters from [undoDisguise]. */
+    private fun readable(host: String): String =
+        if (host.all { it.code < 128 }) host else INVISIBLE.replace(Normalizer.normalize(host, Normalizer.Form.NFKC), "").replace('\u3002', '.')
 
     private fun percentDecoded(s: String): String {
         if ('%' !in s) return s
@@ -259,7 +288,7 @@ object LinkCheck {
     }
 
     private fun appFile(a: Address): LinkWarning? =
-        if (Regex("(?i)\\.(?:apk|apks|xapk|apkm)$").containsMatchIn(a.path.substringBefore('?').substringBefore('#').trimEnd { it in EDGES }))
+        if (Regex("(?i)\\.(?:apk|apks|xapk|apkm)$").containsMatchIn(plain(a.path.substringBefore('?').substringBefore('#')).trimEnd { it in EDGES }))
             LinkWarning(LinkTrick.APP_FILE, "It downloads an app from outside an app store. That is how most spyware gets onto phones.") else null
 
     /** Letters that look like ours but aren't. Plain Russian or Greek names, and accents on our own letters, are fine. */
@@ -279,11 +308,12 @@ object LinkCheck {
     /** Returns the sentence to show when [host] borrows a well-known name, else null. */
     private fun imitated(host: String): String? {
         val site = site(host); val plain = host.map { ALIKE[it] ?: it.toString() }.joinToString("").let(::noAccents)
-        if (site.endsWith(".gov.au") || BRANDS.any { it.owns(site) }) return null
+        if (site.endsWith(".gov.au") || site in OTHERS || BRANDS.any { it.owns(site) }) return null
+        if (host != plain) BRANDS.firstOrNull { it.owns(site(plain)) }?.let { return "It is written to look like ${it.name}." }
         val labels = plain.split('.')
         val names = labels.dropLast(if (site(plain).count { it == '.' } == 2) 2 else 1)
         val tokens = names.flatMap { it.split('-', '_') }.filter { it.isNotEmpty() }
-        fun lure(word: String) = labels.flatMap { it.split('-', '_') }.any { t -> t != word && LURES.any { it == t || it.length >= 5 && it in t || t.length > 6 && it.length > 2 && t.endsWith(it) } }
+        fun lure(word: String) = tokens.any { it == "au" || it == "australia" } || labels.flatMap { it.split('-', '_') }.any { t -> t != word && LURES.any { it == t || it.length >= 5 && it in t || t.length > 6 && it.length > 2 && t.endsWith(it) } }
         for (b in BRANDS) {
             b.own.firstOrNull { (plain.startsWith("$it.") || plain.startsWith("$it-") || ".$it." in plain || ".$it-" in plain) && !"${site(plain)}.".startsWith("$it.") }?.let { d ->
                 return "It has \"$d\" in it to look like ${b.name}, but it really goes to $site."
@@ -297,12 +327,15 @@ object LinkCheck {
                     continue
                 }
                 val c = fold(w)
-                if (tokens.any { fold(it) == c } || !b.common && w.length >= 7 && names.any { c in fold(it.replace("-", "")) }) return "It is written to look like ${b.name}."
+                // Three letters are too few to say that another three-letter name copies them.
+                if (tokens.any { fold(it) == c } && (w.length > 3 || lure(w)) || !b.common && w.length >= 7 && names.any { c in fold(it.replace("-", "")) }) return "It is written to look like ${b.name}."
                 if (!b.common && w.length >= 6 && (names + tokens).any { it !in NOT_TYPOS && nearly(it, w) }) return "It is spelt almost like ${b.name}."
             }
         }
-        return null
+        return if (GOV.containsMatchIn(plain)) "It has \"gov.au\" in it to look like an Australian government site, but it isn't one." else null
     }
+
+    private val GOV = Regex("(?:^|[.-])gov[.-]au(?:[.-]|$)")
 
     private fun Brand.owns(site: String): Boolean = site in own ||
         everyCountry && site.substringBefore('.') == words[0] && Regex("(?:com|(?:com?\\.)?[a-z]{2})").matches(site.substringAfter('.'))
@@ -338,6 +371,8 @@ object LinkCheck {
         put("αβγεηικνορτυχωϲ", "abyenikvoptuxwc")
         put("օոսցհզ", "onughq")
         put("ıɑɡłøđħſɩʋ", "iaglodhsiv")
+        put("ᴀʙᴄᴅᴇɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "abcdeghijklmnoprstuvwyz")
+        put("ƀƅɓƈɗƒɠɦɨƙŋɲƞʂŧƫʈʉɣƶʐ", "bbbcdfghiknnnstttuyzz")
         put('æ', "ae"); put('œ', "oe")
     }
 
@@ -351,8 +386,8 @@ object LinkCheck {
         brand("Facebook", "facebook", "facebook.com facebook.net fb.com fb.me fb.watch fbcdn.net facebookmail.com messenger.com m.me meta.com"),
         brand("Messenger", "messenger", "messenger.com m.me", common = true),
         brand("Instagram", "instagram", "instagram.com cdninstagram.com ig.me instagr.am"),
-        brand("Google", "google playstore gmail", "google.com google.org goo.gl g.co googleapis.com googleusercontent.com gstatic.com googlemail.com gmail.com googleblog.com withgoogle.com googlevideo.com googletagmanager.com google-analytics.com googlesyndication.com googleadservices.com googlesource.com", everyCountry = true),
-        brand("YouTube", "youtube", "youtube.com youtu.be youtube-nocookie.com ytimg.com"),
+        brand("Google", "google playstore gmail", "google.com google.org goo.gl g.co googleapis.com googleusercontent.com gstatic.com googlemail.com gmail.com googleblog.com withgoogle.com googlevideo.com googletagmanager.com google-analytics.com googlesyndication.com googleadservices.com googlesource.com google.dev", everyCountry = true),
+        brand("YouTube", "youtube", "youtube.com youtu.be youtube-nocookie.com youtubekids.com ytimg.com"),
         brand("Microsoft", "microsoft", "microsoft.com microsoftstore.com microsoftonline.com microsoft365.com office.com office365.com live.com outlook.com onedrive.com sharepoint.com windows.com windowsupdate.com azure.com msn.com aka.ms"),
         brand("Outlook", "outlook", "outlook.com outlook.live.com", common = true),
         brand("Apple", "apple icloud", "apple.com icloud.com me.com apple.co apple.news cdn-apple.com mzstatic.com", common = true),
@@ -380,8 +415,8 @@ object LinkCheck {
         brand("NetBank", "netbank", "commbank.com.au", common = true),
         brand("NAB", "nab", "nab.com.au", common = true),
         brand("ANZ", "anz", "anz.com anz.com.au anz.co.nz", common = true),
-        brand("Westpac", "westpac", "westpac.com.au westpac.co.nz westpacgroup.com.au"),
-        brand("Telstra", "telstra", "telstra.com telstra.com.au"),
+        brand("Westpac", "westpac", "westpac.com.au westpac.co.nz westpacgroup.com.au westpaciq.com.au"),
+        brand("Telstra", "telstra", "telstra.com telstra.com.au telstrahealth.com telstrasuper.com.au telstrawholesale.com.au"),
         brand("Optus", "optus", "optus.com.au optusnet.com.au"),
         brand("Linkt", "linkt", "linkt.com.au"),
     )
@@ -390,12 +425,15 @@ object LinkCheck {
         "delivery parcel track tracking download install app apps apk android id web mobile online plus pro premium mod beta plugin encryption bank banking wallet gift prize bonus reward").split(' ').toSet()
 
     /** Real words and names one letter away from a brand. */
-    private val NOT_TYPOS = setOf("samsun", "telegraf", "telegrams", "messengers", "goggle", "goggles", "outlooks", "discords", "microsofts", "finance")
+    private val NOT_TYPOS = setOf("samsun", "telegraf", "telegrams", "messengers", "goggle", "goggles", "outlooks", "discords", "microsofts", "finance", "combank", "telstar", "discard")
+
+    /** Real sites whose own name is a brand's too: newspapers, other governments, shops. */
+    private val OTHERS = "telegram.com thetelegram.com mygov.scot mygov.in mygov.be appie.nl westpack.com".split(' ').toSet()
 
     private val SECOND_LEVEL = setOf("com", "co", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "gouv", "id", "asn", "mil", "nom", "web", "in")
 
     private val SHORTENERS = ("bit.ly tinyurl.com t.co goo.gl ow.ly is.gd v.gd buff.ly rebrand.ly cutt.ly shorturl.at rb.gy tiny.cc t.ly s.id lnkd.in dlvr.it bl.ink adf.ly clck.ru vk.cc qr.ae trib.al amzn.to " +
-        "snip.ly soo.gd u.to x.gd tny.im lc.cx urlz.fr t2m.io kutt.it da.gd short.gy tinu.be shorte.st ouo.io aka.ms hubs.ly smarturl.it").split(' ').toSet()
+        "snip.ly soo.gd u.to x.gd tny.im lc.cx urlz.fr t2m.io kutt.it da.gd short.gy tinu.be shorte.st ouo.io aka.ms hubs.ly smarturl.it qrco.de surl.li goo.su bit.do tiny.one shorturl.asia page.link app.link onelink.me").split(' ').toSet()
 
     private val LOGGERS = "grabify.link iplogger.org iplogger.com iplogger.ru iplogger.info iplis.ru 2no.co yip.su maper.info ezstat.ru blasze.com blasze.tk".split(' ').toSet()
 
