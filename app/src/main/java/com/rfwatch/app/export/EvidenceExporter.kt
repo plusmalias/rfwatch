@@ -61,6 +61,25 @@ object EvidenceExporter {
     suspend fun export(context: Context, database: RfWatchDatabase, deviceId: String?): Intent =
         withContext(Dispatchers.IO) { lock.withLock { build(context, database, deviceId) } }
 
+    /**
+     * Share sheet for one "Save a record" page. The file name and subject say nothing about spyware: they show up
+     * in the sharing app, where someone else may see them.
+     */
+    suspend fun shareRecord(context: Context, name: String, html: String): Intent = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val dir = exportDir(context).apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() } // keep only the latest export on disk
+            val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.exports", File(dir, name).apply { writeText(html) })
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/html"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Phone record")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            Intent.createChooser(send, "Share this record").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
     private suspend fun build(context: Context, database: RfWatchDatabase, deviceId: String?): Intent {
         val dir = exportDir(context).apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() } // keep only the latest export on disk

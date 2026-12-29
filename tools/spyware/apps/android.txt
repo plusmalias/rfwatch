@@ -1,0 +1,226 @@
+# package|name|what it does. Written for this project; see SOURCES.md.
+@maker Android
+android|Android System|The core of Android itself: every other part of the phone depends on it.
+android.ext.shared|Android Shared Library|Shared code that other Android parts use; it does nothing on its own.
+com.android.adservices.api|Android AdServices|Android's built-in advertising features, such as ad topics and ad measurement.
+com.android.avatarpicker|Avatar Picker|Lets you choose a picture for a user profile or contact.
+com.android.backupconfirm|Backup Confirmation|Shows the "allow backup?" screen when a computer asks the phone for a full backup.
+com.android.bips|Default Print Service|Finds and prints to printers on your Wi-Fi.
+com.android.bluetooth|Bluetooth|Runs the phone's Bluetooth connections.
+com.android.bluetoothmidiservice|Bluetooth MIDI|Connects Bluetooth musical instruments.
+com.android.bookmarkprovider|Bookmark Provider|An empty leftover kept so old apps that ask for browser bookmarks don't crash.
+com.android.browser|Browser|The basic web browser that some phone makers include.
+com.android.calculator2|Calculator|The basic Android calculator.
+com.android.calendar|Calendar|The basic Android or phone maker's calendar app.
+com.android.calllogbackup|Call Log Backup|Includes your call history in the phone's own backups.
+com.android.camera|Camera|The basic or phone maker's camera app.
+com.android.captiveportallogin|Captive Portal Login|Shows the sign-in page when you join Wi-Fi in a hotel, cafe or airport.
+com.android.carrierconfig|Carrier Config|Holds the settings the phone needs for each mobile network.
+com.android.carrierdefaultapp|Carrier Communications|Shows messages from your mobile network, such as when your data has run out.
+com.android.cellbroadcastreceiver|Emergency Alerts|Shows government and emergency warning messages sent to all phones in an area.
+com.android.cellbroadcastreceiver.module|Emergency Alerts|Shows government and emergency warning messages sent to all phones in an area.
+com.android.cellbroadcastservice|Cell Broadcast Service|Receives emergency warnings from the mobile network and passes them to the alerts app.
+com.android.certinstaller|Certificate Installer|Installs security certificates when you or an employer add one.
+com.android.companiondevicemanager|Companion Device Manager|Handles pairing with watches, earbuds and other companion devices.
+com.android.connectivity.resources|Connectivity Resources|Settings used by Android's network system.
+com.android.contacts|Contacts|The basic or phone maker's contacts app.
+com.android.credentialmanager|Credential Manager|Shows the box where you pick a saved password or passkey.
+com.android.cts.ctsshim|Android Test Shim|An empty test placeholder that Google requires on every phone; it does nothing.
+com.android.cts.priv.ctsshim|Android Test Shim|An empty test placeholder that Google requires on every phone; it does nothing.
+com.android.defcontainer|Package Access Helper|Helps Android measure and copy app files during installs.
+com.android.deskclock|Clock|The basic or phone maker's clock, alarm and timer app.
+com.android.devicelockcontroller|Device Lock Controller|Lets a finance company restrict a phone that is being paid off in instalments; inactive on phones that aren't.
+com.android.dialer|Phone|The basic or phone maker's calling app.
+com.android.documentsui|Files|The file picker that opens when an app asks you to choose a file.
+com.android.dreams.basic|Basic Daydreams|A simple screen saver.
+com.android.dreams.phototable|Photo Screensavers|A screen saver that shows your photos.
+com.android.dynsystem|Dynamic System Updates|Lets developers try a test version of Android without replacing the real one.
+com.android.egg|Android Easter Egg|The hidden mini-game you find by tapping the Android version number.
+com.android.email|Email|The basic Android email app.
+com.android.emergency|Emergency Information|Shows your medical details and emergency contacts from the lock screen.
+com.android.externalstorage|External Storage|Lets apps open files on shared storage and SD cards.
+com.android.facelock|Face Unlock|Unlocks the phone with your face on some models.
+com.android.federatedcompute.services|Federated Compute|Lets Android improve shared models using on-phone results, without sending the raw data.
+com.android.fmradio|FM Radio|Plays FM radio on phones that have a tuner.
+com.android.gallery3d|Gallery|The basic Android photo gallery.
+com.android.health.connect.backuprestore|Health Connect Backup|Backs up and restores the data held in Health Connect.
+com.android.healthconnect.controller|Health Connect|Stores health and fitness data and controls which apps can read it.
+com.android.hotspot2.osulogin|Hotspot Sign-up|Handles sign-up for Wi-Fi networks that support automatic sign-in.
+com.android.hotwordenrollment.okgoogle|"OK Google" Setup|Teaches the phone to recognise your voice saying "OK Google".
+com.android.hotwordenrollment.xgoogle|"Hey Google" Setup|Teaches the phone to recognise your voice saying "Hey Google".
+com.android.htmlviewer|HTML Viewer|Opens web page files saved on the phone.
+com.android.inputdevices|Input Devices|Layouts for physical keyboards you plug in or pair.
+com.android.inputmethod.latin|Android Keyboard|The basic Android keyboard.
+com.android.intentresolver|Share and Open Menu|Shows the "Share" and "Open with" menus.
+com.android.keychain|Key Chain|Stores security certificates and lets apps ask to use them.
+com.android.launcher3|Home Screen|The basic Android home screen and app drawer.
+com.android.localtransport|Local Backup|A test backup method that keeps data on the phone.
+com.android.location.fused|Fused Location|Combines GPS, Wi-Fi and mobile signals to work out where the phone is, for apps you allow.
+com.android.managedprovisioning|Work Setup|Sets up a work profile, or puts the phone under an organisation's control when someone starts that setup.
+com.android.mms|Messages|The basic or phone maker's text message app.
+com.android.mms.service|MMS Service|Sends and receives picture messages for your messaging app.
+com.android.modulemetadata|Main Components|Lists which Android system modules are installed and their versions.
+com.android.mtp|MTP Host|Transfers files over USB between the phone and a computer or camera.
+com.android.musicfx|Sound Effects|The basic equaliser and sound effects panel.
+com.android.nearby.halfsheet|Nearby Pairing|Shows the pop-up that offers to pair a nearby accessory.
+com.android.networkstack.inprocess|Network Stack|Checks whether networks really have internet access and gets network addresses.
+com.android.nfc|NFC Service|Runs NFC, used for tap-to-pay and reading tags.
+com.android.ondevicepersonalization.services|On-Device Personalisation|Lets apps and ads personalise content on the phone itself.
+com.android.onetimeinitializer|One Time Init|Runs small set-up jobs once after a system update.
+com.android.ons|Opportunistic Network Service|Switches between SIMs or networks when a better one is available.
+com.android.packageinstaller|Package Installer|Shows the screen that installs or removes an app.
+com.android.pacprocessor|Proxy Auto-Config|Works out which network proxy to use when an organisation has set one up.
+com.android.permissioncontroller|Permission Controller|Shows permission requests and controls what each app is allowed to do.
+com.android.phone|Phone Services|Runs the phone's connection to the mobile network and its call settings.
+com.android.printservice.recommendation|Print Service Suggestions|Suggests which printing app to install for a nearby printer.
+com.android.printspooler|Print Spooler|Manages print jobs.
+com.android.providers.blockednumber|Blocked Numbers Storage|Stores the list of numbers you have blocked.
+com.android.providers.calendar|Calendar Storage|Stores your calendar events for calendar apps.
+com.android.providers.contacts|Contacts Storage|Stores your contacts and call log for apps you allow.
+com.android.providers.downloads|Download Manager|Downloads files for other apps in the background.
+com.android.providers.downloads.ui|Downloads|Shows the list of files you have downloaded.
+com.android.providers.drm|DRM Storage|Holds licences for old copy-locked media.
+com.android.providers.media|Media Storage|Keeps the index of photos, videos and music for apps you allow.
+com.android.providers.media.module|Media Provider|Keeps the index of photos, videos and music for apps you allow.
+com.android.providers.partnerbookmarks|Partner Bookmarks|Holds web bookmarks preset by the phone maker or network.
+com.android.providers.settings|Settings Storage|Stores the phone's settings.
+com.android.providers.telephony|Phone and Messaging Storage|Stores your text messages and mobile network settings for apps you allow.
+com.android.providers.userdictionary|User Dictionary|Stores words you have added to the keyboard's dictionary.
+com.android.provision|Setup|Marks the phone as set up after its first start.
+com.android.proxyhandler|Proxy Handler|Applies network proxy settings.
+com.android.quicksearchbox|Search|The basic Android search box.
+com.android.remoteprovisioner|Remote Provisioner|Fetches the security keys that prove this is a genuine device.
+com.android.rkpdapp|Remote Key Provisioning|Fetches the security keys that prove this is a genuine device.
+com.android.safetycenter.resources|Safety Centre Resources|Text and settings for the Security and privacy page.
+com.android.sdksandbox|SDK Sandbox|Runs advertising code from other companies in a separate, restricted space.
+com.android.se|Secure Element|Talks to the secure chip used for payments and digital keys.
+com.android.server.telecom|Call Management|Connects and routes calls between the network, your calling app, headset and car.
+com.android.settings|Settings|The phone's Settings app.
+com.android.settings.intelligence|Settings Suggestions|Powers search and suggestions inside Settings.
+com.android.sharedstoragebackup|Shared Storage Backup|Copies shared files during a computer backup.
+com.android.shell|Shell|Runs commands sent from a computer over USB or wireless debugging, and makes bug reports; idle when debugging is off.
+com.android.simappdialog|SIM App Dialog|Offers to install your mobile network's app when you insert its SIM.
+com.android.smspush|WAP Push Manager|Handles special service messages from the mobile network.
+com.android.soundpicker|Sounds|Lets you choose ringtones and notification sounds.
+com.android.soundrecorder|Sound Recorder|The basic or phone maker's voice recorder.
+com.android.statementservice|Link Verifier|Checks which app is allowed to open a website's links.
+com.android.stk|SIM Toolkit|Shows the menu of extra services stored on your SIM card.
+com.android.stk2|SIM Toolkit 2|Shows the menu of extra services stored on your second SIM.
+com.android.storagemanager|Storage Manager|Offers to free space by removing old backed-up photos and downloads.
+com.android.systemui|System UI|Draws the status bar, notifications, lock screen and quick settings.
+com.android.systemui.accessibility.accessibilitymenu|Accessibility Menu|A large on-screen menu for controlling the phone, for people who find gestures hard.
+com.android.traceur|System Tracing|Records performance details for developers when switched on in Developer options.
+com.android.uwb.resources|Ultra-Wideband Resources|Settings for the short-range radio used for precise distance, such as finding tags and digital keys.
+com.android.virtualmachine.res|Virtual Machine Resources|Settings for Android's mini virtual machines.
+com.android.vpndialogs|VPN Dialogs|Shows the warning that asks before an app may watch or route your internet traffic as a VPN.
+com.android.wallpaper.livepicker|Live Wallpaper Picker|Lets you choose a moving wallpaper.
+com.android.wallpaperbackup|Wallpaper Backup|Includes your wallpaper in backups.
+com.android.wallpapercropper|Wallpaper Cropper|Crops a picture to fit as wallpaper.
+com.android.webview|Android System WebView|Shows web pages inside other apps.
+com.android.wifi.dialog|Wi-Fi Dialog|Shows Wi-Fi pop-ups, such as connection requests.
+com.android.wifi.resources|Wi-Fi Resources|Settings for the phone's Wi-Fi.
+com.android.DeviceAsWebcam|Webcam|Lets a computer use this phone as a webcam over USB.
+com.android.angle|ANGLE|Helps games and apps draw graphics.
+com.android.apps.tag|NFC Tags|Reads NFC tags when you tap one with the phone.
+com.android.backup|Backup|A phone maker's backup and restore app.
+com.android.basicsmsreceiver|Basic SMS Receiver|Shows a notice when a text arrives on devices with no messages app.
+com.android.bluetooth.bthelper|Bluetooth Helper|Shows battery level for some earbuds.
+com.android.cameraextensions|Camera Extensions|Lets other camera apps use night mode and similar features.
+com.android.companiondevicemanager.auto_generated_characteristics_rro|Companion Device Settings|Settings used when pairing watches and earbuds.
+com.android.compos.payload|Compilation Service|Prepares Android system updates ahead of time inside a small virtual machine.
+com.android.devicediagnostics|Device Diagnostics|Checks the battery and screen when you hand a phone in or buy one used.
+com.android.email.partnerprovider|Email Partner Settings|Holds a phone maker's settings for the built-in email app.
+com.android.exchange|Exchange Services|Connects the built-in email and calendar apps to work accounts.
+com.android.ext.adservices.api|Android AdServices|Part of Android's built-in advertising features.
+com.android.frameworks.telresources|Telephony Resources|An empty part that holds phone settings.
+com.android.galaxy4|Black Hole Wallpaper|A moving wallpaper.
+com.android.hotspot2|Hotspot 2.0|Joins Wi-Fi networks that support automatic sign-in.
+com.android.imsserviceentitlement|Wi-Fi Calling Setup|Checks whether your mobile plan allows Wi-Fi calling.
+com.android.internal.display.cutout.emulation.corner|Corner Cutout|A screen layout setting for testing.
+com.android.launcher|Home Screen|The older Android home screen.
+com.android.magicsmoke|Magic Smoke Wallpapers|A moving wallpaper.
+com.android.messaging|Messages|The basic Android text message app.
+com.android.microdroid.empty_payload|Virtual Machine Placeholder|An empty part used by Android's mini virtual machines.
+com.android.multiuser|Multiple Users|Helps switch between user profiles on the phone.
+com.android.music|Music|The basic Android music player.
+com.android.musicvis|Music Visualisation Wallpapers|Moving wallpapers that follow your music.
+com.android.networkstack|Network Manager|Checks that Wi-Fi and mobile connections work.
+com.android.networkstack.permissionconfig|Network Permission Settings|Holds a permission that Android's network parts need.
+com.android.networkstack.tethering|Tethering|Shares the phone's internet connection with other devices.
+com.android.networkstack.tethering.inprocess|Tethering|Shares the phone's internet connection with other devices.
+com.android.noisefield|Bubbles Wallpaper|A moving wallpaper.
+com.android.omadm.service|OMA Device Management|Lets some mobile networks send settings to the phone.
+com.android.phasebeam|Phase Beam Wallpaper|A moving wallpaper.
+com.android.pixeldisplayservice|Pixel Display Service|Controls brightness and refresh rate on Pixel screens.
+com.android.protips|Home Screen Tips|Shows tips on older Android home screens.
+com.android.providers.applications|App Search Provider|Lets search find your installed apps.
+com.android.providers.contactkeys|Contact Keys Storage|Stores the keys used to check who you are messaging.
+com.android.providers.partnerbrowsercustomizations|Browser Partner Settings|Holds a phone maker's or network's browser home page.
+com.android.providers.tv|TV Storage|Stores TV channel listings.
+com.android.qns|Qualified Networks Service|Chooses between Wi-Fi and mobile for calls.
+com.android.safetyregulatoryinfo|Safety and Regulatory Information|Shows the phone's legal and radio certification details.
+com.android.server.deviceconfig.resources|Device Config Resources|Settings used by Android's update system.
+com.android.server.NetworkPermissionConfig|Network Permission Settings|Holds a permission that Android's network parts need.
+com.android.service.ims|Contact Capability Service|Checks which contacts can take video calls.
+com.android.systemui.plugin.globalactions.wallet|Quick Access Wallet|Shows your payment cards when you hold the power button.
+com.android.telephony.imsmedia|Call Media Service|Handles sound for calls over 4G, 5G and Wi-Fi.
+com.android.timezone.updater|Time Zone Updater|Keeps the list of time zones current.
+com.android.voicedialer|Voice Dialler|Lets you call someone by speaking on older phones.
+com.android.wallpaper|Wallpaper and Style|Changes the phone's wallpaper and colours.
+com.android.wallpaper.holospiral|Holo Spiral Wallpaper|A moving wallpaper.
+com.android.wallpaperpicker|Wallpaper Picker|Lets you choose a wallpaper.
+com.android.wm.shell|Window Manager Shell|Runs split screen and picture-in-picture.
+com.android.supl|Assisted GPS Service|Gets satellite data from the network so GPS starts faster.
+com.android.incallui|In-Call Screen|Shows the screen you see during a phone call.
+com.android.screenshot|Screenshot|Takes screenshots on some phones.
+@maker Android, by the chip maker
+com.samsung.slsi.telephony.oemril|Modem Service|Links the phone's Samsung-made mobile modem with Android.
+com.samsung.slsi.telephony.oem.oemrilhookservice|Modem Hook Service|Passes messages between Android and the phone's Samsung-made modem.
+com.shannon.imsservice|Shannon IMS Service|Runs calls over 4G and 5G on phones with a Samsung-made modem, including Pixels.
+com.shannon.rcsservice|Shannon RCS Service|Runs chat messaging on phones with a Samsung-made modem, including Pixels.
+com.shannon.qualifiednetworksservice|Qualified Networks Service|Chooses between Wi-Fi and mobile for calls on phones with a Samsung-made modem.
+org.codeaurora.ims|IMS Service|Runs calls over 4G, 5G and Wi-Fi on phones with a Qualcomm chip.
+com.qualcomm.qti.telephonyservice|Qualcomm Telephony Service|Runs calls and mobile data on phones with a Qualcomm chip.
+com.qualcomm.qti.telephony.vodafonepack|Qualcomm Vodafone Pack|Vodafone network settings on phones with a Qualcomm chip.
+com.qualcomm.qti.ims|Qualcomm IMS|Runs calls over 4G and 5G on phones with a Qualcomm chip.
+com.qualcomm.qti.uceShimService|Qualcomm Contact Capability|Checks which contacts can take video calls.
+com.qualcomm.qti.cne|Qualcomm Connectivity Engine|Chooses between Wi-Fi and mobile data on phones with a Qualcomm chip.
+com.qualcomm.qti.confdialer|Conference Dialler|Starts group phone calls.
+com.qualcomm.qti.callfeaturessetting|Call Features Settings|Extra call settings on phones with a Qualcomm chip.
+com.qualcomm.qti.simsettings|SIM Settings|Settings for two SIM cards on phones with a Qualcomm chip.
+com.qualcomm.qti.performancemode|Performance Mode|Runs the chip faster when you turn it on.
+com.qualcomm.qti.powersavemode|Power Save Mode|Slows the chip to save battery.
+com.qualcomm.qti.workloadclassifier|Workload Classifier|Tunes the chip's speed to the app you are using.
+com.qualcomm.qti.gpudrivers.taro.api31|Graphics Driver|Runs the phone's graphics chip.
+com.qualcomm.timeservice|Qualcomm Time Service|Keeps the clock right on phones with a Qualcomm chip.
+com.qualcomm.location|Qualcomm Location|Runs GPS on phones with a Qualcomm chip.
+com.qualcomm.location.XT|Qualcomm Location Extras|Extra GPS services on phones with a Qualcomm chip, with its own terms to accept.
+com.qualcomm.qcrilmsgtunnel|Qualcomm Modem Messages|Passes messages between Android and a Qualcomm modem.
+com.qualcomm.qti.qms.service.connectionsecurity|Qualcomm Mobile Security|Looks for fake mobile towers on phones with a Qualcomm chip.
+com.qualcomm.qti.qms.service.trustzoneaccess|Qualcomm Trusted Area Service|Runs a sealed-off area of a Qualcomm chip.
+com.qualcomm.wfd.service|Wi-Fi Display|Sends the screen to a TV over Wi-Fi.
+com.qualcomm.uimremoteclient|Remote SIM Client|Uses a SIM that sits in another device, such as a car.
+com.qualcomm.uimremoteserver|Remote SIM Server|Lets another device, such as a car, use this phone's SIM.
+com.qti.qualcomm.datastatusnotification|Data Status Notification|Shows notices about mobile data on phones with a Qualcomm chip.
+com.qualcomm.embms|LTE Broadcast Service|Receives broadcast TV over mobile networks.
+com.qti.dpmserviceapp|Data Power Management|Saves battery while mobile data is on.
+com.qualcomm.atfwd|AT Command Forwarder|Passes test commands to the modem on phones with a Qualcomm chip.
+com.mediatek.ims|MediaTek IMS Service|Runs calls over 4G, 5G and Wi-Fi on phones with a MediaTek chip.
+com.mediatek|MediaTek Resources|Settings for phones with a MediaTek chip.
+com.mediatek.telephony|MediaTek Telephony|Runs calls and mobile data on phones with a MediaTek chip.
+com.mediatek.location.lppe.main|MediaTek Location|Improves GPS on phones with a MediaTek chip.
+com.mediatek.mtklogger|MediaTek Logger|Records technical logs for repairers on phones with a MediaTek chip.
+com.mediatek.engineermode|Engineer Mode|A hidden hardware test menu on phones with a MediaTek chip.
+com.mediatek.duraspeed|DuraSpeed|Limits background apps on phones with a MediaTek chip.
+com.mediatek.omacp|Network Settings Messages|Receives set-up messages from mobile networks.
+com.mediatek.callrecorder|Call Recorder|Records phone calls when you press the button, on phones with a MediaTek chip.
+com.mediatek.ygps|YGPS|A GPS test screen on phones with a MediaTek chip.
+com.mediatek.batterywarning|Battery Warning|Warns when the charger or battery has a fault.
+com.mediatek.simprocessor|SIM Processor|Reads contacts saved on the SIM card.
+com.trustonic.teeservice|Trustonic Service|Runs a sealed-off area of the chip that keeps keys and fingerprints.
+com.fingerprints.fingerprintsensortest|Fingerprint Sensor Test|A factory test for the fingerprint reader.
+com.goodix.fingerprint.producttest|Fingerprint Sensor Test|A factory test for the fingerprint reader.
+com.dsi.ant.server|ANT Radio Service|Connects some sports sensors, such as heart rate straps.
+com.dsi.ant.service.socket|ANT Radio Service|Connects some sports sensors, such as heart rate straps.
+com.dsi.ant.plugins.antplus|ANT Plus Plugins|Connects some sports sensors, such as heart rate straps.
+com.dsi.ant.sample.acquirechannels|ANT Hardware Test|Tests the radio used by some sports sensors.

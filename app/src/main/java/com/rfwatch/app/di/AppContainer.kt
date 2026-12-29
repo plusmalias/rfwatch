@@ -53,7 +53,7 @@ class AppContainer(context: Context) {
     val rttRanger: RttRanger by lazy { RttRanger(appContext) }
     val cellScanner: CellScanner by lazy { CellScanner(appContext) }
     val classicScanner: com.rfwatch.app.scan.ClassicScanner by lazy { com.rfwatch.app.scan.ClassicScanner(appContext) }
-    val appScanner: com.rfwatch.app.scan.AppScanner by lazy { com.rfwatch.app.scan.AppScanner(appContext) }
+    val spyware: com.rfwatch.app.scan.spy.SpywareCheck by lazy { com.rfwatch.app.scan.spy.SpywareCheck(appContext) { repository } }
 
     /** Rule engine built from the bundled packs (all enabled by default). */
     val ruleEngine: RuleEngine by lazy { RuleEngine(RulePacks.loadBuiltin()) }
@@ -79,6 +79,7 @@ class AppContainer(context: Context) {
             deleteOtherFiles = {
                 RfWatchDatabase.deleteUnopenedHistory(appContext)
                 EvidenceExporter.deleteExports(appContext)
+                spyware.wipe()
                 // Posted alerts name devices; the monitoring notification belongs to the service and stays.
                 appContext.getSystemService(NotificationManager::class.java).cancelAll()
                 // Cached map tiles show which places were looked at. Purged through osmdroid, which keeps the file open.

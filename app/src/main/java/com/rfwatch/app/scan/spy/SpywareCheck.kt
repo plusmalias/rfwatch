@@ -1,0 +1,200 @@
+package com.rfwatch.app.scan.spy
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import com.rfwatch.app.repo.RfWatchRepository
+import com.rfwatch.app.ui.historyOrNull
+import com.rfwatch.app.ui.screens.rememberRecordSaver
+import com.rfwatch.app.ui.screens.spyware.ActivityPart
+import com.rfwatch.app.ui.screens.spyware.AdvicePart
+import com.rfwatch.app.ui.screens.spyware.DbPart
+import com.rfwatch.app.ui.screens.spyware.CheckAnswer
+import com.rfwatch.app.ui.screens.spyware.DeepPart
+import com.rfwatch.app.ui.screens.spyware.LinkPart
+import com.rfwatch.app.ui.screens.spyware.LivePart
+import com.rfwatch.app.ui.screens.spyware.LiveSensor
+import com.rfwatch.app.ui.screens.spyware.MemoryPart
+import com.rfwatch.app.ui.screens.spyware.RecordPart
+import com.rfwatch.app.ui.screens.spyware.SettingsPart
+import com.rfwatch.app.ui.screens.spyware.SpywareParts
+import com.rfwatch.app.ui.screens.spyware.TrackerPart
+import com.rfwatch.core.cs.spy.AppActivity
+import com.rfwatch.core.cs.spy.AppIdentity
+import com.rfwatch.core.cs.spy.AppIdentityDb
+import com.rfwatch.core.cs.spy.AppProfile
+import com.rfwatch.core.cs.spy.AppReport
+import com.rfwatch.core.cs.spy.BackgroundReport
+import com.rfwatch.core.cs.spy.BackgroundWords
+import com.rfwatch.core.cs.spy.Computer
+import com.rfwatch.core.cs.spy.DeepScanGuide
+import com.rfwatch.core.cs.spy.HealthCheck
+import com.rfwatch.core.cs.spy.HealthIntents
+import com.rfwatch.core.cs.spy.IndicatorDb
+import com.rfwatch.core.cs.spy.LiveUse
+import com.rfwatch.core.cs.spy.LiveWords
+import com.rfwatch.core.cs.spy.Power
+import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.SafetyAdvice
+import com.rfwatch.core.cs.spy.ScanReport
+import com.rfwatch.core.cs.spy.SensorKind
+import com.rfwatch.core.cs.spy.SpywareCredits
+import com.rfwatch.core.cs.spy.TrackerSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+/** Everything behind the spyware tab, joined up once. The readers and the lists open when first used. */
+class SpywareCheck(private val context: Context, private val repository: () -> RfWatchRepository) {
+
+    private val memory by lazy { ScanMemory(context) }
+    private val trackers by lazy { TrackerScanner(context) }
+    private val health by lazy { PhoneHealthReader(context, remember = { memory.remember }) }
+    private val apps by lazy { AppReader(context, PowerReader(context)) }
+    private val background by lazy { BackgroundReader(context) }
+    private val deep by lazy { DeepScanner(context) }
+    private val pages by lazy { AppPages(context) }
+    private val files by lazy { FileCheck(context) }
+    private val identities by lazy { AppIdentityDb() }
+
+    private val scan = SpywareScan(
+        SpywareScanParts(
+            apps = { apps.read(it) },
+            appGaps = { apps.gaps },
+            list = { if (IndicatorDb.selfTest()) IndicatorDb.info() else null },
+            match = IndicatorDb::match,
+            identifier = { all -> identities.builtInCerts(all).let { certs -> { app -> identities.identify(app, certs) } } },
+            background = { background.read(it) },
+            deep = { deep.read(it) },
+            health = { health.read(it) },
+            changes = { list, checks, at -> memory.compareAndSave(list, checks, at, apps.gaps) },
+            log = { report -> if (historyOrNull { repository().logSpywareScan(report) } == null) sayNotSaved() },
+            save = { repository().unlessWiping(it) },
+        ),
+    )
+
+    val parts: SpywareParts by lazy {
+        SpywareParts(
+            scanner = scan,
+            db = KnownList,
+            trackers = Trackers(),
+            links = Links(),
+            memory = Memory(),
+            record = Record,
+            advice = Safety,
+            deep = Deep(),
+            live = Live(),
+            activity = Activity,
+            settings = Pages(),
+            stillInstalled = ::isInstalled,
+            wipes = scan.wipes,
+        )
+    }
+
+    /** For "delete everything": what the last scans saved, and whatever is still in memory. */
+    fun wipe() {
+        scan.forget()
+        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
+    }
+
+    /** The result still shows. Only the event log entry is missing, so it isn't a gap in the check. */
+    private suspend fun sayNotSaved() = withContext(Dispatchers.Main) {
+        Toast.makeText(context, "Result not saved to the event log. Check that the phone has free storage.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun isInstalled(pkg: String): Boolean = try {
+        context.packageManager.getPackageInfo(pkg, 0); true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    } catch (_: Exception) {
+        true // Android didn't answer, which doesn't mean the app is gone.
+    }
+
+    private object KnownList : DbPart {
+        override suspend fun info() = IndicatorDb.info().copy(websites = IndicatorDb.domainCount())
+        override suspend fun selfTest() = IndicatorDb.selfTest()
+        override fun sources() = SpywareCredits.all()
+    }
+
+    private inner class Trackers : TrackerPart {
+        override suspend fun scanAll(apps: List<AppProfile>, onProgress: (Int, Int) -> Unit) = trackers.scanAll(apps, onProgress)
+        override val credit get() = TrackerSummary.CREDIT
+    }
+
+    private inner class Links : LinkPart {
+        override suspend fun checkText(text: String) = CheckAnswers.text(text, IndicatorDb::domainMatch)
+        override suspend fun checkFile(file: Uri): Reading<CheckAnswer> = when (val r = files.check(file)) {
+            is Reading.NotRead -> r
+            is Reading.Read -> {
+                val matches = IndicatorDb.match(r.value)
+                // The other lists only add who made it. Trouble with them must not hide a match.
+                val identity = (read { identities.identify(r.value, emptySet()) } as? Reading.Read)?.value ?: AppIdentity()
+                Reading.Read(CheckAnswers.file(r.value, matches, identity, System.currentTimeMillis()))
+            }
+        }
+    }
+
+    private inner class Memory : MemoryPart {
+        override fun lastScanMs() = memory.lastScanMs()
+        override var remember: Boolean
+            get() = memory.remember
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe() } }
+        override fun recentChanges() = memory.recentChanges()
+        override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
+        override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
+        override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
+        /** The saved tracker results go too: they name the apps that were on this phone. */
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe() }
+    }
+
+    private object Record : RecordPart {
+        @Composable override fun opener(): (ScanReport) -> Unit {
+            val saver = rememberRecordSaver()
+            return { saver.open(it) }
+        }
+    }
+
+    private object Safety : AdvicePart {
+        override fun forReport(report: ScanReport) = SafetyAdvice.forReport(report)
+        override fun forApp(report: AppReport) = SafetyAdvice.forApp(report)
+    }
+
+    private object Activity : ActivityPart {
+        override fun recorded(app: AppProfile, activity: AppActivity?, report: BackgroundReport) = BackgroundWords.recorded(app, activity, report)
+        override fun allowed(app: AppProfile) = BackgroundWords.allowed(app)
+        override fun canStartItself(app: AppProfile) = BackgroundWords.canStartItself(app)
+    }
+
+    private inner class Deep : DeepPart {
+        override fun hasUsageAccess() = background.hasAccess()
+        override fun usageAccessIntent(): Intent = background.accessIntent()
+        override fun isReady() = deep.access().let { it.dump && it.usage && !it.usageSwitchedOff }
+        override val whatItDoes get() = DeepScanGuide.WHAT_IT_DOES
+        override val beforeYouStart get() = DeepScanGuide.BEFORE_YOU_START
+        override val computers get() = Computer.entries.map { it.label }
+        override fun setUp(computer: Int) = DeepScanGuide.setUp(context.packageName, Computer.entries[computer], deep.user)
+        override fun undo(computer: Int) = DeepScanGuide.undo(context.packageName, Computer.entries[computer], deep.user)
+        override val makerNote: String?
+            get() = listOfNotNull(DeepScanGuide.USAGE_SWITCHED_OFF.takeIf { deep.access().usageSwitchedOff }, DeepScanGuide.makerNote(Build.MANUFACTURER))
+                .joinToString("\n").ifEmpty { null }
+    }
+
+    private inner class Live : LivePart {
+        override val now = LiveSensors(context).inUseNow().map { n ->
+            listOf(SensorKind.CAMERA to n.camera, SensorKind.MICROPHONE to n.microphone, SensorKind.LOCATION to n.location).map { (kind, r) ->
+                LiveSensor(kind, LiveWords.line(kind, r), r is Reading.Read && r.value !in setOf(LiveUse.NOT_IN_USE, LiveUse.CHECKING, LiveUse.RF_WATCH))
+            }
+        }
+    }
+
+    private inner class Pages : SettingsPart {
+        override fun openInfo(pkg: String) = pages.openInfo(pkg)
+        override fun openPower(pkg: String, power: Power) = pages.openPower(pkg, power)
+        override fun hasPage(check: HealthCheck) = check.opens != null && HealthIntents.intents(check).isNotEmpty()
+        override fun openCheck(check: HealthCheck) = openHealthScreen(context, check)
+    }
+}

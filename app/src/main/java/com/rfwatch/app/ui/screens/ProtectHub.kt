@@ -46,6 +46,7 @@ import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.discreet.Discreet
 import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
+import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
@@ -72,6 +73,7 @@ private data class HubTool(val dest: HubDest, val title: String, val icon: Image
  */
 @Composable
 fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDest) -> Unit) {
+    KeepFromOtherApps() // it says how many known spyware apps the last check found
     val context = LocalContext.current
     val events by vm.events.collectAsState()
     val home by vm.homeStatus.collectAsState()
@@ -84,7 +86,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     fun ago(e: EventEntity) = fmt.format(Date(e.timestampMs))
 
     val stalker = last("STALKERWARE_SCAN")
-    val stalkerStatus = stalkerwareHub(stalker?.detail, stalker?.let(::ago).orEmpty())
+    val stalkerStatus = stalkerwareHub(stalker?.detail, stalker?.let(::ago).orEmpty(), stalker?.timestampMs)
     val skimmer = last("SKIMMER_CHECK")
     val skimmerStatus = skimmerHub(skimmer?.detail, skimmer?.let(::ago).orEmpty())
     val ultra = last("ULTRASONIC_CHECK")

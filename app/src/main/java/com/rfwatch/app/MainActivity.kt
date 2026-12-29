@@ -198,6 +198,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 } else {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo, applicationContext))
+                val spyware: com.rfwatch.app.ui.screens.spyware.SpywareViewModel =
+                    viewModel(factory = com.rfwatch.app.ui.screens.spyware.SpywareViewModel.Factory { (application as RfWatchApp).container.spyware.parts })
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
                 var mayScanBluetooth by remember { mutableStateOf(mayScanBluetoothNow()) }
@@ -420,7 +422,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                         val historyProblems by vm.historyProblems.collectAsState()
                         historyProblems.forEach { LocationNotice(title = it.title, text = it.text) }
-                        if (!tab.primary) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
+                        if (!tab.primary && tab != Tab.STALKERWARE) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             val contentModifier = Modifier.fillMaxSize()
                             when (tab) {
@@ -433,7 +435,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 Tab.LOG -> EventLogScreen(vm, contentModifier)
                                 Tab.SETTINGS -> SettingsScreen(contentModifier)
                                 Tab.SKIMMER -> com.rfwatch.app.ui.screens.SkimmerScreen(contentModifier)
-                                Tab.STALKERWARE -> com.rfwatch.app.ui.screens.StalkerwareScreen(contentModifier)
+                                Tab.STALKERWARE -> com.rfwatch.app.ui.screens.spyware.SpywareTab(spyware, ::hideNow, { tabNav.back() }, contentModifier, tabNav.backLabel)
                                 Tab.CAMERA_FINDER -> com.rfwatch.app.ui.screens.CameraFinderScreen(contentModifier)
                                 Tab.ULTRASONIC -> com.rfwatch.app.ui.screens.UltrasonicScreen(vm, contentModifier)
                                 Tab.MAG_SWEEP -> com.rfwatch.app.ui.screens.MagSweepScreen(vm, contentModifier)

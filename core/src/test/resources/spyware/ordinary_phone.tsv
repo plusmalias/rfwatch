@@ -1,0 +1,129 @@
+# A made-up but realistic phone for the false-alarm test: a Pixel with everyday apps. Written by hand from what these apps are
+# known to ask for, with every optional permission and switch turned on, as if the owner said yes to everything. Not read from a phone.
+# want: ordinary | open (sold openly and can be misused, so it is named calmly). from: built_in | play | store | file.
+# icon: yes | none. perms: without android.permission., INTERNET left out only where the app doesn't ask for it.
+# want	package	label	from	icon	powers	accessibility	perms	services
+ordinary	android	Android System	built_in	none			INTERNET READ_CONTACTS	
+ordinary	com.android.settings	Settings	built_in	yes	USAGE_ACCESS OVERLAY		INTERNET READ_CONTACTS ACCESS_FINE_LOCATION	
+ordinary	com.android.systemui	System UI	built_in	none	OVERLAY NOTIFICATIONS		INTERNET RECORD_AUDIO CAMERA	
+ordinary	com.android.phone	Phone Services	built_in	none			INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS	
+ordinary	com.android.shell	Shell	built_in	none	USAGE_ACCESS		INTERNET READ_CONTACTS READ_SMS READ_CALL_LOG CAMERA RECORD_AUDIO	
+ordinary	com.android.providers.contacts	Contacts Storage	built_in	none			INTERNET READ_CONTACTS READ_CALL_LOG	
+ordinary	com.android.providers.telephony	Phone and Messaging Storage	built_in	none			READ_SMS RECEIVE_SMS	
+ordinary	com.android.bluetooth	Bluetooth	built_in	none			INTERNET READ_CONTACTS READ_SMS READ_CALL_LOG	
+ordinary	com.android.nfc	NFC Service	built_in	none	OVERLAY		INTERNET	
+ordinary	com.android.cts.ctsshim	com.android.cts.ctsshim	built_in	none				
+ordinary	com.android.vending	Google Play Store	built_in	yes	INSTALL_APPS USAGE_ACCESS OVERLAY		INTERNET ACCESS_FINE_LOCATION READ_CONTACTS RECEIVE_SMS	
+ordinary	com.google.android.gms	Google Play services	built_in	none	DEVICE_ADMIN USAGE_ACCESS OVERLAY INSTALL_APPS BATTERY_EXEMPT AUTOFILL NOTIFICATIONS		INTERNET READ_CONTACTS READ_SMS READ_CALL_LOG ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION CAMERA RECORD_AUDIO	location dataSync
+ordinary	com.google.android.gsf	Google Services Framework	built_in	none			INTERNET READ_CONTACTS	
+ordinary	com.google.android.googlequicksearchbox	Google	built_in	yes	NOTIFICATIONS ASSISTANT OVERLAY USAGE_ACCESS		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION RECORD_AUDIO CAMERA	microphone
+ordinary	com.google.android.apps.nexuslauncher	Pixel Launcher	built_in	none	LAUNCHER NOTIFICATIONS USAGE_ACCESS		INTERNET READ_CONTACTS	
+ordinary	com.google.android.inputmethod.latin	Gboard	built_in	none	KEYBOARD		INTERNET READ_CONTACTS RECORD_AUDIO CAMERA	
+ordinary	com.google.android.dialer	Phone	built_in	yes	DEFAULT_PHONE OVERLAY CALL_SCREENING		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS ACCESS_FINE_LOCATION RECORD_AUDIO CAMERA	phoneCall
+ordinary	com.google.android.apps.messaging	Messages	built_in	yes	DEFAULT_SMS		INTERNET READ_SMS RECEIVE_SMS READ_CONTACTS RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION	
+ordinary	com.google.android.contacts	Contacts	built_in	yes			INTERNET READ_CONTACTS READ_CALL_LOG	
+ordinary	com.google.android.as	Android System Intelligence	built_in	none	NOTIFICATIONS USAGE_ACCESS		READ_CONTACTS READ_SMS READ_CALL_LOG ACCESS_FINE_LOCATION CAMERA RECORD_AUDIO	microphone camera
+ordinary	com.google.android.as.oss	Private Compute Services	built_in	none			INTERNET	
+ordinary	com.google.android.apps.wellbeing	Digital Wellbeing	built_in	none	NOTIFICATIONS USAGE_ACCESS OVERLAY		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION RECORD_AUDIO	
+ordinary	com.google.android.marvin.talkback	Android Accessibility Suite	built_in	none	ACCESSIBILITY OVERLAY	READS_SCREEN SEES_KEYS TAPS_FOR_YOU TAKES_SCREENSHOTS	INTERNET READ_PHONE_STATE RECORD_AUDIO	microphone
+ordinary	com.google.android.projection.gearhead	Android Auto	built_in	none	NOTIFICATIONS OVERLAY		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS ACCESS_FINE_LOCATION RECORD_AUDIO	connectedDevice
+ordinary	com.google.android.apps.turbo	Device Health Services	built_in	none	USAGE_ACCESS		INTERNET	
+ordinary	com.google.android.apps.safetyhub	Personal Safety	built_in	yes	OVERLAY		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION RECORD_AUDIO CAMERA READ_CONTACTS	location microphone camera
+ordinary	com.google.android.apps.restore	Android Switch	built_in	none	INSTALL_APPS		INTERNET READ_SMS READ_CONTACTS READ_CALL_LOG	
+ordinary	com.google.android.apps.maps	Maps	built_in	yes			INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS CAMERA RECORD_AUDIO	location
+ordinary	com.google.android.apps.photos	Photos	built_in	yes	ALL_FILES		INTERNET READ_MEDIA_IMAGES ACCESS_FINE_LOCATION CAMERA READ_CONTACTS	
+ordinary	com.google.android.gm	Gmail	built_in	yes			INTERNET READ_CONTACTS READ_CALENDAR	
+ordinary	com.google.android.youtube	YouTube	built_in	yes			INTERNET RECORD_AUDIO CAMERA READ_CONTACTS	mediaPlayback
+ordinary	com.google.android.calendar	Calendar	built_in	yes			INTERNET READ_CALENDAR READ_CONTACTS ACCESS_FINE_LOCATION	
+ordinary	com.google.android.apps.docs	Drive	built_in	yes			INTERNET READ_CONTACTS CAMERA	
+ordinary	com.android.chrome	Chrome	built_in	yes	BROWSER INSTALL_APPS		INTERNET ACCESS_FINE_LOCATION CAMERA RECORD_AUDIO READ_CONTACTS	mediaPlayback
+ordinary	com.google.android.GoogleCamera	Camera	built_in	yes			INTERNET CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION	
+ordinary	com.google.android.deskclock	Clock	built_in	yes			INTERNET	
+ordinary	com.google.android.apps.nbu.files	Files	built_in	yes	ALL_FILES INSTALL_APPS USAGE_ACCESS		INTERNET	
+ordinary	com.google.android.apps.recorder	Recorder	built_in	yes			INTERNET RECORD_AUDIO ACCESS_FINE_LOCATION	microphone
+ordinary	com.google.android.apps.weather	Weather	built_in	yes			INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION	
+ordinary	com.google.android.permissioncontroller	Permission controller	built_in	none			INTERNET	
+ordinary	com.google.android.packageinstaller	Package installer	built_in	none	INSTALL_APPS		INTERNET	
+ordinary	com.google.android.webview	Android System WebView	built_in	none			INTERNET	
+ordinary	com.google.android.tts	Speech Recognition and Synthesis	built_in	none			INTERNET RECORD_AUDIO	microphone
+ordinary	com.google.android.setupwizard	Pixel Setup	built_in	none			INTERNET ACCESS_FINE_LOCATION	
+ordinary	com.google.android.safetycore	Android System SafetyCore	play	none			INTERNET	
+ordinary	com.google.android.contactkeys	Android System Key Verifier	play	none			INTERNET READ_CONTACTS CAMERA	
+ordinary	com.google.ar.core	Google Play Services for AR	play	none			INTERNET CAMERA	
+ordinary	com.google.android.apps.work.clouddpc	Android Device Policy	play	none	DEVICE_ADMIN USAGE_ACCESS OVERLAY INSTALL_APPS		INTERNET ACCESS_FINE_LOCATION CAMERA	
+ordinary	com.google.android.apps.accessibility.voiceaccess	Voice Access	play	yes	ACCESSIBILITY OVERLAY	READS_SCREEN TAPS_FOR_YOU	INTERNET RECORD_AUDIO	microphone
+ordinary	com.google.android.apps.authenticator2	Authenticator	play	yes			INTERNET CAMERA	
+ordinary	com.google.android.apps.walletnfcrel	Wallet	play	yes			INTERNET CAMERA ACCESS_FINE_LOCATION READ_CONTACTS	
+ordinary	com.google.android.apps.chromecast.app	Google Home	play	yes			INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION CAMERA RECORD_AUDIO READ_CONTACTS	location
+ordinary	com.google.android.apps.adm	Find Hub	play	yes			INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS CAMERA	
+ordinary	com.commbank.netbank	CommBank	play	yes			INTERNET CAMERA ACCESS_FINE_LOCATION READ_CONTACTS READ_PHONE_STATE	
+ordinary	au.com.nab.mobile	NAB	play	yes			INTERNET CAMERA ACCESS_FINE_LOCATION READ_CONTACTS READ_PHONE_STATE	
+ordinary	com.anz.android.gomoney	ANZ	play	yes			INTERNET CAMERA ACCESS_FINE_LOCATION READ_CONTACTS RECORD_AUDIO	
+ordinary	org.westpac.bank	Westpac	play	yes			INTERNET CAMERA ACCESS_FINE_LOCATION READ_CONTACTS READ_PHONE_STATE	
+ordinary	au.com.up.money	Up	play	yes			INTERNET CAMERA READ_CONTACTS	
+ordinary	com.paypal.android.p2pmobile	PayPal	play	yes			INTERNET CAMERA READ_CONTACTS ACCESS_FINE_LOCATION RECEIVE_SMS	
+ordinary	com.transferwise.android	Wise	play	yes			INTERNET CAMERA READ_CONTACTS	
+ordinary	com.sbi.lotusintouch	YONO SBI	play	yes			INTERNET CAMERA READ_CONTACTS READ_SMS RECEIVE_SMS ACCESS_FINE_LOCATION READ_PHONE_STATE READ_MEDIA_IMAGES	
+ordinary	au.gov.mygov.mygovapp	myGov	play	yes			INTERNET CAMERA	
+ordinary	au.gov.ato.mygovid.droid	myID	play	yes			INTERNET CAMERA	
+ordinary	com.whatsapp	WhatsApp	play	yes			INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_MEDIA_IMAGES RECEIVE_SMS READ_CALL_LOG READ_PHONE_STATE	microphone camera location mediaProjection
+ordinary	org.telegram.messenger	Telegram	play	yes	OVERLAY		INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_MEDIA_IMAGES READ_CALL_LOG	microphone camera location mediaProjection
+ordinary	com.facebook.orca	Messenger	play	yes	OVERLAY		INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES	microphone camera mediaProjection
+ordinary	com.facebook.katana	Facebook	play	yes	OVERLAY		INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CALENDAR READ_MEDIA_IMAGES	microphone
+ordinary	com.instagram.android	Instagram	play	yes			INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES	microphone
+ordinary	com.snapchat.android	Snapchat	play	yes			INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_MEDIA_IMAGES	microphone location
+ordinary	com.zhiliaoapp.musically	TikTok	play	yes			INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_COARSE_LOCATION READ_CALENDAR READ_MEDIA_IMAGES	mediaProjection
+ordinary	com.discord	Discord	play	yes	OVERLAY		INTERNET READ_CONTACTS CAMERA RECORD_AUDIO READ_MEDIA_IMAGES	microphone mediaProjection
+ordinary	com.tencent.mm	WeChat	play	yes	OVERLAY		INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CALENDAR READ_MEDIA_IMAGES	microphone location mediaProjection
+ordinary	com.viber.voip	Viber	play	yes	OVERLAY		INTERNET READ_CONTACTS READ_CALL_LOG CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES	microphone mediaProjection
+ordinary	us.zoom.videomeetings	Zoom	play	yes	OVERLAY		INTERNET READ_CONTACTS READ_CALENDAR CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION	microphone camera mediaProjection
+ordinary	com.microsoft.teams	Teams	play	yes	OVERLAY		INTERNET READ_CONTACTS READ_CALL_LOG CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES	microphone mediaProjection
+ordinary	com.microsoft.windowsintune.companyportal	Intune Company Portal	play	yes	PROFILE_OWNER OVERLAY		INTERNET CAMERA GET_ACCOUNTS	
+ordinary	com.microsoft.rdc.android	Remote Desktop	play	yes			INTERNET CAMERA RECORD_AUDIO	
+ordinary	com.microsoft.appmanager	Link to Windows	play	yes	NOTIFICATIONS BATTERY_EXEMPT OVERLAY		INTERNET READ_CONTACTS READ_SMS READ_CALL_LOG READ_MEDIA_IMAGES REQUEST_COMPANION_RUN_IN_BACKGROUND	connectedDevice mediaProjection
+ordinary	com.x8bit.bitwarden	Bitwarden	play	yes	AUTOFILL ACCESSIBILITY OVERLAY	READS_SCREEN	INTERNET CAMERA	
+ordinary	com.onepassword.android	1Password	play	yes	AUTOFILL ACCESSIBILITY OVERLAY	READS_SCREEN SEES_KEYS	INTERNET CAMERA	
+ordinary	com.lastpass.lpandroid	LastPass	play	yes	AUTOFILL ACCESSIBILITY OVERLAY	READS_SCREEN	INTERNET CAMERA RECORD_AUDIO	
+ordinary	com.dashlane	Dashlane	play	yes	AUTOFILL ACCESSIBILITY OVERLAY	READS_SCREEN SEES_KEYS	INTERNET CAMERA RECEIVE_SMS	
+ordinary	proton.android.pass	Proton Pass	play	yes	AUTOFILL		INTERNET CAMERA	
+ordinary	com.touchtype.swiftkey	SwiftKey Keyboard	play	yes	KEYBOARD OVERLAY		INTERNET READ_CONTACTS RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES READ_CALENDAR	
+ordinary	com.teslacoilsw.launcher	Nova Launcher	play	yes	LAUNCHER NOTIFICATIONS ACCESSIBILITY DEVICE_ADMIN	TAPS_FOR_YOU	INTERNET READ_CONTACTS READ_CALENDAR	
+ordinary	com.microsoft.launcher	Microsoft Launcher	play	yes	LAUNCHER NOTIFICATIONS ACCESSIBILITY USAGE_ACCESS	TAPS_FOR_YOU	INTERNET READ_CONTACTS READ_CALENDAR ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_MEDIA_IMAGES CAMERA RECORD_AUDIO	
+ordinary	com.samsung.android.app.watchmanager	Galaxy Wearable	play	yes	NOTIFICATIONS BATTERY_EXEMPT OVERLAY		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS READ_CALENDAR ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_MEDIA_IMAGES REQUEST_COMPANION_RUN_IN_BACKGROUND	connectedDevice
+ordinary	com.samsung.android.waterplugin	Galaxy Watch4 Plugin	store	none	NOTIFICATIONS BATTERY_EXEMPT		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS READ_CALENDAR ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION REQUEST_COMPANION_RUN_IN_BACKGROUND	connectedDevice
+ordinary	com.samsung.accessory	Samsung Accessory Service	play	none			INTERNET READ_PHONE_STATE	connectedDevice
+ordinary	com.sec.android.app.shealth	Samsung Health	play	yes			INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION CAMERA READ_CONTACTS RECORD_AUDIO	location health
+ordinary	com.garmin.android.apps.connectmobile	Garmin Connect	play	yes	NOTIFICATIONS BATTERY_EXEMPT		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS READ_CALENDAR ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION CAMERA REQUEST_COMPANION_RUN_IN_BACKGROUND	connectedDevice location
+ordinary	com.fitbit.FitbitMobile	Fitbit	play	yes	NOTIFICATIONS BATTERY_EXEMPT		INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS READ_CALENDAR ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION CAMERA REQUEST_COMPANION_RUN_IN_BACKGROUND	connectedDevice location
+ordinary	com.thetileapp.tile	Tile	play	yes	BATTERY_EXEMPT		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS CAMERA	location connectedDevice
+ordinary	com.strava	Strava	play	yes	BATTERY_EXEMPT		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS CAMERA READ_MEDIA_IMAGES	location health
+ordinary	com.truecaller	Truecaller	play	yes	CALL_SCREENING DEFAULT_PHONE NOTIFICATIONS OVERLAY ACCESSIBILITY BATTERY_EXEMPT	READS_SCREEN	INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION	phoneCall microphone
+ordinary	org.malwarebytes.antimalware	Malwarebytes	play	yes	ACCESSIBILITY USAGE_ACCESS OVERLAY ALL_FILES NOTIFICATIONS CALL_SCREENING	READS_SCREEN	INTERNET READ_CONTACTS READ_CALL_LOG READ_SMS RECEIVE_SMS CAMERA	
+ordinary	com.bitdefender.security	Bitdefender Security	play	yes	ACCESSIBILITY DEVICE_ADMIN USAGE_ACCESS OVERLAY ALL_FILES NOTIFICATIONS BATTERY_EXEMPT	READS_SCREEN SEES_KEYS	INTERNET READ_CONTACTS READ_CALL_LOG RECEIVE_SMS ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION CAMERA	
+ordinary	com.nordvpn.android	NordVPN	play	yes	VPN BATTERY_EXEMPT		INTERNET CAMERA	
+ordinary	com.ubercab	Uber	play	yes	OVERLAY		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS CAMERA RECORD_AUDIO READ_CALENDAR	location microphone
+ordinary	com.dd.doordash	DoorDash	play	yes			INTERNET ACCESS_FINE_LOCATION READ_CONTACTS CAMERA	
+ordinary	com.airbnb.android	Airbnb	play	yes			INTERNET ACCESS_FINE_LOCATION READ_CONTACTS CAMERA READ_CALENDAR	
+ordinary	com.waze	Waze	play	yes	OVERLAY		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS RECORD_AUDIO READ_CALENDAR	location
+ordinary	com.spotify.music	Spotify	play	yes			INTERNET RECORD_AUDIO CAMERA READ_CONTACTS	mediaPlayback microphone
+ordinary	com.netflix.mediaclient	Netflix	play	yes			INTERNET RECORD_AUDIO CAMERA	mediaPlayback
+ordinary	com.amazon.mShop.android.shopping	Amazon Shopping	play	yes			INTERNET CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_CONTACTS READ_MEDIA_IMAGES	
+ordinary	com.amazon.dee.app	Amazon Alexa	play	yes	NOTIFICATIONS OVERLAY		INTERNET READ_CONTACTS RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_SMS	microphone location
+ordinary	com.ringapp	Ring	play	yes			INTERNET RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS	location
+ordinary	com.duolingo	Duolingo	play	yes			INTERNET RECORD_AUDIO CAMERA READ_CONTACTS	
+ordinary	com.woolworths	Woolworths	play	yes			INTERNET CAMERA ACCESS_FINE_LOCATION	
+ordinary	com.telstra.mobile.android.mytelstra	My Telstra	play	yes	USAGE_ACCESS		INTERNET ACCESS_FINE_LOCATION READ_PHONE_STATE READ_CONTACTS CAMERA	
+ordinary	com.openai.chatgpt	ChatGPT	play	yes	ASSISTANT		INTERNET RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION	microphone mediaProjection
+ordinary	org.videolan.vlc	VLC	play	yes	ALL_FILES OVERLAY		INTERNET READ_MEDIA_IMAGES	mediaPlayback
+ordinary	com.roblox.client	Roblox	play	yes			INTERNET RECORD_AUDIO CAMERA READ_CONTACTS	
+ordinary	com.fsck.k9	K-9 Mail	play	yes	BATTERY_EXEMPT		INTERNET READ_CONTACTS	dataSync
+ordinary	org.chromium.webapk.a5b80edf73436506	Gumtree	play	yes			INTERNET	
+ordinary	org.fdroid.fdroid	F-Droid	file	yes	INSTALL_APPS		INTERNET	dataSync
+ordinary	com.kunzisoft.keepass.libre	KeePassDX	store	yes	AUTOFILL KEYBOARD			
+ordinary	org.schabi.newpipe	NewPipe	store	yes	OVERLAY		INTERNET READ_MEDIA_IMAGES	mediaPlayback
+ordinary	org.fossify.gallery	Gallery	store	yes	ALL_FILES		READ_MEDIA_IMAGES	
+ordinary	org.thoughtcrime.securesms	Signal	file	yes	BATTERY_EXEMPT		INTERNET READ_CONTACTS CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES RECEIVE_SMS READ_CALL_LOG READ_CALENDAR	microphone camera mediaProjection dataSync
+open	com.life360.android.safetymapd	Life360	play	yes	BATTERY_EXEMPT		INTERNET ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION READ_CONTACTS CAMERA	location
+open	com.google.android.apps.kids.familylink	Family Link	play	yes			INTERNET ACCESS_FINE_LOCATION CAMERA	
+open	com.teamviewer.quicksupport.market	QuickSupport	play	yes	ACCESSIBILITY OVERLAY ALL_FILES	TAPS_FOR_YOU	INTERNET RECORD_AUDIO	mediaProjection
+open	com.catalinagroup.callrecorder	Cube ACR	play	yes	ACCESSIBILITY OVERLAY NOTIFICATIONS	READS_SCREEN	INTERNET READ_CONTACTS READ_CALL_LOG RECORD_AUDIO ACCESS_FINE_LOCATION	microphone

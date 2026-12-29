@@ -50,6 +50,7 @@ class RfWatchApp : Application() {
         }
         // Pre-warm Hunt's 3,297-rule FingerprintDb, 1,454-brand BrandDb, SIG/FastPair tables & OUI/CID registries off-main.
         Thread {
+            runCatching { com.rfwatch.app.scan.spy.FileCheck.deleteLeftovers(this) }
             runCatching { Vendors.loadClasspath() }
             runCatching { VendorDb.company(0x004C) }
         }.start()

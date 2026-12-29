@@ -1,0 +1,573 @@
+{
+ "shipped": {
+  "rows": 8716,
+  "by_kind": {
+   "pkg": 113,
+   "cert_sha1": 5,
+   "cert_sha256": 11,
+   "apk_sha256": 760,
+   "apk_sha1": 302,
+   "apk_md5": 2794,
+   "domain": 4731
+  },
+  "strong_pkg": 53,
+  "by_source": {
+   "ahmyth-source": {
+    "pkg": 1
+   },
+   "amnesty": {
+    "pkg": 4,
+    "cert_sha256": 3,
+    "apk_sha256": 7,
+    "domain": 3804
+   },
+   "amnesty-finspy-report": {
+    "cert_sha1": 1
+   },
+   "eset": {
+    "pkg": 5,
+    "apk_sha1": 71,
+    "domain": 61
+   },
+   "eset-aridspy": {
+    "pkg": 9
+   },
+   "eset-bahamut": {
+    "pkg": 2,
+    "apk_sha1": 10,
+    "domain": 2
+   },
+   "eset-caprarat": {
+    "pkg": 1,
+    "apk_sha1": 2,
+    "domain": 4
+   },
+   "eset-exoticvisit": {
+    "pkg": 11
+   },
+   "eset-furball": {
+    "pkg": 1,
+    "apk_sha1": 1,
+    "domain": 1
+   },
+   "eset-ghostchat": {
+    "pkg": 1
+   },
+   "eset-vajraspy": {
+    "pkg": 13
+   },
+   "google-chrysaor": {
+    "pkg": 3,
+    "cert_sha1": 4,
+    "apk_sha256": 8
+   },
+   "google-variston": {
+    "domain": 2
+   },
+   "lookout-badbazaar": {
+    "pkg": 1,
+    "apk_sha1": 58,
+    "domain": 7
+   },
+   "lookout-bouldspy": {
+    "pkg": 1,
+    "apk_sha1": 22
+   },
+   "lookout-dchspy": {
+    "apk_sha1": 9,
+    "domain": 8
+   },
+   "lookout-eaglemsgspy": {
+    "apk_sha1": 27
+   },
+   "lookout-gamaredon": {
+    "pkg": 1,
+    "apk_sha256": 36,
+    "apk_sha1": 2,
+    "domain": 9
+   },
+   "lookout-guardzoo": {
+    "apk_sha256": 21,
+    "domain": 2
+   },
+   "lookout-hermit": {
+    "apk_sha1": 8
+   },
+   "lookout-kospy": {
+    "pkg": 1,
+    "apk_sha1": 14,
+    "domain": 4
+   },
+   "lookout-massistant": {
+    "apk_sha1": 23
+   },
+   "lookout-prospy": {
+    "pkg": 7,
+    "apk_sha1": 14,
+    "domain": 13
+   },
+   "lookout-sunbird": {
+    "apk_sha1": 37,
+    "domain": 10
+   },
+   "meta": {
+    "apk_sha256": 14,
+    "apk_md5": 39,
+    "domain": 140
+   },
+   "mvt": {
+    "pkg": 31,
+    "cert_sha256": 8,
+    "apk_sha256": 207,
+    "domain": 630
+   },
+   "osservatorio-morpheus": {
+    "domain": 1
+   },
+   "osservatorio-spyrtacus": {
+    "domain": 2
+   },
+   "osservatorio-ultramob": {
+    "apk_sha256": 4,
+    "domain": 3
+   },
+   "reddrip7": {
+    "apk_md5": 2755
+   },
+   "rsf-residentbat": {
+    "domain": 1
+   },
+   "sentinelone-caprarat": {
+    "pkg": 3,
+    "apk_sha1": 4,
+    "domain": 1
+   },
+   "sophos": {
+    "pkg": 6,
+    "apk_sha256": 17,
+    "domain": 4
+   },
+   "sophos-pjobrat": {
+    "domain": 1
+   },
+   "talos": {
+    "apk_sha256": 20,
+    "domain": 10
+   },
+   "unit42": {
+    "pkg": 11,
+    "apk_sha256": 215
+   },
+   "unit42-landfall": {
+    "domain": 4
+   },
+   "volexity": {
+    "apk_sha256": 211,
+    "domain": 7
+   }
+  },
+  "by_family": {
+   "APT-C-37 Android spyware": {
+    "apk_md5": 35
+   },
+   "APT15 Android spyware": {
+    "apk_md5": 1560
+   },
+   "APT37 Android spyware": {
+    "apk_md5": 11
+   },
+   "ActionSpy": {
+    "apk_md5": 2,
+    "domain": 3
+   },
+   "AhMyth": {
+    "pkg": 1
+   },
+   "Arid Viper spyware": {
+    "apk_sha256": 15,
+    "apk_md5": 159,
+    "domain": 91
+   },
+   "AridSpy": {
+    "pkg": 9,
+    "apk_sha1": 13,
+    "domain": 17
+   },
+   "BITTER Android spyware": {
+    "apk_md5": 22
+   },
+   "BOULDSPY": {
+    "pkg": 1,
+    "apk_sha1": 22
+   },
+   "BTMOB": {
+    "apk_sha256": 131,
+    "domain": 8
+   },
+   "BadBazaar": {
+    "pkg": 3,
+    "apk_sha256": 211,
+    "apk_sha1": 63,
+    "domain": 23
+   },
+   "Bahamut spyware": {
+    "pkg": 2,
+    "apk_sha256": 1,
+    "apk_sha1": 10,
+    "domain": 2
+   },
+   "BirdCall": {
+    "apk_sha1": 6
+   },
+   "BladeHawk Android spyware": {
+    "apk_md5": 43
+   },
+   "BoneSpy and PlainGnome": {
+    "pkg": 1,
+    "apk_sha256": 36,
+    "apk_sha1": 2,
+    "apk_md5": 17,
+    "domain": 9
+   },
+   "BuzzOut": {
+    "apk_sha1": 16
+   },
+   "CapraRAT": {
+    "pkg": 4,
+    "apk_sha1": 6,
+    "domain": 5
+   },
+   "Cellebrite phone extraction app": {
+    "pkg": 1
+   },
+   "Confucius Android spyware": {
+    "apk_md5": 43
+   },
+   "DCHSpy": {
+    "apk_sha1": 9,
+    "domain": 8
+   },
+   "DoNot Team Android spyware": {
+    "apk_md5": 84,
+    "domain": 4
+   },
+   "Dracarys": {
+    "apk_md5": 5,
+    "domain": 7
+   },
+   "EagleMsgSpy": {
+    "apk_sha256": 25,
+    "apk_sha1": 27,
+    "domain": 13
+   },
+   "FinSpy": {
+    "cert_sha1": 1,
+    "apk_sha256": 3
+   },
+   "FurBall": {
+    "pkg": 1,
+    "apk_sha1": 1,
+    "apk_md5": 36,
+    "domain": 1
+   },
+   "GhostChat": {
+    "pkg": 1,
+    "apk_sha1": 1,
+    "domain": 1
+   },
+   "Goldmouse Android spyware": {
+    "apk_md5": 43,
+    "domain": 3
+   },
+   "GravityRAT": {
+    "pkg": 2,
+    "apk_sha256": 5,
+    "apk_sha1": 3,
+    "apk_md5": 4,
+    "domain": 8
+   },
+   "GuardZoo": {
+    "apk_sha256": 21,
+    "apk_md5": 21,
+    "domain": 2
+   },
+   "HenBox": {
+    "pkg": 11,
+    "apk_sha256": 215,
+    "apk_md5": 379
+   },
+   "Hermit": {
+    "pkg": 5,
+    "apk_sha256": 9,
+    "apk_sha1": 8,
+    "domain": 26
+   },
+   "Hornbill": {
+    "apk_sha1": 7,
+    "domain": 6
+   },
+   "Kamran": {
+    "pkg": 1,
+    "apk_sha1": 1
+   },
+   "Kasablanka Android spyware": {
+    "apk_md5": 7
+   },
+   "Kimsuky Android spyware": {
+    "apk_md5": 11
+   },
+   "KoSpy": {
+    "pkg": 1,
+    "apk_sha1": 14,
+    "domain": 4
+   },
+   "Konni Android spyware": {
+    "apk_md5": 6
+   },
+   "LANDFALL": {
+    "domain": 4
+   },
+   "Lazarus Android spyware": {
+    "apk_md5": 6
+   },
+   "MOONSHINE": {
+    "apk_md5": 3
+   },
+   "Massistant": {
+    "apk_sha1": 23
+   },
+   "Mayhem": {
+    "domain": 1
+   },
+   "ModifiedElephant Android malware": {
+    "apk_md5": 4
+   },
+   "Molerats Android spyware": {
+    "apk_md5": 27
+   },
+   "Morpheus": {
+    "pkg": 3,
+    "domain": 3
+   },
+   "MuddyWater Android spyware": {
+    "apk_md5": 17
+   },
+   "NoviSpy": {
+    "pkg": 4,
+    "cert_sha256": 3,
+    "apk_sha256": 4
+   },
+   "OceanLotus Android spyware": {
+    "apk_md5": 59
+   },
+   "OilAlpha Android spyware": {
+    "apk_md5": 14
+   },
+   "PJobRAT": {
+    "apk_md5": 7,
+    "domain": 8
+   },
+   "PSS Android spyware": {
+    "apk_sha256": 13,
+    "domain": 23
+   },
+   "PakChat": {
+    "pkg": 6,
+    "apk_sha256": 17,
+    "domain": 4
+   },
+   "Pallas": {
+    "apk_md5": 9
+   },
+   "Pegasus": {
+    "pkg": 3,
+    "cert_sha1": 4,
+    "apk_sha256": 8,
+    "domain": 1445
+   },
+   "PluginPhantom": {
+    "apk_md5": 6,
+    "domain": 3
+   },
+   "Predator": {
+    "domain": 569
+   },
+   "ProSpy": {
+    "pkg": 7,
+    "apk_sha1": 16,
+    "domain": 15
+   },
+   "ResidentBat": {
+    "pkg": 8,
+    "cert_sha256": 8,
+    "apk_sha256": 8,
+    "domain": 1
+   },
+   "Skygofree": {
+    "apk_md5": 6
+   },
+   "SnowLeopard Android spyware": {
+    "apk_md5": 13
+   },
+   "Sphinx Android spyware": {
+    "apk_md5": 6
+   },
+   "SpyNote": {
+    "apk_sha1": 1,
+    "apk_md5": 6,
+    "domain": 12
+   },
+   "Spyrtacus": {
+    "pkg": 4,
+    "domain": 4
+   },
+   "SunBird": {
+    "apk_sha1": 14,
+    "domain": 4
+   },
+   "ToSpy": {
+    "apk_sha1": 6,
+    "domain": 6
+   },
+   "Transparent Tribe Android spyware": {
+    "apk_md5": 59
+   },
+   "UltraMob": {
+    "pkg": 3,
+    "apk_sha256": 4,
+    "domain": 7
+   },
+   "Urpage Android spyware": {
+    "apk_md5": 28
+   },
+   "VajraSpy": {
+    "pkg": 13,
+    "apk_sha1": 13,
+    "domain": 12
+   },
+   "Variston Android spyware": {
+    "domain": 2183
+   },
+   "Wintego Helios": {
+    "domain": 174
+   },
+   "WyrmSpy and DragonEgg": {
+    "pkg": 7,
+    "apk_sha256": 34,
+    "domain": 7
+   },
+   "XploitSPY": {
+    "pkg": 11,
+    "apk_sha1": 20,
+    "apk_md5": 10,
+    "domain": 5
+   },
+   "ZooPark": {
+    "apk_md5": 23
+   },
+   "dmsSpy": {
+    "apk_md5": 3
+   }
+  }
+ },
+ "held": {
+  "rows": 1715,
+  "by_kind": {
+   "pkg": 3,
+   "cert_sha1": 3,
+   "apk_sha256": 1514,
+   "apk_sha1": 17,
+   "apk_md5": 1,
+   "domain": 177
+  },
+  "by_source": {
+   "citizenlab": {
+    "apk_md5": 1,
+    "domain": 2
+   },
+   "drweb": {
+    "pkg": 3,
+    "cert_sha1": 3,
+    "apk_sha1": 17,
+    "domain": 53
+   },
+   "zimperium": {
+    "apk_sha256": 1514,
+    "domain": 122
+   }
+  }
+ },
+ "family_records": 94,
+ "families_with_no_rows": [
+  "AndroRAT",
+  "BusyGasper",
+  "CraxsRAT",
+  "Dendroid",
+  "Exodus",
+  "GoldenEagle",
+  "GolfSpy",
+  "Graphite",
+  "KidsProtect",
+  "LightSpy",
+  "Monokle",
+  "RCSAndroid",
+  "ViceLeaker",
+  "ViperRAT",
+  "WolfRAT"
+ ],
+ "left_out": {
+  "Meta row not marked Android": 176,
+  "Amnesty Togo address not marked Android": 25,
+  "Volexity row not tied to one Android tool": 23,
+  "Talos Cosmic Leopard file for another system": 12,
+  "Amnesty FinFisher file for another system": 9,
+  "RedDrip7 folder with one or two Android rows or not spyware: LAPSUS": 8,
+  "RedDrip7 archive or part": 5,
+  "in a report, but not an app file": 3,
+  "ESET file that is not an app": 3,
+  "honest or shared site": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: APT10": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: APT17": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: APT41": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: Charming Kitten": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: GreedyBear": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: Higaisa": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: Mustang Panda": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: OilRig": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: Rampant Kitten": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: Roaming Mantis": 2,
+  "RedDrip7 folder with one or two Android rows or not spyware: Sidewinder": 2,
+  "iPhone app id (UltraMob)": 1,
+  "certificate published only as MD5, which the app cannot match (UltraMob)": 1,
+  "not a host name: peticaonline.comv": 1,
+  "hash with 33 digits, a slip in the source (meta)": 1,
+  "not a host name: fbc8213450838f7ae251d4": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: APT-Q-15": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: APT28": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: APT33": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: Fox Kitten": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: SEA": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: Scarlet Mimic": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: Storm-0133": 1,
+  "RedDrip7 folder with one or two Android rows or not spyware: UAC": 1
+ },
+ "duplicates": {
+  "amnesty": 606,
+  "amnesty already in mvt": 336,
+  "meta already in mvt": 311,
+  "unit42": 204,
+  "citizenlab already in amnesty": 75,
+  "drweb": 26,
+  "reddrip7": 15,
+  "zimperium": 12,
+  "eset": 8,
+  "eset already in lookout-prospy": 8,
+  "talos": 8,
+  "amnesty already in google-variston": 2,
+  "volexity already in eset": 2,
+  "sophos": 2,
+  "reddrip7 already in meta": 2,
+  "mvt already in osservatorio-ultramob": 1,
+  "meta": 1
+ }
+}
