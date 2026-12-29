@@ -203,8 +203,9 @@ internal fun FactsPage(vm: SpywareViewModel) {
                         if (made != null && ChronoUnit.DAYS.between(made, times.today) > SpywareWords.LIST_OLD_DAYS) Lines(listOf(SpywareWords.LIST_OLD), WarnAmber)
                     }
                 }
-                block("kinds") { RowCard(d.counts.entries.sortedByDescending { it.value }.map { (k, n) -> { InfoRow(SpywareWords.listKind(k), SpywareWords.number(n)) } } +
-                    if (d.websites == 0) emptyList() else listOf({ InfoRow(SpywareWords.LIST_WEBSITES, SpywareWords.number(d.websites)) })) }
+                val kinds = d.counts.entries.sortedByDescending { it.value }.map { (k, n) -> SpywareWords.listKind(k) to n } +
+                    listOfNotNull((SpywareWords.LIST_WEBSITES to d.websites).takeIf { d.websites > 0 })
+                block("kinds") { RowCard(kinds.map { (name, n) -> { InfoRow(name, SpywareWords.number(n)) } }) }
             }
         }
         block("test") {
