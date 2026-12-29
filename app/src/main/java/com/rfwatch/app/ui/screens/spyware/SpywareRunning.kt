@@ -28,6 +28,7 @@ import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.spy.DeepPart
 import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.TrackerSummary
 import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.valueOrNull
 
@@ -184,7 +185,7 @@ internal fun TrackersPage(vm: SpywareViewModel) {
     // Opening the page is the request: no second button to press.
     LaunchedEffect(view == null, scan is ScanState.Running) { if (vm.trackers.value == TrackerState.NotRun) vm.lookForTrackers() }
     PageList(vm, SpywarePage.Trackers) {
-        block("intro") { Note(SpywareWords.TRACKERS_LINE) }
+        block("intro") { Note(TrackerSummary.INTRO) }
         when (val s = state) {
             TrackerState.NotRun, TrackerState.Failed -> block("start") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -204,6 +205,7 @@ internal fun TrackersPage(vm: SpywareViewModel) {
             }
             is TrackerState.Done -> {
                 block("sum") { Note(SpywareWords.trackersDone(s), Modifier.announced(), Color.Unspecified) }
+                block("limits") { Note(TrackerSummary.LIMITS) }
                 TrackerTier.entries.forEach { tier ->
                     val apps = s.apps.filter { it.tier == tier }
                     if (apps.isEmpty()) return@forEach
@@ -215,13 +217,11 @@ internal fun TrackersPage(vm: SpywareViewModel) {
                         }
                     }
                 }
-                block("notes") {
-                    RowCard(buildList {
-                        if (s.notRead.isNotEmpty()) add { Fold(SpywareWords.trackersNotRead(s.notRead.size)) { Lines(s.notRead.map { view?.labelOf(it) ?: it }.sorted()) } }
-                        add { Fold(SpywareWords.CANT_SHOW) { Lines(listOf(SpywareWords.TRACKERS_LIMIT)) } }
-                        vm.parts.trackers?.credit?.ifBlank { null }?.let { c -> add { Fold(SpywareWords.SOURCES) { Lines(listOf(c)) } } }
-                    })
+                if (s.notRead.isNotEmpty()) block("not-read") {
+                    RowCard(listOf({ Fold(SpywareWords.trackersNotRead(s.notRead.size)) { Lines(s.notRead.map { view?.labelOf(it) ?: it }.sorted()) } }))
                 }
+                // In the open: the lists' licences ask for it wherever results are shown.
+                vm.parts.trackers?.credit?.ifBlank { null }?.let { c -> block("credit") { Note(c) } }
             }
         }
     }

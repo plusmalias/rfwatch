@@ -336,6 +336,7 @@ object SpywareWords {
     const val ORIGIN = "Where it came from"
     const val TECHNICAL = "Technical details"
     const val TRACKERS_INSIDE = "Trackers inside"
+    const val ABOUT_TRACKERS = "About hidden trackers"
     const val SAVE_RECORD = "Save a record"
     const val APP_IN_SETTINGS = "Open in Settings"
     const val ACCESSIBILITY_SETTINGS = "Accessibility settings"
@@ -682,12 +683,10 @@ object SpywareWords {
     }
 
     // ---- Trackers
-    const val TRACKERS_LINE = "Companies built into ordinary apps. This doesn't mean someone you know is watching you."
     const val TRACKERS_LOOK = "Look inside my apps"
     const val TRACKERS_WAIT = "The first look can take a minute."
     const val TRACKERS_NOW = "Looking inside your apps"
     const val SCAN_FIRST = "Scan this phone first."
-    const val TRACKERS_LIMIT = "This code is in the app. We can't see if it runs or what it sends. Renamed or hidden code can be missed."
     fun trackerTier(t: TrackerTier) = when (t) {
         TrackerTier.WORTH_A_LOOK -> "Worth a look"
         TrackerTier.ADVERTS -> "Adverts and profiling"

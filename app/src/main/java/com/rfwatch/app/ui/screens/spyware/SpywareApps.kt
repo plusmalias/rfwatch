@@ -50,6 +50,7 @@ import com.rfwatch.core.cs.spy.EvidenceGroup
 import com.rfwatch.core.cs.spy.Power
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
+import com.rfwatch.core.cs.spy.TrackerSummary
 import com.rfwatch.core.cs.spy.VerdictLevel
 
 // ---- Apps to look at -------------------------------------------------------------------------
@@ -206,7 +207,12 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
                 add { Fold(SpywareWords.ORIGIN) { Lines(SpywareWords.originLines(r.app.install, r.app.isBuiltIn(), times)) } }
                 (trackers as? TrackerState.Done)?.takeIf { page.packageName !in it.notRead && !r.app.isBuiltIn() }?.let { t ->
                     val found = t.apps.firstOrNull { it.packageName == page.packageName }
-                    add { Fold(SpywareWords.TRACKERS_INSIDE, found?.let(SpywareWords::trackedApp)) { TrackerLines(found) } }
+                    add { Fold(SpywareWords.TRACKERS_INSIDE, found?.let(SpywareWords::trackedApp)) {
+                        TrackerLines(found)
+                        Lines(listOf(TrackerSummary.LIMITS))
+                        // Who made the lists is credited there.
+                        LineButton(SpywareWords.ABOUT_TRACKERS) { vm.open(SpywarePage.Trackers) }
+                    } }
                 }
                 r.mainMatch?.family?.let { f ->
                     val about = SpywareWords.aboutLines(f)
