@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +79,20 @@ class SpywareViewModel(
                 _scan.update { if (it is ScanState.Idle) ScanState.Idle(last) else it }
             }
         }
+    }
+
+    init { viewModelScope.launch { parts.wipes.drop(1).collect { forgetEverything() } } }
+
+    /** Everything was wiped in Settings: what this screen holds goes with it. */
+    private fun forgetEverything() {
+        scanNumber++
+        scanJob?.cancel(); trackerJob?.cancel(); checkJob?.cancel()
+        _view.value = null
+        _trackers.value = TrackerState.NotRun
+        _check.value = CheckState.Empty
+        _choices.value = ListChoices()
+        _pages.value = listOf(SpywarePage.Home)
+        _scan.value = ScanState.Idle(null)
     }
 
     // ---- Scanning

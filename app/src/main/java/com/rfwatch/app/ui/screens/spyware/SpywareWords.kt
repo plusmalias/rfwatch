@@ -160,6 +160,8 @@ object SpywareWords {
 
     private const val CAN_BE_MISSED = "New or hidden spyware can be missed."
 
+    private const val LIST_BROKEN = "The list of known spyware couldn't be opened, so your apps weren't compared with it."
+
     /** At most three lines: the result card must be readable at a glance. */
     fun result(v: ReportView, t: Times): ResultWords {
         val total = v.report.apps.size
@@ -174,6 +176,7 @@ object SpywareWords {
         return when {
             v.known.isNotEmpty() -> ResultWords(n(v.known.size, "known spyware app", "known spyware apps"), listOfNotNull(checked, missed))
             total == 0 -> ResultWords(NO_RESULT, listOf(NO_RESULT_LINE))
+            v.report.db.total == 0 -> ResultWords("Only partly checked", listOfNotNull(LIST_BROKEN, look))
             v.report.partlyChecked -> ResultWords(
                 "Only partly checked", listOfNotNull("No known spyware in what we could check.", missed, look),
             )

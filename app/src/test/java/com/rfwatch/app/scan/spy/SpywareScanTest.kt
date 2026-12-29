@@ -25,7 +25,7 @@ class SpywareScanTest {
         health: suspend (List<AppProfile>) -> List<HealthCheck> = { emptyList() },
         changes: suspend (List<AppProfile>, List<HealthCheck>, Long) -> Reading<ChangeReport> = { _, _, _ -> Reading.Read(ChangeReport(null, emptyList())) },
         deep: suspend (Long) -> Reading<DeepReport> = { Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN) },
-    ) = SpywareScanParts(apps = read, list = list, match = match, identify = { AppIdentity() }, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
+    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = { { AppIdentity() } }, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
 
     private fun run(p: SpywareScanParts, scan: SpywareScan = SpywareScan(p)) = runBlocking { scan.scan { _, _, _ -> } }
 
@@ -67,6 +67,16 @@ class SpywareScanTest {
 
     @Test fun aReplacedMemoryFileIsNotAFailedCheck() {
         assertFalse(run(parts(changes = { _, _, _ -> Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED) })).valueOrNull()!!.partlyChecked)
+    }
+
+    @Test fun aWipeDuringTheScanSavesNothing() = runBlocking {
+        val reached = CompletableDeferred<Unit>(); val go = CompletableDeferred<Unit>(); var compared = false
+        val scan = SpywareScan(parts(health = { reached.complete(Unit); go.await(); emptyList() }, changes = { _, _, _ -> compared = true; Reading.Read(ChangeReport(null, emptyList())) }))
+        val job = launch { scan.scan { _, _, _ -> } }
+        reached.await(); scan.forget(); go.complete(Unit); job.join()
+        assertNull(scan.lastReport())
+        assertFalse(compared)
+        assertTrue(logged.isEmpty())
     }
 
     @Test fun stoppingLeavesNoReport() = runBlocking {

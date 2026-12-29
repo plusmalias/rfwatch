@@ -10,9 +10,10 @@ data class HelpContact(val name: String, val reach: String, val about: String)
 data class Advice(
     val heading: String,
     val text: String,
-    val steps: List<AdviceStep>,
-    val contacts: List<HelpContact>,
-    val removal: List<AdviceStep>,
+    val steps: List<AdviceStep> = emptyList(),
+    val contacts: List<HelpContact> = emptyList(),
+    /** Shown only after a tap, so nobody starts there. */
+    val removal: List<AdviceStep> = emptyList(),
 )
 
 /**

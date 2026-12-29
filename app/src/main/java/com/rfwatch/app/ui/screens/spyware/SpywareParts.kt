@@ -4,12 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import com.rfwatch.app.BuildConfig
+import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AppActivity
 import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
 import com.rfwatch.core.cs.spy.BackgroundReport
 import com.rfwatch.core.cs.spy.DbInfo
+import com.rfwatch.core.cs.spy.GuideStep
 import com.rfwatch.core.cs.spy.HealthCheck
 import com.rfwatch.core.cs.spy.Power
 import com.rfwatch.core.cs.spy.Reading
@@ -85,18 +87,6 @@ interface RecordPart {
     @Composable fun opener(): (ScanReport) -> Unit
 }
 
-data class AdviceStep(val title: String, val text: String)
-data class HelpContact(val name: String, val reach: String, val about: String)
-
-/** What to do about a finding. [removal] is shown only after a tap, so nobody starts there. */
-data class Advice(
-    val heading: String,
-    val text: String,
-    val steps: List<AdviceStep> = emptyList(),
-    val contacts: List<HelpContact> = emptyList(),
-    val removal: List<AdviceStep> = emptyList(),
-)
-
 /** Picks the safety card. Null: no card. [PlainAdvice] is used until a fuller one is wired in. */
 interface AdvicePart {
     fun forReport(report: ScanReport): Advice?
@@ -109,9 +99,6 @@ interface ActivityPart {
     fun allowed(app: AppProfile): List<String>
     fun canStartItself(app: AppProfile): Boolean
 }
-
-/** One step for the computer. [commands] are to copy and run in order. */
-data class GuideStep(val title: String, val text: String, val commands: List<String> = emptyList())
 
 /** Optional access that shows more. Both can be off and the tab still works. */
 interface DeepPart {
@@ -173,4 +160,6 @@ class SpywareParts(
     val canListApps: Boolean = BuildConfig.ALLOW_STALKERWARE_SCAN,
     /** Asked again whenever an app's page is shown, so an app removed in Settings isn't still listed as there. */
     val stillInstalled: (packageName: String) -> Boolean = { true },
+    /** Changes when "wipe everything" ran, so results on screen go too. */
+    val wipes: Flow<Int> = kotlinx.coroutines.flow.flowOf(0),
 )
