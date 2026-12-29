@@ -13,8 +13,10 @@ import com.rfwatch.core.cs.spy.ScanStep
 import com.rfwatch.core.cs.spy.WhyNot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -62,15 +64,29 @@ class SpywareViewModel(
     private val _selfTest = MutableStateFlow<Boolean?>(null)
     val selfTest: StateFlow<Boolean?> = _selfTest
 
+    /** True once a mark couldn't be saved, so the page can say so. */
+    private val _notSaved = MutableStateFlow(false)
+    val notSaved: StateFlow<Boolean> = _notSaved
+
+    data class Memory(val remember: Boolean, val earlier: Reading<List<AppChange>>)
+
+    /** Null until read: it is on disk and encrypted. */
+    private val _memory = MutableStateFlow<Memory?>(null)
+    val memory: StateFlow<Memory?> = _memory
+
     private val spots = HashMap<String, ScrollSpot>()
     private var scanJob: Job? = null
     @Volatile private var scanNumber = 0
     private var trackerJob: Job? = null
     private var checkJob: Job? = null
 
+    /** Every job that reads or keeps something about this phone. A wipe ends them all, so none can put back what was wiped. */
+    private var held = SupervisorJob(viewModelScope.coroutineContext[Job])
+    private fun launchHeld(block: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch(held, block = block)
+
     init {
         // The scanner may hold a report from before this screen existed, such as after a crash of the activity.
-        viewModelScope.launch {
+        launchHeld {
             val old = attempt { parts.scanner.lastReport() }
             if (old != null) {
                 val v = viewOf(old)
@@ -87,8 +103,12 @@ class SpywareViewModel(
     /** Everything was wiped in Settings: what this screen holds goes with it. */
     private fun forgetEverything() {
         scanNumber++
-        scanJob?.cancel(); trackerJob?.cancel(); checkJob?.cancel()
+        held.cancel()
+        held = SupervisorJob(viewModelScope.coroutineContext[Job])
         _view.value = null
+        _memory.value = null
+        _notSaved.value = false
+        spots.clear()
         _trackers.value = TrackerState.NotRun
         _check.value = CheckState.Empty
         _choices.value = ListChoices()
@@ -103,7 +123,7 @@ class SpywareViewModel(
         trackerJob?.cancel()
         val number = ++scanNumber
         _scan.value = ScanState.Running(ScanStep.APP_LIST, 0, 0, emptyList())
-        scanJob = viewModelScope.launch {
+        scanJob = launchHeld {
             val result = try {
                 withContext(work) {
                     parts.scanner.scan { step, done, total ->
@@ -151,7 +171,7 @@ class SpywareViewModel(
         val report = _view.value?.report ?: return
         val app = report.apps.firstOrNull { it.app.packageName == packageName } ?: return
         if (on && !app.canBeMine) return
-        viewModelScope.launch {
+        launchHeld {
             val saved = attempt { withContext(work) { parts.memory?.setTrusted(packageName, app.app.certSha256.firstOrNull().orEmpty(), on) } }
             _notSaved.value = saved != true
             refresh()
@@ -161,24 +181,14 @@ class SpywareViewModel(
     /** "That was me", for a phone health check that asked. [said] gets false when it couldn't be saved. */
     fun thatWasMe(checkId: String, said: (Boolean) -> Unit) {
         val memory = parts.memory ?: return
-        viewModelScope.launch {
+        launchHeld {
             val saved = attempt { withContext(work) { memory.thatWasMe(checkId) } } != null
             if (saved) refresh { HealthMemory.wasMe(it, checkId) }
             said(saved)
         }
     }
 
-    /** True once a mark couldn't be saved, so the page can say so. */
-    private val _notSaved = MutableStateFlow(false)
-    val notSaved: StateFlow<Boolean> = _notSaved
-
-    data class Memory(val remember: Boolean, val earlier: Reading<List<AppChange>>)
-
-    /** Null until read: it is on disk and encrypted. */
-    private val _memory = MutableStateFlow<Memory?>(null)
-    val memory: StateFlow<Memory?> = _memory
-
-    fun loadMemory() { viewModelScope.launch { readMemory() } }
+    fun loadMemory() { launchHeld { readMemory() } }
 
     private suspend fun readMemory() {
         val m = parts.memory ?: return
@@ -189,7 +199,7 @@ class SpywareViewModel(
     fun forgetScans() = changeMemory { it.wipe() }
 
     private fun changeMemory(change: (MemoryPart) -> Unit) {
-        viewModelScope.launch {
+        launchHeld {
             attempt { withContext(work) { parts.memory?.let(change) } }
             readMemory()
             refresh()
@@ -213,7 +223,7 @@ class SpywareViewModel(
         if (trackerJob?.isActive == true || _scan.value is ScanState.Running) return
         val apps = report.apps.map { it.app }.filterNot { it.isBuiltIn() }
         _trackers.value = TrackerState.Running(0, apps.size)
-        trackerJob = viewModelScope.launch {
+        trackerJob = launchHeld {
             try {
                 _trackers.value = withContext(work) {
                     val all = reader.scanAll(apps) { done, total -> _trackers.update { if (it is TrackerState.Running) TrackerState.Running(done, total) else it } }
@@ -242,7 +252,7 @@ class SpywareViewModel(
         val links = parts.links ?: return
         checkJob?.cancel()
         _check.value = CheckState.Working
-        checkJob = viewModelScope.launch {
+        checkJob = launchHeld {
             _check.value = when (val r = attempt { withContext(work) { ask(links) } } ?: Reading.NotRead(WhyNot.FAILED)) {
                 is Reading.Read -> CheckState.Answer(r.value)
                 is Reading.NotRead -> CheckState.NotChecked(r.why, r.detail)
@@ -269,12 +279,16 @@ class SpywareViewModel(
 
     // ---- Moving around
 
-    fun open(page: SpywarePage) = _pages.update { if (it.last() == page) it else it.filterNot { p -> p == page && p != SpywarePage.Home } + page }
+    fun open(page: SpywarePage) {
+        _notSaved.value = false
+        _pages.update { if (it.last() == page) it else it.filterNot { p -> p == page && p != SpywarePage.Home } + page }
+    }
 
     /** False on the first page: the caller leaves the tab. */
     fun back(): Boolean {
         val now = _pages.value
         if (now.size == 1) return false
+        _notSaved.value = false
         spots.remove(now.last().key)
         if (now.last() == SpywarePage.Links) forgetCheck()
         _pages.value = now.dropLast(1)

@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -17,6 +18,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -130,6 +132,58 @@ class SpywareViewModelTest {
         val c = now.report.health.first()
         assertEquals(HealthState.GOOD, c.state)
         assertTrue("You said this was you" in c.found && "Was it you" !in c.meaning)
+    }
+
+    /** Everything the screens hold about this phone goes with the wipe, also what a slower job was about to put back. */
+    @Test fun `a wipe takes everything off the screen, and nothing brings it back`() = runTest(dispatcher) {
+        val wipes = MutableStateFlow(0)
+        val memory = Memory()
+        val vm = SpywareViewModel(SpywareParts(Scanner { Reading.Read(good) }, memory = memory, wipes = wipes), { NOW }, dispatcher)
+        runCurrent()
+        vm.startScan(); runCurrent()
+        vm.loadMemory(); runCurrent()
+        assertNotNull(vm.memory.value)
+        memory.saves = false
+        vm.setMine("a", true); runCurrent()
+        vm.open(SpywarePage.App("a")); vm.keepSpot(SpywarePage.App("a").key, ScrollSpot(3, 0))
+        // Begun just before the wipe, finished after it.
+        vm.setMine("a", true); vm.loadMemory(); vm.lookForTrackers()
+        wipes.value = 1; runCurrent()
+        assertNull(vm.view.value)
+        assertNull(vm.memory.value)
+        assertFalse(vm.notSaved.value)
+        assertEquals(ScrollSpot(), vm.spot(SpywarePage.App("a").key))
+        assertEquals(ScanState.Idle(null), vm.scan.value)
+        assertEquals(listOf<SpywarePage>(SpywarePage.Home), vm.pages.value)
+        assertEquals(TrackerState.NotRun, vm.trackers.value)
+    }
+
+    @Test fun `a wipe while the last report is being read leaves nothing`() = runTest(dispatcher) {
+        val wipes = MutableStateFlow(0)
+        var kept: ScanReport? = good
+        val scanner = object : SpywareScanner {
+            override suspend fun scan(onProgress: (ScanStep, Int, Int) -> Unit) = Reading.Read(good)
+            override fun lastReport() = kept
+        }
+        // The wipe comes while the marks are being read for the old report.
+        val memory = object : MemoryPart by Memory() {
+            override fun trusted(apps: List<AppReport>): Set<String> { kept = null; wipes.value = 1; return emptySet() }
+        }
+        val vm = SpywareViewModel(SpywareParts(scanner, memory = memory, wipes = wipes), { NOW }, dispatcher)
+        runCurrent()
+        assertNull(vm.view.value)
+        assertEquals(ScanState.Idle(null), vm.scan.value)
+    }
+
+    @Test fun `a message about one app isn't shown on the next`() = runTest(dispatcher) {
+        val memory = Memory().also { it.saves = false }
+        val vm = vm(Scanner { Reading.Read(good) }, memory)
+        vm.startScan(); runCurrent()
+        vm.open(SpywarePage.App("a"))
+        vm.setMine("a", true); runCurrent()
+        assertTrue(vm.notSaved.value)
+        vm.back(); vm.open(SpywarePage.App("b"))
+        assertFalse(vm.notSaved.value)
     }
 
     @Test fun `back goes one page up, then leaves`() = runTest(dispatcher) {
