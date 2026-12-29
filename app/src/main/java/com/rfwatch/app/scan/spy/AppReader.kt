@@ -24,6 +24,8 @@ import com.rfwatch.core.cs.spy.IconPart
 import com.rfwatch.core.cs.spy.IconState
 import com.rfwatch.core.cs.spy.InstallFacts
 import com.rfwatch.core.cs.spy.InstallInfo
+import com.rfwatch.core.cs.spy.Power
+import com.rfwatch.core.cs.spy.PowerState
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanStep
 import com.rfwatch.core.cs.spy.SelfStart
@@ -70,7 +72,7 @@ class AppReader(
         val trouble = Trouble()
 
         onProgress(ScanStep.APP_LIST, 0, 0)
-        val listed = when (val r = listApps()) {
+        val listed = when (val r = listApps(trouble)) {
             is Reading.Read -> r.value
             is Reading.NotRead -> return@withContext r
         }
@@ -95,7 +97,8 @@ class AppReader(
             val on = attempt { snapshot.powersOf(a.packageName, a.uid, a.requested) }
             if (on is Reading.NotRead) trouble.add(POWERS, on.why, a.packageName)
             a.copy(
-                powers = on.valueOrEmpty(),
+                // Unread is not "off": an empty map would read as an app without any special power.
+                powers = (on as? Reading.Read)?.value ?: Power.entries.associateWith { PowerState.UNKNOWN },
                 accessibility = attempt { snapshot.accessibilityOf(a.packageName) }.let { (it as? Reading.Read)?.value.orEmpty() },
             )
         }
@@ -108,10 +111,21 @@ class AppReader(
     // ---- The list --------------------------------------------------------------------------------
 
     /** The full request can fail on phones where one app's record is damaged, so fall back to asking app by app. */
-    private fun listApps(): Reading<List<PackageInfo>> = when (val all = attempt { installed(DETAILS) }) {
+    private fun listApps(trouble: Trouble): Reading<List<PackageInfo>> = when (val all = attempt { installed(DETAILS) }) {
         is Reading.Read -> all
-        is Reading.NotRead -> attempt { installed(0) }.map { plain ->
-            plain.map { p -> (attempt { info(p.packageName, DETAILS) } as? Reading.Read)?.value ?: p }
+        is Reading.NotRead -> attempt { installed(0) }.map { plain -> plain.map { detailed(it, trouble) } }
+    }
+
+    /** The certificate and the permissions are asked for one at a time if they can't be had together, so that one bad half costs only itself. */
+    private fun detailed(p: PackageInfo, trouble: Trouble): PackageInfo {
+        val both = attempt { info(p.packageName, DETAILS) }
+        if (both is Reading.Read) return both.value
+        // An unread certificate shows itself later. Unread permissions would look like an app that asks for nothing.
+        val asks = attempt { info(p.packageName, PackageManager.GET_PERMISSIONS) }
+        val signed = (attempt { info(p.packageName, SIGNERS) } as? Reading.Read)?.value
+        if (asks is Reading.NotRead) { trouble.add(ALLOWED, asks.why, p.packageName); return signed ?: p }
+        return (asks as Reading.Read).value.also {
+            if (Build.VERSION.SDK_INT >= 28) it.signingInfo = signed?.signingInfo else @Suppress("DEPRECATION") { it.signatures = signed?.signatures }
         }
     }
 
@@ -152,7 +166,7 @@ class AppReader(
             .filter { it.activityInfo != null }
         val shown = attempt { icons(0) }
         val declared = attempt { icons(PackageManager.MATCH_DISABLED_COMPONENTS) }
-        if (shown is Reading.NotRead) trouble.add(ICONS, shown.why)
+        (shown as? Reading.NotRead ?: declared as? Reading.NotRead)?.let { trouble.add(ICONS, it.why) }
         val boot = attempt {
             BOOT_ACTIONS.flatMap { pm.queryBroadcastReceivers(Intent(it), 0) }.mapNotNull { it.activityInfo?.packageName }.toSet()
         }
@@ -182,14 +196,15 @@ class AppReader(
             is Reading.Read -> r.value
             is Reading.NotRead -> otherwise.also { trouble.add(what, r.why, pkg) }
         }
-        val label = part(DETAILS_OF, pkg) { app?.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: pkg }
+        val label = part(DETAILS_OF, pkg) { AppRules.name(app?.loadLabel(pm)?.toString(), pkg) }
         val certs = part(CERTS, emptyList()) { signers(p).also { check(it.isNotEmpty()) { "no signer" } } }
         val sha256 = certs.map { hex("SHA-256", it) }
         val icons = shared.icons?.get(pkg).orEmpty()
         val requested = p.requestedPermissions.orEmpty().filterNotNull()
-        val granted = requested.filterIndexed { i, _ ->
+        val held = p.requestedPermissions.orEmpty().filterIndexed { i, _ ->
             (p.requestedPermissionsFlags?.getOrNull(i) ?: 0) and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
-        }.toSet()
+        }.filterNotNull().toSet()
+        val granted = AppRules.granted(requested, held, Build.VERSION.SDK_INT)
         val enabled = app?.enabled ?: true
         return AppProfile(
             packageName = pkg,
@@ -205,7 +220,9 @@ class AppReader(
             stopped = app.has(ApplicationInfo.FLAG_STOPPED),
             // Android wouldn't list the icons: say nothing rather than call every app hidden. [gaps] has it.
             icon = if (shared.icons == null) IconState.VISIBLE else part(ICONS, IconState.VISIBLE) {
-                AppRules.icon(icons.map { IconPart(it.component() in shared.shownIcons, switchedOff(it.component())) }, enabled)
+                // One icon on show settles it, so don't ask about hundreds of spare ones.
+                AppRules.icon(icons.firstOrNull { it.component() in shared.shownIcons }?.let { listOf(IconPart(true, false)) }
+                    ?: icons.map { IconPart(false, switchedOff(it.component())) }, enabled)
             },
             install = install(p, shared.fakeStores, trouble),
             certSha256 = sha256,
@@ -214,9 +231,9 @@ class AppReader(
             granted = granted,
             selfStart = selfStart(pkg, Manifest.permission.RECEIVE_BOOT_COMPLETED in granted && shared.bootApps?.contains(pkg) == true, trouble),
             apkPaths = listOfNotNull(app?.sourceDir) + app?.splitSourceDirs.orEmpty().filterNotNull(),
-            iconLabels = icons.takeIf { !p.isSystem() }.orEmpty()
-                .mapNotNull { (attempt { it.loadLabel(pm)?.toString() } as? Reading.Read)?.value }
-                .filter { it.isNotBlank() && it != label }.distinct().take(MAX_ICON_LABELS),
+            iconLabels = icons.takeIf { !p.isSystem() }.orEmpty().asSequence().take(MAX_ICONS)
+                .mapNotNull { i -> (attempt { AppRules.name(i.loadLabel(pm)?.toString(), pkg) } as? Reading.Read)?.value }
+                .filter { it != label && it != pkg }.distinct().take(MAX_ICON_LABELS).toList(),
         )
     }
 
@@ -239,7 +256,7 @@ class AppReader(
         if (names is Reading.Read) facts = names.value else trouble.add(ORIGIN, (names as Reading.NotRead).why, p.packageName)
         return InstallInfo(
             source = AppRules.installSource(facts) { it !in fakeStores },
-            installer = (facts.installing ?: facts.initiating)?.takeIf { it.isNotBlank() },
+            installer = AppRules.installer(facts),
             firstInstallMs = p.firstInstallTime.coerceAtLeast(0),
             lastUpdateMs = p.lastUpdateTime.coerceAtLeast(0),
         )
@@ -272,6 +289,7 @@ class AppReader(
     /** Apps the owner added come first, so a scan stopped early has done the ones that matter. */
     private suspend fun hashAll(apps: List<AppProfile>, trouble: Trouble, onProgress: (ScanStep, Int, Int) -> Unit): List<AppProfile> {
         val hashes = HashMap<String, Reading<ApkHashes>>()
+        val ticket = cache.ticket
         val order = apps.sortedBy { if (!it.isSystem) 0 else if (it.isUpdatedSystem) 1 else 2 }
         val lane = Semaphore(Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_PARALLEL))
         var complete = false
@@ -280,7 +298,7 @@ class AppReader(
             coroutineScope {
                 order.map { a ->
                     async {
-                        val h = lane.withPermit { hash(a) }
+                        val h = lane.withPermit { hash(a, ticket) }
                         synchronized(hashes) {
                             hashes[a.packageName] = h
                             onProgress(ScanStep.APP_FILES, hashes.size, order.size)
@@ -290,12 +308,12 @@ class AppReader(
             }
             complete = true
         } finally {
-            withContext(NonCancellable) { cache.save(complete) }
+            withContext(NonCancellable) { cache.save(complete, ticket) }
         }
         return apps.mapNotNull { a ->
             val h = hashes[a.packageName] ?: Reading.NotRead(WhyNot.FAILED)
-            if (h is Reading.NotRead && h.why == WhyNot.FAILED) {
-                if (isGone(a.packageName)) return@mapNotNull null
+            if (h is Reading.NotRead && h.why != WhyNot.NOT_ON_THIS_PHONE) {
+                if (h.why == WhyNot.FAILED && isGone(a.packageName)) return@mapNotNull null
                 trouble.add(FILES, h.why, a.packageName)
             }
             a.copy(hashes = h)
@@ -311,22 +329,22 @@ class AppReader(
         false
     }
 
-    private suspend fun hash(app: AppProfile): Reading<ApkHashes> {
+    private suspend fun hash(app: AppProfile, ticket: Int): Reading<ApkHashes> {
         val path = app.apkPaths.firstOrNull() ?: return Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE, "This app has no file of its own")
-        val first = hash(path, app)
+        val first = hash(path, app, ticket)
         if (first !is Reading.NotRead || first.why != WhyNot.FAILED) return first
         // Updated while we were reading: the file has moved, so ask once where it went.
         val moved = (attempt { info(app.packageName, 0).applicationInfo?.sourceDir } as? Reading.Read)?.value
-        return if (moved != null && moved != path) hash(moved, app) else first
+        return if (moved != null && moved != path) hash(moved, app, ticket) else first
     }
 
-    private suspend fun hash(path: String, app: AppProfile): Reading<ApkHashes> {
+    private suspend fun hash(path: String, app: AppProfile, ticket: Int): Reading<ApkHashes> {
         val job = coroutineContext
         job.ensureActive()
         return try {
             val file = File(path)
-            val key = cache.key(path, file.length(), file.lastModified(), "${app.versionCode}|${if (app.isSystem) Build.FINGERPRINT else ""}")
-            Reading.Read(cache.get(key) ?: file.inputStream().use { ApkHasher.hash(it) { job.ensureActive() } }.also { cache.put(key, it) })
+            val key = cache.key(path, file.length(), file.lastModified(), "${app.versionCode}|${if (app.isSystem) BUILD else ""}")
+            Reading.Read(cache.get(key) ?: file.inputStream().use { ApkHasher.hash(it) { job.ensureActive() } }.also { cache.put(key, it, ticket) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: FileNotFoundException) {
@@ -347,10 +365,15 @@ class AppReader(
 
     private companion object {
         const val MAX_PARALLEL = 4
+
+        /** The time as well, because LineageOS and the like keep the maker's fingerprint from one update to the next. */
+        val BUILD = "${Build.FINGERPRINT}|${Build.TIME}"
         const val MAX_ICON_LABELS = 5
+        const val MAX_ICONS = 50
         const val MAKER_LIST_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
         const val DETAILS_OF = "Some details of these apps"
         const val CERTS = "Who signed these apps"
+        const val ALLOWED = "What these apps are allowed to do"
         const val ICONS = "App icons"
         const val ORIGIN = "Where these apps came from"
         const val STARTS = "What starts by itself"
@@ -362,6 +385,5 @@ class AppReader(
 
         fun ApplicationInfo?.has(flag: Int) = this != null && flags and flag != 0
         fun PackageInfo.isSystem() = applicationInfo.has(ApplicationInfo.FLAG_SYSTEM)
-        fun <K, V> Reading<Map<K, V>>.valueOrEmpty(): Map<K, V> = (this as? Reading.Read)?.value.orEmpty()
     }
 }

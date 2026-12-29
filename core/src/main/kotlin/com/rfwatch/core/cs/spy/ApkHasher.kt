@@ -33,6 +33,10 @@ object ApkHasher {
 class ApkHashCache(private val file: File) {
     private var saved: Map<String, ApkHashes>? = null
     private val used = HashMap<String, ApkHashes>()
+    private var wipes = 0
+
+    /** Take one before reading, and hand it back to [put] and [save]: a scan still running during a wipe must not write its results back. */
+    val ticket: Int @Synchronized get() = wipes
 
     /** [build]: changes with a system update. Built-in files all carry the same made-up date, so date alone can't show a change. */
     fun key(path: String, size: Long, modifiedMs: Long, build: String): String =
@@ -43,10 +47,11 @@ class ApkHashCache(private val file: File) {
         return (used[key] ?: known[key])?.also { used[key] = it }
     }
 
-    @Synchronized fun put(key: String, hashes: ApkHashes) { used[key] = hashes }
+    @Synchronized fun put(key: String, hashes: ApkHashes, ticket: Int) { if (ticket == wipes) used[key] = hashes }
 
     /** [complete]: every app was looked up, so anything unused belongs to an app that is gone. */
-    @Synchronized fun save(complete: Boolean) {
+    @Synchronized fun save(complete: Boolean, ticket: Int) {
+        if (ticket != wipes) return
         val keep = if (complete) used else (saved.orEmpty() + used)
         runCatching {
             file.parentFile?.mkdirs()
@@ -62,6 +67,7 @@ class ApkHashCache(private val file: File) {
     }
 
     @Synchronized fun wipe() {
+        wipes++
         saved = emptyMap(); used.clear()
         file.delete(); File(file.path + ".new").delete()
     }

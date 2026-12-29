@@ -75,16 +75,13 @@ object SpywareRecord {
                 Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85 -> out.append(' ')
                 // Joiners shape letters in several scripts and join emoji, so they stay.
                 c == 0x200C || c == 0x200D -> out.appendCodePoint(c)
-                Character.getType(c).let { it == Character.FORMAT.toInt() || it == Character.UNASSIGNED.toInt() } || c in BLANKS -> { out.append("[U+%04X]".format(Locale.ROOT, c)); seen = true }
+                Character.getType(c).let { it == Character.FORMAT.toInt() || it == Character.UNASSIGNED.toInt() } || c in AppRules.DRAWN_AS_NOTHING -> { out.append("[U+%04X]".format(Locale.ROOT, c)); seen = true }
                 Character.getType(c).let { it == Character.CONTROL.toInt() || it == Character.SURROGATE.toInt() } -> { out.append('\uFFFD'); seen = true }
                 else -> { out.appendCodePoint(c); seen = true }
             }
         }
         return if (seen) out.toString().trim() else ""
     }
-
-    /** Letters by Unicode's rules, but drawn as nothing. */
-    private val BLANKS = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
 
     internal fun esc(raw: String?, max: Int = MAX_TEXT): String = visible(raw, max)
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")

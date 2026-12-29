@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens.spyware
 
+import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HelpContact
 import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AccessibilityAbility
@@ -321,6 +322,7 @@ object SpywareWords {
     const val IN_ITS_FAVOUR = "In its favour"
     const val CAN_DO = "What it can do now"
     const val CAN_DO_NOTHING = "No special access is on."
+    const val CAN_DO_NOT_READ = "We didn't see any special access, but we couldn't check all of it."
     const val OFF_NOW = "Built in, but off now"
     const val POWERS_NOT_READ = "Couldn't check"
     const val ACTIVITY = "When it was active"
@@ -428,6 +430,10 @@ object SpywareWords {
             if (a.selfStart.atBoot) add("Start with the phone")
         }.distinct()
     }
+
+    /** An app we couldn't read all of may hold something we don't know about. */
+    fun canDoNothing(a: AppProfile, gaps: List<Gap>): String =
+        if (powersNotRead(a).isEmpty() && gaps.none { it.isFailure && a.packageName in it.packages }) CAN_DO_NOTHING else CAN_DO_NOT_READ
 
     fun offNow(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.AVAILABLE }.map(::power)
     fun powersNotRead(a: AppProfile): List<String> = Power.entries.filter { a.powers[it] == PowerState.UNKNOWN }.map(::power)

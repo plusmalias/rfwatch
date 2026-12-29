@@ -145,6 +145,13 @@ class SpywareWordsTest {
         assertEquals(listOf("Use Accessibility"), SpywareWords.canDo(AppProfile("a", "A", powers = mapOf(Power.ACCESSIBILITY to PowerState.ON))))
     }
 
+    @Test fun `an app we couldn't read all of is not said to have nothing on`() {
+        val read = AppProfile("a", "A", powers = Power.entries.associateWith { PowerState.OFF })
+        assertEquals(SpywareWords.CAN_DO_NOTHING, SpywareWords.canDoNothing(read, listOf(Gap("Files", WhyNot.FAILED, listOf("b")), Gap("Runs", WhyNot.NEEDS_USAGE_ACCESS))))
+        assertEquals(SpywareWords.CAN_DO_NOT_READ, SpywareWords.canDoNothing(read, listOf(Gap("Permissions", WhyNot.FAILED, listOf("a")))))
+        assertEquals(SpywareWords.CAN_DO_NOT_READ, SpywareWords.canDoNothing(read.copy(powers = read.powers + (Power.OVERLAY to PowerState.UNKNOWN)), emptyList()))
+    }
+
     @Test fun `a shared name is never called spyware`() {
         val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK).let { it.copy(matches = it.matches.map { m -> m.copy(kind = IndicatorKind.PACKAGE) }) }
         assertTrue("honest apps can use that name too" in SpywareWords.whatItIs(r)!!)

@@ -179,7 +179,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
         heading("can-title", SpywareWords.CAN_DO)
         block("can") {
             val can = remember(r) { SpywareWords.canDo(r.app) }
-            if (can.isEmpty()) Note(SpywareWords.CAN_DO_NOTHING) else Words(can)
+            if (can.isEmpty()) Note(SpywareWords.canDoNothing(r.app, v.report.gaps)) else Words(can)
         }
         block("folds") {
             val background = v.report.background

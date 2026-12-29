@@ -45,6 +45,33 @@ class AppRulesTest {
         assertEquals(InstallSource.OTHER_STORE, AppRules.installSource(facts) { true })
     }
 
+    @Test fun `the installer named is the one that put it there`() {
+        assertEquals("com.android.shell", AppRules.installer(InstallFacts(false, "com.android.shell", "com.android.vending")))
+        assertEquals("com.android.vending", AppRules.installer(InstallFacts(false, " ", "com.android.vending")))
+        assertNull(AppRules.installer(InstallFacts(false, "", null)))
+    }
+
+    @Test fun `before Android 10 an app that may see the location may follow it`() {
+        val asks = listOf("FINE", "BACKGROUND").map { "android.permission.ACCESS_${it}_LOCATION" }
+        val fine = asks.take(1).toSet()
+        assertEquals(asks.toSet(), AppRules.granted(asks, fine, 28))
+        assertEquals(fine, AppRules.granted(asks, fine, 29))
+        assertEquals(fine, AppRules.granted(asks.take(1), fine, 28))
+        assertEquals(emptySet(), AppRules.granted(asks, emptySet(), 28))
+    }
+
+    @Test fun `a name is short, on one line and never blank`() {
+        assertEquals("My App", AppRules.name(" My App ", "com.a"))
+        assertEquals("Two lines", AppRules.name("Two\n\u0000 lines", "com.a"))
+        for (blank in listOf(null, "", " ", "\u200B", "\u3164", "\u2800 \u00AD", "\u0007")) assertEquals("com.a", AppRules.name(blank, "com.a"))
+        assertEquals(80, AppRules.name("x".repeat(5_000_000), "com.a").length)
+        // Half of an emoji is not a letter.
+        assertEquals("x".repeat(79), AppRules.name("x".repeat(79) + "\uD83D\uDE00", "com.a"))
+        // This would turn the words after it backwards. Hidden letters stay, because they give a copycat away.
+        assertEquals("elgooG", AppRules.name("\u202EelgooG", "com.a"))
+        assertEquals("What\u200BsApp", AppRules.name("What\u200BsApp", "com.a"))
+    }
+
     @Test fun `icon switched off is not the same as never having one`() {
         assertEquals(IconState.VISIBLE, AppRules.icon(listOf(IconPart(true, false), IconPart(false, true)), true))
         assertEquals(IconState.SWITCHED_OFF, AppRules.icon(listOf(IconPart(false, true)), true))
@@ -91,13 +118,13 @@ class AppRulesTest {
         val first = ApkHashCache(file)
         val a = first.key("/data/app/a/base.apk", 3, 1000, "b1")
         val b = first.key("/data/app/b/base.apk", 3, 1000, "b1")
-        first.put(a, h); first.put(b, h); first.save(complete = true)
+        first.put(a, h, first.ticket); first.put(b, h, first.ticket); first.save(complete = true, first.ticket)
         val second = ApkHashCache(file)
         assertEquals(h, second.get(a))
         // Stopped part way: what wasn't reached yet is kept.
-        second.save(complete = false)
+        second.save(complete = false, second.ticket)
         assertEquals(h, ApkHashCache(file).get(b))
-        ApkHashCache(file).run { get(a); save(complete = true) }
+        ApkHashCache(file).run { get(a); save(complete = true, ticket) }
         assertNull(ApkHashCache(file).get(b))
         // Same size and date after a system update is still a different file.
         assertNull(second.get(second.key("/data/app/a/base.apk", 3, 1000, "b2")))
@@ -105,5 +132,24 @@ class AppRulesTest {
         assertNull(ApkHashCache(file).get(a))
         ApkHashCache(file).wipe()
         assertEquals(false, file.exists())
+    }
+
+    @Test fun `a scan that was running during a wipe writes nothing back`() {
+        val file = File.createTempFile("hashes", ".tsv").apply { deleteOnExit() }
+        val h = ApkHasher.hash("abc".byteInputStream())
+        val (a, b, c) = listOf("A", "B", "C").map { it.repeat(32) }
+        val cache = ApkHashCache(file)
+        val before = cache.ticket
+        cache.put(a, h, before)
+        cache.wipe()
+        cache.put(b, h, before)
+        cache.save(complete = true, before)
+        assertEquals(false, file.exists())
+        // The next scan saves as usual, even if the old one ends after it began.
+        cache.put(c, h, cache.ticket)
+        cache.save(complete = true, before)
+        cache.save(complete = true, cache.ticket)
+        val saved = ApkHashCache(file)
+        assertEquals(listOf(null, null, h), listOf(a, b, c).map(saved::get))
     }
 }

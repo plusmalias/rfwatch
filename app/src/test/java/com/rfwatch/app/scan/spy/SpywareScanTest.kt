@@ -25,7 +25,8 @@ class SpywareScanTest {
         health: suspend (List<AppProfile>) -> List<HealthCheck> = { emptyList() },
         changes: suspend (List<AppProfile>, List<HealthCheck>, Long) -> Reading<ChangeReport> = { _, _, _ -> Reading.Read(ChangeReport(null, emptyList())) },
         deep: suspend (Long) -> Reading<DeepReport> = { Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN) },
-    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = { { AppIdentity() } }, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
+        identifier: (List<AppProfile>) -> (AppProfile) -> AppIdentity = { { AppIdentity() } },
+    ) = SpywareScanParts(apps = read, list = list, match = match, identifier = identifier, background = background, deep = deep, health = health, changes = changes, log = { logged += it }, now = { 1_000L })
 
     private fun run(p: SpywareScanParts, scan: SpywareScan = SpywareScan(p)) = runBlocking { scan.scan { _, _, _ -> } }
 
@@ -58,6 +59,17 @@ class SpywareScanTest {
         val r = run(parts(match = { if (it.packageName == "com.good") error("bad") else listOf(IndicatorMatch(IndicatorKind.CERT_SHA1, "AA", spy, MatchStrength.STRONG)) })).valueOrNull()!!
         assertEquals(1, r.known.size)
         assertEquals(listOf("com.good"), r.gaps.single { it.isFailure }.packages)
+    }
+
+    @Test fun aCopycatCheckThatFailsIsReported() {
+        val none = run(parts(identifier = { error("no lists") })).valueOrNull()!!
+        assertEquals(1, none.gaps.count { it.isFailure })
+        val one = run(parts(identifier = { { app -> if (app.packageName == "com.good") error("bad") else AppIdentity() } })).valueOrNull()!!
+        assertEquals(listOf("com.good"), one.gaps.single { it.isFailure }.packages)
+    }
+
+    @Test fun anAppTooBigToReadIsNotTheEndOfTheScan() {
+        assertTrue(read { throw OutOfMemoryError() } is Reading.NotRead)
     }
 
     @Test fun everyFailingPartIsReported() {

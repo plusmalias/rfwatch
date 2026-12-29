@@ -81,15 +81,18 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         val list = orNull { parts.list() }
         if (list == null) gaps += Gap("The list of known spyware", WhyNot.FAILED)
         val unmatched = ArrayList<String>()
-        val identify = orNull { parts.identifier(apps) } ?: { AppIdentity() }
+        val unplaced = ArrayList<String>()
+        val identify = orNull { parts.identifier(apps) }
+        if (identify == null) gaps += Gap("Who made these apps, and copies of well-known apps", WhyNot.FAILED)
         val judged = apps.mapIndexed { i, app ->
             coroutineContext.ensureActive()
             val matches = if (list == null) emptyList() else orNull { parts.match(app) } ?: emptyList<IndicatorMatch>().also { unmatched += app.packageName }
-            val identity = orNull { identify(app) } ?: AppIdentity()
+            val identity = if (identify == null) AppIdentity() else orNull { identify(app) } ?: AppIdentity().also { unplaced += app.packageName }
             onProgress(ScanStep.KNOWN_SPYWARE, i + 1, apps.size)
             AppReport(app, identity, matches, SpyScorer.assess(app, matches, identity, at))
         }
         if (unmatched.isNotEmpty()) gaps += Gap("Some apps against the list of known spyware", WhyNot.FAILED, unmatched)
+        if (unplaced.isNotEmpty()) gaps += Gap("Who made some apps, and whether they copy another app", WhyNot.FAILED, unplaced)
 
         onProgress(ScanStep.WHATS_RUNNING, 0, 0)
         val (background, deep, health) = coroutineScope {
