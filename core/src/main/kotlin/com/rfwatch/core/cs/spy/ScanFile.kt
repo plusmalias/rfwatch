@@ -1,9 +1,7 @@
 package com.rfwatch.core.cs.spy
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -62,7 +60,7 @@ data class ScanFile(
         return copy(mine = if (on) others + TrustMark(packageName, certSha256.uppercase()) else others)
     }
 
-    fun encode(): String = json.encodeToString(Envelope(VERSION, this))
+    fun encode(): String = json.encodeToString(Envelope.serializer(), Envelope(VERSION, this))
 
     @Serializable
     private data class Envelope(val version: Int, val data: ScanFile)
@@ -84,7 +82,7 @@ data class ScanFile(
             when {
                 version == null || version < 1 -> Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, DAMAGED)
                 version > VERSION -> Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, FROM_NEWER)
-                else -> Reading.Read(json.decodeFromJsonElement<Envelope>(root).data)
+                else -> Reading.Read(json.decodeFromJsonElement(Envelope.serializer(), root).data)
             }
         } catch (_: IllegalArgumentException) { // SerializationException is one of these
             Reading.NotRead(WhyNot.FORMAT_NOT_RECOGNISED, DAMAGED)
