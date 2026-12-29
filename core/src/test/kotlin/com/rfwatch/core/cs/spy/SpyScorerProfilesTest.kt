@@ -12,6 +12,7 @@ import org.junit.Test
 class SpyScorerProfilesTest {
 
     private val now = 1_800_000_000_000L
+    private val identities = AppIdentityDb()
 
     private class Row(val id: String, val truth: String, val split: String, val app: AppProfile, val identity: AppIdentity)
 
@@ -31,8 +32,10 @@ class SpyScorerProfilesTest {
         }
         val asked = (set("perms") + set("refused")).map { "android.permission.$it" }.toSet() +
             if ("companion" in roles) setOf("android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND") else emptySet()
+        val (sha256, sha1) = signer(pkg, r.getValue("truth"), cert, system)
         val app = AppProfile(
-            packageName = pkg, label = r.getValue("label"), isSystem = system, signedByPlatform = system && cert == "maker",
+            packageName = pkg, label = r.getValue("label"), iconLabels = listOf(r.getValue("launcher_label")).filter { it.isNotBlank() },
+            isSystem = system, signedByPlatform = sha256 == listOf(PHONE_MAKER),
             icon = when (r["icon"]) { "removed" -> IconState.SWITCHED_OFF; "never", "tv_only" -> IconState.NONE; else -> IconState.VISIBLE },
             install = InstallInfo(
                 source = when (source.substringBefore(':')) {
@@ -45,7 +48,7 @@ class SpyScorerProfilesTest {
                 },
                 firstInstallMs = now - r.getValue("days").toLong() * 24 * 3600_000,
             ),
-            certSha1 = if (cert == "testkey") listOf("61ED377E85D386A8DFEE6B864BD85B0BFAA5AF81") else emptyList(),
+            certSha256 = sha256, certSha1 = sha1,
             hashes = Reading.Read(ApkHashes("", "", "")),
             requested = asked, granted = set("perms").map { "android.permission.$it" }.toSet(),
             powers = powers,
@@ -56,24 +59,24 @@ class SpyScorerProfilesTest {
             },
             selfStart = SelfStart(atBoot = "boot" in set("starts"), serviceTypes = set("fgs")),
         )
-        val check = when (cert) { "verified", "maker" -> CertCheck.MATCHES; "mismatch" -> CertCheck.DIFFERENT; else -> CertCheck.NO_RECORD }
-        return Row(r.getValue("id"), r.getValue("truth"), r.getValue("split"), app, AppIdentity(cert = check, imitates = imitates(app.label, r.getValue("launcher_label"), pkg, check)))
+        return Row(r.getValue("id"), r.getValue("truth"), r.getValue("split"), app, identities.identify(app, setOf(PHONE_MAKER)))
     }
 
-    /** Stand-in for AppIdentityDb's copycat check, so this test doesn't depend on that list. */
-    private fun imitates(label: String, onIcon: String, pkg: String, cert: CertCheck): String? {
-        if (cert == CertCheck.MATCHES) return null
-        val names = listOf(label, onIcon).filter { it.isNotBlank() }
-        fun words(s: String) = s.filter { Character.getType(it) != Character.FORMAT.toInt() }.replace(Regex("(?i)wi-?fi"), "wifi")
-            .replace(Regex("(?<=[a-z])(?=[A-Z][a-z])"), " ").lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
-        val part = names.firstOrNull { n -> words(n).let { w -> w.isNotEmpty() && w.all { it in SYSTEM_WORDS } && !(w.size == 1 && w[0] in ORDINARY_NAMES && onIcon.isBlank()) } }
-        return when {
-            part != null -> "It calls itself \"$part\", like a part of Android"
-            VENDOR_NAMESPACES.any { pkg.startsWith(it) } -> "Its package name copies the ones Android uses"
-            names.any { it.lowercase() in FAMOUS } -> "It has the name of a well-known app"
-            names.size == 2 && names[0] != names[1] -> "Its icon says \"$onIcon\", but its real name is \"$label\""
-            else -> null
-        }
+    /**
+     * The signature the app would really have. An honest app carries its maker's: the real one where [AppIdentityDb] holds it,
+     * else one nobody has a record of. A spy app never carries the maker's.
+     */
+    private fun signer(pkg: String, truth: String, cert: String, system: Boolean): Pair<List<String>, List<String>> {
+        if (cert == "testkey") return listOf(TEST_KEY) to listOf("61ED377E85D386A8DFEE6B864BD85B0BFAA5AF81")
+        if (cert == "maker" && system && pkg.startsWith("com.android.")) return listOf(PHONE_MAKER) to emptyList()
+        val held = if (truth == "spy" || cert == "debug") null else records.firstOrNull { it.first.matches(pkg) }?.second
+        val key = held ?: ApkHasher.hex(java.security.MessageDigest.getInstance("SHA-256").digest("$pkg $truth".toByteArray()))
+        return if (key.length == 40) emptyList<String>() to listOf(key) else listOf(key) to emptyList()
+    }
+
+    private val records by lazy {
+        checkNotNull(javaClass.getResourceAsStream("/spyware/apps/good_certs.tsv")).bufferedReader().readLines().filter { it.isNotEmpty() && it[0] != '#' }
+            .map { it.split('\t') }.map { AppIdentityDb.Wildcard(it[0]) to it[2].substringBefore(',') }
     }
 
     private val judged by lazy {
@@ -98,6 +101,9 @@ class SpyScorerProfilesTest {
      * First run, weights frozen (commit 9525a06, 29 December 2026): 12 of 12 spies and 4 of 12 honest apps shown. The rows were
      * opened after that run to see why. One of the four was a fault, an empty built-in test part, and was fixed; the
      * weights were left alone. So this set is spent: measure the next change of weights on new rows, not on these.
+     *
+     * With the real [AppIdentityDb] in place of a stand-in for its copycat check: the same, 12 of 12 and 3 of 12. That isn't an
+     * independent result for the copycat words, because their own tests use some of these names.
      */
     @Test fun holdoutProfiles() {
         val all = judged("holdout")
@@ -123,13 +129,8 @@ class SpyScorerProfilesTest {
             "allfiles" to Power.ALL_FILES, "vpn" to Power.VPN, "battery" to Power.BATTERY_EXEMPT,
         )
         val ROLES = mapOf("ime" to Power.KEYBOARD, "sms" to Power.DEFAULT_SMS, "dialer" to Power.DEFAULT_PHONE, "home" to Power.LAUNCHER, "autofill" to Power.AUTOFILL)
-        val ORDINARY_NAMES = setOf("clock", "calendar", "camera", "contacts", "gallery", "messaging", "messages", "phone", "calculator", "settings")
-        val VENDOR_NAMESPACES = listOf("com.android.", "com.google.", "android.", "com.sec.android.", "com.samsung.", "com.oneplus", "com.huawei", "com.hihonor.", "com.miui.", "com.xiaomi.")
-        val FAMOUS = setOf("youtube", "whatsapp", "signal", "telegram", "linkedin", "facebook", "instagram", "chrome", "tiktok")
-        val SYSTEM_WORDS = ("android google play samsung huawei honor oneplus xiaomi pixel system sys service services sync update updater updates software utility " +
-            "framework core settings setting security secure wifi internet network device health phone tool admin accessibility monitor manager provider " +
-            "sistema servico serviço servicios servicio ajustes configuracion configuración actualizacion actualización atualizacao atualização dispositivo del do de seguridad segurança " +
-            "systemdienst dienst dienste einstellungen aktualisierung système systeme mise à jour paramètres parametres система системы служба службы настройки обновление 系统 服务 系统服务 设置 更新 系统更新").split(' ').toSet() + ORDINARY_NAMES
+        const val TEST_KEY = "A40DA80A59D170CAA950CF15C18C454D47A39B26989D8B640ECD745BA71BF5DC"
+        val PHONE_MAKER = "CD".repeat(32)
         /** Visible, few permissions, or on Play and no stronger than a backup app. Only the known list can catch these. */
         val KNOWN_MISSES = setOf("s10-mspy-lite-play", "s24-tospy-totok")
         /** Honest, with every power a spy app wants switched on. The owner most likely did it, so "look at this" is fair. */

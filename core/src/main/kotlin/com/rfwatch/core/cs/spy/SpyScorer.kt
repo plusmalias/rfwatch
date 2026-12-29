@@ -45,20 +45,31 @@ object SpyScorer {
     fun assess(app: AppProfile, matches: List<IndicatorMatch>, identity: AppIdentity, nowMs: Long): SpyVerdict {
         val sheet = Sheet()
         val real = identity.cert == CertCheck.MATCHES
-        // Malware copies the names of real apps, so a name says nothing about an app that carries its real maker's signature.
-        // The exception is an honest app that gets abused: there the signature confirms that it really is that app.
-        val copiedName = matches.filter { real && (it.strength == MatchStrength.WEAK || it.kind == IndicatorKind.PACKAGE && !it.family.category.honest) }
+        // For an app sold openly, the bundled list holds only its name, which is weak. Being sure the app really is the one
+        // of that name completes the answer. Google Play lets only the owner of a name use it.
+        val named = matches.filter {
+            !app.isSystem && it.kind == IndicatorKind.PACKAGE && it.family.category.honest && (real || identity.confirmed || app.install.source == InstallSource.PLAY)
+        }.toSet()
+        // Malware copies the names of real apps, so a name says nothing about an app we know is the real one.
+        val copiedName = (matches - named).filter {
+            real && (it.strength == MatchStrength.WEAK || it.kind == IndicatorKind.PACKAGE && !it.family.category.honest) ||
+                identity.confirmed && it.strength == MatchStrength.WEAK && it.kind == IndicatorKind.PACKAGE
+        }
         val live = (matches - copiedName.toSet()).distinctBy { Triple(it.kind, it.family.name, it.strength) }
-        val known = live.filter { it.strength == MatchStrength.STRONG }
+        val known = live.filter { it.strength == MatchStrength.STRONG || it in named }
         val spyware = known.filterNot { it.family.category.honest }
 
-        if (copiedName.isNotEmpty()) sheet.add(EvidenceGroup.REASSURING, 0, "Its name is also on a list of apps to watch for, but its signature shows it comes from its real maker.")
+        if (copiedName.isNotEmpty()) sheet.add(EvidenceGroup.REASSURING, 0, "Its name is also on a list of apps to watch for, but " + when {
+            real -> "its signature shows it comes from its real maker."
+            app.isSystem -> "this one came with the phone."
+            else -> "it came from Google Play, which lets only the owner of a name use it."
+        })
         (spyware + (known - spyware.toSet())).forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (it.family.category.honest) 60 else 100, knownText(it)) }
         val dualUse = known.isNotEmpty() && spyware.isEmpty()
         if (dualUse) sheet.add(EvidenceGroup.KNOWN_MATCH, 0, dualUseText(known.first().family.category))
 
         val traits = if (app.isSystem) systemApp(app, identity, sheet) else userApp(app, identity, nowMs, sheet)
-        val weak = live.filter { it.strength == MatchStrength.WEAK }
+        val weak = live - known.toSet()
         weak.forEach { sheet.add(EvidenceGroup.KNOWN_MATCH, if (traits.builtIn) 0 else if (askAbout(it, app)) LOOK_AT else 10, weakText(it)) }
         notRead(app, sheet)
 
@@ -233,7 +244,10 @@ object SpyScorer {
             return t
         }
         val phoneMaker = app.signedByPlatform && !publicKey
-        if (phoneMaker) s.add(EvidenceGroup.REASSURING, -15, "It came with the phone and has been updated since. The update is signed by the phone's maker.")
+        // We hold no certificate for it, but we know the app, and Android takes an update only from whoever signed the first one.
+        val known = !real && !phoneMaker && !publicKey && id.confirmed
+        if (known) s.add(EvidenceGroup.REASSURING, -15, "It came with the phone, and it's an app we know" + (id.maker?.let { " from $it" } ?: "") + ".")
+        else if (phoneMaker) s.add(EvidenceGroup.REASSURING, -15, "It came with the phone and has been updated since. The update is signed by the phone's maker.")
         else if (app.isUpdatedSystem && !real) s.add(EvidenceGroup.ORIGIN, 5, "It came with the phone, but its file has been replaced since.")
         else if (!real) s.add(EvidenceGroup.ORIGIN, 0, "It is part of the phone's software, but it isn't signed by the phone's maker. Many phones have a few like this.")
         if (publicKey) s.add(EvidenceGroup.ORIGIN, 8, "It is signed with a sample key that anyone can use, so we can't tell who made it.")
@@ -245,7 +259,7 @@ object SpyScorer {
         when {
             !app.enabled -> s.add(EvidenceGroup.REASSURING, 0, "This app is disabled, so it can't run until someone turns it back on.")
             app.icon == IconState.SWITCHED_OFF && !real -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(20), "It had an app icon, and the icon has been switched off so you won't see it.") }
-            app.icon == IconState.NONE && !real && !phoneMaker -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(10), "It has no app icon. Many built-in parts don't, so this only matters together with other things.") }
+            app.icon == IconState.NONE && !real && !phoneMaker && !known -> { t.hidden = true; s.add(EvidenceGroup.HIDING, ifPowerful(10), "It has no app icon. Many built-in parts don't, so this only matters together with other things.") }
         }
         if (!real) id.imitates?.let { t.pretends = true; s.add(EvidenceGroup.HIDING, ifPowerful(20), sentence(it)) }
         if (id.cert == CertCheck.DIFFERENT) s.add(EvidenceGroup.HIDING, ifPowerful(10), "It uses the identity of a well-known app, but it isn't signed by that app's maker. Phone makers sometimes sign their own copy.")

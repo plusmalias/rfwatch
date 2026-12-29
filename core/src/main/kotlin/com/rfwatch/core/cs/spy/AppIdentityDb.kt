@@ -53,8 +53,10 @@ class AppIdentityDb internal constructor(private val open: (String) -> List<Stri
         val known = apps[app.packageName]
         val family = if (app.isSystem) families.firstOrNull { it.first.matches(app.packageName) }?.second else null
         val cert = checkCert(app, builtIn)
+        // Android takes an update only from whoever signed the original, which proves nothing when everyone has the key.
+        val openUpdate = app.isUpdatedSystem && app.certSha256.firstOrNull() in testKeys
         val confirmed = known != null && cert != CertCheck.DIFFERENT &&
-            (cert == CertCheck.MATCHES || app.isSystem || app.install.source == InstallSource.PLAY)
+            (cert == CertCheck.MATCHES || app.isSystem && !openUpdate || app.install.source == InstallSource.PLAY)
         return AppIdentity(
             what = when {
                 cert == CertCheck.DIFFERENT -> "Uses the package name of ${known?.name ?: app.packageName}, but someone else signed it."

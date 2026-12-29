@@ -109,6 +109,13 @@ class AppIdentityDbTest {
         assertNotNull(db.identify(app("com.android.core.mntan", "System Service", cert = aospTestKey, platform = true)).imitates)
     }
 
+    @Test fun `an update signed with a public test key confirms nothing`() {
+        fun talkBack(key: String, updated: Boolean) = db.identify(app("com.google.android.marvin.talkback", "TalkBack", InstallSource.BUILT_IN, key).copy(isUpdatedSystem = updated)).confirmed
+        assertTrue(talkBack(aospTestKey, updated = false))
+        assertTrue(talkBack(stranger, updated = true)) // Android takes an update only from whoever signed the original.
+        assertFalse(talkBack(aospTestKey, updated = true)) // Unless everyone has the key.
+    }
+
     @Test fun `a store's name without its certificate is not a store`() {
         assertTrue(db.isRealStore("com.android.vending", listOf(googleKey)))
         assertFalse(db.isRealStore("com.android.vending", listOf(stranger)))

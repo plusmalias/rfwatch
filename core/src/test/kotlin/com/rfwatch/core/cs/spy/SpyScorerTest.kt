@@ -27,8 +27,8 @@ class SpyScorerTest {
     private fun match(c: ThreatCategory, s: MatchStrength = MatchStrength.STRONG, k: IndicatorKind = IndicatorKind.PACKAGE, name: String = "ExampleSpy") =
         IndicatorMatch(k, "x", FamilyInfo(name, c), s)
 
-    private fun judge(a: AppProfile, vararg m: IndicatorMatch, cert: CertCheck = CertCheck.NO_RECORD, imitates: String? = null) =
-        SpyScorer.assess(a, m.toList(), AppIdentity(cert = cert, imitates = imitates), now)
+    private fun judge(a: AppProfile, vararg m: IndicatorMatch, cert: CertCheck = CertCheck.NO_RECORD, imitates: String? = null, confirmed: Boolean = cert == CertCheck.MATCHES) =
+        SpyScorer.assess(a, m.toList(), AppIdentity(cert = cert, imitates = imitates, confirmed = confirmed), now)
 
     private val everything = Power.entries.toSet() - Power.DEVICE_OWNER - Power.PROFILE_OWNER
     private val allPerms = net + arrayOf("READ_SMS", "RECEIVE_SMS", "READ_CALL_LOG", "READ_CONTACTS", "RECORD_AUDIO", "CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "PROCESS_OUTGOING_CALLS")
@@ -70,7 +70,7 @@ class SpyScorerTest {
         assertEquals(LOOK, judge(file, match(ThreatCategory.STALKERWARE, weak)).level)
         assertEquals("Same name as known spyware, not confirmed", judge(file, match(ThreatCategory.STALKERWARE, weak)).headline)
         assertEquals("a store's own app with a common name", ORDINARY, judge(play, match(ThreatCategory.STALKERWARE, weak)).level)
-        assertEquals("a location tracker is worth asking about from anywhere", LOOK, judge(play, match(ThreatCategory.TRACKING, weak)).level)
+        assertEquals("a location tracker is worth asking about from anywhere", LOOK, judge(file, match(ThreatCategory.TRACKING, weak)).level)
         assertEquals("a call recorder isn't", ORDINARY, judge(play, match(ThreatCategory.OTHER, weak)).level)
         assertEquals("a shared signature proves little", ORDINARY, judge(file, match(ThreatCategory.STALKERWARE, weak, IndicatorKind.CERT_SHA1)).level)
     }
@@ -80,7 +80,25 @@ class SpyScorerTest {
         MatchStrength.entries.forEach { assertEquals(ORDINARY, judge(whatsapp, match(ThreatCategory.BANKER, it), cert = CertCheck.MATCHES).level) }
         assertEquals(KNOWN_SPYWARE, judge(whatsapp, match(ThreatCategory.BANKER, k = IndicatorKind.APK_SHA256), cert = CertCheck.MATCHES).level)
         assertEquals("the signature proves it really is the tracking app", KNOWN_DUAL_USE, judge(app(), match(ThreatCategory.TRACKING), cert = CertCheck.MATCHES).level)
-        assertEquals("Google's own Find Hub is on the tracking list", ORDINARY, judge(app(), match(ThreatCategory.TRACKING, MatchStrength.WEAK), cert = CertCheck.MATCHES).level)
+    }
+
+    /** The bundled list marks every openly sold app as weak, so being sure it is that app must not turn into "nothing unusual". */
+    @Test fun anAppSoldOpenlyIsNamedOnceWeAreSureItIsThatApp() {
+        val weak = match(ThreatCategory.TRACKING, MatchStrength.WEAK, name = "Life360")
+        for (v in listOf(judge(app(), weak, cert = CertCheck.MATCHES), judge(app(), weak, confirmed = true), judge(app(source = PLAY), weak))) {
+            assertEquals(KNOWN_DUAL_USE, v.level)
+            assertEquals("Location tracking app", v.headline)
+            assertTrue(v.evidence.any { "Did you set it up?" in it.text })
+        }
+        assertEquals("only the name fits", "May be a location tracking app", judge(app(source = FILE), weak).headline)
+        assertEquals("a shared signature isn't a name", ORDINARY, judge(app(), match(ThreatCategory.TRACKING, MatchStrength.WEAK, IndicatorKind.CERT_SHA1), cert = CertCheck.MATCHES).level)
+    }
+
+    @Test fun aConfirmedAppIsNotBlamedForANameMalwareCopied() {
+        val v = judge(app(), match(ThreatCategory.BANKER, MatchStrength.WEAK), confirmed = true)
+        assertEquals(ORDINARY, v.level)
+        assertFalse(v.evidence.any { it.group == EvidenceGroup.KNOWN_MATCH })
+        assertEquals("a file on the list is that file, whatever it is called", KNOWN_SPYWARE, judge(app(), match(ThreatCategory.BANKER, k = IndicatorKind.APK_SHA256), confirmed = true).level)
     }
 
     // ---- Ordinary phones
@@ -162,6 +180,15 @@ class SpyScorerTest {
         assertEquals("no icon and every permission is normal here", ORDINARY, judge(builtIn(false)).level)
         assertEquals("Google's own hidden parts", ORDINARY, judge(builtIn(false, updated = true, on = setOf(Power.DEVICE_ADMIN, Power.NOTIFICATIONS, Power.USAGE_ACCESS)), cert = CertCheck.MATCHES).level)
         assertEquals("sample keys on a custom Android", ORDINARY, judge(builtIn(true, on = everything, key = testKey)).level)
+    }
+
+    /** TalkBack, SafetyCore and the like: updated through Play, no icon, and we don't hold every Google certificate. */
+    @Test fun aBuiltInAppWeKnowIsOrdinaryWithoutACertificateRecord() {
+        val talkBack = builtIn(false, updated = true, on = setOf(Power.ACCESSIBILITY)).copy(packageName = "com.google.android.marvin.talkback", label = "TalkBack")
+        assertEquals("nobody we know", LOOK, judge(talkBack).level)
+        assertEquals(ORDINARY, judge(talkBack, confirmed = true).level)
+        assertEquals("a known app that switched its icon off", LOOK, judge(talkBack.copy(icon = IconState.SWITCHED_OFF), confirmed = true).level)
+        assertEquals("whoever controls the phone is still shown", LOOK, judge(talkBack.copy(powers = talkBack.powers + (Power.DEVICE_OWNER to PowerState.ON)), confirmed = true).level)
     }
 
     /** Seen on a ZTE P660: system CTS shims signed with the AOSP testkey, which the indicator list also has for AllTracker. */
