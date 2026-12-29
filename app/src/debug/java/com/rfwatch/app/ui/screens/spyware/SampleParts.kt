@@ -58,6 +58,7 @@ private class SampleMemory : MemoryPart {
     override fun recentChanges(): Reading<List<AppChange>> = Reading.Read(listOf(AppChange("com.example.radio", "Radio", ChangeType.PERMISSION_ON, null, "Use the mic", ChangeLevel.WORTH_A_LOOK, System.currentTimeMillis() - 12 * 86_400_000L)))
     override fun trusted(apps: List<AppReport>) = marks.toSet()
     override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = true.also { if (on) marks += pkg else marks -= pkg }
+    override fun thatWasMe(checkId: String) = Unit
     override fun wipe() = true.also { marks.clear() }
 }
 

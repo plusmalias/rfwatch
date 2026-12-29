@@ -10,6 +10,7 @@ import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.DeepReport
 import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HealthCheck
+import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.IndicatorMatch
 import com.rfwatch.core.cs.spy.NotChecked
 import com.rfwatch.core.cs.spy.Reading
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 
 /** What [SpywareScan] joins together. Functions, so the order and the failures can be tested without a phone. */
@@ -56,16 +58,19 @@ class SpywareScanParts(
  */
 class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
 
-    @Volatile private var last: ScanReport? = null
+    private val last = AtomicReference<ScanReport?>()
     private val _wipes = MutableStateFlow(0)
 
     /** Goes up by one at every wipe, so the screens can drop what they hold too. */
     val wipes: StateFlow<Int> = _wipes
 
-    override fun lastReport(): ScanReport? = last
+    override fun lastReport(): ScanReport? = last.get()
 
     /** For "wipe everything". A scan that is still running then saves nothing and ends. */
-    fun forget() { _wipes.update { it + 1 }; last = null }
+    fun forget() { _wipes.update { it + 1 }; last.set(null) }
+
+    /** The owner said a change was theirs: the report kept here stops asking too. One already wiped stays gone. */
+    fun wasMe(checkId: String) { last.updateAndGet { r -> r?.let { HealthMemory.wasMe(it, checkId) } } }
 
     override suspend fun scan(onProgress: (step: ScanStep, done: Int, total: Int) -> Unit): Reading<ScanReport> = withContext(Dispatchers.Default) {
         val at = parts.now()
@@ -119,7 +124,7 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         if ((changes as? Reading.NotRead)?.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure(NotChecked.CHANGES, changes)
 
         val report = ScanReport(at, list ?: NO_LIST, reports, health.orEmpty(), background, deep, changes, gaps)
-        onlyIfNotWiped(before) { orNull { parts.log(report) }; coroutineContext.ensureActive(); last = report }
+        onlyIfNotWiped(before) { orNull { parts.log(report) }; coroutineContext.ensureActive(); last.set(report) }
         Reading.Read(report)
     }
 

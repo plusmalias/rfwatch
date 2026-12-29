@@ -39,6 +39,8 @@ class SpywareViewModelTest {
         override fun recentChanges(): Reading<List<AppChange>> = Reading.Read(emptyList())
         override fun trusted(apps: List<AppReport>) = marks.toSet()
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = saves.also { if (it) if (on) marks += pkg else marks -= pkg }
+        val wasMe = ArrayList<String>()
+        override fun thatWasMe(checkId: String) { check(saves); wasMe += checkId }
         override fun wipe() = true.also { marks.clear() }
     }
 
@@ -106,6 +108,28 @@ class SpywareViewModelTest {
         assertTrue(vm.notSaved.value)
         vm.forgetScans(); runCurrent()
         assertTrue(vm.view.value!!.marked.isEmpty())
+    }
+
+    @Test fun `that was me is saved, and the check stops asking`() = runTest(dispatcher) {
+        val finger = HealthCheck("new_biometric", "New fingerprint or face", HealthState.LOOK, "Changed since an earlier scan", "One was added. Was it you?")
+        val debug = HealthCheck("usb_debugging", "USB debugging", HealthState.LOOK, "On", "It's on.")
+        val memory = Memory().also { it.saves = false }
+        val vm = vm(Scanner { Reading.Read(good.copy(health = listOf(finger, debug))) }, memory)
+        vm.startScan(); runCurrent()
+        val said = ArrayList<Boolean>()
+        vm.thatWasMe(finger.id) { said += it }; runCurrent()
+        assertEquals(2, vm.view.value!!.healthToLookAt)
+        memory.saves = true
+        // Marking an app at the same moment loses neither.
+        vm.thatWasMe(finger.id) { said += it }; vm.setMine("a", true); runCurrent()
+        assertEquals(listOf(false, true), said)
+        assertEquals(listOf("new_biometric"), memory.wasMe)
+        val now = vm.view.value!!
+        assertEquals(1, now.healthToLookAt)
+        assertEquals(listOf("a"), now.marked.map { it.packageName })
+        val c = now.report.health.first()
+        assertEquals(HealthState.GOOD, c.state)
+        assertTrue("You said this was you" in c.found && "Was it you" !in c.meaning)
     }
 
     @Test fun `back goes one page up, then leaves`() = runTest(dispatcher) {

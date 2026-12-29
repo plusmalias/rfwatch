@@ -41,6 +41,20 @@ class SpywareScanTest {
         assertNull(scan.lastReport())
     }
 
+    @Test fun aChangeThatWasTheOwnersStopsAsking() {
+        val sim = HealthCheck("sim", "SIM cards", HealthState.LOOK, "Telstra, changed since an earlier scan", "One was swapped. Was it you?")
+        val p = parts(health = { listOf(sim) })
+        val scan = SpywareScan(p)
+        run(p, scan)
+        scan.wasMe("new_biometric")
+        assertEquals(sim, scan.lastReport()!!.health.single())
+        scan.wasMe("sim")
+        assertEquals(HealthState.GOOD, scan.lastReport()!!.health.single().state)
+        scan.forget()
+        scan.wasMe("sim")
+        assertNull(scan.lastReport())
+    }
+
     @Test fun noAppListIsNoResultAtAll() {
         assertTrue(run(parts(read = { Reading.Read(emptyList()) })) is Reading.NotRead)
         assertTrue(run(parts(read = { throw IllegalStateException() })) is Reading.NotRead)

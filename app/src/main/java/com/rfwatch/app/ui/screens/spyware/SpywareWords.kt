@@ -719,6 +719,8 @@ object SpywareWords {
     const val HEALTH_GOOD = "Nothing to change"
     const val HEALTH_NOT = "Couldn't check"
     const val HEALTH_NONE = "Phone health wasn't checked."
+    const val WAS_ME = "That was me"
+    const val WAS_ME_SAVED = "Saved. We'll tell you if it changes again."
     const val HEALTH_CAREFUL = "If someone else set up this phone, they may notice a changed setting."
 
     // ---- Changes

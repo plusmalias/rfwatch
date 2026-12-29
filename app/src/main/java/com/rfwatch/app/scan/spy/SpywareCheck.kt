@@ -131,6 +131,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
+        override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
         override fun wipe() = memory.wipe().also { health.forget() }
     }
 

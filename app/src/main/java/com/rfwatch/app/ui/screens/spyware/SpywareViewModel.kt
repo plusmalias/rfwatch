@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.DbInfo
+import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
@@ -153,7 +154,17 @@ class SpywareViewModel(
         viewModelScope.launch {
             val saved = attempt { withContext(work) { parts.memory?.setTrusted(packageName, app.app.certSha256.firstOrNull().orEmpty(), on) } }
             _notSaved.value = saved != true
-            refresh(report)
+            refresh()
+        }
+    }
+
+    /** "That was me", for a phone health check that asked. [said] gets false when it couldn't be saved. */
+    fun thatWasMe(checkId: String, said: (Boolean) -> Unit) {
+        val memory = parts.memory ?: return
+        viewModelScope.launch {
+            val saved = attempt { withContext(work) { memory.thatWasMe(checkId) } } != null
+            if (saved) refresh { HealthMemory.wasMe(it, checkId) }
+            said(saved)
         }
     }
 
@@ -181,14 +192,16 @@ class SpywareViewModel(
         viewModelScope.launch {
             attempt { withContext(work) { parts.memory?.let(change) } }
             readMemory()
-            _view.value?.report?.let { refresh(it) }
+            refresh()
         }
     }
 
-    /** Works the rows out again, unless a newer scan finished in the meantime. */
-    private suspend fun refresh(report: ScanReport) {
-        val v = viewOf(report)
-        _view.update { if (it?.report === report) v else it }
+    /** Works the rows out again, from the newest report. Nothing comes back after a wipe. */
+    private suspend fun refresh(change: (ScanReport) -> ScanReport = { it }) {
+        while (true) {
+            val now = _view.value ?: return
+            if (_view.compareAndSet(now, viewOf(change(now.report)))) return
+        }
     }
 
     // ---- Trackers

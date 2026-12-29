@@ -253,6 +253,14 @@ class PhoneHealthTest {
         assertTrue("Assistant" in assistant.meaning)
     }
 
+    @Test fun onlyAChangeCanBeSaidToBeYours() {
+        val changed = quiet.copy(biometrics = ok(BiometricState.CHANGED), sims = ok(Sims(listOf("Telstra"), true)))
+        val asks = PhoneHealth.checks(changed, emptyList()).filter { "Was it you?" in it.meaning }
+        assertEquals(setOf("new_biometric", "sim"), asks.map { it.id }.toSet())
+        assertTrue(PhoneHealth.checks(changed, emptyList()).all { HealthMemory.asksWasItYou(it) == (it in asks) })
+        assertTrue(PhoneHealth.checks(quiet, emptyList()).none(HealthMemory::asksWasItYou))
+    }
+
     @Test fun rememberingOffPromisesNothing() {
         val off = quiet.copy(remembers = false, biometrics = no(WhyNot.FIRST_SCAN), sims = ok(Sims(listOf("Telstra"), null)))
         for (id in listOf("new_biometric", "sim", "default_apps")) {

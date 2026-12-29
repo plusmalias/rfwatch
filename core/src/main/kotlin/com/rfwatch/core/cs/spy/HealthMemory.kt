@@ -41,6 +41,17 @@ object HealthMemory {
     /** Checks that go on showing a change for a while. When that ends, nothing on the phone changed. */
     val REPEATING: Set<String> = setOf("new_biometric", "sim")
 
+    /** Whether [c] ends in "Was it you?", so there is something to say yes to. */
+    fun asksWasItYou(c: HealthCheck): Boolean = c.id in REPEATING && c.state == HealthState.LOOK
+
+    /** [report] after the owner said the change in that check was theirs. From the next scan on, the check says so by itself. */
+    fun wasMe(report: ScanReport, checkId: String): ScanReport = report.copy(
+        health = report.health.map { c ->
+            if (c.id != checkId || !asksWasItYou(c)) c
+            else c.copy(state = HealthState.GOOD, found = "${c.found}. You said this was you.", meaning = c.meaning.removeSuffix("Was it you?").trim())
+        },
+    )
+
     /** Whether a change seen at [changedAtMs] should still be shown. A clock moved back doesn't hide it. */
     fun stillShown(changedAtMs: Long?, nowMs: Long): Boolean = changedAtMs != null && nowMs - changedAtMs < REPEAT_MS
 }

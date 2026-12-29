@@ -38,6 +38,7 @@ import com.rfwatch.core.cs.spy.ChangeLevel
 import com.rfwatch.core.cs.spy.ChangeType
 import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HealthCheck
+import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.HealthState
 import com.rfwatch.core.cs.spy.InstallSource
 import com.rfwatch.core.cs.spy.Reading
@@ -83,6 +84,9 @@ private fun HealthRow(vm: SpywareViewModel, v: ReportView, c: HealthCheck, setti
             { NavRow(v.labelOf(p), v.app(p)?.let(SpywareWords::rowNote), tone = v.app(p)?.tone ?: Tone.PLAIN, lead = { AppTile(p, v.labelOf(p), v.app(p)?.tone ?: Tone.PLAIN) }) { vm.open(SpywarePage.App(p)) } }
         })
         if (settings.hasPage(c)) LineButton(SpywareWords.OPEN_SETTINGS) { if (!settings.openCheck(c)) say(SpywareWords.SETTINGS_FAILED) }
+        if (vm.parts.memory != null && HealthMemory.asksWasItYou(c)) LineButton(SpywareWords.WAS_ME) {
+            vm.thatWasMe(c.id) { saved -> say(if (saved) SpywareWords.WAS_ME_SAVED else SpywareWords.NOT_SAVED) }
+        }
     }
 }
 

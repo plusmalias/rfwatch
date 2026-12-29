@@ -76,6 +76,8 @@ interface MemoryPart {
     fun trusted(apps: List<AppReport>): Set<String>
     /** False when it couldn't be saved. */
     fun setTrusted(pkg: String, certSha256: String, on: Boolean): Boolean
+    /** The person says the change in this phone health check was theirs, so later scans stop showing it. */
+    fun thatWasMe(checkId: String)
     fun wipe(): Boolean
 }
 
