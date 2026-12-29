@@ -185,6 +185,62 @@ class SpywareRecordTest {
         assertFalse('\u2014' in full)
     }
 
+    /** With no list to compare with, "none found" would be untrue, however many apps were read. */
+    @Test fun aListThatWouldNotOpenIsNeverNoneFound() {
+        val page = html(report(app(level = VerdictLevel.ORDINARY), gaps = listOf(Gap("The list of known spyware", WhyNot.FAILED))).copy(db = DbInfo("", emptyMap(), 0)))
+        assertFalse("No known spyware" in page)
+        assertFalse("None found" in page)
+        assertFalse("Built ." in page)
+        assertTrue("The list of known spyware couldn't be opened" in page)
+    }
+
+    @Test fun noneFoundIsNeverSaidOfAPartlyFinishedCheck() {
+        val page = html(report(app(level = VerdictLevel.ORDINARY), gaps = listOf(Gap("App files", WhyNot.TIMED_OUT, listOf("a")))))
+        assertFalse("None found. New" in page)
+        assertTrue("None found in what could be checked" in page)
+    }
+
+    /** Two things can be missing for the same reason, and each must be listed. */
+    @Test fun aMissingPartIsListedEvenWhenAnotherHasTheSameReason() {
+        val unread = app(level = VerdictLevel.ORDINARY, profile = AppProfile("", "", hashes = Reading.NotRead(WhyNot.ANDROID_HIDES_IT)))
+        val page = html(report(unread, gaps = listOf(Gap("Special powers", WhyNot.NEEDS_USAGE_ACCESS), Gap("Icons", WhyNot.FAILED), Gap("Tags", WhyNot.NEEDS_DEEP_SCAN))))
+        val part = page.substringAfter("What was not checked</h2>")
+        listOf(NotChecked.BACKGROUND, NotChecked.DEEP, NotChecked.APP_FILES).forEach { assertTrue(it, it in part) }
+    }
+
+    /** A health check that is as it should be names ordinary apps too, and those are what the short file leaves out. */
+    @Test fun findingsOnlyDoesNotNameAppsInGoodHealthChecks() {
+        val ordinary = arrayOf(app("Dating app", "com.example.dating", VerdictLevel.ORDINARY), app("Odd app", "com.example.odd", VerdictLevel.ORDINARY))
+        val r = report(*ordinary, health = listOf(
+            HealthCheck("notifications", "Notification access", HealthState.GOOD, "1 app", "It reads them.", packages = listOf("com.example.dating")),
+            HealthCheck("vpn", "VPN", HealthState.LOOK, "1 app", "Did you set it up?", packages = listOf("com.example.odd")),
+        ))
+        assertFalse("dating" in html(r).lowercase())
+        assertTrue("Odd app" in html(r))
+        assertTrue("Dating app" in html(r, RecordScope.EVERY_APP))
+    }
+
+    @Test fun aSecondNameOnTheIconIsSaid() {
+        val a = app("Sync Service", profile = AppProfile("", "", iconLabels = listOf("Calculator")))
+        assertTrue("<th>Name on its icon</th><td><bdi>Calculator</bdi>" in html(report(a)))
+    }
+
+    @Test fun deepScanSaysHowFarBackItGoes() {
+        fun deep(from: Long?) = html(report(app(), deep = Reading.Read(DeepReport(Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), from))))
+        assertTrue("Mic, camera and location use since 1 July 2026" in deep(winter))
+        assertTrue("Android kept no history" in deep(null))
+    }
+
+    /** Marks stacked on one letter are drawn over the lines around it, so a name could cover the result. */
+    @Test fun stackedMarksCannotCoverOtherLines() {
+        val tall = SpywareRecord.visible("a" + "\u0301".repeat(300) + "b")
+        assertTrue(tall.length.toString(), tall.length < 60)
+        assertTrue(tall.startsWith("a\u0301") && "(292 more marks)" in tall)
+        assertEquals("กี่ บั๊ก नमस्ते Việt שָׁלוֹם", SpywareRecord.visible("กี่ บั๊ก नमस्ते Việt שָׁלוֹם"))
+        // Marks and joiners alone draw nothing a person could read.
+        listOf("\u034F", "\uFE0F\u200D", "\uDB40\uDD00").forEach { assertEquals("", SpywareRecord.visible(it)) }
+    }
+
     @Test fun durations() {
         assertEquals(listOf("0 s", "59 s", "1 min", "1 h 0 min", "2 d 3 h"), listOf(-5L, 59_999, 60_000, 3_600_000, 183_600_000).map(SpywareRecord::duration))
     }

@@ -223,8 +223,8 @@ private fun Choices(model: SaveRecordModel) {
         }
     }
     Text(
-        "Anyone who can use this phone may find a saved file, and a cloud folder may be shared. Sharing can leave a copy too, such as in Sent mail. " +
-            "If someone else uses this phone, send it to a person you trust, then delete it from here.",
+        "Anyone who can use this phone may find a saved file, and an app that watches the phone may copy it. A cloud folder may be shared. " +
+            "Sharing can leave a copy too, such as in Sent mail. If that could put you at risk, take photos of the result with another phone instead.",
         fontSize = 14.sp, color = WarnAmber,
     )
 }

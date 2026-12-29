@@ -56,13 +56,15 @@ object SafetyAdvice {
             val kinds = r.matches.filter { it.strength == MatchStrength.STRONG }.map { it.family.category }.filterNot { it.honest }
             when {
                 kinds.any { it == ThreatCategory.MERCENARY || it == ThreatCategory.STATE } -> Plan.KEEP_AS_IS
-                // A remote access trojan is also a tool a partner can buy, so it gets the careful advice.
-                // So does a finding we can't put a kind to.
-                kinds.isEmpty() || kinds.any { it == ThreatCategory.STALKERWARE || it == ThreatCategory.RAT || it == ThreatCategory.OTHER } -> Plan.WAIT
+                // A remote access trojan is also a tool a partner can buy, so it gets the careful advice. So do the hacking
+                // tools on the list, which someone made for this phone or the police left on it, and a finding we can't put a kind to.
+                kinds.isEmpty() || kinds.any { it in PUT_THERE } -> Plan.WAIT
                 else -> Plan.REMOVE
             }
         }
     }
+
+    private val PUT_THERE = setOf(ThreatCategory.STALKERWARE, ThreatCategory.RAT, ThreatCategory.HACKTOOL, ThreatCategory.OTHER)
 
     private val otherPhone = AdviceStep(
         "Use another phone to get help",
@@ -70,7 +72,7 @@ object SafetyAdvice {
     )
     private val saveRecord = AdviceStep(
         "Save a record",
-        "Save what this check found and give it to someone you trust. You can also take photos of this screen with another phone.",
+        "Photos of these pages, taken with another phone, leave nothing on this one. You can also save a file and give it to someone you trust, but whoever watches this phone may see the file too.",
     )
     private val makePlan = AdviceStep(
         "Make a plan first",
@@ -99,7 +101,7 @@ object SafetyAdvice {
         )
         Plan.REMOVE -> Advice(
             "Remove this app",
-            "It's made to steal money or information. If someone close to you could have put it there, get advice before you remove it.",
+            "It's built to make money out of you or take your information. If someone close to you could have put it there, get advice before you remove it.",
             listOf(
                 saveRecord,
                 AdviceStep("Turn off Wi-Fi and mobile data", "This stops it sending anything while you remove it."),

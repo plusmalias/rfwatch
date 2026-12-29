@@ -57,6 +57,12 @@ object ApkFile {
         else -> null
     }
 
+    /** How much may be copied. A file whose size isn't known in advance must not fill the phone either. */
+    fun limit(freeBytes: Long): Long = (freeBytes - SPARE_BYTES).coerceIn(0, MAX_BYTES)
+
+    /** Why [copy] stopped at [limit]. */
+    fun overLimit(limit: Long): Reading.NotRead = if (limit < MAX_BYTES) NO_ROOM else TOO_BIG
+
     /** Returns the bytes copied, or null as soon as there are more than [limit]. [keepGoing] should throw to stop. */
     fun copy(from: InputStream, to: OutputStream, limit: Long = MAX_BYTES, keepGoing: () -> Unit = {}): Long? {
         val buffer = ByteArray(1 shl 16)
@@ -134,8 +140,10 @@ object ApkFile {
 
     /** The file's maker chose this text, so it can't be allowed to fill the screen or turn the words around it backwards. */
     private fun label(raw: String?): String? = raw.orEmpty()
-        .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.trim().take(MAX_LABEL).takeIf { it.isNotEmpty() }
+        .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.replace(STACKED, "$1").trim().take(MAX_LABEL).takeIf { it.isNotEmpty() }
 
+    /** Marks piled on one letter are drawn over the lines above it. */
+    private val STACKED = Regex("(\\p{Mn}{8})\\p{Mn}+")
     private const val MAX_ENTRIES = 100_000
     private const val P = "android.permission."
     private const val BOOT_PERMISSION = P + "RECEIVE_BOOT_COMPLETED"

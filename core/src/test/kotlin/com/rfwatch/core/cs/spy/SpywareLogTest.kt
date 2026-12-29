@@ -19,7 +19,8 @@ class SpywareLogTest {
         )
         assertEquals(SpywareLog.Summary(apps = 4, known = 1, toLookAt = 2, gaps = 2, partly = true), SpywareLog.read(SpywareLog.line(r)))
         assertEquals(SpywareLog.Summary(0, 0, 0, 0, false), SpywareLog.read(SpywareLog.line(report(emptyList()))))
-        assertTrue("Mail" !in SpywareLog.line(r))
+        // Whoever opens the log later, or gets an evidence export, must not read which apps were found.
+        listOf("Mail", "Spy\"", "Kids", "Odd", "a.b").forEach { assertTrue(it, it !in SpywareLog.line(r)) }
     }
 
     @Test fun anAppCannotFakeTheCountsWithItsName() {
@@ -38,9 +39,7 @@ class SpywareLogTest {
     }
 
     @Test fun manyAppsToLookAtDoNotFillTheLog() {
-        val line = SpywareLog.line(report(List(400) { app("L".repeat(5_000), VerdictLevel.LOOK) }))
-        assertTrue(line.length < 1_500)
-        assertTrue("and 390 more" in line)
+        assertTrue(SpywareLog.line(report(List(400) { app("L".repeat(5_000), VerdictLevel.LOOK) })).length < 200)
     }
 
     @Test fun reminders() {

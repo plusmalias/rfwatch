@@ -42,14 +42,13 @@ import org.xmlpull.v1.XmlPullParser
 class FileCheck(context: Context) {
     private val context = context.applicationContext
     private val pm: PackageManager get() = context.packageManager
-    private val folder get() = File(context.cacheDir, "spy_file_check")
+    private val folder get() = folder(context)
 
     /** For "delete everything": a copy left behind because Android stopped the app in the middle of a check. */
     fun wipe() { folder.deleteRecursively() }
 
     suspend fun check(uri: Uri): Reading<AppProfile> = withContext(Dispatchers.IO) {
         oneAtATime.withLock {
-            // A copy can only be left behind if Android stopped the app in the middle of a check.
             folder.deleteRecursively()
             try {
                 folder.mkdirs()
@@ -78,8 +77,9 @@ class FileCheck(context: Context) {
     private suspend fun fetch(uri: Uri, copy: File): Reading.NotRead? {
         ApkFile.refuse(sizeOf(uri), folder.usableSpace)?.let { return it }
         val source = context.contentResolver.openInputStream(uri) ?: return COULD_NOT_READ
-        val copied = source.use { from -> stoppable(from) { keepGoing -> copy.outputStream().use { ApkFile.copy(from, it, keepGoing = keepGoing) } } }
-        return if (copied == null) ApkFile.TOO_BIG else if (copied == 0L) ApkFile.EMPTY else null
+        val limit = ApkFile.limit(folder.usableSpace)
+        val copied = source.use { from -> stoppable(from) { keepGoing -> copy.outputStream().use { ApkFile.copy(from, it, limit, keepGoing) } } }
+        return if (copied == null) ApkFile.overLimit(limit) else if (copied == 0L) ApkFile.EMPTY else null
     }
 
     /** A file kept online can leave a read waiting for the network, so Cancel closes the file instead of waiting too. */
@@ -119,7 +119,7 @@ class FileCheck(context: Context) {
             services = p.services.orEmpty().filterNotNull().map { DeclaredService(it.permission, if (Build.VERSION.SDK_INT >= 29) it.foregroundServiceType else 0) },
             receiverPermissions = p.receivers.orEmpty().mapNotNull { it?.permission }.toSet(),
             signers = signers(p),
-            manifest = res?.let { r -> MANIFESTS.firstNotNullOfOrNull { (attempt { walk(r, it, p.packageName) } as? Reading.Read)?.value } },
+            manifest = res?.let { r -> MANIFESTS.firstNotNullOfOrNull { (attempt { walk(r, it, p.packageName) { ensureActive() } } as? Reading.Read)?.value } },
         )
         ensureActive()
         Reading.Read(ApkFile.profile(facts, attempt { copy.inputStream().use { ApkHasher.hash(it) { ensureActive() } } }))
@@ -146,10 +146,11 @@ class FileCheck(context: Context) {
      * Android gives no answer about icons for an app that isn't installed, so the manifest is read directly. Null unless
      * it is clearly this app's own manifest. Attributes are found by number, because some malware strips their names.
      */
-    private fun walk(res: Resources, part: Int, pkg: String): ManifestWalk? = res.assets.openXmlResourceParser(part, "AndroidManifest.xml").use { xml ->
+    private fun walk(res: Resources, part: Int, pkg: String, keepGoing: () -> Unit): ManifestWalk? = res.assets.openXmlResourceParser(part, "AndroidManifest.xml").use { xml ->
         val walk = ManifestWalk()
         var ours = false
         while (true) {
+            keepGoing() // a manifest can be made as long as its author likes
             when (xml.next()) {
                 XmlPullParser.START_TAG -> {
                     var name: String? = null
@@ -170,15 +171,22 @@ class FileCheck(context: Context) {
         walk.takeIf { ours }
     }
 
-    private companion object {
-        val oneAtATime = Mutex()
-        val COULD_NOT_READ = Reading.NotRead(WhyNot.FAILED, "This file couldn't be read.")
+    companion object {
+        private fun folder(context: Context) = File(context.cacheDir, "spy_file_check")
+
+        /** Deletes a copy left behind when Android stopped the app in the middle of a check. A check that is running deletes its own. */
+        fun deleteLeftovers(context: Context) {
+            if (oneAtATime.tryLock()) try { folder(context).deleteRecursively() } finally { oneAtATime.unlock() }
+        }
+
+        private val oneAtATime = Mutex()
+        private val COULD_NOT_READ = Reading.NotRead(WhyNot.FAILED, "This file couldn't be read.")
         /** Android's own files are loaded beside the app's, each with a manifest, in an order that varies. 0 asks for the last. */
-        val MANIFESTS = 0..8
-        const val DETAILS = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+        private val MANIFESTS = 0..8
+        private const val DETAILS = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
 
         /** Both flags: Android 9 only looks at a file's signature when asked the old way, then answers in the new field. */
         @Suppress("DEPRECATION")
-        val SIGNERS = PackageManager.GET_SIGNATURES or if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else 0
+        private val SIGNERS = PackageManager.GET_SIGNATURES or if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else 0
     }
 }

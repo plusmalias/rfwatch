@@ -212,6 +212,63 @@ class LinkCheckTest {
     @Test fun warningsFromEveryMentionAreKept() =
         assertEquals(setOf(LinkTrick.APP_FILE, LinkTrick.NAME_BEFORE_AT), tricks("https://example.org/a.apk https://b.com@example.org/").toSet())
 
+    // ---- links that hide where they go
+
+    @Test fun addressesHiddenDeeperInALinkAreRead() {
+        for (t in listOf(
+            "https://www.google.com/amp/s/evil-news.com/x", "https://www.google.com/url?q=evil-news.com/a", "https://news.example.org/go?to=//evil-news.com",
+            "https://news.example.org/go?to=https%253A%252F%252Fevil-news.com%252Fa", "https://news.example.org/go?to=https%25253A%25252F%25252Fevil-news.com",
+            "https://evil--news-com.translate.goog/x", "https://evil--news-com.cdn.ampproject.org/c/s/evil-news.com/x",
+        )) assertEquals(t, "evil-news.com", check(t)[0].ascii)
+        // Only the list is asked about these: a file name in a path often looks like an address.
+        for (t in listOf("https://github.com/someone/whatsapp.py", "https://example.org/run.sh/read.me", "https://example.org/a?file=paypa1.pl")) assertEquals(t, 1, check(t).size)
+    }
+
+    @Test fun hostsBrowsersOpenButTidyRulesRefuse() {
+        for (t in listOf("https://login-.evil-news.com/x", "https://-a.evil-news.com", "https://a_b.evil-news.com", "https://evil-news%E3%80%82com/x", "https://evil-news%EF%BC%8Ecom", "https://evil%E2%80%8B-news.com", "https://❤.evil-news.com", "https:evil-news.com/a"))
+            assertEquals(t, LinkVerdict.KNOWN, one(t).verdict)
+    }
+
+    @Test fun aListedAddressWithAnUnusualEndingIsFoundInASentence() {
+        val r = LinkCheck.check("look at evil.mov and report.pdf", { if (it == "evil.mov") pegasus else null }).links
+        assertEquals(listOf("evil.mov"), r.map { it.ascii })
+    }
+
+    @Test fun smallCapitalsAreLookalikes() {
+        for (t in listOf("https://ɢoogle.com", "https://ᴘaypal.com", "https://ɪnstagram.com", "https://faceƅook.com", "https://yoütu.be/x")) assertTrue("$t ${one(t)}", LinkTrick.IMITATES in tricks(t))
+    }
+
+    @Test fun borrowedGovernmentNames() {
+        for (t in listOf("https://ato-gov.au", "https://ato-gov-au.com", "https://my-gov-au.info", "https://servicesaustralia.gov-au.com", "https://refunds.gov.au.evil.org", "https://nab-au.com", "https://anz-australia.net"))
+            assertTrue("$t ${one(t)}", LinkTrick.IMITATES in tricks(t))
+    }
+
+    @Test fun appDownloadWithACodedName() = assertEquals(listOf(LinkTrick.APP_FILE), tricks("https://example.org/update%2Eapk"))
+
+    /** Real sites, most of them Australian. A warning on any of these teaches people to ignore the next one. */
+    @Test fun ordinarySitesAreNotAccused() {
+        for (h in ORDINARY) assertTrue("$h ${one("https://www.$h/a/b?x=1").warnings}", one("https://www.$h/a/b?x=1").warnings.isEmpty())
+    }
+
+    /** The bundled list itself must not hold the places everyone goes, or the big hosts that strangers share. */
+    @Test fun ordinarySitesAreNotOnTheBundledList() {
+        val shared = ("google.com facebook.com instagram.com whatsapp.com youtube.com t.me x.com twitter.com reddit.com wikipedia.org dropbox.com onedrive.live.com drive.google.com docs.google.com sites.google.com github.com github.io " +
+            "wordpress.com blogspot.com web.app firebaseapp.com pages.dev workers.dev vercel.app netlify.app herokuapp.com amazonaws.com cloudfront.net azurewebsites.net duckdns.org ddns.net ngrok.io bit.ly tinyurl.com t.co " +
+            "apple.com icloud.com microsoft.com live.com outlook.com yahoo.com gmail.com samsung.com paypal.com netflix.com spotify.com discord.com telegram.org signal.org zoom.us canva.com wixsite.com weebly.com").split(' ')
+        assertEquals(emptyList<String>(), (ORDINARY + shared).filter { IndicatorDb.domainMatch(it) != null || IndicatorDb.domainMatch("www.$it") != null })
+    }
+
+    private companion object {
+        val ORDINARY = ("nab.com.au ib.nab.com.au nabtrade.com.au anz.com.au anz.com ing.com.au macquarie.com.au bankwest.com.au stgeorge.com.au bom.gov.au bankofmelbourne.com.au suncorpbank.com.au bendigobank.com.au " +
+            "commsec.com.au online.westpac.com.au westpaciq.com.au ubank.com.au upbank.com.au amp.com.au combank.net combank.lk nedbank.co.za " +
+            "abc.net.au news.com.au 9news.com.au 7news.com.au sbs.com.au smh.com.au theage.com.au theaustralian.com.au dailytelegraph.com.au heraldsun.com.au theguardian.com crikey.com.au theconversation.com telegraph.co.uk telegraphindia.com telegram.com thetelegram.com " +
+            "my.gov.au ato.gov.au servicesaustralia.gov.au centrelink.gov.au medicare.gov.au health.gov.au nsw.gov.au service.nsw.gov.au vic.gov.au vicroads.vic.gov.au qld.gov.au wa.gov.au sa.gov.au esafety.gov.au police.nsw.gov.au afp.gov.au medicare.gov mygov.scot mygov.in " +
+            "woolworths.com.au coles.com.au aldi.com.au kmart.com.au target.com.au bigw.com.au myer.com.au davidjones.com bunnings.com.au jbhifi.com.au officeworks.com.au harveynorman.com.au thegoodguys.com.au chemistwarehouse.com.au " +
+            "catch.com.au kogan.com appliancesonline.com.au danmurphys.com.au ebay.com.au amazon.com.au amazon.jobs auspost.com.au mypost.auspost.com.au startrack.com.au toll.com.au linkt.com.au telstra.com.au telstrahealth.com telstrasuper.com.au telstrawholesale.com.au " +
+            "optus.com.au my.optus.com.au vodafone.com.au tpg.com.au belong.com.au bigpond.com seek.com.au realestate.com.au domain.com.au carsales.com.au gumtree.com.au qantas.com jetstar.com virginaustralia.com transportnsw.info ptv.vic.gov.au " +
+            "1800respect.org.au stopstalkerware.org accessnow.org lifeline.org.au beyondblue.org.au wesnet.org.au techsafety.org.au youtubekids.com google.dev outlook.com.au outlook.office365.com discard.email telstar.com westpack.com dhi.com appie.nl nab.org linktr.ee").split(' ')
+    }
+
     // ---- limits
 
     @Test fun longTextIsCutAndSaysSo() {
@@ -225,6 +282,7 @@ class LinkCheckTest {
     @Test(timeout = 20_000) fun hostileTextDoesNotHang() {
         val n = LinkCheck.MAX_TEXT
         for (t in listOf("a.".repeat(n / 2), "http://".repeat(n / 7), "@".repeat(n), "https://" + "a@".repeat(n / 2), "[.".repeat(n / 2), "%3a".repeat(n / 3), "https://a.com/" + "%2568".repeat(n / 5), "h".repeat(n), "-".repeat(n),
-            " [".repeat(n / 2), "https://" + "а".repeat(n), "x".repeat(n - 1) + ".", "\uD83D".repeat(n), "https://xn--\u0000.com", "https://xn--a.com xn--.com xn--zzzzzz.com/")) LinkCheck.check(t, known)
+            " [".repeat(n / 2), "https://" + "а".repeat(n), "x".repeat(n - 1) + ".", "\uD83D".repeat(n), "https://xn--\u0000.com", "https://xn--a.com xn--.com xn--zzzzzz.com/",
+            "https://a.com/" + "a.b/".repeat(n / 4), "https://a.com/" + "b.a.b.a.b.a.b.a.b.com/".repeat(n / 22), "a.com/" + "%25".repeat(600) + " https://a.com/" + "%25".repeat(n / 4))) LinkCheck.check(t, { IndicatorDb.matchDomain(it) })
     }
 }

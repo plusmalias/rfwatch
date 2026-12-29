@@ -48,11 +48,21 @@ class CheckAnswersTest {
         assertTrue("which of them isn't listed", a.details.last().contains("news.example.org"))
     }
 
+    /** The title and the colour must come from the same link. */
+    @Test fun anOpenlySoldAppDoesNotHideSpywareNamedAfterIt() {
+        val a = answer("https://family.com https://spything.example.com")
+        assertEquals(VerdictLevel.KNOWN_SPYWARE, a.level)
+        assertEquals("Don't open this link", a.title)
+    }
+
     @Test fun noLinkIsNoAnswer() = assertEquals(LinkCheck.NOTHING_FOUND, (text("hello there") as Reading.NotRead).detail)
 
     @Test fun aLongMessageSaysItWasCutShort() {
         val a = answer("https://news.example.org " + "x ".repeat(LinkCheck.MAX_TEXT))
         assertTrue(LinkCheck.CUT_SHORT in a.details)
+        assertEquals("the part that wasn't read may hold the link that matters", CheckAnswers.PARTLY, a.title)
+        assertEquals(VerdictLevel.LOOK, a.level)
+        assertEquals(VerdictLevel.KNOWN_SPYWARE, answer("https://spything.example.com " + "x ".repeat(LinkCheck.MAX_TEXT)).level)
     }
 
     @Test(expected = IllegalStateException::class) fun aBrokenListIsNotNotListed() {

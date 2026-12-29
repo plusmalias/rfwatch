@@ -28,7 +28,8 @@ class SafetyAdviceTest {
     }
 
     @Test fun anythingAPartnerCouldInstallIsNeverRemovedFirst() {
-        listOf(ThreatCategory.STALKERWARE, ThreatCategory.RAT, ThreatCategory.OTHER, null).forEach {
+        // The list's hacking tools are a remote control payload and the apps police leave behind: proof, both of them.
+        listOf(ThreatCategory.STALKERWARE, ThreatCategory.RAT, ThreatCategory.HACKTOOL, ThreatCategory.OTHER, null).forEach {
             val a = SafetyAdvice.forApp(app(VerdictLevel.KNOWN_SPYWARE, it))!!
             assertEquals("Don't remove it yet", a.heading)
             assertEquals("Remove it when you're ready", a.steps.last().title)
@@ -37,6 +38,15 @@ class SafetyAdviceTest {
         // The kind comes from a strong match only: a weak "banker" name must not lead to "Remove this app".
         assertEquals("Don't remove it yet", SafetyAdvice.forApp(app(VerdictLevel.KNOWN_SPYWARE, ThreatCategory.BANKER, MatchStrength.WEAK))!!.heading)
     }
+
+    /** Spyware that reads files or the screen can see a saved record, so the way that leaves nothing behind comes first. */
+    @Test fun savingWarnsThatTheFileCanBeSeen() {
+        val step = SafetyAdvice.forApp(app(VerdictLevel.KNOWN_SPYWARE, ThreatCategory.STALKERWARE))!!.steps.first { it.title == "Save a record" }
+        assertTrue(step.text, step.text.startsWith("Photos of these pages, taken with another phone") && "may see the file too" in step.text)
+    }
+
+    /** Several kinds on the list only push ads or sign people up to paid texts. */
+    @Test fun adsAreNotCalledTheft() = assertFalse("steal" in SafetyAdvice.forApp(app(VerdictLevel.KNOWN_SPYWARE, ThreatCategory.ADWARE))!!.words())
 
     @Test fun governmentSpywareKeepsThePhoneAsItIs() =
         listOf(ThreatCategory.MERCENARY, ThreatCategory.STATE).forEach {

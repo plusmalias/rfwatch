@@ -66,22 +66,37 @@ object SpywareRecord {
         val s = raw.orEmpty()
         val out = StringBuilder()
         var seen = false
+        var marks = 0
         var i = 0
         while (i < s.length) {
             if (out.length >= max) { out.append("… (cut short, ${s.length} characters in all)"); break }
             val c = s.codePointAt(i)
             i += Character.charCount(c)
+            val type = Character.getType(c)
+            // Marks stack upwards without end, over the lines around them. No script needs more than a few on one letter.
+            if (type == Character.NON_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt()) {
+                if (++marks <= MAX_MARKS) { out.appendCodePoint(c); seen = seen || !drawsNothing(c) }
+                continue
+            }
+            if (marks > MAX_MARKS) out.append("(${marks - MAX_MARKS} more marks)")
+            marks = 0
             when {
                 Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85 -> out.append(' ')
                 // Joiners shape letters in several scripts and join emoji, so they stay.
                 c == 0x200C || c == 0x200D -> out.appendCodePoint(c)
-                Character.getType(c).let { it == Character.FORMAT.toInt() || it == Character.UNASSIGNED.toInt() } || c in BLANKS -> { out.append("[U+%04X]".format(Locale.ROOT, c)); seen = true }
-                Character.getType(c).let { it == Character.CONTROL.toInt() || it == Character.SURROGATE.toInt() } -> { out.append('\uFFFD'); seen = true }
+                type == Character.FORMAT.toInt() || type == Character.UNASSIGNED.toInt() || c in BLANKS -> { out.append("[U+%04X]".format(Locale.ROOT, c)); seen = true }
+                type == Character.CONTROL.toInt() || type == Character.SURROGATE.toInt() -> { out.append('\uFFFD'); seen = true }
                 else -> { out.appendCodePoint(c); seen = true }
             }
         }
+        if (marks > MAX_MARKS) out.append("(${marks - MAX_MARKS} more marks)")
         return if (seen) out.toString().trim() else ""
     }
+
+    private const val MAX_MARKS = 8
+
+    /** Marks that only change how the letter before them is drawn. */
+    private fun drawsNothing(c: Int) = c == 0x034F || c in 0x17B4..0x17B5 || c in 0x180B..0x180F || c in 0xFE00..0xFE0F || c in 0xE0100..0xE01EF
 
     /** Letters by Unicode's rules, but drawn as nothing. */
     private val BLANKS = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
@@ -104,6 +119,8 @@ object SpywareRecord {
         private fun time(ms: Long): String = stamp.format(Instant.ofEpochMilli(ms).atZone(zone))
         private fun name(a: AppProfile) = "<bdi>${esc(a.label).ifEmpty { "(no visible name)" }}</bdi>"
         private fun nameOf(pkg: String) = report.apps.firstOrNull { it.app.packageName == pkg }?.let { "${name(it.app)} (${esc(pkg)})" } ?: esc(pkg)
+        /** False when the bundled list couldn't be opened, so nothing was compared with it. */
+        private val compared = report.db.total > 0
         private fun list(items: Collection<String>) = items.joinToString("", "<ul>", "</ul>") { "<li>$it</li>" }
         private fun p(html: String, cls: String? = null) { sb.append(if (cls == null) "<p>" else "<p class=\"$cls\">").append(html).append("</p>\n") }
         private fun h2(text: String) { sb.append("<h2>").append(text).append("</h2>\n") }
@@ -146,6 +163,7 @@ object SpywareRecord {
             val result = when {
                 report.apps.isEmpty() -> "No result. The app list couldn't be read, so no app was checked."
                 known > 0 -> count(known, "known spyware app")
+                !compared -> "Only partly checked. $LIST_BROKEN"
                 report.partlyChecked -> "Only partly checked. No known spyware in what could be checked."
                 else -> "No known spyware found"
             }
@@ -165,7 +183,7 @@ object SpywareRecord {
                 "Security update" to esc(phone.securityPatch),
                 "Android build" to esc(phone.build),
                 "RF Watch version" to esc(appVersion),
-                "Known spyware list" to "Built ${esc(report.db.builtOn)}. ${count(report.db.total, "entry", "entries")} covering ${count(report.db.families, "family", "families")}.",
+                "Known spyware list" to if (compared) "Built ${esc(report.db.builtOn)}. ${count(report.db.total, "entry", "entries")} covering ${count(report.db.families, "family", "families")}." else "Couldn't be opened",
             )
             h2("How to read this")
             sb.append(
@@ -191,7 +209,14 @@ object SpywareRecord {
                 if (apps.isEmpty() && level != VerdictLevel.KNOWN_SPYWARE) return@forEach
                 h2("$title (${apps.size})")
                 when {
-                    apps.isEmpty() -> p(if (report.apps.isEmpty()) "No app was checked." else "None found. New or hidden spyware can be missed.")
+                    apps.isEmpty() -> p(
+                        when {
+                            report.apps.isEmpty() -> "No app was checked."
+                            !compared -> LIST_BROKEN
+                            report.partlyChecked -> "None found in what could be checked. New or hidden spyware can be missed."
+                            else -> "None found. New or hidden spyware can be missed."
+                        },
+                    )
                     level == VerdictLevel.KNOWN_DUAL_USE -> p("These are sold openly for other uses, such as family location or remote help. They can also be used to watch someone.")
                     level == VerdictLevel.LOOK -> p("Nothing here proves these are spyware. Many ordinary apps look like this.")
                 }
@@ -226,6 +251,7 @@ object SpywareRecord {
 
             sb.append("<h4>The app</h4>")
             facts(
+                "Name on its icon" to a.iconLabels.joinToString("<br>") { "<bdi>${esc(it).ifEmpty { "(no visible name)" }}</bdi>" },
                 "Package name" to "<code>${esc(a.packageName)}</code>",
                 "What it is" to listOfNotNull(r.identity.what, r.identity.maker?.let { "Made by $it" }).joinToString(". ") { esc(it) },
                 "Copies another app" to esc(r.identity.imitates),
@@ -336,6 +362,7 @@ object SpywareRecord {
                             is Reading.NotRead -> notChecked(s)
                             is Reading.Read -> if (pkg in s.value) "Yes" else "No"
                         },
+                        "How far back that goes" to if (d.sensorUse is Reading.NotRead) null else d.sensorUseFromMs?.let { "Mic, camera and location use since ${time(it)}" } ?: "Android kept no history, only the last use of each",
                     )
                 }
             }
@@ -354,10 +381,17 @@ object SpywareRecord {
             grid(listOf("Check", "Result", "What was found", "What it means"), report.health.sortedByDescending { it.state.ordinal.takeIf { o -> o < HealthState.COULD_NOT_CHECK.ordinal } ?: -1 }.map { c ->
                 listOf(
                     esc(c.title), healthWords(c.state),
-                    listOfNotNull(esc(c.found).ifEmpty { null }, c.why?.let { whyWords(it) }, c.packages.takeIf { it.isNotEmpty() }?.joinToString("<br>") { nameOf(it) }).joinToString("<br>"),
+                    listOfNotNull(esc(c.found).ifEmpty { null }, c.why?.let { whyWords(it) }, named(c)).joinToString("<br>"),
                     esc(c.meaning),
                 )
             })
+        }
+
+        /** A check with nothing wrong names ordinary apps, which the short file promises to leave out. */
+        private fun named(c: HealthCheck): String? = when {
+            c.packages.isEmpty() -> null
+            c.state == HealthState.GOOD && scope == RecordScope.FINDINGS -> "${count(c.packages.size, "app")}, not named here"
+            else -> c.packages.joinToString("<br>") { nameOf(it) }
         }
 
         private fun changes() {
@@ -379,7 +413,7 @@ object SpywareRecord {
 
         private fun notChecked() {
             h2("What was not checked")
-            val rows = report.gaps.map { g ->
+            val rows = NotChecked.all(report).map { g ->
                 val apps = g.packages.distinct()
                 listOf(
                     esc(g.what), "${whyWords(g.why)}.",
@@ -390,18 +424,17 @@ object SpywareRecord {
                     },
                 )
             }.toMutableList()
-            // The scan may not have listed these itself, and a missing part must never pass for a good result.
-            fun add(what: String, r: Reading<*>) { if (r is Reading.NotRead && report.gaps.none { it.why == r.why }) rows += listOf(what, "${why(r)}.", "") }
-            add("Activity in the background", report.background)
-            add("Use of the mic, camera and location over time", report.deep)
+            // A missing part must never pass for a good result, so ask each one, not only the list of what went wrong.
             report.deep.valueOrNull()?.let { d ->
+                fun add(what: String, r: Reading<*>) { if (r is Reading.NotRead && d.gaps.none { it.why == r.why }) rows += listOf(what, "${why(r)}.", "") }
                 add("Use of the mic, camera and location over time", d.sensorUse)
                 add("What was running", d.running)
                 add("Apps that wake themselves", d.wakes)
                 add("Screen recording", d.screenCapture)
             }
-            report.apps.count { it.app.hashes is Reading.NotRead }.let { n ->
-                if (n > 0 && report.gaps.none { it.isFailure }) rows += listOf("App files", "The file couldn't be read, so it wasn't compared with the list.", count(n, "app"))
+            val said = report.gaps.filter { it.what == NotChecked.APP_FILES }.flatMapTo(HashSet()) { it.packages }
+            report.apps.count { a -> a.app.packageName !in said && (a.app.hashes as? Reading.NotRead)?.let { it.why != WhyNot.ANDROID_HIDES_IT } == true }.let { n ->
+                if (n > 0) rows += listOf(NotChecked.APP_FILES, "The file couldn't be read, so it wasn't compared with the list.", count(n, "app"))
             }
             if (rows.isEmpty()) p("Every part of this check ran.") else grid(listOf("Part", "Why", "Apps"), rows)
             p("No app on an ordinary phone can see inside other apps' private files, find spyware hidden in the phone's own system software, or tell if someone is following you through your Google account.")
@@ -432,6 +465,7 @@ object SpywareRecord {
         }
     }
 
+    private const val LIST_BROKEN = "The list of known spyware couldn't be opened, so no app was compared with it."
     private const val FACTORY_BEFORE_MS = 1_262_304_000_000L // 1 January 2010
 
     internal fun count(n: Int, one: String, many: String = one + "s") = "%,d %s".format(Locale.ENGLISH, n, if (n == 1) one else many)
