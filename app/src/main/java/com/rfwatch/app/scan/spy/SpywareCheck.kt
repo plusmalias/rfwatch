@@ -170,7 +170,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private inner class Live : LivePart {
         override val now = LiveSensors(context).inUseNow().map { n ->
             listOf(SensorKind.CAMERA to n.camera, SensorKind.MICROPHONE to n.microphone, SensorKind.LOCATION to n.location).map { (kind, r) ->
-                LiveSensor(kind, LiveWords.line(kind, r), r is Reading.Read && r.value != LiveUse.NOT_IN_USE && r.value != LiveUse.CHECKING)
+                LiveSensor(kind, LiveWords.line(kind, r), r is Reading.Read && r.value !in setOf(LiveUse.NOT_IN_USE, LiveUse.CHECKING, LiveUse.RF_WATCH))
             }
         }
     }
