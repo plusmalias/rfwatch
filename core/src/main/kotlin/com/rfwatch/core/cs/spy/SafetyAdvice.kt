@@ -22,17 +22,16 @@ data class Advice(
 object SafetyAdvice {
 
     /*
-     * Contacts, looked up on 29 December 2026. A web search showed each service's own page titles and
-     * addresses, not the text on them, so a person must open these pages before each release.
-     *  - 000: "Using the National Relay Service to call emergency services (000)", https://www.accesshub.gov.au/media/159
-     *  - 1800RESPECT: https://1800respect.org.au/calling-1800respect . The number is the service's name on a phone
-     *    keypad (737 732 = RESPEC); it was not read on the page. No opening hours or text number until someone has.
-     *  - eSafety: https://www.esafety.gov.au/key-topics/domestic-family-violence and /collecting-evidence-safely under it
-     *  - Other countries: https://stopstalkerware.org/resources/
-     *  - Access Now's Digital Security Helpline: https://www.accessnow.org/help/
+     * Contacts, checked on 29 December 2026. Open these pages again before each release: a wrong number is worse than none.
+     *  - 000: "call Triple Zero (000)", read on https://www.triplezero.gov.au (stored copy, date not given)
+     *  - 1800RESPECT: "You can call us on 1800 737 732, 24 hours a day, seven days a week", read on
+     *    https://1800respect.org.au/calling-1800respect (copy stored 28 December 2026)
+     *  - The rest are addresses only, seen as page titles in a web search; the pages themselves were not read:
+     *    eSafety https://www.esafety.gov.au/key-topics/domestic-family-violence and /collecting-evidence-safely under it,
+     *    https://stopstalkerware.org/resources/ , https://www.accessnow.org/help/ (Digital Security Helpline)
      */
     val EMERGENCY = HelpContact("Emergency", "000", "Police, fire or ambulance in Australia. Call if you're in danger now.")
-    val RESPECT = HelpContact("1800RESPECT", "1800 737 732", "Support for domestic, family and sexual violence in Australia. They can help you plan. 1800respect.org.au")
+    val RESPECT = HelpContact("1800RESPECT", "1800 737 732", "Support for domestic, family and sexual violence in Australia. Call at any hour. They can help you plan. 1800respect.org.au")
     val ESAFETY = HelpContact("eSafety Commissioner", "esafety.gov.au", "Advice on abuse through phones and apps in Australia, and on collecting evidence.")
     val ELSEWHERE = HelpContact("Outside Australia", "stopstalkerware.org/resources", "Help listed by the Coalition Against Stalkerware. In an emergency, call your local emergency number.")
     val EXPERTS = HelpContact("Access Now's Digital Security Helpline", "accessnow.org/help", "Help for journalists, activists and community groups who may be targeted.")

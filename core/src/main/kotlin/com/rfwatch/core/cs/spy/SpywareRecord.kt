@@ -422,7 +422,7 @@ object SpywareRecord {
                         VerdictLevel.ORDINARY -> ""
                     },
                     "Installed: ${installed(a.install.firstInstallMs, a)}<br>Updated: ${installed(a.install.lastUpdateMs, a)}<br>${sourceWords(a.install.source)}",
-                    a.powers.filterValues { it == PowerState.ON }.keys.sorted().joinToString("<br>") { powerWords(it) } +
+                    a.powers.filterValues { it == PowerState.ON }.keys.sorted().joinToString("<br>") { powerWords(it) }.ifEmpty { "None seen" } +
                         if (a.powers.any { it.value == PowerState.UNKNOWN }) "<br>Some couldn't be read" else "",
                     "Certificate: ${a.certSha256.firstOrNull()?.let { "<code>${esc(it)}</code>" } ?: "not read"}<br>File: ${a.hashes.valueOrNull()?.let { "<code>${esc(it.sha256)}</code>" } ?: "not read"}",
                 )
