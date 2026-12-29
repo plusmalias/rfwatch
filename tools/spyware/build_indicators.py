@@ -80,7 +80,11 @@ def main():
             for n, c in table(fp):
                 c = [tidy(x) for x in c] + [''] * 8
                 if not c[0] or c[0] == 'family' or c[1] not in CATS: bad.append(f'{fp}:{n}: bad family row {c[:2]}') if c[0] != 'family' else None; continue
-                fam_info.setdefault(c[0].casefold(), c[:8])
+                old = fam_info.setdefault(c[0].casefold(), c[:8])
+                if old[:8] != c[:8]:  # described twice: the first set's words win, blanks are filled from the next, aliases and links are joined
+                    for i in (3, 4, 5, 6): old[i] = old[i] or c[i]
+                    old[2] = '; '.join(dict.fromkeys(items(old[2]) + items(c[2])))
+                    old[7] = ' '.join(dict.fromkeys(old[7].split() + c[7].split()))
         else: missing.append(fp)
         for path, only in files:
             if not os.path.exists(path): missing.append(path); continue
