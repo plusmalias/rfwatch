@@ -43,6 +43,11 @@ object IndicatorDb {
     /** Like [matchDomain], with how sure it is: most addresses are old, and old ones get resold to honest people. */
     fun domainMatch(host: String): DomainMatch? = store().domain(host)
 
+    /** Who the entries come from and on what terms, one paragraph each. Several licences ask for this to be shown. */
+    fun notices(): List<String> = notices
+
+    private val notices by lazy { resource("NOTICES.txt")?.let { String(it, Charsets.UTF_8).split("\n\n").map(String::trim).filter(String::isNotEmpty) }.orEmpty() }
+
     /** True when the list is undamaged and a planted record of every kind is found, and an unlisted one is not. */
     fun selfTest(): Boolean = try { store().selfTest() } catch (e: IndicatorDbException) { false }
 }
@@ -138,9 +143,10 @@ internal class IndicatorStore private constructor(private val bin: ByteArray, fa
     }
 
     fun domain(host: String): DomainMatch? {
-        var h = host.trim().trimEnd('.').lowercase()
-        // Addresses are listed in ASCII; one that can't be written that way can't be in the list.
-        if (h.any { it.code > 127 }) h = try { IDN.toASCII(h).lowercase() } catch (e: IllegalArgumentException) { return null }
+        var h = host.trim()
+        // Addresses are listed in ASCII; one that can't be written that way can't be in the list. This also turns the full stops of other scripts into dots.
+        if (h.any { it.code > 127 }) h = try { IDN.toASCII(h) } catch (e: IllegalArgumentException) { return null }
+        h = h.trimEnd('.').lowercase()
         while ('.' in h) {
             val hit = find(Table.DOMAIN, nameKey(h))
             if (hit != null && !hit.planted) return DomainMatch(h, families[hit.family], if (hit.strong) MatchStrength.STRONG else MatchStrength.WEAK, sourceNames[hit.source], hit.seen)

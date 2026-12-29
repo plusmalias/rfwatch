@@ -101,6 +101,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private object KnownList : DbPart {
         override suspend fun info() = IndicatorDb.info()
         override suspend fun selfTest() = IndicatorDb.selfTest()
+        override fun sources() = IndicatorDb.notices()
     }
 
     private inner class Trackers : TrackerPart {

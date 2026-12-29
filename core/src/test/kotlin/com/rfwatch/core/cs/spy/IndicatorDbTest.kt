@@ -102,6 +102,12 @@ class IndicatorDbTest {
         assertTrue(db.match(app(sha1 = "f".repeat(40))).isEmpty())
     }
 
+    @Test fun `an earlier signer counts as well as the current one`() {
+        val db = open(encode(sample))
+        val a = AppProfile("org.example.none", "x", certSha256 = listOf(hash("new", "cert_sha256"), hash("a", "cert_sha256")), certSha1 = listOf(hash("new", "cert_sha1"), hash("a", "cert_sha1")))
+        assertEquals(listOf(IndicatorKind.CERT_SHA256 to hash("a", "cert_sha256"), IndicatorKind.CERT_SHA1 to hash("a", "cert_sha1")), db.match(a).map { it.kind to it.value })
+    }
+
     @Test fun `an unread file is not looked up but the rest still is`() {
         val a = AppProfile("com.spy.One", "x", hashes = Reading.NotRead(WhyNot.FAILED))
         assertEquals(listOf(IndicatorKind.PACKAGE), open(encode(sample)).match(a).map { it.kind })
@@ -116,6 +122,8 @@ class IndicatorDbTest {
     @Test fun `domains match exactly or by parent, never sideways or upwards`() {
         val db = open(encode(sample))
         assertEquals("evil.example", db.domain("a.b.EVIL.example.")?.host)
+        // Pasted from Chinese or Japanese text: browsers read these full stops as dots.
+        for (h in listOf("evil.example\u3002", "www\uFF0Eevil\u3002example", "evil.example\uFF61")) assertEquals(h, "evil.example", db.domain(h)?.host)
         assertNull(db.domain("notevil.example"))
         assertNull(db.domain("example"))
         assertNotNull(db.domain("bad-default-rtdb.firebaseio.com"))
@@ -183,6 +191,19 @@ class IndicatorDbTest {
             assertFalse(p, IndicatorDb.match(app(p)).any { it.strength == MatchStrength.STRONG })
         }
         for (h in listOf("google.com", "firebaseio.com", "github.io", "ddns.net", "co.uk", "play.google.com", "x.com", "raw.githubusercontent.com", "www.threatfabric.com")) assertNull(h, IndicatorDb.matchDomain(h))
+    }
+
+    /** The builder drops these by rule. A failure here means the bundled files are older than build_indicators.py: run it again. */
+    @Test fun `hosts that strangers share point to nobody in the shipped list`() {
+        for (h in listOf("in1.localto.net", "us4.localto.net", "ewr1.vultrobjects.com", "shop.ewr1.vultrobjects.com", "tcp.cloudpub.ru", "181.ip.ply.gg", "meek.azureedge.net")) assertNull(h, IndicatorDb.matchDomain(h))
+    }
+
+    @Test fun `every source in the shipped list is credited`() {
+        val sources = IndicatorDb::class.java.getResourceAsStream("/spyware/sources.tsv")!!.use { String(it.readBytes()) }.lines().filter { it.isNotEmpty() && it != "self-test" }
+        val notices = IndicatorDb.notices()
+        assertTrue(sources.size > 40)
+        for (s in sources) assertEquals(s, 1, notices.count { it.startsWith("[$s] ") && "https://" in it })
+        for (licence in listOf("MIT", "BSD 2-Clause")) assertTrue(licence, notices.any { it.startsWith("For each source above marked $licence") })
     }
 
     @Test fun `500 apps are looked up in well under a second, from several threads`() {

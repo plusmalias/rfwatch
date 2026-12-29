@@ -1,0 +1,139 @@
+The list of known spyware joins the sources below with our own grading. We changed all of them: entries were picked, checked, sorted into families, marked strong or weak, and merged. None of these publishers made or endorses RF Watch. The word in brackets is what RF Watch shows beside a match. The descriptions of each family are our own words.
+
+SHARED UNDER A LICENCE
+
+[echap] Stalkerware indicators by Echap, https://github.com/AssoEchap/stalkerware-indicators. Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/. Changed by us.
+
+[amnesty] Indicators from investigations by Amnesty International's Security Lab, https://github.com/AmnestyTech/investigations. Creative Commons Attribution 2.0, https://creativecommons.org/licenses/by/2.0/. Changed by us.
+
+[avast] Indicators by Avast, https://github.com/avast/ioc. Detection Rule License 1.1, https://github.com/SigmaHQ/Detection-Rule-License. Changed by us.
+
+[maltrail] Maltrail trails by Miroslav Stampar and Mikhail Kasimov, https://github.com/stamparm/trails, as published up to commit e7d704c8c. MIT licence. Copyright (c) 2014-present Maltrail developers (https://github.com/stamparm/maltrail/).
+
+[lamda] LAMDA by IQSeC Lab, https://github.com/IQSeC-Lab/LAMDA. MIT licence, as its Hugging Face page states.
+
+[isdi] ISDi, https://github.com/stopipv/isdi. MIT licence. Copyright (c) 2018 Cornell University.
+
+[mvt] Mobile Verification Toolkit indicators, https://github.com/mvt-project/mvt-indicators. MIT licence. Copyright (c) 2022 MVT.
+
+[unit42] Palo Alto Networks Unit 42, https://github.com/pan-unit42/iocs. MIT licence. Copyright (c) 2018 Palo Alto Networks.
+
+[prodaft] PRODAFT, https://github.com/prodaft/malware-ioc. MIT licence. Copyright (c) 2025 PRODAFT.
+
+[threatlabz] Zscaler ThreatLabz, https://github.com/threatlabz/iocs. MIT licence. Copyright (c) 2022 Zscaler ThreatLabz.
+
+[meta] Meta, https://github.com/facebook/threat-research. MIT licence. Copyright (c) Meta Platforms, Inc. and its affiliates.
+
+[eset] ESET, https://github.com/eset/malware-ioc. BSD 2-Clause licence. Copyright (c) 2014-2018 ESET spol. s r.o. All rights reserved.
+
+[volexity] Volexity, https://github.com/volexity/threat-intel. BSD 2-Clause licence. Copyright 2022 by Volexity, Inc.
+
+[reddrip7] RedDrip Team, https://github.com/RedDrip7/APT_Digital_Weapon. GNU General Public License 3.0, https://www.gnu.org/licenses/gpl-3.0.html.
+
+[unit42timely] Palo Alto Networks Unit 42, https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel. GNU General Public License 3.0, https://www.gnu.org/licenses/gpl-3.0.html.
+
+[talos] Cisco Talos, https://github.com/Cisco-Talos/IOCs. CC0 1.0, no rights reserved.
+
+FACTS FROM PUBLISHED REPORTS
+
+From these we took only facts: file hashes, app names, addresses and dates. No text was copied.
+
+[amnesty-finspy-report] Amnesty International on FinSpy, https://www.amnesty.org/en/latest/research/2020/09/german-made-finspy-spyware-found-in-egypt-and-mac-and-linux-versions-revealed/
+
+[certo2026] Certo Software, https://www.certosoftware.com/insights/the-new-hacking-tool-that-lets-anyone-launch-their-own-spyware-company/
+
+[ch33r10] ch33r10, https://github.com/ch33r10/Stalkerware
+
+[diskurse] diskurse, https://github.com/diskurse/android-stalkerware
+
+[eset2021] ESET, Android stalkerware vulnerabilities, https://web-assets.esetstatic.com/blog/2021/05/eset_android_stalkerware.pdf
+
+[eset-aridspy] ESET, https://www.welivesecurity.com/en/eset-research/arid-viper-poisons-android-apps-with-aridspy/
+
+[eset-bahamut] ESET, https://www.welivesecurity.com/2022/11/23/bahamut-cybermercenary-group-targets-android-users-fake-vpn-apps/
+
+[eset-caprarat] ESET, https://www.eset.com/blog/en/research/love-scam-espionage-transparent-tribe-lures-indian-pakistani-officials/
+
+[eset-exoticvisit] ESET, https://www.eset.com/blog/en/research/exotic-visit-campaign-tracing-footprints-virtual-invaders/
+
+[eset-furball] ESET, https://www.eset.com/blog/en/research/domestic-kitten-campaign-spying-iranian-citizens-furball-malware/
+
+[eset-ghostchat] ESET, https://www.eset.com/blog/en/research/love-actually-fake-dating-app-used-lure-targeted-spyware-campaign-pakistan/
+
+[eset-vajraspy] ESET, https://www.welivesecurity.com/en/eset-research/vajraspy-patchwork-espionage-apps
+
+[furasque] Furasque, https://github.com/Furasque/static_stalkerware_artifacts
+
+[google-chrysaor] Google, https://android-developers.googleblog.com/2017/04/an-investigation-of-chrysaor-malware-on.html
+
+[google-variston] Google Threat Analysis Group, https://blog.google/threat-analysis-group/spyware-vendors-use-0-days-and-n-days-against-popular-platforms/
+
+[kaspersky2019] Kaspersky, https://securelist.com/beware-of-stalkerware/90264/
+
+[kaspersky2020] Kaspersky, https://securelist.com/monitorminor-vicious-stalkerware/95575/
+
+[lookout-badbazaar] Lookout, https://lookout.com/threat-intelligence/article/uyghur-surveillance-campaign-badbazaar-moonshine
+
+[lookout-bouldspy] Lookout, https://www.lookout.com/blog/iranian-spyware-bouldspy
+
+[lookout-dchspy] Lookout, https://www.lookout.com/threat-intelligence/article/lookout-discovers-iranian-dchsy-surveillanceware
+
+[lookout-eaglemsgspy] Lookout, https://www.lookout.com/threat-intelligence/article/eaglemsgspy-chinese-android-surveillanceware
+
+[lookout-gamaredon] Lookout, https://www.lookout.com/threat-intelligence/article/gamaredon-russian-android-surveillanceware
+
+[lookout-guardzoo] Lookout, https://www.lookout.com/threat-intelligence/article/guardzoo-houthi-android-surveillanceware
+
+[lookout-hermit] Lookout, https://www.lookout.com/threat-intelligence/article/hermit-spyware-discovery
+
+[lookout-kospy] Lookout, https://www.lookout.com/threat-intelligence/article/lookout-discovers-new-spyware-by-north-korean-apt37
+
+[lookout-massistant] Lookout, https://www.lookout.com/threat-intelligence/article/massistant-chinese-mobile-forensics
+
+[lookout-prospy] Lookout, https://security.lookout.com/threat-intelligence/article/bitter-hack-for-hire
+
+[lookout-sunbird] Lookout, https://www.lookout.com/threat-intelligence/article/lookout-discovers-novel-confucius-apt-android-spyware-linked-to-india-pakistan-conflict
+
+[osservatorio-spyrtacus] Osservatorio Nessuno, https://osservatorionessuno.org/blog/2026/04/italian-spyware-maker-sio-still-developing-and-distributing-spyrtacus/
+
+[osservatorio-ultramob] Osservatorio Nessuno, https://osservatorionessuno.org/blog/2026/11/ultramob-android-and-ios-spyware-framework/
+
+[pets2023] Research paper in Proceedings on Privacy Enhancing Technologies, 2023, https://par.nsf.gov/servlets/purl/10470414
+
+[play] App names and ids in Google Play addresses, https://play.google.com
+
+[rsf-residentbat] Reporters Without Borders on ResidentBat, https://media.reporter-ohne-grenzen.de/production/5610/251218_report.pdf
+
+[sebdraven] sebdraven, https://github.com/sebdraven/stalkerwares_analyses
+
+[sentinelone-caprarat] SentinelOne, https://sentinelone.com/labs/capratube-remix-transparent-tribes-android-spyware-targeting-gamers-weapons-enthusiasts
+
+[sophos] Sophos, https://github.com/sophoslabs/IoCs
+
+[sophos-pjobrat] Sophos, https://www.sophos.com/en-us/blog/pjobrat-makes-a-comeback-takes-another-crack-at-chat-apps
+
+[unit42-landfall] Palo Alto Networks Unit 42, https://unit42.paloaltonetworks.com/landfall-is-new-commercial-grade-android-spyware/
+
+[zscaler] Zscaler, https://www.zscaler.com/blogs/security-research/new-wave-stalkerware-apps
+
+MIT LICENCE
+
+For each source above marked MIT, with its own copyright line:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+BSD 2-CLAUSE LICENCE
+
+For each source above marked BSD 2-Clause, with its own copyright line:
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
