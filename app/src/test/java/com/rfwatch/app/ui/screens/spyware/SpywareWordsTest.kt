@@ -30,7 +30,7 @@ internal fun app(
 internal fun report(vararg apps: AppReport, gaps: List<Gap> = emptyList(), health: List<HealthCheck> = emptyList(), atMs: Long = NOW - 5 * 60_000,
     background: Reading<BackgroundReport> = Reading.NotRead(WhyNot.NEEDS_USAGE_ACCESS), deep: Reading<DeepReport> = Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN),
     changes: Reading<ChangeReport> = Reading.Read(ChangeReport(null, emptyList())),
-) = ScanReport(atMs, DbInfo("2026-12-20", emptyMap(), 0), apps.toList(), health, background, deep, changes, gaps)
+) = ScanReport(atMs, DbInfo("2026-12-20", mapOf(com.rfwatch.core.cs.spy.IndicatorKind.PACKAGE to 1), 1), apps.toList(), health, background, deep, changes, gaps)
 
 internal fun view(r: ScanReport, mine: Set<String> = emptySet()) = ReportView(r, mine, NOW)
 
@@ -75,6 +75,13 @@ class SpywareWordsTest {
         assertEquals("No known spyware found", r.heading)
         assertTrue("New or hidden spyware can be missed." in r.lines)
         assertTrue("1 app to look at." in words(report(app("b", VerdictLevel.LOOK))).lines)
+    }
+
+    @Test fun `a list that would not open is never nothing found`() {
+        val r = report(app("a")).copy(db = DbInfo("", emptyMap(), 0), gaps = listOf(Gap("The list of known spyware", WhyNot.FAILED)))
+        val w = words(r)
+        assertEquals("Only partly checked", w.heading)
+        assertTrue("couldn't be opened" in w.lines.first(), w.lines.first())
     }
 
     @Test fun `a failure is never a good result`() {
