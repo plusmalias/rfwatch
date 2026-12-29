@@ -46,8 +46,11 @@ class DumpRunnerTest {
     }
 
     @Test fun `the time limit keeps what came first`() {
+        val program = tool("[ \"\$1\" = warm-up ] && exit 0; echo 'Media Projection: '; echo null; exec sleep 60")
+        // macOS checks a new script the first time it runs, which alone can take longer than this time limit.
+        assertEquals(0, ProcessBuilder(program, "warm-up").start().waitFor())
         val from = System.nanoTime()
-        val runner = DumpRunner(tool("echo 'Media Projection: '; echo null; exec sleep 60"), timeLimitMs = 500)
+        val runner = DumpRunner(program, timeLimitMs = 500)
         val r = runBlocking { runner.dump(listOf("media_projection")) { DumpParsers.screenCapture(it) } }
         assertEquals(DumpResult(Reading.Read(emptyList()), WhyNot.TIMED_OUT), r)
         val silent = runBlocking { DumpRunner(tool("exec sleep 60"), timeLimitMs = 500).dump(listOf("alarm")) { DumpParsers.alarms(it) } }
