@@ -213,6 +213,10 @@ data class AppActivity(
     val timesOpened: Int = 0,
     /** Bytes sent plus received, per uid. Null: not read. */
     val dataBytes: Long? = null,
+    /** Other installed apps counted in [dataBytes], because Android counts them together. */
+    val dataSharedWith: Int = 0,
+    /** Time any of [runs] was going with the screen off. Runs overlap, so this is not their sum. */
+    val screenOffMs: Long = 0,
 )
 
 data class BackgroundReport(
@@ -221,6 +225,10 @@ data class BackgroundReport(
     val toMs: Long,
     val apps: List<AppActivity>,
     val screenOffMs: Long = 0,
+    /** The phone's clock was moved, so times in this report may be off. */
+    val clockChanged: Boolean = false,
+    /** What this phone would not tell us, beside the records it did. */
+    val gaps: List<Gap> = emptyList(),
 )
 
 // ---- Deep scan -------------------------------------------------------------------------------
