@@ -194,19 +194,15 @@ class SpywareRecordTest {
         assertTrue("Dating app" in html(r, RecordScope.EVERY_APP))
     }
 
-    @Test fun aSecondNameOnTheIconAndAMovedClockAreSaid() {
+    @Test fun aSecondNameOnTheIconIsSaid() {
         val a = app("Sync Service", profile = AppProfile("", "", iconLabels = listOf("Calculator")))
-        val clock = Reading.Read(BackgroundReport(winter, summer, emptyList(), clockChanged = true))
-        val page = html(report(a, background = clock))
-        assertTrue("<th>Name on its icon</th><td><bdi>Calculator</bdi>" in page)
-        assertTrue("clock was changed" in page)
-        assertFalse("clock was changed" in html(report(a, background = Reading.Read(BackgroundReport(winter, summer, emptyList())))))
+        assertTrue("<th>Name on its icon</th><td><bdi>Calculator</bdi>" in html(report(a)))
     }
 
     @Test fun deepScanSaysHowFarBackItGoes() {
         fun deep(from: Long?) = html(report(app(), deep = Reading.Read(DeepReport(Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), from))))
-        assertTrue("None recorded since 1 July 2026" in deep(winter))
-        assertTrue("None recorded. Android kept no history" in deep(null))
+        assertTrue("Mic, camera and location use since 1 July 2026" in deep(winter))
+        assertTrue("Android kept no history" in deep(null))
     }
 
     /** Marks stacked on one letter are drawn over the lines around it, so a name could cover the result. */

@@ -323,7 +323,7 @@ object SpywareRecord {
             facts(
                 "Android's records" to when (background) {
                     is Reading.NotRead -> notChecked(background)
-                    is Reading.Read -> "From ${time(background.value.fromMs)} to ${time(background.value.toMs)}" + (if (background.value.clockChanged) "<br>The phone's clock was changed in that time, so these times may be off" else "") + if (a == null) "<br>Nothing recorded for this app" else ""
+                    is Reading.Read -> "From ${time(background.value.fromMs)} to ${time(background.value.toMs)}" + if (a == null) "<br>Nothing recorded for this app" else ""
                 },
                 "Last opened" to a?.lastOpenedMs?.let(::time),
                 "Times opened" to a?.timesOpened?.toString(),
@@ -343,16 +343,16 @@ object SpywareRecord {
                 is Reading.NotRead -> facts("Use of the mic, camera, location and more" to notChecked(deep))
                 is Reading.Read -> {
                     val d = deep.value
-                    fun <T> row(reading: Reading<List<T>>, mine: (T) -> Boolean, none: String = "None recorded", say: (T) -> String): String = when (reading) {
+                    fun <T> row(reading: Reading<List<T>>, mine: (T) -> Boolean, say: (T) -> String): String = when (reading) {
                         is Reading.NotRead -> notChecked(reading)
                         is Reading.Read -> reading.value.filter(mine).let { hits ->
-                            if (hits.isEmpty()) none
+                            if (hits.isEmpty()) "None recorded"
                             else list(hits.take(MAX_ROWS).map(say)) + if (hits.size > MAX_ROWS) "$MAX_ROWS of ${hits.size} shown" else ""
                         }
                     }
                     facts(
                         "Use of the mic, camera, location and more" to if (r.sensorUse.isNotEmpty() && d.sensorUse is Reading.NotRead) list(r.sensorUse.take(MAX_ROWS).map(::use))
-                        else row(d.sensorUse, { it.packageName == pkg }, d.sensorUseFromMs?.let { "None recorded since ${time(it)}" } ?: "None recorded. Android kept no history, only the last use of each", ::use),
+                        else row(d.sensorUse, { it.packageName == pkg }, ::use),
                         "Running at the time" to row(d.running, { it.packageName == pkg }) { s ->
                             "<code>${esc(s.service)}</code>" + (s.sinceMs?.let { " since ${time(it)}" } ?: "") + if (s.types.isEmpty()) "" else ", using ${esc(s.types.sorted().joinToString())}"
                         },
@@ -361,6 +361,7 @@ object SpywareRecord {
                             is Reading.NotRead -> notChecked(s)
                             is Reading.Read -> if (pkg in s.value) "Yes" else "No"
                         },
+                        "How far back that goes" to if (d.sensorUse is Reading.NotRead) null else d.sensorUseFromMs?.let { "Mic, camera and location use since ${time(it)}" } ?: "Android kept no history, only the last use of each",
                     )
                 }
             }
