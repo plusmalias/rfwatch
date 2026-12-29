@@ -564,6 +564,7 @@ object SpywareWords {
     const val NOBODY_NAMED = "Android doesn't say which app."
     const val SCREEN_CAPTURED = "Capturing the screen now"
     const val NO_RUNS = "Nothing recorded for this choice."
+    const val CLOCK_CHANGED = "This phone's clock was changed, so some of these times may be wrong."
     const val RUNS_NOT_RECORDED = "This Android version keeps no record of what ran in the background."
     const val PART_MISSING = "Part of this couldn't be read, so something may be missing."
     fun sensorPeriod(fromMs: Long?, t: Times) =

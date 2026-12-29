@@ -30,7 +30,6 @@ import com.rfwatch.core.cs.spy.DeepPart
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.valueOrNull
-import kotlinx.coroutines.flow.flowOf
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,7 +49,6 @@ private enum class By { TIME, APP, NOW, WAKES }
 @Composable
 internal fun RunningPage(vm: SpywareViewModel) {
     val view by vm.view.collectAsStateWithLifecycle()
-    val live by remember { vm.parts.live?.now ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val times = LocalTimes.current
     var by by rememberSaveable { mutableStateOf(By.TIME) }
     var filter by rememberSaveable { mutableStateOf(TimelineFilter.ALL) }
@@ -62,15 +60,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
     val open = { p: String -> vm.open(SpywarePage.App(p)) }
 
     PageList(vm, SpywarePage.Running) {
-        if (live.isNotEmpty()) {
-            heading("live-title", SpywareWords.RIGHT_NOW)
-            block("live") {
-                Panel {
-                    Lines(live.map { it.text }, Color.Unspecified)
-                    if (live.any { it.inUse }) Lines(listOf(SpywareWords.NOBODY_NAMED))
-                }
-            }
-        }
+        vm.parts.live?.let { part -> block("live") { LiveCard(part) } }
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
         val captured = v.report.deep.valueOrNull()?.screenCapture?.valueOrNull().orEmpty().distinct()
         if (captured.isNotEmpty()) {
@@ -96,6 +86,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
             group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
         } else if (background is Reading.Read) {
             block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
+            if (background.value.clockChanged) block("clock") { Note(SpywareWords.CLOCK_CHANGED, color = WarnAmber) }
             if (!v.runsRecorded) block("no-runs") { Note(SpywareWords.RUNS_NOT_RECORDED, color = WarnAmber) }
         }
 
@@ -166,6 +157,19 @@ internal fun RunningPage(vm: SpywareViewModel) {
             }
         }
         block("limits") { RowCard(listOf({ Fold(SpywareWords.CANT_SHOW) { Lines(SpywareWords.CANT_SHOW_LINES) } })) }
+    }
+}
+
+/** Listens inside its own list row, not at the top of the page: scrolled out of sight, it stops listening. */
+@Composable
+private fun LiveCard(part: LivePart) {
+    val live by remember(part) { part.now }.collectAsStateWithLifecycle(emptyList())
+    if (live.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle(SpywareWords.RIGHT_NOW)
+        Panel {
+            Lines(live.map { it.text }, Color.Unspecified)
+            if (live.any { it.inUse }) Lines(listOf(SpywareWords.NOBODY_NAMED))
+        }
     }
 }
 

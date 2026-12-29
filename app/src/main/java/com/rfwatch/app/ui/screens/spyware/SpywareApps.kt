@@ -194,6 +194,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
                     Fold(SpywareWords.ACTIVITY) {
                         Lines(r.lastUses(v.report.deep).map { SpywareWords.use(it, null, times) })
                         if (background is Reading.Read && !v.runsRecorded) Lines(listOf(SpywareWords.RUNS_NOT_RECORDED))
+                        if ((background as? Reading.Read)?.value?.clockChanged == true) Lines(listOf(SpywareWords.CLOCK_CHANGED), WarnAmber)
                         when (background) {
                             is Reading.Read -> Lines(vm.parts.activity.recorded(r.app, r.activityOr(background), background.value))
                             is Reading.NotRead -> Lines(listOf(SpywareWords.activityNotRead(background.why)))
