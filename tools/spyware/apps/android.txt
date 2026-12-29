@@ -3,7 +3,6 @@
 android|Android System|The core of Android itself: every other part of the phone depends on it.
 android.ext.shared|Android Shared Library|Shared code that other Android parts use; it does nothing on its own.
 com.android.adservices.api|Android AdServices|Android's built-in advertising features, such as ad topics and ad measurement.
-com.android.apps.tag|NFC Tags|Reads NFC tags when you tap one with the phone.
 com.android.avatarpicker|Avatar Picker|Lets you choose a picture for a user profile or contact.
 com.android.backupconfirm|Backup Confirmation|Shows the "allow backup?" screen when a computer asks the phone for a full backup.
 com.android.bips|Default Print Service|Finds and prints to printers on your Wi-Fi.
@@ -80,9 +79,9 @@ com.android.providers.calendar|Calendar Storage|Stores your calendar events for 
 com.android.providers.contacts|Contacts Storage|Stores your contacts and call log for apps you allow.
 com.android.providers.downloads|Download Manager|Downloads files for other apps in the background.
 com.android.providers.downloads.ui|Downloads|Shows the list of files you have downloaded.
-com.android.providers.drm|DRM Storage|Holds licences for old copy-protected media.
+com.android.providers.drm|DRM Storage|Holds licences for old copy-locked media.
 com.android.providers.media|Media Storage|Keeps the index of photos, videos and music for apps you allow.
-com.android.providers.media.module|Media Provider|Keeps the index of photos, videos and music for apps you allow.|aosp-media
+com.android.providers.media.module|Media Provider|Keeps the index of photos, videos and music for apps you allow.
 com.android.providers.partnerbookmarks|Partner Bookmarks|Holds web bookmarks preset by the phone maker or network.
 com.android.providers.settings|Settings Storage|Stores the phone's settings.
 com.android.providers.telephony|Phone and Messaging Storage|Stores your text messages and mobile network settings for apps you allow.
@@ -139,7 +138,6 @@ com.android.hotspot2|Hotspot 2.0|Joins Wi-Fi networks that support automatic sig
 com.android.imsserviceentitlement|Wi-Fi Calling Setup|Checks whether your mobile plan allows Wi-Fi calling.
 com.android.internal.display.cutout.emulation.corner|Corner Cutout|A screen layout setting for testing.
 com.android.launcher|Home Screen|The older Android home screen.
-com.android.launcher2|Home Screen|The older Android home screen.
 com.android.magicsmoke|Magic Smoke Wallpapers|A moving wallpaper.
 com.android.messaging|Messages|The basic Android text message app.
 com.android.microdroid.empty_payload|Virtual Machine Placeholder|An empty part used by Android's mini virtual machines.
@@ -153,7 +151,6 @@ com.android.networkstack.tethering.inprocess|Tethering|Shares the phone's intern
 com.android.noisefield|Bubbles Wallpaper|A moving wallpaper.
 com.android.omadm.service|OMA Device Management|Lets some mobile networks send settings to the phone.
 com.android.phasebeam|Phase Beam Wallpaper|A moving wallpaper.
-com.android.photopicker|Photo Picker|Lets you share chosen photos with an app instead of all of them.
 com.android.pixeldisplayservice|Pixel Display Service|Controls brightness and refresh rate on Pixel screens.
 com.android.protips|Home Screen Tips|Shows tips on older Android home screens.
 com.android.providers.applications|App Search Provider|Lets search find your installed apps.
@@ -165,7 +162,6 @@ com.android.safetyregulatoryinfo|Safety and Regulatory Information|Shows the pho
 com.android.server.deviceconfig.resources|Device Config Resources|Settings used by Android's update system.
 com.android.server.NetworkPermissionConfig|Network Permission Settings|Holds a permission that Android's network parts need.
 com.android.service.ims|Contact Capability Service|Checks which contacts can take video calls.
-com.android.smspush.system|WAP Push Manager|Handles special set-up messages from mobile networks.
 com.android.systemui.plugin.globalactions.wallet|Quick Access Wallet|Shows your payment cards when you hold the power button.
 com.android.telephony.imsmedia|Call Media Service|Handles sound for calls over 4G, 5G and Wi-Fi.
 com.android.timezone.updater|Time Zone Updater|Keeps the list of time zones current.
@@ -183,8 +179,6 @@ com.samsung.slsi.telephony.oem.oemrilhookservice|Modem Hook Service|Passes messa
 com.shannon.imsservice|Shannon IMS Service|Runs calls over 4G and 5G on phones with a Samsung-made modem, including Pixels.
 com.shannon.rcsservice|Shannon RCS Service|Runs chat messaging on phones with a Samsung-made modem, including Pixels.
 com.shannon.qualifiednetworksservice|Qualified Networks Service|Chooses between Wi-Fi and mobile for calls on phones with a Samsung-made modem.
-com.shannon.dataservice|Shannon Data Service|Runs mobile data on phones with a Samsung-made modem.
-com.shannon.networkservice|Shannon Network Service|Reports mobile signal on phones with a Samsung-made modem.
 org.codeaurora.ims|IMS Service|Runs calls over 4G, 5G and Wi-Fi on phones with a Qualcomm chip.
 com.qualcomm.qti.telephonyservice|Qualcomm Telephony Service|Runs calls and mobile data on phones with a Qualcomm chip.
 com.qualcomm.qti.telephony.vodafonepack|Qualcomm Vodafone Pack|Vodafone network settings on phones with a Qualcomm chip.
@@ -223,8 +217,6 @@ com.mediatek.callrecorder|Call Recorder|Records phone calls when you press the b
 com.mediatek.ygps|YGPS|A GPS test screen on phones with a MediaTek chip.
 com.mediatek.batterywarning|Battery Warning|Warns when the charger or battery has a fault.
 com.mediatek.simprocessor|SIM Processor|Reads contacts saved on the SIM card.
-com.mediatek.webview|Android System WebView|Shows web pages inside other apps.
-com.mediatek.op01.telecom|China Mobile Calling|Calling settings for the China Mobile network.
 com.trustonic.teeservice|Trustonic Service|Runs a sealed-off area of the chip that keeps keys and fingerprints.
 com.fingerprints.fingerprintsensortest|Fingerprint Sensor Test|A factory test for the fingerprint reader.
 com.goodix.fingerprint.producttest|Fingerprint Sensor Test|A factory test for the fingerprint reader.

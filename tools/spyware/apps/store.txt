@@ -1,0 +1,203 @@
+# package|name|what it does. Common apps from the stores, Australian ones included. '@maker' sets the maker for the lines after it.
+@maker WhatsApp (Meta)
+com.whatsapp|WhatsApp|Messages and calls over the internet.
+com.whatsapp.w4b|WhatsApp Business|WhatsApp for shops and businesses.
+@maker Meta
+com.facebook.katana|Facebook|Facebook's social network.
+com.facebook.lite|Facebook Lite|A lighter Facebook for slow phones.
+com.facebook.orca|Messenger|Facebook's messages and calls app.
+com.facebook.mlite|Messenger Lite|A lighter Messenger, now closed.
+com.facebook.system|Facebook App Installer|Came with the phone. Installs Facebook's apps.
+com.facebook.appmanager|Facebook App Manager|Came with the phone. Updates Facebook's apps.
+com.facebook.services|Facebook Services|Came with the phone. Shared parts for Facebook's apps.
+com.facebook.pages.app|Meta Business Suite|Manages business pages on Facebook and Instagram.
+com.instagram.android|Instagram|Shares photos and videos.
+com.instagram.barcelona|Threads|Short posts, linked to Instagram.
+com.instagram.lite|Instagram Lite|A lighter Instagram.
+com.oculus.twilight|Meta Horizon|Sets up Meta Quest headsets.
+@maker Telegram
+org.telegram.messenger|Telegram|Messages and calls over the internet.
+org.telegram.messenger.web|Telegram|The version of Telegram from Telegram's own website.
+org.thunderdog.challegram|Telegram X|A second Telegram app from the same maker.
+@maker Signal
+org.thoughtcrime.securesms|Signal|Private messages and calls.
+@maker Various
+com.viber.voip|Viber|Messages and calls over the internet.
+jp.naver.line.android|LINE|Messages and calls over the internet.
+com.tencent.mm|WeChat|Messages, calls and payments, popular in China.
+com.kakao.talk|KakaoTalk|Messages and calls, popular in Korea.
+com.imo.android.imoim|imo|Messages and calls over the internet.
+com.zing.zalo|Zalo|Messages and calls, popular in Vietnam.
+com.discord|Discord|Group chat and voice, popular with gamers.
+com.Slack|Slack|Work chat.
+us.zoom.videomeetings|Zoom|Video meetings.
+com.snapchat.android|Snapchat|Photos and messages that disappear. Can share your location with friends.
+com.zhiliaoapp.musically|TikTok|Short videos.
+com.ss.android.ugc.trill|TikTok|Short videos. This is the version used in parts of Asia.
+com.lemon.lvoverseas|CapCut|Edits videos.
+com.twitter.android|X (Twitter)|Short posts and news.
+com.reddit.frontpage|Reddit|Discussion groups.
+com.pinterest|Pinterest|Saves pictures and ideas.
+com.tumblr|Tumblr|Blogs and pictures.
+com.linkedin.android|LinkedIn|Work contacts and jobs.
+xyz.blueskyweb.app|Bluesky|Short posts and news.
+com.bereal.ft|BeReal|Shares one photo a day with friends.
+com.tinder|Tinder|Dating app.
+com.bumble.app|Bumble|Dating app.
+co.hinge.app|Hinge|Dating app.
+com.grindrapp.android|Grindr|Dating app. Shows how far away you are.
+com.netflix.mediaclient|Netflix|Films and TV.
+com.disney.disneyplus|Disney+|Films and TV.
+com.amazon.avod.thirdpartyclient|Prime Video|Films and TV from Amazon.
+com.amazon.mShop.android.shopping|Amazon Shopping|Amazon's shop.
+com.amazon.kindle|Kindle|Amazon's e-book reader.
+com.amazon.dee.app|Amazon Alexa|Sets up Echo speakers and smart home devices.
+com.amazon.venezia|Amazon Appstore|Amazon's app store.
+com.audible.application|Audible|Audiobooks.
+com.spotify.music|Spotify|Music and podcasts.
+com.soundcloud.android|SoundCloud|Music.
+com.shazam.android|Shazam|Names the song that is playing. Uses the microphone.
+deezer.android.app|Deezer|Music.
+tv.twitch.android.app|Twitch|Live video, mostly games.
+com.plexapp.android|Plex|Plays films from your own computer.
+org.videolan.vlc|VLC|Plays videos and music.
+com.mxtech.videoplayer.ad|MX Player|Plays videos.
+au.net.abc.iview|ABC iview|TV shows from the ABC in Australia.
+android.AbcApplication|ABC News|News from the ABC in Australia.
+au.com.kayosports|Kayo Sports|Live sport, sold in Australia.
+com.microsoft.office.outlook|Outlook|Microsoft's email and calendar app.
+com.microsoft.teams|Microsoft Teams|Work chat and video meetings.
+com.microsoft.office.word|Microsoft Word|Edits documents.
+com.microsoft.office.excel|Microsoft Excel|Edits spreadsheets.
+com.microsoft.office.powerpoint|Microsoft PowerPoint|Edits presentations.
+com.microsoft.office.officehubrow|Microsoft 365|Word, Excel and PowerPoint in one app.
+com.microsoft.office.onenote|OneNote|Microsoft's notes app.
+com.microsoft.skydrive|OneDrive|Microsoft's file storage.
+com.microsoft.emmx|Microsoft Edge|Microsoft's web browser.
+com.microsoft.launcher|Microsoft Launcher|A home screen from Microsoft.
+com.microsoft.copilot|Microsoft Copilot|Microsoft's AI assistant.
+com.microsoft.appmanager|Link to Windows|Links the phone with a Windows computer you pair. That computer can show its messages, calls and photos.
+com.microsoft.familysafety|Microsoft Family Safety|Lets a family group see each other's location and limit a child's apps.
+com.microsoft.windowsintune.companyportal|Intune Company Portal|Lets an employer manage this phone or its work area.
+com.azure.authenticator|Microsoft Authenticator|Gives sign-in codes.
+com.touchtype.swiftkey|Microsoft SwiftKey|A keyboard from Microsoft.
+com.skype.raider|Skype|Calls and messages, now closed.
+com.openai.chatgpt|ChatGPT|OpenAI's AI assistant.
+com.anthropic.claude|Claude|Anthropic's AI assistant.
+org.mozilla.firefox|Firefox|Mozilla's web browser.
+org.mozilla.focus|Firefox Focus|A small web browser that forgets your history.
+com.brave.browser|Brave|A web browser that blocks ads.
+com.duckduckgo.mobile.android|DuckDuckGo|A web browser that blocks trackers.
+com.opera.browser|Opera|A web browser.
+com.opera.mini.native|Opera Mini|A light web browser.
+org.torproject.torbrowser|Tor Browser|A web browser that hides where you are connecting from.
+com.vivaldi.browser|Vivaldi|A web browser.
+com.UCMobile.intl|UC Browser|A web browser.
+com.truecaller|Truecaller|Names unknown callers. Uploads contacts if you allow it.
+com.life360.android.safetymapd|Life360|Shows a family group where each member is.
+com.x8bit.bitwarden|Bitwarden|Saves passwords.
+com.onepassword.android|1Password|Saves passwords.
+com.lastpass.lpandroid|LastPass|Saves passwords.
+com.dashlane|Dashlane|Saves passwords.
+proton.android.pass|Proton Pass|Saves passwords.
+ch.protonmail.android|Proton Mail|Encrypted email.
+ch.protonvpn.android|Proton VPN|Sends your internet traffic through another server.
+com.nordvpn.android|NordVPN|Sends your internet traffic through another server.
+com.expressvpn.vpn|ExpressVPN|Sends your internet traffic through another server.
+net.mullvad.mullvadvpn|Mullvad VPN|Sends your internet traffic through another server.
+com.cloudflare.onedotonedotonedotone|1.1.1.1 and WARP|Sends your internet traffic through Cloudflare.
+com.wireguard.android|WireGuard|Runs VPN connections you set up.
+com.tailscale.ipn|Tailscale|Links your own devices in a private network.
+com.teamviewer.teamviewer.market.mobile|TeamViewer|Controls another device from this one.
+com.teamviewer.quicksupport.market|TeamViewer QuickSupport|Lets someone else see and control this phone while you share a code.
+com.anydesk.anydeskandroid|AnyDesk|Lets devices see and control each other. Scammers often ask people to install it.
+com.sand.airdroid|AirDroid|Lets a computer or web page reach this phone's files, messages and screen.
+com.paypal.android.p2pmobile|PayPal|Payments.
+com.venmo|Venmo|Payments between friends in the United States.
+com.squareup.cash|Cash App|Payments between friends in the United States.
+com.revolut.revolut|Revolut|Money and cards.
+com.transferwise.android|Wise|Sends money overseas.
+com.coinbase.android|Coinbase|Buys and stores crypto.
+com.binance.dev|Binance|Buys and stores crypto.
+io.metamask|MetaMask|A crypto wallet.
+com.afterpaymobile|Afterpay|Pays for shopping in instalments.
+com.commbank.netbank|CommBank|Commonwealth Bank of Australia's banking app.
+org.westpac.bank|Westpac|Westpac's banking app.
+au.com.nab.mobile|NAB|National Australia Bank's banking app.
+com.anz.android.gomoney|ANZ|ANZ's banking app.
+au.com.ingdirect.android|ING Australia|ING's banking app.
+org.stgeorge.bank|St.George|St.George Bank's banking app.
+com.bendigobank.mobile|Bendigo Bank|Bendigo Bank's banking app.
+au.com.up.money|Up|An Australian banking app.
+au.gov.mygov.mygovapp|myGov|Signs in to Australian Government services.
+au.gov.ato.mygovid.droid|myID|Proves who you are to Australian Government services.
+com.telstra.mobile.android.mytelstra|My Telstra|Manages a Telstra account.
+au.com.optus.selfservice|My Optus|Manages an Optus account.
+com.woolworths|Woolworths|Shopping and rewards.
+com.bunnings.retail|Bunnings|Shopping.
+com.ebay.mobile|eBay|Buys and sells things.
+com.ebay.gumtree.au|Gumtree|Buys and sells things.
+com.einnovation.temu|Temu|Online shop.
+com.zzkko|SHEIN|Online clothes shop.
+com.alibaba.aliexpresshd|AliExpress|Online shop.
+com.ingka.ikea.app|IKEA|Shopping.
+com.mcdonalds.mobileapp|McDonald's|Food orders.
+com.ubercab|Uber|Rides. Uses your location.
+com.ubercab.eats|Uber Eats|Food delivery.
+com.dd.doordash|DoorDash|Food delivery.
+com.didiglobal.passenger|DiDi|Rides. Uses your location.
+com.airbnb.android|Airbnb|Books places to stay.
+com.booking|Booking.com|Books hotels.
+com.tripadvisor.tripadvisor|Tripadvisor|Travel reviews.
+com.strava|Strava|Records runs and rides, with your location.
+com.garmin.android.apps.connectmobile|Garmin Connect|Shows data from a Garmin watch.
+com.myfitnesspal.android|MyFitnessPal|Counts calories.
+org.iggymedia.periodtracker|Flo|Period tracker.
+com.duolingo|Duolingo|Teaches languages.
+com.adobe.reader|Adobe Acrobat Reader|Opens PDF files.
+com.dropbox.android|Dropbox|File storage.
+com.evernote|Evernote|Notes.
+com.canva.editor|Canva|Makes designs.
+com.picsart.studio|Picsart|Edits photos.
+com.camerasideas.instashot|InShot|Edits videos.
+com.intsig.camscanner|CamScanner|Scans documents with the camera.
+com.weather.Weather|The Weather Channel|Weather. Uses your location.
+com.accuweather.android|AccuWeather|Weather. Uses your location.
+com.valvesoftware.android.steam.community|Steam|Steam game shop, chat and sign-in codes.
+com.scee.psxandroid|PlayStation App|Messages and purchases for PlayStation.
+com.microsoft.xboxone.smartglass|Xbox|Messages and purchases for Xbox.
+com.roblox.client|Roblox|Online games with chat.
+com.mojang.minecraftpe|Minecraft|A building game.
+com.nianticlabs.pokemongo|Pokémon GO|A game that uses your location.
+com.king.candycrushsaga|Candy Crush Saga|A puzzle game.
+com.supercell.clashofclans|Clash of Clans|A strategy game.
+com.sonos.acr2|Sonos|Controls Sonos speakers.
+com.tplink.kasa_android|Kasa Smart|Controls smart plugs, lights and cameras.
+com.philips.lighting.hue2|Philips Hue|Controls smart lights.
+com.ringapp|Ring|Shows video from Ring doorbells and cameras.
+com.tuya.smart|Tuya Smart|Controls smart home devices.
+com.xiaomi.smarthome|Xiaomi Home|Controls Xiaomi smart home devices.
+com.thetileapp.tile|Tile|Finds lost things with Bluetooth tags.
+org.malwarebytes.antimalware|Malwarebytes|Scans for harmful apps.
+com.lookout|Lookout|Scans for harmful apps and can find a lost phone.
+com.avast.android.mobilesecurity|Avast|Scans for harmful apps.
+com.bitdefender.security|Bitdefender|Scans for harmful apps and can find a lost phone.
+com.wsandroid.suite|McAfee|Scans for harmful apps.
+com.kms.free|Kaspersky|Scans for harmful apps.
+@maker Volunteers (open source)
+org.fdroid.fdroid|F-Droid|A store for open source apps.
+com.aurora.store|Aurora Store|Installs apps from Google Play without a Google account.
+dev.imranr.obtainium|Obtainium|Installs and updates apps straight from their makers' pages.
+com.beemdevelopment.aegis|Aegis|Gives sign-in codes.
+com.termux|Termux|A command line for technical users.
+org.schabi.newpipe|NewPipe|Plays YouTube videos.
+com.nutomic.syncthingandroid|Syncthing|Copies files between your own devices.
+com.kunzisoft.keepass.libre|KeePassDX|Saves passwords.
+com.android.keepass|KeePassDroid|Saves passwords.
+com.google.android.diskusage|DiskUsage|Shows what fills up your storage.
+net.typeblog.shelter|Shelter|Runs apps in a separate work area.
+io.github.muntashirakon.AppManager|App Manager|Shows details of installed apps, for technical users.
+org.eu.exodus_privacy.exodusprivacy|Exodus Privacy|Lists trackers inside your apps.
+app.grapheneos.apps|GrapheneOS App Store|Installs GrapheneOS's own apps.
+app.vanadium.browser|Vanadium|GrapheneOS's web browser.
+app.attestation.auditor|Auditor|Checks that a GrapheneOS or Pixel phone's software hasn't been changed.

@@ -108,7 +108,7 @@ com.google.android.calculator|Google Calculator|Google's calculator.
 com.google.android.deskclock|Google Clock|Google's clock, alarm and timer app.
 com.google.android.documentsui|Files|The file picker that opens when an app asks you to choose a file.
 com.google.android.webview|Android System WebView|Shows web pages inside other apps.
-com.google.android.trichromelibrary|Trichrome Library|Shared code used by both Chrome and Android System WebView.|muntashir-fact
+com.google.android.trichromelibrary|Trichrome Library|Shared code used by both Chrome and Android System WebView.
 com.google.android.packageinstaller|Package Installer|Shows the screen that installs or removes an app.
 com.google.android.permissioncontroller|Permission Controller|Shows permission requests and controls what each app is allowed to do.
 com.google.android.photopicker|Photo Picker|Lets you give an app only the photos you choose.
@@ -262,7 +262,6 @@ com.google.android.gmsintegration|Google Home Screen Setup|Places Google's folde
 com.google.android.launcher|Google Now Launcher|An old Google home screen app.
 com.google.android.location|Google Location Service|Works out location from Wi-Fi and mobile signals on older phones.
 com.google.android.music|Google Play Music|Google's old music app, now closed.
-com.google.android.nfc|NFC Service|Runs tap-to-pay and NFC tag reading.
 com.google.android.server.deviceconfig.resources|Device Config Resources|Settings used by Android's update system.
 com.google.android.sss.authbridge|Second Screen Setup|Helps sign in to your Google account when setting up another device.
 com.google.android.speech.pumpkin|Pumpkin Service|Helps Google's voice features understand short commands.
@@ -281,11 +280,9 @@ com.google.tango.measure|Measure|Google's old measuring app, now closed.
 com.google.zxing.client.android|Barcode Scanner|An older app that scans barcodes and QR codes.
 com.google.omadm.trigger|OMA Device Management|Lets some mobile networks send settings to the phone.
 com.google.android.stardroid|Sky Map|Shows the stars and planets above you.
-com.google.android.gms.setup|Google Play Services Setup|Finishes setting up Google Play services on a new phone.
 com.google.android.apps.kids.home|Google Kids Space|A home screen for children on some tablets.
 com.google.android.apps.santatracker|Google Santa Tracker|A Christmas game app from Google.
 com.google.android.apps.cloudconsole|Google Cloud|Lets developers manage Google Cloud projects.
 com.niksoftware.snapseed|Snapseed|Google's photo editor.
 com.waze|Waze|Driving directions with traffic reports from other drivers; owned by Google.
 com.fitbit.FitbitMobile|Fitbit|Shows steps, sleep and heart rate from a Fitbit or Pixel Watch; owned by Google.
-com.nest.android|Nest|Controls Nest cameras and thermostats; owned by Google.

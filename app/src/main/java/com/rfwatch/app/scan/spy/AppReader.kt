@@ -16,6 +16,7 @@ import com.rfwatch.app.scan.spy.read as attempt
 import com.rfwatch.core.cs.spy.ApkHashCache
 import com.rfwatch.core.cs.spy.ApkHasher
 import com.rfwatch.core.cs.spy.ApkHashes
+import com.rfwatch.core.cs.spy.AppIdentityDb
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppRules
 import com.rfwatch.core.cs.spy.Gap
@@ -46,7 +47,7 @@ import kotlinx.coroutines.withContext
  * Reads every installed app into an [AppProfile]. One broken app never ends the scan: it stays in the list with
  * whatever could be read, and [gaps] names it. A list that is empty or far too short is a failure, not a quiet phone.
  */
-class AppReader(private val context: Context, private val powers: PowerReader) {
+class AppReader(private val context: Context, private val powers: PowerReader, private val identity: AppIdentityDb = AppIdentityDb()) {
 
     private val pm: PackageManager get() = context.packageManager
     private val cache = ApkHashCache(File(context.applicationContext.noBackupFilesDir, "spy_apk_hashes.tsv"))
@@ -74,7 +75,7 @@ class AppReader(private val context: Context, private val powers: PowerReader) {
         if (listMayBeFiltered()) trouble.add("Apps this phone may be keeping off the list", WhyNot.NEEDS_PERMISSION)
 
         val apps = listed.filter { it.packageName != context.packageName }
-        val shared = shared(trouble)
+        val shared = shared(listed, trouble)
         val found = apps.mapIndexed { i, p ->
             coroutineContext.ensureActive()
             onProgress(ScanStep.APP_LIST, i + 1, apps.size)
@@ -133,10 +134,12 @@ class AppReader(private val context: Context, private val powers: PowerReader) {
         val shownIcons: Set<ComponentName>,
         val bootApps: Set<String>?,
         val platform: Set<String>,
+        /** Apps the owner added that use a store's package name without that store's certificate. */
+        val fakeStores: Set<String>,
     )
 
     @SuppressLint("QueryPermissionsNeeded")
-    private fun shared(trouble: Trouble): Shared {
+    private fun shared(listed: List<PackageInfo>, trouble: Trouble): Shared {
         // A TV's home screen lists only leanback icons. On a phone such an icon shows nowhere, which is a way to hide.
         val tv = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         val homes = listOf(Intent.CATEGORY_LAUNCHER) + if (tv) listOf(Intent.CATEGORY_LEANBACK_LAUNCHER) else emptyList()
@@ -155,6 +158,10 @@ class AppReader(private val context: Context, private val powers: PowerReader) {
             shownIcons = shown.orEmptyList().map { it.component() }.toSet(),
             bootApps = (boot as? Reading.Read)?.value,
             platform = setOfNotNull((platform as? Reading.Read)?.value),
+            fakeStores = listed.filter { !it.isSystem() && it.packageName in AppRules.INSTALLERS }.filterNot { p ->
+                val certs = attempt { signers(p).flatMap { listOf(hex("SHA-256", it), hex("SHA-1", it)) } }.orEmptyList()
+                certs.isEmpty() || identity.isRealStore(p.packageName, certs)
+            }.map { it.packageName }.toSet(),
         )
     }
 
@@ -195,7 +202,7 @@ class AppReader(private val context: Context, private val powers: PowerReader) {
             icon = if (shared.icons == null) IconState.VISIBLE else part(ICONS, IconState.VISIBLE) {
                 AppRules.icon(icons.map { IconPart(it.component() in shared.shownIcons, switchedOff(it.component())) }, enabled)
             },
-            install = install(p, trouble),
+            install = install(p, shared.fakeStores, trouble),
             certSha256 = sha256,
             certSha1 = certs.map { hex("SHA-1", it) },
             requested = requested.toSet(),
@@ -214,7 +221,7 @@ class AppReader(private val context: Context, private val powers: PowerReader) {
         else -> false
     }
 
-    private fun install(p: PackageInfo, trouble: Trouble): InstallInfo {
+    private fun install(p: PackageInfo, fakeStores: Set<String>, trouble: Trouble): InstallInfo {
         var facts = InstallFacts(isSystem = p.isSystem())
         val names = attempt {
             if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(p.packageName).let {
@@ -226,7 +233,7 @@ class AppReader(private val context: Context, private val powers: PowerReader) {
         }
         if (names is Reading.Read) facts = names.value else trouble.add(ORIGIN, (names as Reading.NotRead).why, p.packageName)
         return InstallInfo(
-            source = AppRules.installSource(facts),
+            source = AppRules.installSource(facts) { it !in fakeStores },
             installer = (facts.installing ?: facts.initiating)?.takeIf { it.isNotBlank() },
             firstInstallMs = p.firstInstallTime.coerceAtLeast(0),
             lastUpdateMs = p.lastUpdateTime.coerceAtLeast(0),
