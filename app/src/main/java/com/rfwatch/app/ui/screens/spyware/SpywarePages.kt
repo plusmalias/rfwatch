@@ -3,8 +3,6 @@ package com.rfwatch.app.ui.screens.spyware
 import androidx.compose.runtime.Composable
 import com.rfwatch.core.cs.spy.ScanReport
 
-@Composable internal fun RunningPage(vm: SpywareViewModel) = PageList(vm, SpywarePage.Running) {}
-@Composable internal fun TrackersPage(vm: SpywareViewModel) = PageList(vm, SpywarePage.Trackers) {}
 @Composable internal fun HealthPage(vm: SpywareViewModel) = PageList(vm, SpywarePage.Health) {}
 @Composable internal fun ChangesPage(vm: SpywareViewModel) = PageList(vm, SpywarePage.Changes) {}
 @Composable internal fun SincePage(vm: SpywareViewModel) = PageList(vm, SpywarePage.Since) {}

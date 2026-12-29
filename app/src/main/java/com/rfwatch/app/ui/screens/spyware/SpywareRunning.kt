@@ -1,0 +1,191 @@
+package com.rfwatch.app.ui.screens.spyware
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rfwatch.app.ui.theme.ConsoleMuted
+import com.rfwatch.app.ui.theme.ConsoleOutline
+import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.valueOrNull
+import kotlinx.coroutines.flow.flowOf
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Choices(content: @Composable () -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+
+@Composable
+internal fun Choice(text: String, on: Boolean, onClick: () -> Unit) =
+    FilterChip(on, onClick, { Text(text, fontSize = 14.sp) }, Modifier.heightIn(min = 48.dp))
+
+// ---- What's running --------------------------------------------------------------------------
+
+/** What Android recorded, newest first. "Running" is only said of what was recorded, never of what an app could do. */
+@Composable
+internal fun RunningPage(vm: SpywareViewModel) {
+    val view by vm.view.collectAsStateWithLifecycle()
+    val live by remember { vm.parts.live?.now ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
+    val times = LocalTimes.current
+    var byApp by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(TimelineFilter.ALL) }
+    var builtIn by rememberSaveable { mutableStateOf(false) }
+    val v = view
+    val zone = times.zone
+    val timeline = remember(v, filter, builtIn, zone) { v?.let { timeline(it, filter, builtIn, zone) } }
+    val apps = remember(v, builtIn) { v?.let { runningApps(it, builtIn) }.orEmpty() }
+    val open = { p: String -> vm.open(SpywarePage.App(p)) }
+
+    PageList(vm, SpywarePage.Running) {
+        if (live.isNotEmpty()) {
+            heading("live title", SpywareWords.RIGHT_NOW)
+            block("live") {
+                Panel {
+                    Lines(live.map { it.text }, Color.Unspecified)
+                    if (live.any { it.inUse }) Lines(listOf(SpywareWords.NOBODY_NAMED))
+                }
+            }
+        }
+        if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
+        val captured = v.report.deep.valueOrNull()?.screenCapture?.valueOrNull().orEmpty().distinct()
+        if (captured.isNotEmpty()) {
+            heading("capture title", SpywareWords.SCREEN_CAPTURED)
+            group("capture", captured, { it }) { p ->
+                NavRow(v.labelOf(p), v.app(p)?.let(SpywareWords::rowNote), tone = v.app(p)?.tone ?: Tone.PLAIN, lead = { AppTile(p, v.labelOf(p), v.app(p)?.tone ?: Tone.PLAIN) }) { open(p) }
+            }
+        }
+
+        val background = v.report.background
+        if (background is Reading.NotRead) {
+            block("no access") {
+                Panel {
+                    val access = background.why == WhyNot.NEEDS_USAGE_ACCESS
+                    Text(if (access) SpywareWords.HIDDEN_BY_ANDROID else SpywareWords.title(SpywarePage.Gaps), Modifier.semantics { heading() }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Lines(listOf(if (access) SpywareWords.TURN_ON_USAGE else SpywareWords.activityNotRead(background.why)))
+                    if (access && vm.parts.deep != null) MainButton(SpywareWords.SHOW_ME_HOW) { vm.open(SpywarePage.Deep) }
+                }
+            }
+            val able = canStartThemselves(v)
+            heading("able title", SpywareWords.canStart(able.size))
+            block("able line") { Note(SpywareWords.CAN_START_LINE) }
+            group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
+        } else if (background is Reading.Read) block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
+
+        // The deep scan can have records of its own when usage access is off.
+        val sensors = v.report.deep.valueOrNull()?.sensorUse?.valueOrNull() != null
+        if (background is Reading.Read || sensors) {
+            if (background is Reading.Read) block("how") {
+                Choices {
+                    Choice(SpywareWords.BY_TIME, !byApp) { byApp = false }
+                    Choice(SpywareWords.BY_APP, byApp) { byApp = true }
+                }
+            }
+            if (byApp && background is Reading.Read) {
+                if (apps.isEmpty()) block("empty") { Note(SpywareWords.NO_RUNS) }
+                group("ran", apps, { it.packageName }) { a ->
+                    NavRow(a.label, SpywareWords.runningApp(a), tone = a.tone, lead = { AppTile(a.packageName, a.label, a.tone) }) { open(a.packageName) }
+                }
+                block("built in") { LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.SHOW_BUILT_IN_APPS) { builtIn = !builtIn } }
+            } else {
+                block("filters") {
+                    Choices {
+                        TimelineFilter.entries.filter { sensors || it != TimelineFilter.SENSORS }
+                            .forEach { f -> Choice(SpywareWords.timelineFilter(f), filter == f) { filter = f } }
+                    }
+                }
+                val t = timeline ?: return@PageList
+                if (t.items.isEmpty()) block("empty") { Note(SpywareWords.NO_RUNS) }
+                // One card for each day.
+                t.items.days().forEach { (day, entries) ->
+                    heading(day.key, times.day(day.date))
+                    group("run", entries, { it.key }) { item ->
+                        when (item) {
+                            is TimelineItem.Run -> NavRow(item.label, SpywareWords.run(item.run, day.date, times), tone = item.tone, lead = { AppTile(item.run.packageName, item.label, item.tone) }) { open(item.run.packageName) }
+                            is TimelineItem.Use -> NavRow(item.label, SpywareWords.use(item.use, day.date, times), tone = item.tone, lead = { AppTile(item.use.packageName, item.label, item.tone) }) { open(item.use.packageName) }
+                            is TimelineItem.Day -> Unit
+                        }
+                    }
+                }
+                if (t.builtInHidden > 0 || builtIn) block("built in") {
+                    LineButton(if (builtIn) SpywareWords.HIDE_BUILT_IN else SpywareWords.showBuiltIn(t.builtInHidden)) { builtIn = !builtIn }
+                }
+            }
+        }
+        block("limits") { RowCard(listOf({ Fold(SpywareWords.CANT_SHOW) { Lines(SpywareWords.CANT_SHOW_LINES) } })) }
+    }
+}
+
+// ---- Hidden trackers -------------------------------------------------------------------------
+
+/** Kept apart from the spyware result, never red: these companies are in ordinary apps. */
+@Composable
+internal fun TrackersPage(vm: SpywareViewModel) {
+    val view by vm.view.collectAsStateWithLifecycle()
+    val state by vm.trackers.collectAsStateWithLifecycle()
+    val scan by vm.scan.collectAsStateWithLifecycle()
+    // Opening the page is the request: no second button to press.
+    LaunchedEffect(view == null, scan is ScanState.Running) { if (vm.trackers.value == TrackerState.NotRun) vm.lookForTrackers() }
+    PageList(vm, SpywarePage.Trackers) {
+        block("intro") { Note(SpywareWords.TRACKERS_LINE) }
+        when (val s = state) {
+            TrackerState.NotRun, TrackerState.Failed -> block("start") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (view == null) Note(SpywareWords.SCAN_FIRST) else {
+                        if (s == TrackerState.Failed) Note(SpywareWords.why(WhyNot.FAILED), color = WarnAmber)
+                        MainButton(SpywareWords.TRACKERS_LOOK, enabled = scan !is ScanState.Running, onClick = vm::lookForTrackers)
+                    }
+                }
+            }
+            is TrackerState.Running -> block("wait") {
+                Panel {
+                    Text(SpywareWords.TRACKERS_NOW, Modifier.announced(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(SpywareWords.count(s.done, s.total), fontSize = 14.sp, color = ConsoleMuted)
+                    LinearProgressIndicator({ if (s.total == 0) 0f else (s.done.toFloat() / s.total).coerceIn(0f, 1f) }, trackColor = ConsoleOutline)
+                    Lines(listOf(SpywareWords.TRACKERS_WAIT))
+                }
+            }
+            is TrackerState.Done -> {
+                block("sum") { Note(SpywareWords.trackersDone(s), Modifier.announced(), Color.Unspecified) }
+                TrackerTier.entries.forEach { tier ->
+                    val apps = s.apps.filter { it.tier == tier }
+                    if (apps.isEmpty()) return@forEach
+                    heading("tier:$tier", SpywareWords.trackerTier(tier))
+                    group("tracked", apps, { it.packageName }) { a ->
+                        Fold(a.label, SpywareWords.trackedApp(a), if (tier == TrackerTier.WORTH_A_LOOK) Tone.LOOK else Tone.PLAIN) {
+                            TrackerLines(a)
+                            LineButton(SpywareWords.APP_DETAILS) { vm.open(SpywarePage.App(a.packageName)) }
+                        }
+                    }
+                }
+                block("notes") {
+                    RowCard(buildList {
+                        if (s.notRead.isNotEmpty()) add { Fold(SpywareWords.trackersNotRead(s.notRead.size)) { Lines(s.notRead.map { view?.labelOf(it) ?: it }.sorted()) } }
+                        add { Fold(SpywareWords.CANT_SHOW) { Lines(listOf(SpywareWords.TRACKERS_LIMIT)) } }
+                        vm.parts.trackers?.credit?.ifBlank { null }?.let { c -> add { Fold(SpywareWords.SOURCES) { Lines(listOf(c)) } } }
+                    })
+                }
+            }
+        }
+    }
+}

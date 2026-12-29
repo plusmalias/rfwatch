@@ -286,6 +286,13 @@ fun timeline(view: ReportView, filter: TimelineFilter, showBuiltIn: Boolean, zon
     return Timeline(out, all.size - kept.size)
 }
 
+/** The timeline in days, each with its entries. */
+fun List<TimelineItem>.days(): List<Pair<TimelineItem.Day, List<TimelineItem>>> {
+    val out = ArrayList<Pair<TimelineItem.Day, MutableList<TimelineItem>>>()
+    forEach { if (it is TimelineItem.Day) out += it to ArrayList() else out.last().second += it }
+    return out
+}
+
 data class RunningApp(
     val packageName: String,
     val label: String,

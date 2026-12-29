@@ -96,7 +96,7 @@ object SpywareWords {
         SpywarePage.Home -> TITLE
         SpywarePage.LookAt -> "Apps to look at"
         SpywarePage.AllApps -> "All apps"
-        is SpywarePage.App -> "App details"
+        is SpywarePage.App -> APP_DETAILS
         SpywarePage.Running -> "What's running"
         SpywarePage.Trackers -> "Hidden trackers"
         SpywarePage.Health -> "Phone health"
@@ -306,6 +306,7 @@ object SpywareWords {
     }
 
     // ---- App details
+    const val APP_DETAILS = "App details"
     const val NOT_IN_SCAN = "This app wasn't in the last scan."
     const val NO_LONGER_INSTALLED = "This app is no longer installed."
     const val UNKNOWN_APP = "We don't know this app. That isn't a bad sign by itself."
@@ -636,7 +637,6 @@ object SpywareWords {
     // ---- Trackers
     const val TRACKERS_LINE = "Companies built into ordinary apps. This doesn't mean someone you know is watching you."
     const val TRACKERS_LOOK = "Look inside my apps"
-    const val TRACKERS_AGAIN = "Look again"
     const val TRACKERS_WAIT = "The first look can take a minute."
     const val TRACKERS_NOW = "Looking inside your apps"
     const val SCAN_FIRST = "Scan this phone first."
