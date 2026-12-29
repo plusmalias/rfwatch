@@ -1,12 +1,19 @@
 package com.rfwatch.app.ui.screens
 
-/** Skimmer check result. [completed] is false when Classic discovery never ran or Bluetooth went off. */
+/**
+ * Skimmer check result. [completed] is false when discovery never ran or Bluetooth went off. A clean check is
+ * never green: even inspectors' Bluetooth scans missed 6 of 42 skimmers (Bluetana, USENIX Security 2019).
+ */
 internal fun skimmerVerdict(heard: Int, high: Int, medium: Int, completed: Boolean): Verdict = when {
-    high > 0 -> Verdict("$high HIGH-likelihood skimmer module(s). Don't use this terminal; tell staff and report it.", VerdictTone.DANGER)
-    medium > 0 -> Verdict("$medium device(s) worth a closer look — see the evidence below.", VerdictTone.WARN)
+    high > 0 -> Verdict(
+        "$high strong match${if (high == 1) "" else "es"} for the Bluetooth parts used in card skimmers. This isn't proof: harmless gadgets use the same parts. " +
+            "Don't use this terminal until staff have checked it.",
+        VerdictTone.DANGER,
+    )
+    medium > 0 -> Verdict("$medium device${if (medium == 1) "" else "s"} worth a closer look. See why below, and do the checks by hand.", VerdictTone.WARN)
     !completed -> Verdict("Check didn't run properly — no result. Make sure Bluetooth and Location are on and Nearby devices / Location permission is allowed, then try again.", VerdictTone.WARN)
-    heard == 0 -> Verdict("No Classic Bluetooth devices heard. Note: some skimmers use no radio at all (they're collected physically) — still check for loose or bulky card readers.", VerdictTone.UNKNOWN)
-    else -> Verdict("Nothing skimmer-like among $heard device(s). Physical checks still matter.", VerdictTone.GOOD)
+    heard == 0 -> Verdict("No Bluetooth devices heard. That doesn't clear this terminal: many skimmers have no Bluetooth. Do the checks by hand.", VerdictTone.UNKNOWN)
+    else -> Verdict("Nothing skimmer-like among $heard device${if (heard == 1) "" else "s"} heard. That doesn't clear this terminal: many skimmers have no Bluetooth. Do the checks by hand.", VerdictTone.UNKNOWN)
 }
 
 /**
@@ -19,25 +26,37 @@ internal fun recordingProblem(samplesRead: Long, nonZeroSamples: Long, expectedS
     else -> null
 }
 
+/** The counts at the start of a saved skimmer line. Anchored: device names, which anyone can choose, come later in it. */
+private val SKIMMER_LINE = Regex("^Skimmer check: (\\d+) (?:Classic )?Bluetooth devices, (\\d+) high, (\\d+) medium\\b")
+
+private fun unreadable(at: String) = Verdict("Last check $at can't be read. Check again", VerdictTone.UNKNOWN)
+
+/** Never green: skimmers with no radio, or switched off, can't be heard. */
 internal fun skimmerHub(detail: String?, at: String): Verdict? {
     detail ?: return null
-    val high = count(detail, "high") ?: 0
-    val medium = count(detail, "medium") ?: 0
+    val (heard, high, medium) = SKIMMER_LINE.find(detail)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return unreadable(at) } ?: return unreadable(at)
     return when {
-        high > 0 -> Verdict("Last check $at: $high HIGH — don't use that terminal", VerdictTone.DANGER)
+        high > 0 -> Verdict("Last check $at: $high strong match${if (high == 1) "" else "es"}. Don't use that terminal", VerdictTone.DANGER)
         medium > 0 -> Verdict("Last check $at: $medium worth a closer look", VerdictTone.WARN)
-        count(detail, "Classic Bluetooth") == 0 -> Verdict("Last check $at: no devices heard", VerdictTone.UNKNOWN)
-        else -> Verdict("Last check $at: nothing skimmer-like", VerdictTone.GOOD)
+        heard == 0 -> Verdict("Last check $at: no devices heard", VerdictTone.UNKNOWN)
+        else -> Verdict("Last check $at: no skimmer-like Bluetooth. Some skimmers can't be heard", VerdictTone.UNKNOWN)
     }
 }
 
-internal fun ultrasonicHub(detail: String?, at: String): Verdict? {
+/** A clean ultrasonic check only speaks for that place and time. */
+internal const val ULTRASONIC_STALE_MS = 86_400_000L
+
+internal fun ultrasonicHub(detail: String?, at: String, atMs: Long? = null, nowMs: Long = System.currentTimeMillis()): Verdict? {
     detail ?: return null
+    val body = detail.removePrefix("Ultrasonic check: ")
     return when {
-        "Beacon-like ultrasonic signal found" in detail -> Verdict("Last check $at: beacon-like tone found", VerdictTone.DANGER)
-        "Steady ultrasonic tone" in detail -> Verdict("Last check $at: steady tone only (electronics?)", VerdictTone.WARN)
-        "Brief ultrasonic blips" in detail -> Verdict("Last check $at: brief blips — inconclusive", VerdictTone.WARN)
-        "mic may not hear" in detail -> Verdict("Last check $at: nothing heard, but this mic may not hear the band", VerdictTone.WARN)
+        body.startsWith("Beacon-like ultrasonic signal found") -> Verdict("Last check $at: beacon-like tones found", VerdictTone.DANGER)
+        body.startsWith("Pulsing ultrasonic tone") -> Verdict("Last check $at: a pulsing tone found", VerdictTone.WARN)
+        body.startsWith("Steady ultrasonic tone") -> Verdict("Last check $at: steady tone only (electronics?)", VerdictTone.WARN)
+        body.startsWith("Brief ultrasonic blips") -> Verdict("Last check $at: brief blips — inconclusive", VerdictTone.WARN)
+        !body.startsWith("No ultrasonic tones") -> unreadable(at)
+        "mic may not hear" in body -> Verdict("Last check $at: nothing heard, but this mic may not hear the band", VerdictTone.WARN)
+        atMs != null && nowMs - atMs !in 0L..ULTRASONIC_STALE_MS -> Verdict("Last check $at: nothing heard then. Check again where you are now", VerdictTone.UNKNOWN)
         else -> Verdict("Last check $at: nothing beacon-like", VerdictTone.GOOD)
     }
 }
