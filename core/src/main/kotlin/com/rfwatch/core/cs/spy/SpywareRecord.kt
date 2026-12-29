@@ -215,7 +215,7 @@ object SpywareRecord {
                 sb.append("<h4>Match with the known list</h4>")
                 facts(
                     "Name on the list" to esc(f.name) + if (f.aliases.isEmpty()) "" else " (also called ${esc(f.aliases.joinToString())})",
-                    "Kind" to categoryWords(f.category),
+                    "Kind" to (SpyScorer.kind(f)?.let { esc("On a list of $it") } ?: categoryWords(f.category)),
                     "What matched" to "${indicatorWords(m.kind)}<br><code>${esc(m.value)}</code>",
                     "How sure" to if (m.strength == MatchStrength.STRONG) "This alone identifies it." else "Not proof. Ordinary apps can share this.",
                     "What it collects" to esc(f.does.joinToString()),

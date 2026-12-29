@@ -159,6 +159,15 @@ class AppIdentityDbTest {
         )) honest(app(pkg, name, InstallSource.UNKNOWN, phoneMaker), certs)
     }
 
+    @Test fun `a maker is known by its certificate, on any phone`() {
+        val samsungKey = "34DF0E7A9F1CF1892E45C056B4973CD81CCF148A4050D11AEA4AC5A65F900A42"
+        assertTrue(db.identify(app("com.samsung.android.waterplugin", "Watch Plugin", InstallSource.UNKNOWN, samsungKey)).sameMaker)
+        assertFalse(db.identify(app("com.samsung.android.waterplugin", "Watch Plugin", InstallSource.UNKNOWN)).sameMaker)
+        assertFalse(db.identify(app("com.example.a", "A", cert = aospTestKey, platform = true)).sameMaker)
+        // The maker of a well-known app from Google Play counts too, but not the maker of just any app there.
+        assertEquals(setOf("11".repeat(32)), db.builtInCerts(listOf(app("com.spotify.music", "Spotify", InstallSource.PLAY, "11".repeat(32)), app("com.example.b", "B", InstallSource.PLAY, "22".repeat(32)))))
+    }
+
     @Test fun `honest apps from outside Play are left alone`() {
         for ((pkg, name) in listOf(
             "com.android.keepass" to "KeePassDroid", "org.fossify.phone" to "Phone", "org.fossify.messages" to "Messages", "org.fossify.calendar" to "Calendar",

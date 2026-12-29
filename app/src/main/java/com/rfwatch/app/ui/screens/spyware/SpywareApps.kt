@@ -205,7 +205,7 @@ internal fun AppPage(vm: SpywareViewModel, page: SpywarePage.App, saveRecord: ((
                     val found = t.apps.firstOrNull { it.packageName == page.packageName }
                     add { Fold(SpywareWords.TRACKERS_INSIDE, found?.let(SpywareWords::trackedApp)) { TrackerLines(found) } }
                 }
-                r.mainMatch?.family?.let { f ->
+                r.mainMatch?.family?.takeIf { r.verdict.level != VerdictLevel.ORDINARY }?.let { f ->
                     val about = SpywareWords.aboutLines(f)
                     if (about.isNotEmpty()) add { Fold(SpywareWords.about(f)) { Facts(about) } }
                 }

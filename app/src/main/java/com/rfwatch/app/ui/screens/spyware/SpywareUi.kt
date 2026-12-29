@@ -99,7 +99,7 @@ val AppReport.tone: Tone
     }
 
 /** The match that decided the verdict: strong before weak, made to spy or steal before unwanted, then honest. */
-val AppReport.mainMatch get() = matches.minWithOrNull(compareBy({ it.strength != MatchStrength.STRONG }, { it.family.category.honest }, { it.family.category.isUnwanted }))
+val AppReport.mainMatch get() = matches.filter { verdict.level != VerdictLevel.KNOWN_DUAL_USE || it.family.category.honest }.minWithOrNull(compareBy({ it.strength != MatchStrength.STRONG }, { it.family.category.honest }, { it.family.category.isUnwanted }))
 
 /**
  * "Yes, it's mine" is never offered for something made to spy or steal: the person holding the phone may

@@ -227,6 +227,35 @@ class SpyScorerTest {
         assertEquals("sample keys on a custom Android", ORDINARY, judge(builtIn(true, on = everything, key = testKey)).level)
     }
 
+    @Test fun aWellKnownAppDoingItsJobIsOrdinaryUnlessItHides() {
+        val antivirus = app(on = setOf(Power.ACCESSIBILITY, Power.DEVICE_ADMIN, Power.NOTIFICATIONS, Power.USAGE_ACCESS), perms = allPerms)
+        assertEquals("one we don't know", LOOK, judge(antivirus).level)
+        val v = judge(antivirus, confirmed = true)
+        assertEquals(ORDINARY, v.level)
+        assertTrue("what it holds is still said", v.evidence.any { "read your screen" in it.text })
+        assertEquals("its icon was switched off", LOOK, judge(antivirus.copy(icon = IconState.SWITCHED_OFF), confirmed = true).level)
+        assertEquals("it controls the phone", LOOK, judge(antivirus.copy(powers = antivirus.powers + (Power.DEVICE_OWNER to PowerState.ON)), confirmed = true).level)
+        assertEquals("on the list of apps that get misused", KNOWN_DUAL_USE, judge(antivirus, match(ThreatCategory.PARENTAL, MatchStrength.WEAK), confirmed = true).level)
+    }
+
+    @Test fun aKnownMakersAddOnIsNotHiddenButOneThatSwitchedItsIconOffIs() {
+        val plugin = app("Watch Plugin", OTHER_STORE, "com.samsung.android.app.watchmanager", IconState.NONE, setOf(Power.NOTIFICATIONS), allPerms + "REQUEST_COMPANION_RUN_IN_BACKGROUND")
+        fun level(a: AppProfile, same: Boolean) = SpyScorer.assess(a, emptyList(), AppIdentity(sameMaker = same), now).level
+        assertEquals(LOOK, level(plugin, false))
+        assertEquals(ORDINARY, level(plugin, true))
+        assertEquals(LOOK, level(plugin.copy(icon = IconState.SWITCHED_OFF), true))
+    }
+
+    /** A person who moved phones with any maker's own tool, not only the ones the scorer used to know. */
+    @Test fun appsFromAnyPhoneCopierHaveNoSuspectOrigin() {
+        AppRules.PHONE_COPIERS.forEach { by ->
+            assertEquals(by, UNKNOWN, AppRules.installSource(InstallFacts(false, by, by)))
+            val v = judge(app("Chat", UNKNOWN, by, perms = allPerms))
+            assertTrue(by, v.evidence.any { "copied across" in it.text })
+            assertEquals(by, 0, v.evidence.filter { it.group == EvidenceGroup.ORIGIN }.sumOf { it.points })
+        }
+    }
+
     /** TalkBack, SafetyCore and the like: updated through Play, no icon, and we don't hold every Google certificate. */
     @Test fun aBuiltInAppWeKnowIsOrdinaryWithoutACertificateRecord() {
         val talkBack = builtIn(false, updated = true, on = setOf(Power.ACCESSIBILITY)).copy(packageName = "com.google.android.marvin.talkback", label = "TalkBack")
@@ -286,6 +315,8 @@ class SpyScorerTest {
         assertEquals(ORDINARY, out.getValue("Shop").level)
         assertEquals(KNOWN_SPYWARE, out.getValue("Wi-Fi Service").level)
         val known = SpyScorer.withInstallers(listOf(spy, report(app("Browser", pkg = "com.example.dropper"), cert = CertCheck.MATCHES)))
+        val chat = report(app("Chat", pkg = "com.example.dropper")).copy(identity = AppIdentity(confirmed = true))
+        assertEquals("nor is a well-known chat app that a file was opened in", ORDINARY, SpyScorer.withInstallers(listOf(spy, chat))[1].verdict.level)
         assertEquals("a browser from a known maker installs what it is told to", ORDINARY, known[1].verdict.level)
     }
 

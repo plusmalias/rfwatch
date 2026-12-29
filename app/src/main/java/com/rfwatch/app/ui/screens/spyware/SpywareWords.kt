@@ -22,6 +22,7 @@ import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanStep
 import com.rfwatch.core.cs.spy.SensorKind
 import com.rfwatch.core.cs.spy.SensorUse
+import com.rfwatch.core.cs.spy.SpyScorer
 import com.rfwatch.core.cs.spy.ServiceRun
 import com.rfwatch.core.cs.spy.ThreatCategory
 import com.rfwatch.core.cs.spy.TrackerHit
@@ -296,7 +297,7 @@ object SpywareWords {
 
     fun rowNote(r: AppReport): String? = when (r.verdict.level) {
         VerdictLevel.KNOWN_SPYWARE -> r.mainMatch?.let { category(it.family.category) } ?: KNOWN_HEADING
-        VerdictLevel.KNOWN_DUAL_USE -> r.mainMatch?.let { category(it.family.category) } ?: r.verdict.headline
+        VerdictLevel.KNOWN_DUAL_USE -> r.verdict.headline.ifBlank { r.mainMatch?.let { category(it.family.category) } ?: "Can be used to watch someone" }
         VerdictLevel.LOOK -> r.verdict.headline.ifBlank { if (r.matches.isNotEmpty()) WEAK_MATCH else "Unusual access" }
         VerdictLevel.ORDINARY -> null
     }
@@ -343,11 +344,13 @@ object SpywareWords {
 
     /** What it is, in one or two sentences. Null when we have nothing to say. */
     fun whatItIs(r: AppReport): String? {
-        val m = r.mainMatch ?: return r.identity.what
+        // On an app with nothing unusual, a shared name or key says nothing about what it is.
+        val m = r.mainMatch?.takeIf { r.verdict.level != VerdictLevel.ORDINARY } ?: return r.identity.what
         val name = m.family.name
-        if (m.strength == MatchStrength.WEAK) return listOfNotNull(
-            r.identity.what, "It has the same name as $name, but honest apps can use that name too.",
-        ).joinToString(" ")
+        SpyScorer.kind(m.family)?.let { return r.identity.what ?: "Its name is on a list of $it." }
+        if (m.strength == MatchStrength.WEAK && r.verdict.level != VerdictLevel.KNOWN_DUAL_USE) return listOfNotNull(
+            r.identity.what, if (m.kind == IndicatorKind.PACKAGE) "It has the same name as $name, but honest apps can use that name too." else null,
+        ).joinToString(" ").ifEmpty { null }
         return when (m.family.category) {
             ThreatCategory.PARENTAL -> "This is $name, made for watching a child's phone. It can also be used to watch an adult."
             ThreatCategory.TRACKING -> "This is $name. People use it to find a lost phone or share where they are. It can also be used to follow someone."

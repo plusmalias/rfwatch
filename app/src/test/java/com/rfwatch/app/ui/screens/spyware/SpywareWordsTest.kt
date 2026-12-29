@@ -146,9 +146,28 @@ class SpywareWordsTest {
     }
 
     @Test fun `a shared name is never called spyware`() {
-        val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK)
+        val r = app("a", VerdictLevel.LOOK, ThreatCategory.STALKERWARE, MatchStrength.WEAK).let { it.copy(matches = it.matches.map { m -> m.copy(kind = IndicatorKind.PACKAGE) }) }
         assertTrue("honest apps can use that name too" in SpywareWords.whatItIs(r)!!)
         assertFalse(SpywareWords.rowNote(r)!!.startsWith("Known"))
+    }
+
+    @Test fun `apps sold openly are described as what they are`() {
+        fun known(level: VerdictLevel, family: String, headline: String, what: String? = null) = app("a", level, ThreatCategory.TRACKING, MatchStrength.WEAK).let {
+            it.copy(identity = AppIdentity(what), matches = listOf(it.matches[0].copy(kind = IndicatorKind.PACKAGE, family = FamilyInfo(family, ThreatCategory.TRACKING))), verdict = it.verdict.copy(headline = headline))
+        }
+        val life = known(VerdictLevel.KNOWN_DUAL_USE, "Life360", "Location tracking app")
+        assertTrue(SpywareWords.whatItIs(life)!!.startsWith("This is Life360. "))
+        // The list names some apps by kind only. A call recorder doesn't follow anyone's location.
+        val recorder = known(VerdictLevel.KNOWN_DUAL_USE, "Call recorder apps", "On a list of call recorder apps")
+        assertEquals("On a list of call recorder apps", SpywareWords.rowNote(recorder))
+        assertEquals("Its name is on a list of call recorder apps.", SpywareWords.whatItIs(recorder))
+        assertEquals("Records calls.", SpywareWords.whatItIs(known(VerdictLevel.KNOWN_DUAL_USE, "Call recorder apps", "x", "Records calls.")))
+    }
+
+    @Test fun `a shared name says nothing about an ordinary app`() {
+        val r = app("a", VerdictLevel.ORDINARY, ThreatCategory.BANKER, MatchStrength.WEAK).copy(identity = AppIdentity("Sends messages."))
+        assertEquals("Sends messages.", SpywareWords.whatItIs(r))
+        assertEquals(null, SpywareWords.whatItIs(r.copy(identity = AppIdentity())))
     }
 
     @Test fun `every kind of thing has words`() {

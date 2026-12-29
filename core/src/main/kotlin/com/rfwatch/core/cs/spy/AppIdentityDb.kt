@@ -42,17 +42,24 @@ class AppIdentityDb internal constructor(private val open: (String) -> List<Stri
         popular = rows("popular.tsv").map { Popular(it[0], it[1].split(','), it[2]) }
     }
 
+    /** Every maker's certificate on our list, whichever app it was listed for. */
+    private val makers: Set<String> = (signers.values + signerFamilies.map { it.second }).flatMap { it.certs }.toSet()
+
     val size: Int get() = apps.size
 
-    /** Certificates of the apps that came with this phone. An app signed with one of them is from the phone's maker or its partners. */
+    /**
+     * Certificates of makers we can already place: those of the apps that came with this phone, and of well-known apps from
+     * Google Play. An app signed with one of them, such as the add-on a watch app brings along, is from the same maker.
+     */
     fun builtInCerts(apps: List<AppProfile>): Set<String> =
-        apps.filter { it.isSystem }.mapNotNull { it.certSha256.firstOrNull() }.toSet() - testKeys
+        apps.filter { it.isSystem || it.install.source == InstallSource.PLAY && it.packageName in this.apps }.mapNotNull { it.certSha256.firstOrNull() }.toSet() - testKeys
 
     /** Pass [builtIn] from [builtInCerts] when judging a whole phone: makers install some of their own apps like ordinary ones. */
     fun identify(app: AppProfile, builtIn: Set<String> = emptySet()): AppIdentity {
         val known = apps[app.packageName]
         val family = if (app.isSystem) families.firstOrNull { it.first.matches(app.packageName) }?.second else null
         val cert = checkCert(app, builtIn)
+        val knownMaker = fromThisPhone(app, builtIn) || app.certSha256.firstOrNull() in makers || app.certSha1.firstOrNull() in makers
         // Android takes an update only from whoever signed the original, which proves nothing when everyone has the key.
         val openUpdate = app.isUpdatedSystem && app.certSha256.firstOrNull() in testKeys
         val confirmed = known != null && cert != CertCheck.DIFFERENT &&
@@ -70,8 +77,9 @@ class AppIdentityDb internal constructor(private val open: (String) -> List<Stri
                 else -> null
             },
             cert = cert,
-            imitates = if (app.isSystem) null else imitates(app, cert, builtIn),
+            imitates = if (app.isSystem) null else imitates(app, cert, knownMaker),
             confirmed = confirmed,
+            sameMaker = !app.isSystem && knownMaker,
         )
     }
 
@@ -106,8 +114,8 @@ class AppIdentityDb internal constructor(private val open: (String) -> List<Stri
 
     // ---- Dressed up as something else ------------------------------------------------------------
 
-    private fun imitates(app: AppProfile, cert: CertCheck, builtIn: Set<String>): String? {
-        if (cert == CertCheck.MATCHES || fromThisPhone(app, builtIn)) return null
+    private fun imitates(app: AppProfile, cert: CertCheck, knownMaker: Boolean): String? {
+        if (cert == CertCheck.MATCHES || knownMaker) return null
         val labels = (listOf(app.label) + app.iconLabels).filter { it.isNotBlank() && it != app.packageName }
         val fromStore = app.install.source in STORES
         labels.firstNotNullOfOrNull { trickyLetters(it, app.packageName) }?.let { return it }

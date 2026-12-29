@@ -90,10 +90,11 @@ object AppRules {
     /** Every name that makes an app count as "from a store". */
     val INSTALLERS: Set<String> = PLAY + STORES
 
-    private val PHONE_COPIERS = setOf(
+    /** Apps that move everything across from an old phone. What they install was usually on the old phone already. */
+    internal val PHONE_COPIERS = setOf(
         "com.sec.android.easyMover", "com.sec.android.easyMover.Agent", "com.google.android.apps.restore", "com.google.android.apps.pixelmigrate",
         "com.oneplus.backuprestore", "com.coloros.backuprestore", "com.miui.huanji", "com.vivo.easyshare", "com.hicloud.android.clone",
-        "com.motorola.migrate", "com.sonymobile.xperiatransfermobile", "com.lge.bnr",
+        "com.motorola.migrate", "com.sonymobile.xperiatransfermobile", "com.lge.bnr", "com.hihonor.android.clone", "com.huawei.KoBackup",
     )
 
     private val SERVICE_TYPES = linkedMapOf(

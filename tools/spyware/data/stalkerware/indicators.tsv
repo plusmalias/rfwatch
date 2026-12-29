@@ -2549,8 +2549,6 @@ pkg	com.hbasakcioglu.remotephone	Remote control and screen sharing apps	remote_a
 pkg	com.hoptodesk.app	Remote control and screen sharing apps	remote_access	weak	play	2026-12	HopToDesk
 pkg	com.logmein.g2aexpert	Remote control and screen sharing apps	remote_access	weak	play	2026-12	GoToAssist (Remote Support)
 pkg	com.logmein.rescuemobile	Remote control and screen sharing apps	remote_access	weak	play	2026-12	LogMeIn Rescue Customer
-pkg	com.microsoft.rdc.android	Remote control and screen sharing apps	remote_access	weak	isdi		Microsoft Remote Desktop
-pkg	com.realvnc.viewer.android	Remote control and screen sharing apps	remote_access	weak	play	2026-12	RealVNC Viewer
 pkg	com.remotepc.host	Remote control and screen sharing apps	remote_access	weak	play	2026-12	RemotePC Host
 pkg	com.remoteutilities.mviewer	Remote control and screen sharing apps	remote_access	weak	play	2026-12	Remote Utilities Viewer
 pkg	com.sand.airdroid	Remote control and screen sharing apps	remote_access	weak	play	2026-12	AirDroid: File & Remote Access

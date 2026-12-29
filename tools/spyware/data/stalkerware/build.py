@@ -572,6 +572,8 @@ def drop(k, v, why, src='echap'): DROPPED.append((k, v, src, why)); rows.pop((k,
 for v in SHARED_HOST:
     if ('domain', v) in rows: drop('domain', v, 'shared service or a site not tied to the product: would match honest links')
 if ('pkg', 'com.google.android.apps.adm') in rows: drop('pkg', 'com.google.android.apps.adm', "Google's own Find My Device: normal on most phones", 'isdi')
+for v, src in (('com.microsoft.rdc.android', 'isdi'), ('com.realvnc.viewer.android', 'play')):  # learn.microsoft.com "Remote Desktop client for Android"; help.realvnc.com "RealVNC Server for Mobile"
+    if ('pkg', v) in rows: drop('pkg', v, "only for controlling another computer from the phone (its maker has a separate app or none for the other way round), so it can't watch the phone it is on", src)
 for v in IOS: DROPPED.append(('pkg', v, 'shipped list (Echap / MVT)', 'iPhone bundle id, cannot exist on Android; the Android app is listed under its own name'))
 DROPPED.append(('pkg', 'com.lsdroid.cerberus.persona2', 'hexproof.dev', 'read only through a mirror of a refused host and never checked'))
 DROPPED.append(('cert_sha256', 'b674ab757f8323c10735a600bb06f90354f68f4ee61c71baf22795fa2cc911e6', 'hexproof.dev', 'read only through a mirror of a refused host and never checked'))

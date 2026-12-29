@@ -35,6 +35,8 @@ domain	waws-prod-blu-247.sip.azurewebsites.windows.net	echap	shared service or a
 pkg	com.google.android.apps.adm	isdi	Google's own Find My Device: normal on most phones
 pkg	com.life360.safetymap	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
 pkg	com.lsdroid.cerberus.persona2	hexproof.dev	read only through a mirror of a refused host and never checked
+pkg	com.microsoft.rdc.android	isdi	only for controlling another computer from the phone (its maker has a separate app or none for the other way round), so it can't watch the phone it is on
 pkg	com.qustodio.mdm.app.family.pro	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
 pkg	com.qustodio.par.qustodio-family-parental-control-app	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
+pkg	com.realvnc.viewer.android	play	only for controlling another computer from the phone (its maker has a separate app or none for the other way round), so it can't watch the phone it is on
 pkg	com.wheremychildren.ios	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
