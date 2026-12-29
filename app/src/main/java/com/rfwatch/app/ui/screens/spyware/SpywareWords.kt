@@ -1,5 +1,7 @@
 package com.rfwatch.app.ui.screens.spyware
 
+import com.rfwatch.core.cs.spy.HelpContact
+import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AccessibilityAbility
 import com.rfwatch.core.cs.spy.AppActivity
 import com.rfwatch.core.cs.spy.AppChange
@@ -772,6 +774,7 @@ object SpywareWords {
     fun listMade(date: LocalDate?, raw: String, t: Times) = "List made ${date?.let { t.dayInside(it) } ?: raw}"
     const val LIST_OLD = "Newer spyware may be missed. Look for an app update."
     const val LIST_OLD_DAYS = 180
+    const val LIST_WEBSITES = "Website addresses, for checking links"
     fun listTotal(total: Int, families: Int) = "${number(total)} entries, ${number(families)} apps and groups"
     fun number(k: Int): String = "%,d".format(Locale.ENGLISH, k)
     fun listKind(k: IndicatorKind) = when (k) {

@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens.spyware
 
+import com.rfwatch.core.cs.spy.Advice
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

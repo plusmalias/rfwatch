@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens.spyware
 
+import com.rfwatch.core.cs.spy.GuideStep
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -198,11 +199,13 @@ internal fun FactsPage(vm: SpywareViewModel) {
                 block("facts") {
                     Panel {
                         Text(SpywareWords.listMade(made, d.builtOn, times), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-                        Lines(listOf(SpywareWords.listTotal(d.total, d.families)))
+                        Lines(listOf(SpywareWords.listTotal(d.total + d.websites, d.families)))
                         if (made != null && ChronoUnit.DAYS.between(made, times.today) > SpywareWords.LIST_OLD_DAYS) Lines(listOf(SpywareWords.LIST_OLD), WarnAmber)
                     }
                 }
-                block("kinds") { RowCard(d.counts.entries.sortedByDescending { it.value }.map { (k, n) -> { InfoRow(SpywareWords.listKind(k), SpywareWords.number(n)) } }) }
+                val kinds = d.counts.entries.sortedByDescending { it.value }.map { (k, n) -> SpywareWords.listKind(k) to n } +
+                    listOfNotNull((SpywareWords.LIST_WEBSITES to d.websites).takeIf { d.websites > 0 })
+                block("kinds") { RowCard(kinds.map { (name, n) -> { InfoRow(name, SpywareWords.number(n)) } }) }
             }
         }
         block("test") {

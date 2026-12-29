@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens.spyware
 
+import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AppActivity
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport

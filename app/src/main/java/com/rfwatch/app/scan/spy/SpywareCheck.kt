@@ -99,7 +99,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     }
 
     private object KnownList : DbPart {
-        override suspend fun info() = IndicatorDb.info()
+        override suspend fun info() = IndicatorDb.info().copy(websites = IndicatorDb.domainCount())
         override suspend fun selfTest() = IndicatorDb.selfTest()
     }
 
@@ -120,7 +120,10 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     }
 
     private object Record : RecordPart {
-        @Composable override fun opener(): (ScanReport) -> Unit = rememberRecordSaver()::open
+        @Composable override fun opener(): (ScanReport) -> Unit {
+            val saver = rememberRecordSaver()
+            return { saver.open(it) }
+        }
     }
 
     private object Safety : AdvicePart {

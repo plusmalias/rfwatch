@@ -47,7 +47,12 @@ import kotlinx.coroutines.withContext
  * Reads every installed app into an [AppProfile]. One broken app never ends the scan: it stays in the list with
  * whatever could be read, and [gaps] names it. A list that is empty or far too short is a failure, not a quiet phone.
  */
-class AppReader(private val context: Context, private val powers: PowerReader, private val identity: AppIdentityDb = AppIdentityDb()) {
+class AppReader(
+    private val context: Context,
+    private val powers: PowerReader,
+    /** Lazy so that building this class on the main thread doesn't load the lists. */
+    private val identity: Lazy<AppIdentityDb> = lazy { AppIdentityDb() },
+) {
 
     private val pm: PackageManager get() = context.packageManager
     private val cache = ApkHashCache(File(context.applicationContext.noBackupFilesDir, "spy_apk_hashes.tsv"))
@@ -160,7 +165,7 @@ class AppReader(private val context: Context, private val powers: PowerReader, p
             platform = setOfNotNull((platform as? Reading.Read)?.value),
             fakeStores = listed.filter { !it.isSystem() && it.packageName in AppRules.INSTALLERS }.filterNot { p ->
                 val certs = attempt { signers(p).flatMap { listOf(hex("SHA-256", it), hex("SHA-1", it)) } }.orEmptyList()
-                certs.isEmpty() || identity.isRealStore(p.packageName, certs)
+                certs.isEmpty() || identity.value.isRealStore(p.packageName, certs)
             }.map { it.packageName }.toSet(),
         )
     }
