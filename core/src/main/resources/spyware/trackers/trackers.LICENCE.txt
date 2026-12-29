@@ -1,0 +1,14 @@
+trackers.tsv: list of tracking code found inside Android apps
+
+Contains information from the Exodus Privacy tracker database (https://reports.exodus-privacy.eu.org/trackers/), which is made
+available here under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+A copy of that licence is in ODbL-1.0.txt beside this file. Rights in the individual entries are licensed under the Database
+Contents License 1.0: https://opendatacommons.org/licenses/dbcl/1-0/
+
+This is a changed copy, offered under the same licence. RF Watch narrowed some signatures, removed others, added 14 trackers, and
+wrote the categories, the 1 to 5 ratings and the sentences. Every signature left out is listed, with the reason, in
+tools/spyware/trackers/dropped.tsv, and the script that makes this file is tools/spyware/trackers/build_trackers.py.
+
+Some component and native library names come from LibChecker-Rules (https://github.com/LibChecker/LibChecker-Rules), Apache-2.0.
+
+This file is separate from the RF Watch program and from trackers_extra.tsv. Don't merge the two lists.

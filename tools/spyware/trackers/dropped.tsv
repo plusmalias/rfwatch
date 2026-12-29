@@ -1,0 +1,70 @@
+# Signatures left out on purpose
+# from	name	signature	reason
+exodus-5	Google DoubleClick		website or network tracker only: no app code to look for
+exodus-10	Xiti		website or network tracker only: no app code to look for
+exodus-46	CrowdTangle		website or network tracker only: no app code to look for
+exodus-71	Google Ads		website or network tracker only: no app code to look for
+exodus-77	HyperTrack	com.hypertrack|com.hypertracklive.|io.hypertrack	narrowed com.hypertrack: it also matches HyperLog, an ordinary logging library
+exodus-328	IAB Open Measurement	com.iab.omid.library|com.prime31.util.IabHelperImpl|com.prime31.IAB.	dropped com.prime31.util.IabHelperImpl and com.prime31.IAB: that is in-app billing, not adverts
+exodus-363	Pangle	com.bytedance|com.pgl|com.pangle.global	dropped com.bytedance: it also matches ByteDance's own apps and open-source libraries
+exodus-445	Backtrace	com.github.backtrace-labs.	not a possible package name
+appmanager	APICloud	com.apicloud.	not a tracker (ordinary feature or developer tool)
+appmanager	AWS Kinesis	com.amazonaws.metrics.|com.amazonaws.util.AWSRequestMetrics.	not a tracker (ordinary feature or developer tool)
+appmanager	Agora Analytics	io.agora.rtc.|io.agora.utils.	not a tracker (ordinary feature or developer tool)
+appmanager	Ai.type *Malverting related	com.aitype.android|com.holly.marge|com.bear.data|com.mb.num	malware claim we could not check; passed to the malware agent
+appmanager	Algorix	anythink.	one-word package name: too likely to match honest code
+appmanager	Alibaba Cloud Messaging	com.alibaba.sdk.android.mns	not a tracker (ordinary feature or developer tool)
+appmanager	Alibaba HTTPDNS	com.alibaba.sdk.android.httpdns	not a tracker (ordinary feature or developer tool)
+appmanager	Alipay SDK	com.alipay.sdk.	not a tracker (ordinary feature or developer tool)
+appmanager	Anet channel library	anet.channel	not a tracker (ordinary feature or developer tool)
+appmanager	AppLink.io	io.applink.applinkio.AppLinkIO|com.applink.security.	not a tracker (ordinary feature or developer tool)
+appmanager	Apperhand	com.apperhand.device.	malware claim we could not check; passed to the malware agent
+appmanager	Backendless	com.backendless.	not a tracker (ordinary feature or developer tool)
+appmanager	Braintree	com.braintreepayments.api	not a tracker (ordinary feature or developer tool)
+appmanager	CleanInsights	io.cleaninsights.sdk.piwik.	not a tracker (ordinary feature or developer tool)
+appmanager	ClearBlade	com.clearblade.platform.api.	not a tracker (ordinary feature or developer tool)
+appmanager	Contentsquare	com.contentsquare.android.	covered by trackers.tsv
+appmanager	Custom Activity On Crash library	cat.ereza.customactivityoncrash	not a tracker (ordinary feature or developer tool)
+appmanager	DaoCheng(Thinkyeah)	com.thinkyeah.common.	not a tracker (ordinary feature or developer tool)
+appmanager	Databox	com.databox.	not a tracker (ordinary feature or developer tool)
+appmanager	Datadog	com.datadoghq	covered by trackers.tsv
+appmanager	DebugDrawer	io.palaima.debugdrawer.	not a tracker (ordinary feature or developer tool)
+appmanager	EVRYTHNG	com.evrythng	not a tracker (ordinary feature or developer tool)
+appmanager	Ehawk	com.hawk	signature too broad or generic
+appmanager	Embrace	io.embrace.android.embracesdk.	covered by trackers.tsv
+appmanager	Eyewind	com.ew.sdk.adboost.|.adboost.	not a tracker (ordinary feature or developer tool)
+appmanager	Firebase Analytics	com.google.firebase.analytics.|com.google.android.gms.measurement.|com.google.firebase.firebase_analytics	covered by trackers.tsv
+appmanager	Game Sparks	com.gamesparks.sdk.	not a tracker (ordinary feature or developer tool)
+appmanager	Google Cloud Audit	com.google.cloud.audit	not a tracker (ordinary feature or developer tool)
+appmanager	Google ML Kit	com.google.mlkit	not a tracker (ordinary feature or developer tool)
+appmanager	Google Play Billing Library / Service	com.android.billingclient	not a tracker (ordinary feature or developer tool)
+appmanager	GreenRobot	com.greenrobot.	not a tracker (ordinary feature or developer tool)
+appmanager	Houseads	.houseads	signature too broad or generic
+appmanager	IGG.com	com.igg.android.ad.|com.igg.android.gamecenter.|com.igg.libs.|com.android.skyunion.ad.|com.android.skyunion.statistics.|com.skyunion.android.	not a tracker (ordinary feature or developer tool)
+appmanager	IntroMi	com.ad.intromi.	signature too broad or generic
+appmanager	KakaoTalk Link	com.kakao.kakaolink	not a tracker (ordinary feature or developer tool)
+appmanager	MEGVII	com.megvii.zhimasdk.	not a tracker (ordinary feature or developer tool)
+appmanager	Malverting/Adfrauds	com.deflocculent.fecklessness.|.BxcActivity|.B2sActivity|.MdService|.LoReceiver|.OxgReceiver|.PdsReceiver|org.gg.msdns.noroxi.|com.shahenshah.mathematics.|com.warison.authigene|com.apld.av.|com.kdeamon.libe.|net.fivefive.tek.|com.unfreezable.moze.|com.kinmall.common.|com.cleanmaster.security.heartbleed.|com.insight.sdk.|coelib.c.couluslibrary.	malware claim we could not check; passed to the malware agent
+appmanager	Malverting/Adfrauds#2	com.cs.bd.ad.|com.cs.bd.daemon.|com.cs.bd.hicon.|com.cs.bd.service.|com.cs.bd.receiver.|com.cs.bd.buychannel.|com.cs.bd.commerce.|com.cs.statistic.|com.cpcphone.abtestcenter.|com.fungame.advertisingsdk|com.hz.keep.|cn.rs.keepalive.	malware claim we could not check; passed to the malware agent
+appmanager	Moblin	com.moblin.pxl.	not a tracker (ordinary feature or developer tool)
+appmanager	Mojise	kr.com.mojise.sdk	not a tracker (ordinary feature or developer tool)
+appmanager	Morgoo Packer	com.morgoo.droidplugin.	not a tracker (ordinary feature or developer tool)
+appmanager	ONEstore	com.mNewsK.sdk.	not a tracker (ordinary feature or developer tool)
+appmanager	Parse	com.parse.Parse|com.parse.PushServiceApi	not a tracker (ordinary feature or developer tool)
+appmanager	Pinterest	com.pinterest.android.pdk.	not a tracker (ordinary feature or developer tool)
+appmanager	PlayFab java	com.playfab.PlayFab	not a tracker (ordinary feature or developer tool)
+appmanager	Posthog	com.posthog.android	covered by trackers.tsv
+appmanager	Qihoo Packer	com.qihoo.util.|com.qihoo360.mobilesafe.loader.|com.qihoo360.replugin.	not a tracker (ordinary feature or developer tool)
+appmanager	RevenueCat	com.revenuecat.	not a tracker (ordinary feature or developer tool)
+appmanager	Rumble	com.rumble.sdk	not a tracker (ordinary feature or developer tool)
+appmanager	SDKBOX	com.sdkbox.	not a tracker (ordinary feature or developer tool)
+appmanager	SNS SDK(bytedance)	com.ss.android.	signature too broad or generic
+appmanager	Sino Weibo SDK	com.sina.weibo.sdk	not a tracker (ordinary feature or developer tool)
+appmanager	Skillz Android Unity	com.skillz.Skillz	not a tracker (ordinary feature or developer tool)
+appmanager	Tencent Wechat SDK	com.tencent.mm.opensdk|com.tencent.connect.|.wxapi.	not a tracker (ordinary feature or developer tool)
+appmanager	TikTok SDK	com.muf.sdk.tiktok.	not a tracker (ordinary feature or developer tool)
+appmanager	Twitter ads	.ads.AdsInfoWebViewActivity|.ads.AdsCompanionWebViewActivity|.analytics.TweetAnalyticsWebViewActivity|com.twitter.android.dogfood.|com.twitter.analytics.	signature too broad or generic
+appmanager	Unknown Trackers	.qwapi.adclient.android.view.|.MediaPlayerWrapper.|.nbpcorp.|com.ad.sdk.|com.sen.sdk.sen.|com.sen.websdk.|.service.TrackerService|.service.Analytics|com.nextapps.naswall.|.BannerActivity|.InterstitialActivity|com.bestgo.adsplugin.|com.zero.ta.common.|com.zjsoft.baseadlib.|de.rocketinternet.android.|com.yoc.sdk|com.yt.promolib.|com.growstarry.	signature too broad or generic
+appmanager	Yougoodtech	com.yougood.basebusiness.|com.yougoodtech.	not a tracker (ordinary feature or developer tool)
+appmanager	Zendesk	zendesk.	not a tracker (ordinary feature or developer tool)
+appmanager	appPlant	de.appplant.	not a tracker (ordinary feature or developer tool)

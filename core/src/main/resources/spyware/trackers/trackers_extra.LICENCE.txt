@@ -1,0 +1,10 @@
+trackers_extra.tsv: tracking code that trackers.tsv doesn't have
+
+Signatures from App Manager by Muntashir Al-Islam (https://github.com/MuntashirAkon/AppManager), file trackers.xml, licensed under
+the GNU General Public License, version 3 or later: https://www.gnu.org/licenses/gpl-3.0.html
+
+This is a changed copy, offered under the same licence. RF Watch removed signatures that aren't trackers or are already in
+trackers.tsv, and wrote the categories, the 1 to 5 ratings and the sentences. The script that makes this file is
+tools/spyware/trackers/build_trackers.py.
+
+Don't merge this file into trackers.tsv, which is under a different licence.
