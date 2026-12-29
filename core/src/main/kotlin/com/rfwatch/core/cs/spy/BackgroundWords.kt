@@ -22,21 +22,25 @@ object BackgroundWords {
         fun at(ms: Long) = moment(ms, report.toMs, zone)
         return buildList {
             if (runs.isNotEmpty()) add(ran(activity))
-            val going = runs.filter { it.endMs == null }.minByOrNull { it.startMs ?: Long.MIN_VALUE }
-            val before = runs.firstOrNull { it.startMs == null }
+            val unclear = runs.filter { it.startUnclear }
+            val going = (runs - unclear.toSet()).filter { it.endMs == null }.minByOrNull { it.startMs ?: Long.MIN_VALUE }
+            val before = runs.firstOrNull { it.startMs == null && !it.startUnclear }
             val start = going?.startMs
             if (before != null) add(
                 "Was already running when the records begin. " +
                     (before.endMs?.let { "${if (before.endKnown) "Stopped" else "Going until the phone went off"} ${at(it)}." } ?: STILL),
             )
             if (start != null) add("Started ${at(start)}. $STILL")
+            if (unclear.isNotEmpty()) add("When it started isn't known, because the phone's clock was changed." + if (unclear.any { it.endMs == null }) " $STILL" else "")
             addAll(whatRan(app, activity))
             if (activity.timesOpened > 0) add(opened(activity, ::at))
             else if (runs.isNotEmpty() && !app.isSystem) add("Not opened since the records begin")
             activity.dataBytes?.takeIf { it > 0 }?.let { add("Used ${amount(it)} of data" + shared(activity.dataSharedWith)) }
+            if (report.clockChanged) add(CLOCK_CHANGED)
         }
     }
 
+    const val CLOCK_CHANGED = "The phone's clock was changed in that time, so some of these times may be wrong"
     private const val STILL = "No stop recorded, so it may still be running."
 
     /** "Up to" when any of the time comes from a run whose real end we don't know. */
@@ -51,7 +55,8 @@ object BackgroundWords {
         return times + (a.lastOpenedMs?.let { (if (a.timesOpened == 1) ", " else ", last ") + at(it) } ?: "")
     }
 
-    private fun shared(others: Int) =
+    /** Android counts data per user id, and apps can share one. */
+    fun shared(others: Int) =
         if (others <= 0) "" else ", counted together with $others other app${if (others == 1) "" else "s"}"
 
     private fun whatRan(app: AppProfile, a: AppActivity): List<String> = buildList {

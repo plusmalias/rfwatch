@@ -175,11 +175,16 @@ class SpywareViewModel(
     }
 
     fun setRemember(on: Boolean) = changeMemory { it.remember = on }
-    fun forgetScans() = changeMemory { it.wipe() }
+    /** [done] is told whether it is really gone. */
+    fun forgetScans(done: (Boolean) -> Unit = {}) {
+        var gone = false
+        changeMemory({ done(gone) }) { gone = it.wipe() }
+    }
 
-    private fun changeMemory(change: (MemoryPart) -> Unit) {
+    private fun changeMemory(after: () -> Unit = {}, change: (MemoryPart) -> Unit) {
         viewModelScope.launch {
             attempt { withContext(work) { parts.memory?.let(change) } }
+            after()
             readMemory()
             _view.value?.report?.let { refresh(it) }
         }
@@ -232,7 +237,7 @@ class SpywareViewModel(
         checkJob = viewModelScope.launch {
             _check.value = when (val r = attempt { withContext(work) { ask(links) } } ?: Reading.NotRead(WhyNot.FAILED)) {
                 is Reading.Read -> CheckState.Answer(r.value)
-                is Reading.NotRead -> CheckState.NotChecked(r.why)
+                is Reading.NotRead -> CheckState.NotChecked(r.why, r.detail)
             }
         }
     }

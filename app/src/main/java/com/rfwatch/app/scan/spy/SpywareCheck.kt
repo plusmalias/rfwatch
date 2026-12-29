@@ -3,6 +3,7 @@ package com.rfwatch.app.scan.spy
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.Composable
 import com.rfwatch.app.repo.RfWatchRepository
@@ -10,7 +11,9 @@ import com.rfwatch.app.ui.screens.rememberRecordSaver
 import com.rfwatch.app.ui.screens.spyware.ActivityPart
 import com.rfwatch.app.ui.screens.spyware.AdvicePart
 import com.rfwatch.app.ui.screens.spyware.DbPart
+import com.rfwatch.app.ui.screens.spyware.CheckAnswer
 import com.rfwatch.app.ui.screens.spyware.DeepPart
+import com.rfwatch.app.ui.screens.spyware.LinkPart
 import com.rfwatch.app.ui.screens.spyware.LivePart
 import com.rfwatch.app.ui.screens.spyware.LiveSensor
 import com.rfwatch.app.ui.screens.spyware.MemoryPart
@@ -36,6 +39,7 @@ import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.SafetyAdvice
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.SensorKind
+import com.rfwatch.core.cs.spy.SpywareCredits
 import com.rfwatch.core.cs.spy.TrackerSummary
 import kotlinx.coroutines.flow.map
 
@@ -49,6 +53,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private val background by lazy { BackgroundReader(context) }
     private val deep by lazy { DeepScanner(context) }
     private val pages by lazy { AppPages(context) }
+    private val files by lazy { FileCheck(context) }
     private val identities by lazy { AppIdentityDb() }
 
     private val scan = SpywareScan(
@@ -61,7 +66,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             background = { background.read(it) },
             deep = { deep.read(it) },
             health = { health.read(it) },
-            changes = { list, checks, at -> memory.compareAndSave(list, checks, at) },
+            changes = { list, checks, at -> memory.compareAndSave(list, checks, at, apps.gaps) },
             log = { repository().logSpywareScan(it) },
             save = { repository().unlessWiping(it) },
         ),
@@ -72,6 +77,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             scanner = scan,
             db = KnownList,
             trackers = Trackers(),
+            links = Links(),
             memory = Memory(),
             record = Record,
             advice = Safety,
@@ -87,7 +93,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
     }
 
     private fun isInstalled(pkg: String): Boolean = try {
@@ -101,7 +107,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private object KnownList : DbPart {
         override suspend fun info() = IndicatorDb.info().copy(websites = IndicatorDb.domainCount())
         override suspend fun selfTest() = IndicatorDb.selfTest()
-        override fun sources() = IndicatorDb.notices()
+        override fun sources() = SpywareCredits.all()
     }
 
     private inner class Trackers : TrackerPart {
@@ -109,15 +115,24 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
         override val credit get() = TrackerSummary.CREDIT
     }
 
+    private inner class Links : LinkPart {
+        override suspend fun checkText(text: String) = CheckAnswers.text(text, IndicatorDb::domainMatch)
+        override suspend fun checkFile(file: Uri): Reading<CheckAnswer> = when (val r = files.check(file)) {
+            is Reading.NotRead -> r
+            is Reading.Read -> Reading.Read(CheckAnswers.file(r.value, IndicatorDb.match(r.value), identities.identify(r.value, emptySet()), System.currentTimeMillis()))
+        }
+    }
+
     private inner class Memory : MemoryPart {
         override fun lastScanMs() = memory.lastScanMs()
         override var remember: Boolean
             get() = memory.remember
-            set(on) { memory.remember = on; if (!on) health.forget() }
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe() } }
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
-        override fun wipe() = memory.wipe().also { health.forget() }
+        /** The saved tracker results go too: they name the apps that were on this phone. */
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe() }
     }
 
     private object Record : RecordPart {

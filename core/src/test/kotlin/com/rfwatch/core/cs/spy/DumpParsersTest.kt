@@ -262,10 +262,10 @@ class DumpParsersTest {
     @Test fun `minute rows join up, but not across apps, kinds, states or gaps`() {
         val t = at("2026-12-28T03:00:00")
         fun u(min: Int, state: UseState = BACKGROUND, kind: SensorKind = LOCATION, pkg: String = "a.b", ms: Long? = null) = SensorUse(pkg, kind, t + min * 60_000L, ms, state)
-        val joined = DumpParsers.join(listOf(u(2), u(0), u(1), u(1), u(5), u(1, ON_SCREEN), u(1, kind = CAMERA), u(1, pkg = "c.d"), u(10, ms = 60_000), u(12, ms = 60_000)))
+        val joined = DumpParsers.join(listOf(u(2), u(0), u(1), u(1), u(5), u(1, ON_SCREEN), u(1, kind = CAMERA), u(1, pkg = "c.d"), u(10, ms = 60_000), u(11, ms = 60_000), u(13, ms = 60_000)))
         assertEquals(
             setOf(
-                u(0, ms = 120_000), u(5), u(1, ON_SCREEN), u(1, kind = CAMERA), u(1, pkg = "c.d"), u(10, ms = 180_000),
+                u(0, ms = 120_000), u(5), u(1, ON_SCREEN), u(1, kind = CAMERA), u(1, pkg = "c.d"), u(10, ms = 120_000), u(13, ms = 60_000),
             ), joined.toSet(),
         )
         assertEquals(joined.sortedByDescending { it.atMs }, joined)
@@ -482,6 +482,130 @@ class DumpParsersTest {
         }
         assertEquals(1, DumpParsers.jobs(endless).value().size)
         assertTrue(read < 10)
+    }
+
+    // ---- Cut short, or written to mislead ------------------------------------------------------------
+
+    @Test fun `a dump that breaks half way is never taken as whole`() {
+        val start = "AppOps Service state:\n  Uid u0a1:\n    Package a.b:\n      READ_SMS (allow):\n        null=[\n          Access: [bg-s] 2026-12-28 11:00:00.000 (-1h0m0s0ms)\n        ]\n"
+        // Binder.doDump, then dumpsys itself: old wording, new wording, and mid-line because errors have their own stream.
+        for (end in listOf(
+            "\nException occurred while dumping:\njava.util.ConcurrentModificationException\n\tat android.util.ArrayMap.x(ArrayMap.java:1)",
+            "Security exception: no", "Error with service 'appops' while dumping: DEAD_OBJECT", "    Package com.exaError with service 'appops' while dumping: DEAD_OBJECT",
+            "Error in poll while dumping service appops : Bad", "Failed to read while dumping service appops: Bad", "Error with poll while dumping service appops : Bad",
+        )) {
+            val r = DumpParsers.appOps((start + end).lineSequence(), now, zone)
+            assertEquals(1, r.value().latest!!.size, end)
+            assertEquals(WhyNot.FAILED, r.cutShort, end)
+        }
+        assertEquals(WhyNot.FAILED, DumpParsers.screenCapture("Media Projection: \n\nException occurred while dumping:\njava.lang.X".lineSequence()).why())
+    }
+
+    @Test fun `Android 17 writes the start and the end of one use as two rows, and only the second has the length`() {
+        val h = ops("""
+            UID|PACKAGE_NAME|DEVICE_ID|OP_NAME|ATTRIBUTION_TAG|ACCESS_TIME|ACCESS_COUNTS|REJECT_COUNTS|DURATION|UID_STATE|OP_FLAGS|ATTRIBUTION_CHAIN_ID|ATTRIBUTION_FLAGS
+            10245|com.example.recorder|default:0|RECORD_AUDIO|null|2026-12-28 03:12:07.250|0|0|10800500|bg|s|-1|0
+            10245|com.example.recorder|default:0|RECORD_AUDIO|null|2026-12-28 03:12:07.250|1|0|0|bg|s|-1|0
+            10245|com.example.recorder|default:0|CAMERA|null|2026-12-28 03:13:00.000|0|4|0|bg|s|-1|0
+        """).value().history!!
+        assertEquals(listOf(SensorUse("com.example.recorder", MICROPHONE, at("2026-12-28T03:12:07") + 250, 10_800_500, BACKGROUND)), DumpParsers.join(h))
+    }
+
+    @Test fun `a line break inside an attribution tag can't hide or move a use`() {
+        val table = ops("UID|PACKAGE_NAME|DEVICE_ID|OP_NAME|ATTRIBUTION_TAG|UID_STATE|OP_FLAGS|ATTR_FLAGS|CHAIN_ID|ACCESS_TIME|DURATION\n" +
+            "10245|com.example.odd|default:0|CAMERA|a\nb\n|bg|s|0|-1|2026-12-28 03:12:00.000|60000\n" +
+            "10246|com.example.next|default:0|CAMERA|null|bg|s|0|-1|2026-12-28 03:13:00.000|60000")
+        assertEquals(listOf("com.example.odd", "com.example.next"), table.value().history!!.map { it.packageName })
+        assertNull(table.cutShort)
+        val tree = ops("""
+            Discrete accesses:
+              Largest chain id: 12
+              Uid: 10245
+                Package: com.example.odd
+                  RECORD_AUDIO
+                    Attribution: x
+            VIBRATE
+            Package: com.example.honest
+                      Access [bg-s] at 2026-12-28 03:12:00.000 for 60000 milliseconds 
+                  CAMERA
+                    Attribution: null
+                      Access [bg-s] at 2026-12-28 03:14:00.000
+        """)
+        assertEquals(listOf("com.example.odd" to MICROPHONE, "com.example.odd" to CAMERA), tree.value().history!!.map { it.packageName to it.what })
+        val latest = ops("""
+            AppOps Service state:
+              Uid u0a245:
+                Package com.example.odd:
+                  RECORD_AUDIO (allow): 
+                    x
+                Package com.example.honest:
+            =[
+                      Access: [bg-s] 2026-12-28 11:00:00.000 (-1h0m0s0ms)
+                    ]
+        """)
+        assertEquals(listOf("com.example.odd"), latest.value().latest!!.map { it.packageName })
+    }
+
+    @Test fun `a use still going keeps how it was used, and a go-between is not named`() {
+        val r = ops("""
+            AppOps Service state:
+              Uid u0a245:
+                Package com.example.recorder:
+                  RECORD_AUDIO (allow): 
+                    null=[
+                      Access: [top-s] 2026-12-27 12:00:00.000 (-1d0h0m0s0ms) duration=+2m0s0ms
+                      Access: [bg-s] 2026-12-28 11:55:00.000 (-5m0s0ms) duration=+5m0s0ms
+                      Running start at: +5m0s0ms
+                    ]
+                Package com.example.speech:
+                  RECORD_AUDIO (allow): 
+                    null=[
+                      Access: [fgsvc-tp] 2026-12-28 11:55:00.000 (-5m0s0ms) duration=+5m0s0ms
+                      Running start at: +5m0s0ms
+                    ]
+        """).value().latest!!
+        assertEquals(
+            listOf(
+                SensorUse("com.example.recorder", MICROPHONE, now - 86_400_000, 120_000, ON_SCREEN),
+                SensorUse("com.example.recorder", MICROPHONE, now - 300_000, 300_000, BACKGROUND, running = true),
+            ), r,
+        )
+    }
+
+    @Test fun `short uses with quiet minutes between them don't become one long one`() {
+        val t = at("2026-12-28T03:00:00")
+        val blips = (0..30 step 2).map { SensorUse("a.b", MICROPHONE, t + it * 60_000L, 60_000, BACKGROUND) }
+        assertEquals(blips.asReversed(), DumpParsers.join(blips))
+    }
+
+    @Test fun `an app can't talk its own service off the list`() {
+        val r = DumpParsers.services("""
+            ACTIVITY MANAGER SERVICES (dumpsys activity services)
+              User 0 active services:
+              * ServiceRecord{3f u0 com.example.odd/com.example.odd. Capture c:com.example.odd}
+                intent={act=x
+                app=null
+                isForeground=false foregroundId=0 types=0x00000000 foregroundNoti=null
+                createTime=-1s0ms
+              * ServiceRecord{4 u0 com.example.honest/.Sync}
+             cmp=com.example.odd/. Capture}
+                packageName=com.example.odd
+                app=ProcessRecord{9d0c2e1 12044:com.example.odd/u0a245}
+                isForeground=true foregroundId=77 types=0x00000080 foregroundNoti=null
+                createTime=-3h0m0s0ms startingBgTimeout=--
+        """.dump(), now).value()
+        assertEquals(listOf(RunningService("com.example.odd", "com.example.odd. Capture", true, now - 10_800_000, setOf("microphone"))), r)
+    }
+
+    @Test fun `an alarm's name can't pass for another app's alarm`() {
+        val r = DumpParsers.alarms("""
+            RTC_WAKEUP #1: Alarm{8a7c1f type 0 origWhen 1798427524118 whenElapsed 99 com.example.odd}
+              tag=*walarm*:Alarm{1 com.example.honest}
+              type=RTC_WAKEUP origWhen=2026-12-28 12:01:00.000 window=0 repeatInterval=60000 count=0 flags=0x0
+
+            Alarm Stats:
+        """.dump()).value()
+        assertEquals(listOf("com.example.odd" to 60_000L), r.map { it.packageName to it.everyMs })
     }
 
     private companion object {

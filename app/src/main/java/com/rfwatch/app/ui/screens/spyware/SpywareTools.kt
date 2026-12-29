@@ -1,6 +1,7 @@
 package com.rfwatch.app.ui.screens.spyware
 
 import com.rfwatch.core.cs.spy.GuideStep
+import com.rfwatch.core.cs.spy.LinkCheck
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -141,7 +142,7 @@ internal fun LinksPage(vm: SpywareViewModel) {
         block("text") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    text, { text = it.take(20_000) }, Modifier.fillMaxWidth(), label = { Text(SpywareWords.LINK_LABEL) }, maxLines = 6,
+                    text, { text = it.take(LinkCheck.MAX_TEXT + 1) }, Modifier.fillMaxWidth(), label = { Text(SpywareWords.LINK_LABEL) }, maxLines = 6,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 )
                 MainButton(SpywareWords.CHECK, enabled = text.isNotBlank() && state != CheckState.Working) { vm.checkText(text) }
@@ -154,7 +155,7 @@ internal fun LinksPage(vm: SpywareViewModel) {
         when (val s = state) {
             CheckState.Empty -> Unit
             CheckState.Working -> block("answer") { Note(SpywareWords.CHECKING, Modifier.announced()) }
-            is CheckState.NotChecked -> block("answer") { Note(SpywareWords.notChecked(s.why), Modifier.announced(), WarnAmber) }
+            is CheckState.NotChecked -> block("answer") { Note(s.detail ?: SpywareWords.notChecked(s.why), Modifier.announced(), WarnAmber) }
             is CheckState.Answer -> {
                 block("answer") { AnswerCard(s.answer) }
                 if (s.answer.technical.isNotEmpty()) block("technical") {

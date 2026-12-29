@@ -95,7 +95,9 @@ object ServiceTimeline {
         fun finish(key: Pair<String, String?>, end: Long?, known: Boolean) {
             val o = open.remove(key) ?: return
             val a = app(key.first)
-            a.runs += ServiceRun(key.first, key.second, o.startMs?.takeIf { it <= (end ?: nowMs) }, end, known, offClock - o.offAt, types(key.first, key.second))
+            // Only a clock that was moved can put the start after the end, or in the future.
+            val start = o.startMs?.takeIf { it <= (end ?: nowMs) }
+            a.runs += ServiceRun(key.first, key.second, start, end, known, offClock - o.offAt, types(key.first, key.second), startUnclear = o.startMs != null && start == null)
             if (--a.going == 0) a.off += offClock - a.offAt
         }
         fun restart(at: Long) {

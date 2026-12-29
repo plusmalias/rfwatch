@@ -63,6 +63,19 @@ class LiveSensorsNowTest {
         assertEquals(NOT_IN_USE, t.now(9_600, nobody).location.use())
     }
 
+    /** Android tells us about every camera and we ask for the recordings, so silence means the question failed. */
+    @Test fun noWordAboutTheCameraOrMicrophoneIsNotANo() {
+        val t = LiveSensorTracker(startedMs = 1_000)
+        assertEquals(CHECKING, t.now(1_100, nobody).camera.use())
+        assertEquals(CHECKING, t.now(1_100, nobody).microphone.use())
+        assertEquals(RF_WATCH, t.now(1_100, nobody.copy(microphone = true)).microphone.use())
+        assertEquals(Reading.NotRead(WhyNot.TIMED_OUT), t.now(8_000, nobody).camera)
+        assertEquals(Reading.NotRead(WhyNot.TIMED_OUT), t.now(8_000, nobody).microphone)
+        t.camera("0", inUse = false); t.recordings(active = 0, muted = 0)
+        assertEquals(NOT_IN_USE, t.now(9_000, nobody).camera.use())
+        assertEquals(NOT_IN_USE, t.now(9_000, nobody).microphone.use())
+    }
+
     @Test fun gpsWithNoSignForAWhileIsOff() {
         val t = LiveSensorTracker(startedMs = 0)
         t.gpsSign(10_000)

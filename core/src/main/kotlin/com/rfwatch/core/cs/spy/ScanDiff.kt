@@ -70,8 +70,9 @@ object ScanDiff {
             else add(ChangeType.POWER_OFF, ChangeLevel.LISTED, wordsFor(p), null)
         }
 
-        // An app that asked for nothing before and has a new version now really did ask for nothing before.
-        val accessBefore = o.access ?: if (a.version != o.version) emptySet() else null
+        // An app that asked for nothing before and has a new version now really did ask for nothing before. Not so if its
+        // certificate is missing too: then none of its details were read.
+        val accessBefore = o.access ?: if (a.version != o.version && o.certs.isNotEmpty()) emptySet() else null
         if (a.access != null && accessBefore != null) for (s in SensitiveAccess.entries) {
             if (s !in old.accessKnown || s !in new.accessKnown) continue
             val isOn = s in a.access
@@ -92,6 +93,8 @@ object ScanDiff {
             val o = before[c.id] ?: return@mapNotNull null
             if (c.state == HealthState.COULD_NOT_CHECK || o.state == HealthState.COULD_NOT_CHECK) return@mapNotNull null
             if (c.aboutApps || o.aboutApps) return@mapNotNull null
+            // An update can turn six months old overnight, and a reported change stops being shown. Neither is news.
+            if (c.found == o.found || c.state == HealthState.GOOD && o.state != HealthState.GOOD && c.id in HealthMemory.REPEATING) return@mapNotNull null
             val level = when {
                 c.state > o.state -> if (c.state == HealthState.RISK) ChangeLevel.LOOK_NOW else ChangeLevel.WORTH_A_LOOK
                 c.state < o.state -> ChangeLevel.LISTED

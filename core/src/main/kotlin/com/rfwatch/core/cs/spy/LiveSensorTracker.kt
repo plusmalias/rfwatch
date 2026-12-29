@@ -22,15 +22,17 @@ data class OwnUse(val camera: Boolean?, val microphone: Boolean?, val location: 
 /** Keeps what Android's callbacks said and turns it into [LiveSensorsNow]. Times are from one steady clock. */
 class LiveSensorTracker(private val startedMs: Long) {
     private val taken = HashSet<String>()
+    private var cameraHeard = false
+    private var microphoneHeard = false
     private var active = 0
     private var muted = 0
     private var gpsSignMs: Long? = null
     private val unwatched = HashMap<SensorKind, WhyNot>()
 
-    @Synchronized fun camera(id: String, inUse: Boolean) { if (inUse) taken += id else taken -= id }
+    @Synchronized fun camera(id: String, inUse: Boolean) { cameraHeard = true; if (inUse) taken += id else taken -= id }
 
     /** Recordings going now, those that hear something and those Android mutes. */
-    @Synchronized fun recordings(active: Int, muted: Int) { this.active = active; this.muted = muted }
+    @Synchronized fun recordings(active: Int, muted: Int) { microphoneHeard = true; this.active = active; this.muted = muted }
 
     /** The GPS chip started, or sent satellites, which it only does while it is on. */
     @Synchronized fun gpsSign(atMs: Long) { gpsSignMs = atMs }
@@ -40,11 +42,16 @@ class LiveSensorTracker(private val startedMs: Long) {
     @Synchronized fun canWatch(kind: SensorKind) { unwatched -= kind }
 
     @Synchronized fun now(nowMs: Long, own: OwnUse): LiveSensorsNow {
-        fun read(kind: SensorKind, use: () -> LiveUse): Reading<LiveUse> =
-            unwatched[kind]?.let { Reading.NotRead(it) } ?: Reading.Read(use())
+        // Android answers for the camera and microphone as soon as it is asked, so no word at all is not a "no".
+        fun read(kind: SensorKind, heard: Boolean = true, ours: Boolean? = null, use: () -> LiveUse): Reading<LiveUse> = when {
+            unwatched[kind] != null -> Reading.NotRead(unwatched.getValue(kind))
+            heard || ours == true -> Reading.Read(use())
+            nowMs - startedMs < WORD_WAIT_MS -> Reading.Read(LiveUse.CHECKING)
+            else -> Reading.NotRead(WhyNot.TIMED_OUT)
+        }
         return LiveSensorsNow(
-            camera = read(SensorKind.CAMERA) { counted(taken.size, own.camera) },
-            microphone = read(SensorKind.MICROPHONE) {
+            camera = read(SensorKind.CAMERA, cameraHeard, own.camera) { counted(taken.size, own.camera) },
+            microphone = read(SensorKind.MICROPHONE, microphoneHeard, own.microphone) {
                 counted(active, own.microphone).let { if (it == LiveUse.NOT_IN_USE && muted > 0) LiveUse.MUTED else it }
             },
             location = read(SensorKind.LOCATION) {
@@ -68,6 +75,7 @@ class LiveSensorTracker(private val startedMs: Long) {
     }
 
     private companion object {
+        const val WORD_WAIT_MS = 5_000L
         const val GPS_WAIT_MS = 5_000L
         const val GPS_QUIET_MS = 10_000L
     }

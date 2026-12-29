@@ -121,6 +121,17 @@ class SpywareRecordTest {
         assertTrue("in a form RF Watch doesn't know" in html(report(deep = deep)))
     }
 
+    @Test fun anIncompleteDeepScanNeverReadsAsNone() {
+        val none = DeepReport(Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()), Reading.Read(emptyList()))
+        fun mic(d: DeepReport, use: SensorUse? = null) = html(report(app().copy(sensorUse = listOfNotNull(use)), deep = Reading.Read(d)))
+        assertTrue("None recorded" in mic(none))
+        val cut = mic(none.copy(incomplete = DeepPart.entries.toSet()))
+        assertFalse("None recorded" in cut)
+        assertTrue("None in the part that could be read" in cut)
+        val use = SensorUse(app().app.packageName, SensorKind.MICROPHONE, 1_000, 60_000, UseState.BACKGROUND, running = true)
+        assertTrue("for up to 1 min, in the background, still in use when checked" in mic(none.copy(sensorUse = Reading.Read(listOf(use))), use))
+    }
+
     @Test fun resultLineIsHonest() {
         fun result(r: ScanReport) = Regex("<p class=\"result\">(.*?)</p>").find(html(r))!!.groupValues[1]
         val ordinary = app(level = VerdictLevel.ORDINARY)
@@ -150,6 +161,21 @@ class SpywareRecordTest {
         assertTrue("1 h 2 min" in page)
         assertTrue("5.4 MB" in page)
         assertTrue("Svc1<" in page && "Svc250<" !in page)
+    }
+
+    @Test fun sharedDataAMovedClockAndPhoneSettingsAreNamedForWhatTheyAre() {
+        val moved = ServiceRun("com.example.spy", "Svc", null, summer, true, 0, startUnclear = true)
+        val r = report(
+            app(activity = AppActivity("com.example.spy", listOf(moved), summer, 2, 5_400_000, dataSharedWith = 3)),
+            background = Reading.Read(BackgroundReport(winter, summer, emptyList(), clockChanged = true)),
+        )
+        val changed = AppChange(ScanDiff.PHONE + "patch", "Security update", ChangeType.PHONE_SETTING, "Off", "On", ChangeLevel.WORTH_A_LOOK, summer)
+        val page = html(r.copy(changes = Reading.Read(ChangeReport(winter, listOf(changed)))))
+        assertTrue("5.4 MB, counted together with 3 other apps" in page)
+        assertTrue(BackgroundWords.CLOCK_CHANGED in page)
+        assertFalse("Before the records begin" in page)
+        assertTrue("Not known, the clock was changed" in page)
+        assertTrue("Security update" in page && ":phone:" !in page)
     }
 
     @Test fun ownWordsStayWithinTheHouseStyle() {

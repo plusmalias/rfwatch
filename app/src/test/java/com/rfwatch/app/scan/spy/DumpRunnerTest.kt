@@ -55,6 +55,16 @@ class DumpRunnerTest {
         assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - from) < 20)
     }
 
+    @Test fun `a program that Android kills half way didn't finish`() {
+        val body = "echo 'Media Projection: '; echo null; "
+        fun run(end: String) = runBlocking { DumpRunner(tool(body + end)).dump(listOf("media_projection")) { DumpParsers.screenCapture(it) } }
+        assertEquals(DumpResult(Reading.Read(emptyList()), WhyNot.FAILED), run("kill -9 $$"))
+        assertEquals(DumpResult(Reading.Read(emptyList<String>())), run("exit 0"))
+        // A parser that has all it needs stops reading, and the kill that follows is ours.
+        val early = runBlocking { DumpRunner(tool("exec yes 'Media Projection: null'")).dump(listOf("x")) { lines -> DumpResult(Reading.Read(lines.first())) } }
+        assertEquals(DumpResult(Reading.Read("Media Projection: null")), early)
+    }
+
     @Test fun `too much output, and one endless line, are cut`() {
         val r = collect(DumpRunner(tool("exec yes abcdefg"), maxBytes = 100_000), "x")
         assertEquals(WhyNot.FAILED, r.cutShort)

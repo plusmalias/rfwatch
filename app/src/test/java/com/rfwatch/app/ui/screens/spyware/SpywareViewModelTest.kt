@@ -39,7 +39,8 @@ class SpywareViewModelTest {
         override fun recentChanges(): Reading<List<AppChange>> = Reading.Read(emptyList())
         override fun trusted(apps: List<AppReport>) = marks.toSet()
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = saves.also { if (it) if (on) marks += pkg else marks -= pkg }
-        override fun wipe() = true.also { marks.clear() }
+        var deletes = true
+        override fun wipe() = deletes.also { if (it) marks.clear() }
     }
 
     private val good = report(app("a", VerdictLevel.LOOK), app("spy", VerdictLevel.KNOWN_SPYWARE, ThreatCategory.STALKERWARE))
@@ -104,7 +105,12 @@ class SpywareViewModelTest {
         memory.saves = false
         vm.setMine("a", false); runCurrent()
         assertTrue(vm.notSaved.value)
-        vm.forgetScans(); runCurrent()
+        val said = ArrayList<Boolean>()
+        memory.deletes = false
+        vm.forgetScans { said += it }; runCurrent()
+        memory.deletes = true
+        vm.forgetScans { said += it }; runCurrent()
+        assertEquals(listOf(false, true), said)
         assertTrue(vm.view.value!!.marked.isEmpty())
     }
 

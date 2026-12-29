@@ -60,7 +60,7 @@ says so rather than guessing.
 | **Room sweep** | Guided sweep of a room for cameras, IoT gear and unknown transmitters |
 | **Car sweep** | Checks a vehicle for hidden trackers |
 | **Camera finder** | Two modes: an **IR finder** (front camera sees night-vision LEDs) and a **lens finder** (torch + back camera catch the glint of a hidden lens) |
-| **Stalkerware check** | Scans installed apps against public stalkerware/spyware indicators (package names, signing certificates, APK hashes) and flags apps holding risky permissions |
+| **Spyware check** | Compares every installed app with a bundled list of about 76,500 signs of known spyware and malware, and points out unknown apps that hide, read your screen or messages, or follow you. Also shows what has been running in the background, phone settings that let spies in, trackers inside apps, what changed since the last scan, and whether a link or app file is on the list. Everything happens on the phone. Says what it could not check |
 | **Skimmer check** | Looks for Bluetooth signatures common to card skimmers |
 | **Ultrasonic beacon check** | Listens briefly (17–22 kHz) for inaudible tracking beacons |
 | **Cell / IMSI-catcher check** | Heuristic "stingray" detection from cell identity and behaviour |
@@ -155,10 +155,10 @@ Undocumented fields are treated as best effort, and the code says so.
 - **`:core`**: pure Kotlin/JVM with no Android dependencies. All the RF maths, parsers, scoring and detection rules live here and are covered by **130+ unit tests** that run on a bare JDK.
 - **`:app`**: Android (Kotlin + Jetpack Compose). Scanning, sensors, the encrypted database, alerts and UI. It wraps `:core` and never re-implements the maths.
 
-Detection rules ship as JSON rule packs (`trackers`, `law_enforcement`, `emergency_services`, `fleet`, `cameras_iot`, `attack_tools`), alongside vendor and stalkerware indicator databases.
+Detection rules ship as JSON rule packs (`trackers`, `law_enforcement`, `emergency_services`, `fleet`, `cameras_iot`, `attack_tools`), alongside vendor and spyware indicator databases. Where the spyware list comes from, and how to rebuild it, is in [tools/spyware](tools/spyware).
 
 ### Standing on the shoulders of
-**AirGuard** (TU Darmstadt) for tracker and follower detection; **SnoopSnitch, AIMSICD, CellGuard and Crocodile Hunter** for IMSI-catcher research; **WiGLE** for wardrive mapping; and the **Echap** / **MVT** stalkerware indicator projects.
+**AirGuard** (TU Darmstadt) for tracker and follower detection; **SnoopSnitch, AIMSICD, CellGuard and Crocodile Hunter** for IMSI-catcher research; **WiGLE** for wardrive mapping; and the **Echap** / **MVT** stalkerware indicator projects. The full list of sources for the spyware check is in the app, under "About the list", and in [NOTICES.txt](core/src/main/resources/spyware/NOTICES.txt).
 
 ---
 

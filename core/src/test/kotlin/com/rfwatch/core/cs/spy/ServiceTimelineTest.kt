@@ -136,9 +136,17 @@ class ServiceTimelineTest {
     @Test fun clockSetBackNeverGivesARunThatEndsBeforeItStarts() {
         val r = build(ev(100, SCREEN_OFF), ev(100, SERVICE_START, "a", "S"), ev(40, SERVICE_STOP, "a", "S"))
         assertNull(r.run().startMs)
+        assertTrue("we saw it start, so it wasn't running before the records", r.run().startUnclear)
         assertEquals(t0 + 40 * min, r.run().endMs)
         assertEquals(0L, r.run().screenOffMs)
         assertTrue(r.clockChanged)
+    }
+
+    @Test fun aStartInTheFutureIsNotAlreadyRunning() {
+        val run = build(ev(0, SCREEN_OFF), ev(100, SERVICE_START, "a", "S"), now = 40).run()
+        assertNull(run.startMs)
+        assertTrue(run.startUnclear)
+        assertFalse(build(ev(30, SERVICE_STOP, "a", "S")).run().startUnclear)
     }
 
     @Test fun clockSetBackAndForwardDoesNotCountTheJump() {

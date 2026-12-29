@@ -166,7 +166,30 @@ class ScanDiffTest {
         assertEquals("an update that starts asking", listOf(PERMISSION_ON to WORTH_A_LOOK), changes(unread, app(granted = sms, version = 2)).brief())
     }
 
+    /** When Android won't give an app's details, its permission list and its certificate are both empty. */
+    @Test fun anAppWhoseDetailsCouldNotBeReadGainsAndLosesNothing() {
+        val sms = setOf(P + "READ_SMS")
+        val read = app(granted = sms, powers = arrayOf(Power.OVERLAY to PowerState.ON))
+        val noDetails = app(requested = emptySet(), certs = emptyList())
+        assertEquals("read, then not", emptyList<AppChange>(), changes(read, noDetails))
+        assertEquals("not read, then read", emptyList<AppChange>(), changes(noDetails, read))
+        assertEquals("and updated in between", emptyList<AppChange>(), changes(noDetails, app(granted = sms, version = 2)))
+    }
+
     // ---- Certificate, icon, source ----
+
+    /** The reader calls an app's icon visible when Android wouldn't say, and puts that in its gaps. */
+    @Test fun iconsThatCouldNotBeReadAreNotBackAndThenGone() {
+        val hidden = app(icon = IconState.NONE)
+        for (gap in listOf(Gap(AppRules.ICONS_GAP, WhyNot.FAILED), Gap(AppRules.ICONS_GAP, WhyNot.FAILED, listOf(hidden.packageName)))) {
+            val first = snap(hidden)
+            val unread = ScanSnapshot.of(listOf(app()), emptyList(), T0 + DAY, 1, "b1", listOf(gap)).fillGapsFrom(first)
+            assertEquals(emptyList<AppChange>(), changes(first, unread))
+            assertEquals(emptyList<AppChange>(), changes(unread, snap(hidden, at = T0 + 2 * DAY)))
+        }
+        val otherApp = Gap(AppRules.ICONS_GAP, WhyNot.FAILED, listOf("com.other"))
+        assertEquals(IconState.VISIBLE, ScanSnapshot.of(listOf(app()), emptyList(), T0, gaps = listOf(otherApp)).apps.single().icon)
+    }
 
     @Test fun certificateChanged() {
         val c = changes(app(), app(certs = listOf(CERT_B))).single()
@@ -232,6 +255,14 @@ class ScanDiffTest {
         assertEquals(LISTED, phone(check("dns", HealthState.GOOD, "Automatic"), check("dns", HealthState.GOOD, "Off")).single().level)
         assertEquals("only older", emptyList<AppChange>(), phone(check("p", HealthState.LOOK, "Last update 3 weeks ago"), check("p", HealthState.LOOK, "Last update 2 months ago")))
         assertEquals("reworded by a new version of RF Watch", emptyList<AppChange>(), phone(check("dns", HealthState.GOOD, "Off"), check("dns", HealthState.GOOD, "Switched off"), scanner = 2))
+    }
+
+    /** An update that has only got old, or a stricter new version of RF Watch: nobody touched the phone. */
+    @Test fun aCheckThatIsJudgedDifferentlyIsNotShownAsASettingThatMoved() {
+        val fresh = check("patch", HealthState.GOOD, "5 June 2026"); val old = check("patch", HealthState.LOOK, "5 June 2026")
+        assertEquals("it only got old", emptyList<AppChange>(), phone(fresh, old))
+        assertEquals("judged by a new version of RF Watch", emptyList<AppChange>(), phone(fresh, old, scanner = 2))
+        assertEquals("back to ordinary", emptyList<AppChange>(), phone(old, fresh))
     }
 
     @Test fun checksThatListAppsAreNotReportedTwice() {

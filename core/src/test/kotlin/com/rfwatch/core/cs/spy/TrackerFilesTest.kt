@@ -62,6 +62,20 @@ class TrackerFilesTest {
         assertEquals(listOf("Gimbal"), names(partly))
     }
 
+    @Test fun codeKeptOutOfSightIsNotNothingFound() {
+        val parts = List(8) { "com.example.Part$it" }
+        fun answer(vararg classes: String, hasCode: Boolean = true): Reading<List<TrackerHit>> {
+            val m = TrackerDb.bundled.matcher("com.example")
+            parts.forEach(m::component)
+            val r = TrackerFiles.read(listOf(apk("${classes.contentHashCode()}$hasCode.apk", "classes.dex" to TinyDex.of(*classes))), m)
+            return TrackerFiles.answer(m.hits(), r, hasCode, m.codeIsElsewhere)
+        }
+        assertEquals(WhyNot.FORMAT_NOT_RECOGNISED, (answer("com.example.Starter", "com.example.Part0") as Reading.NotRead).why)
+        assertEquals("some may be old entries or features not downloaded", emptyList<String>(), names(answer("com.example.Part0", "com.example.Part1")))
+        assertEquals("what was found still counts", listOf("Gimbal"), names(answer("com.example.Starter", gimbal)))
+        assertEquals(emptyList<String>(), names(answer("com.example.Starter", hasCode = false)))
+    }
+
     @Test fun filesThatWontOpen() {
         val notZip = dir.newFile("c.apk").apply { writeText("not a zip") }
         assertEquals(WhyNot.FAILED, (scan(notZip).second as Reading.NotRead).why)
@@ -86,6 +100,32 @@ class TrackerFilesTest {
         val m = TrackerDb.bundled.matcher()
         assertEquals("but not past the memory limit", DexProblem.TOO_BIG, TrackerFiles.read(listOf(apk), m, memoryBytes = 200_000).problem)
         assertEquals("nor when only its tables are too big", DexProblem.TOO_BIG, TrackerFiles.read(listOf(apk), m, memoryBytes = 1000).problem)
+    }
+
+    @Test fun manyDexFilesCannotKeepThePhoneBusy() {
+        val dex = TinyDex.of(*Array(2000) { "com.example.Name$it" })
+        for (stored in listOf(false, true)) {
+            val apk = apk("many$stored.apk", *Array(20) { "classes${if (it == 0) "" else "${it + 1}"}.dex" to dex }, stored = stored)
+            fun read(appBytes: Long) = TrackerFiles.read(listOf(apk, apk), TrackerDb.bundled.matcher(), appBytes = appBytes)
+            assertEquals(TrackerFileRead(80_000, 40, 0, null), read(100L * dex.size))
+            val short = read(8L * dex.size)
+            assertEquals("the limit is for all files of the app together", DexProblem.TOO_BIG, short.problem)
+            assertTrue("$short", short.readFiles in 3..8)
+        }
+    }
+
+    @Test fun namesThatOverlapCountEveryTime() {
+        // 60 KB of text read as 2,000 names of up to 4,096 letters each: little to unpack, a lot to go through.
+        val dex = TinyDex.build(List(2000) { "L$it;".toByteArray() } + ByteArray(60_000) { 'L'.code.toByte() }).let { d ->
+            val b = java.nio.ByteBuffer.wrap(d.bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val long = b.getInt(d.stringIds + 4 * 2000)
+            for (i in 0 until 2000) b.putInt(d.stringIds + 4 * i, long + 10 + i)
+            d.bytes
+        }
+        val apk = apk("overlap.apk", *Array(20) { "classes${if (it == 0) "" else "${it + 1}"}.dex" to dex })
+        val r = TrackerFiles.read(listOf(apk), TrackerDb.bundled.matcher(), appBytes = 20_000_000)
+        assertEquals("each of the 20 holds 8 MB of names", DexProblem.TOO_BIG, TrackerFiles.read(listOf(apk), TrackerDb.bundled.matcher(), appBytes = 1_000_000).problem)
+        assertTrue("$r", r.unread == 20)
     }
 
     @Test fun stopsWhenAsked() {

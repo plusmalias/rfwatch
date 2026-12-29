@@ -105,7 +105,7 @@ internal fun ChangesPage(vm: SpywareViewModel) {
                     block("since") { Note(SpywareWords.since(since, times)) }
                     if (r.value.changes.isEmpty()) block("nothing") { Note(SpywareWords.NOTHING_CHANGED, color = Color.Unspecified) }
                     // Worth a look first within each kind.
-                    changes(vm, v, "now", r.value.changes.sortedBy { it.level.ordinal }.groupBy { SpywareWords.changeGroup(it.type) }, times)
+                    changes(vm, v, "now", changeGroups(r.value.changes), times)
                 }
             }
         }
@@ -117,19 +117,24 @@ internal fun ChangesPage(vm: SpywareViewModel) {
         }
         memory?.let { m ->
             block("remember") { RowCard(listOf({ SwitchRow(SpywareWords.REMEMBER, SpywareWords.REMEMBER_LINE, m.remember, vm::setRemember) })) }
-            if (m.remember) block("forget") { LineButton(SpywareWords.FORGET) { vm.forgetScans(); say(SpywareWords.FORGOTTEN) } }
+            if (m.remember) block("forget") { LineButton(SpywareWords.FORGET) { vm.forgetScans { gone -> say(if (gone) SpywareWords.FORGOTTEN else SpywareWords.NOT_FORGOTTEN) } } }
         }
     }
 }
 
-private fun LazyListScope.changes(vm: SpywareViewModel, v: ReportView, name: String, groups: Map<String, List<AppChange>>, times: Times) =
-    groups.entries.sortedBy { e -> e.value.minOf { ORDER.indexOf(it.type) } }.forEach { (title, list) ->
+private fun LazyListScope.changes(vm: SpywareViewModel, v: ReportView, name: String, groups: List<Pair<String, List<AppChange>>>, times: Times) =
+    groups.forEach { (title, list) ->
         heading("$name:$title", title)
         changeRows(vm, v, "$name:$title", list, times, dated = false)
     }
 
-/** The order the groups are shown in. */
+/** The order of groups that matter equally. */
 private val ORDER = listOf(ChangeType.INSTALLED, ChangeType.REINSTALLED, ChangeType.POWER_ON, ChangeType.PERMISSION_ON, ChangeType.REMOVED, ChangeType.PHONE_SETTING) + ChangeType.entries
+
+/** The kind with the most serious change first, so a system update's long list can't push an app that hid its icon below it. */
+internal fun changeGroups(changes: List<AppChange>): List<Pair<String, List<AppChange>>> =
+    changes.sortedBy { it.level.ordinal }.groupBy { SpywareWords.changeGroup(it.type) }.toList()
+        .sortedWith(compareBy({ g -> g.second.first().level.ordinal }, { g -> g.second.minOf { ORDER.indexOf(it.type) } }))
 
 private fun LazyListScope.changeRows(vm: SpywareViewModel, v: ReportView, name: String, list: List<AppChange>, times: Times, dated: Boolean) {
     // Two changes can be alike in every field, so the place in the list is part of the key.
