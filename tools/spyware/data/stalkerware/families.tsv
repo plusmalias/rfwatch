@@ -1,0 +1,201 @@
+# family	category	aliases	does	hides	sold_as	seen	refs
+# aliases and does are separated by "; ", refs by a space. An empty field means the sources do not say.
+A-Spy (Andro Spy)	stalkerware	AndroSpy; ASpy				2018-2023	https://github.com/AssoEchap/stalkerware-indicators
+AbsoluTrack	stalkerware	RemoteSecurity					https://github.com/AssoEchap/stalkerware-indicators
+Accountable2you	parental						https://github.com/AssoEchap/stalkerware-indicators
+AhMyth	rat				Free code that anyone can add to a working app. ESET found an app built from it on Google Play.		https://eset.com/blog/en/research/first-spyware-android-ahmyth-google-play/
+AiSpyer	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+AllTracker	stalkerware	Russcity	text messages; browser history; call history and recorded calls; location; photos; sound recordings; screenshots	Seen as Thief Tracker, System Info and System Updater, all the same app.		2019	https://www.zscaler.com/blogs/security-research/new-wave-stalkerware-apps
+Android Lost	tracking		text messages; photos; can forward calls and be controlled from far away		Made as an anti-theft app and no longer on Google Play. Kaspersky saw it on 1,731 phones in 2021.	2021	https://clario.co/blog/stalkerware-apps-list https://securelist.com/the-state-of-stalkerware-in-2021/106193/
+Android Monitor	stalkerware	UltimatePhoneSpy	what you type, which can include chats, email and banking; all of it is sent out by email			2019	https://www.zscaler.com/blogs/security-research/new-wave-stalkerware-apps
+Android007	stalkerware	SpyBunker					https://github.com/AssoEchap/stalkerware-indicators
+AndroidPolice	stalkerware	MonitorChecker; AndrMonitor; AndroidMon; Dromon					https://github.com/AssoEchap/stalkerware-indicators
+AndroidSpyApp	rat						https://github.com/AssoEchap/stalkerware-indicators
+AndroRAT	rat						https://github.com/AssoEchap/stalkerware-indicators
+AntiFurto Droid	tracking					2021	https://github.com/AssoEchap/stalkerware-indicators
+AppMia	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+AppSpy	stalkerware	MobileFindFree; FreeSpy					https://github.com/AssoEchap/stalkerware-indicators
+Bark	parental			Does not hide its name or icon.	Sold to parents.	2025	https://arxiv.org/html/2504.16087v1
+BlurSpy	stalkerware	XOXOSpy	browser history; email; screen recordings	Seen as google keyboard.	Sold to companies and parents from US$15 a month.	2020-2026	https://sourceforge.net/software/product/BlurSPY/ https://github.com/diskurse/android-stalkerware
+Boomerang Parental Control	parental						https://github.com/AssoEchap/stalkerware-indicators
+BosSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Bruno Espião	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Buhsam	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Bulgok	stalkerware	ControlPhone				2018-2020	https://github.com/AssoEchap/stalkerware-indicators
+Call recorder apps	tracking		calls and recordings		Ordinary call recorders. Some can send recordings to someone else, so check who set it up.		https://github.com/stopipv/isdi
+Catwatchful	stalkerware		photos; messages; live location; sound through the microphone; both cameras	Hidden after it is set up. Typing 543210 on the phone keypad and pressing call makes it show itself.	Sold as a way to watch children, and advertised as something nobody can notice. Run by a developer in Uruguay. A 2025 leak covered about 62,000 customers and 26,000 phones.	2018-2025	https://techcrunch.com/2025/07/02/data-breach-reveals-catwatchful-stalkerware-spying-on-thousands-android-phones
+Cerberus Anti-theft	tracking	Cerberus Persona; Cerberus Kids; Lock Screen Protector	photos and videos through the camera; sound through the microphone; location and past locations; call history; text messages; can lock or wipe the phone	This is the version from Google Play. Its partner app Lock Screen Protector can show a fake shutdown screen, meant to fool a thief.	Sold by LSDroid in Italy as anti-theft. Ask yourself whether you installed it. If you did not, treat it as someone else watching.	2018-2026	https://www.certosoftware.com/insights/popular-android-app-allegedly-used-for-hidden-surveillance/ https://www.cl.cam.ac.uk/~ah793/papers/2025catch.pdf
+Cerberus Anti-theft (hidden editions)	stalkerware	Cerberus Disguised; System Framework	photos and videos through the camera; sound through the microphone; screen; location and past locations; call history; text messages; can lock or wipe the phone	These copies come from the maker's website, not Google Play. They remove their icon, and one edition is called Disguised. They fight being turned off or removed.	Made by LSDroid in Italy and sold as anti-theft. The owner may have put it there on purpose. Kaspersky saw it on more phones than any other app of this kind in 2021.	2018-2026	https://www.certosoftware.com/insights/popular-android-app-allegedly-used-for-hidden-surveillance/ https://securelist.com/the-state-of-stalkerware-in-2021/106193/
+Child and Senior Safety trackers	tracking		location		Store apps from the maker of Easy Logger.		https://github.com/AssoEchap/stalkerware-indicators
+Cocospy	stalkerware	Spyic; Spyzie; FoneMonitor; Minspy; Neatspy; SafeSpy; Spyine; Spyier; TeenSafe	messages; photos; call history; location; contacts; WhatsApp chats; browser history	Shows as System Service with no icon. The Spyzie version was seen as System Update Service. Typing **001** on the phone keypad and pressing call makes Cocospy, Spyic and Spyzie show themselves.	Sold as a way to watch children or staff. A 2025 leak exposed millions of people and the apps went offline in May 2025, but a copy can still be on a phone.	2018-2025	https://techcrunch.com/2025/02/20/stalkerware-apps-cocospy-spyic-exposing-phone-data-of-millions-of-people/ https://techcrunch.com/2025/05/19/cocospy-stalkerware-apps-go-offline-after-data-breach/
+Couple Tracker	tracking	CouplerTracker				2021	https://github.com/AssoEchap/stalkerware-indicators
+Curiosus	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Dash	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Discovenger	parental						https://github.com/AssoEchap/stalkerware-indicators
+DroidWatcher	stalkerware				Listed by Kaspersky in 2017 among spying apps sold to the public.	2017	https://securelist.com/android-commercial-spyware/83098/
+EagleSpy	rat						https://github.com/AssoEchap/stalkerware-indicators
+Easy Logger	stalkerware	EasyLogger		Seen under its own name, Easy Logger.	The same maker sells child and senior tracking apps.	2020	https://github.com/diskurse/android-stalkerware
+Espião Android	stalkerware	EspiaoAndroid; FoxSpy				2019	https://github.com/AssoEchap/stalkerware-indicators
+EvaSpy	stalkerware	Spyrix		Hides its name and icon, and its code is scrambled to make it hard to study.	Sold as parental control. ESET counts it as the same family as TiSpy.	2021-2025	https://arxiv.org/html/2504.16087v1
+Everspy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Family Orbit	parental				Sold to parents. In 2018, 281 GB of data it had collected was found behind an easy-to-find password.	2018	https://techcrunch.com/2025/02/20/hacked-leaked-exposed-why-you-should-stop-using-stalkerware-apps/
+Family, friend and employee location apps	tracking		location		Sold for sharing location with family, friends or an employer. Check that you agreed to it.		https://github.com/stopipv/isdi
+FamiSafe	parental	FamiSafe Kids		Does not hide its name or icon.	Sold to parents by Wondershare.	2025	https://arxiv.org/html/2504.16087v1
+FamiShield	parental	Mitbe					https://github.com/AssoEchap/stalkerware-indicators
+Fenced.ai	stalkerware	MobileSpyIo					https://github.com/AssoEchap/stalkerware-indicators
+Find My Kids	parental						https://github.com/AssoEchap/stalkerware-indicators
+Find My Phone (Mango)	tracking						https://github.com/AssoEchap/stalkerware-indicators
+Find-my-phone and anti-theft apps	tracking		location		Meant for finding a lost phone. Whoever knows the account can see where the phone is.		https://github.com/stopipv/isdi
+Flare Family Locator	tracking						https://github.com/AssoEchap/stalkerware-indicators
+FlashKeylogger	stalkerware	FlashKeylog					https://github.com/AssoEchap/stalkerware-indicators
+FlexiSPY	stalkerware		live calls and call recordings; sound through the microphone; photos; browser history; what you type; location; screen; video; contacts; calendar; text messages; Skype, WeChat, WhatsApp and Telegram chats	Hides its icon. On a rooted phone it buries itself in the system and can also hide the root app.	Based in Thailand and costs up to US$68 a month. It was broken into in 2017.	2017-2026	https://attack.mitre.org/software/S0408 https://arxiv.org/html/2504.16087v1
+FollowMee	tracking						https://github.com/diskurse/android-stalkerware
+FreeAndroidSpy	stalkerware			Deletes its installer and clears the browser history after it is set up, so there is less to notice.	Sold from its own website.	2019	https://securelist.com/beware-of-stalkerware/90264/
+GeoZilla	tracking						https://github.com/AssoEchap/stalkerware-indicators
+GPS Tracker Loki	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+HelloSpy	stalkerware	1TopSpy; MaxxSpy; MobiiSpy	photos; sound recordings	Seen under the name System Services.	Sold on several websites under different names. In 2019 MobiiSpy left 25,000 sound recordings and 95,000 pictures open on the internet.	2019-2020	https://techcrunch.com/2025/02/20/hacked-leaked-exposed-why-you-should-stop-using-stalkerware-apps/ https://github.com/diskurse/android-stalkerware
+Hidden camera and secret recorder apps	tracking		camera; sound through the microphone	Made to record without it showing on the screen.	Openly sold. Check who installed it.		https://github.com/stopipv/isdi
+Highster Mobile	stalkerware	Auto Forward; DDI Utilities; PhoneSpector; Easy Spy; SurePoint; TurboSpy	call history; text messages; photos and videos; location; Gmail; WhatsApp, Skype and social apps; browsing	Kept off the home screen. Auto Forward shows as Device.	A group of companies in New York and Florida. New York's Attorney General fined them US$410,000 in 2023 and ordered them to tell the people being watched. Offline by February 2024.	2019-2024	https://ag.ny.gov/press-release/2023/attorney-general-james-secures-410000-tech-companies-illegally-promoting-spyware https://techcrunch.com/2024/02/02/phonespector-highster-stalkerware-shut-down/
+Hoverwatch	stalkerware	Refog; SpyBubble	text messages; calls and recordings; contacts; calendar; location; sound through the microphone; a front camera photo when the phone is unlocked; files; browser history; which apps you use	Can pose as Settings, Calendar, Camera, Clock, Contacts, Gallery, Messaging or Phone, picked by whoever installs it. Also seen as Sync Service. It can remove itself when told to from far away. One study lists *#900# as the keypad code that opens it.	Made by Refog. The installer picks whether the phone belongs to a child, a worker or themselves. Kaspersky found the company behind fake reviews.	2019-2026	https://github.com/sebdraven/stalkerwares_analyses https://par.nsf.gov/servlets/purl/10470414
+iKeyMonitor	stalkerware	EaseMon	what you type; location; text messages; calls; contacts; camera; sound through the microphone; screen; browser history; calendar; chat apps	Shows as Internet Service, or under any name and icon the buyer picks. Its package names copy Samsung's and Android's. It closes Play Protect warnings by itself, in 15 languages.	Sold as parental control. Buyers can build a copy with their own name and icon.	2019-2026	https://github.com/sebdraven/stalkerwares_analyses https://arxiv.org/html/2504.16087v1
+iMonitorSpy	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+Intertel	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+ISpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+jjSpy	stalkerware	ttspy					https://github.com/AssoEchap/stalkerware-indicators
+Juju	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Kaspersky Safe Kids	parental			Does not hide its name or icon.	Sold to parents by Kaspersky.	2025	https://arxiv.org/html/2504.16087v1
+Keylogger apps	tracking		what you type		Openly sold keyloggers.		https://github.com/stopipv/isdi
+Kidgy	parental						https://github.com/AssoEchap/stalkerware-indicators
+KidLogger	parental			Does not hide its name or icon, but is hard to remove.	Sold as parental control. A 2025 study found it sends private data without scrambling it first.	2025	https://arxiv.org/html/2504.16087v1
+Kids Place (Kiddoware)	parental			Does not hide its name or icon.	Sold to parents.	2025	https://arxiv.org/html/2504.16087v1
+KidsControl GPS	parental						https://github.com/AssoEchap/stalkerware-indicators
+KidsGuard (ClevGuard)	stalkerware	KidsGuard Pro; ClevGuard	location; screenshots; what you type; photos and videos; browser history; call history; text messages; contacts	Shows as System Update Service, and can hide its icon for good. It takes device admin, usage access and notification access.	Sold as parental control. In 2020 it left what it had taken from phones open on the internet.	2020-2025	https://techcrunch.com/2020/02/20/kidsguard-remove-stalkerware/ https://par.nsf.gov/servlets/purl/10470414
+Kidslox	parental			Does not hide its name or icon.	Sold to parents.	2025	https://arxiv.org/html/2504.16087v1
+KidsProtect	stalkerware		live and recorded sound; location; text messages; call recordings; what you type; WhatsApp, Viber and Telegram notifications; contacts; photos; screen; both cameras	Shows as WiFi Service or WiFiService Installer. In Accessibility settings it is WiFiService Assistant, and in notification access it is WiFiService Monitor. It becomes a device admin app, and only the person who controls it can remove it the normal way.	Advertised on a hacking forum from US$60. Buyers can put their own brand on it and resell it.	2026	https://www.certosoftware.com/insights/the-new-hacking-tool-that-lets-anyone-launch-their-own-spyware-company/
+LetMeSpy	stalkerware	RemoteCommands	text messages; call history; location	Shows as LMS with its own icon, so it is easier to find than most. It stays off the home screen.	Made in Poland and sold for watching children or staff. It was broken into in June 2023 and closed that August.	2013-2023	https://techcrunch.com/2023/06/27/letmespy-hacked-spyware-thousands/ https://techcrunch.com/2023/08/05/letmespy-spyware-shuts-down-wiped-server/
+Life360	tracking		location	Does not hide its name or icon.	A family location app that many people choose to use.	2025	https://arxiv.org/html/2504.16087v1
+LockItTight	parental						https://github.com/AssoEchap/stalkerware-indicators
+LoveSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+MagMonitor	stalkerware	maglook					https://github.com/AssoEchap/stalkerware-indicators
+Metasploit	hacktool	ForeverSpy			A free toolkit for testing security. The phone app it makes gives control to whoever built it.		https://github.com/AssoEchap/stalkerware-indicators
+MeuSpy	stalkerware		contacts; call history; text messages; location	Has no icon to open, so a second app starts it.	Made by CrieDescrie in Brazil.	2023	https://par.nsf.gov/servlets/purl/10470414
+Microsoft Family Safety	parental			Does not hide its name or icon.	Microsoft's own app for families.	2025	https://arxiv.org/html/2504.16087v1
+mLite	parental	mSpy Lite	location and past locations; alerts when you leave a place; sound through the microphone; camera; which apps you use; can sound an alarm	Its notification icon is drawn in a see-through colour, so you may not notice it at the top of the screen.	The free family app from the makers of mSpy, sold for child and family safety.	2025	https://www.cl.cam.ac.uk/~ah793/papers/2025catch.pdf
+MMGuardian	parental			Does not hide its name or icon.	Sold to parents.	2025	https://arxiv.org/html/2504.16087v1
+Mobile Fence	parental			Does not hide its name or icon.	Sold to parents.	2025	https://arxiv.org/html/2504.16087v1
+Mobile Tracker Free	stalkerware	CellTracker; MonitorLoverman; MTrack; TrackMobil	camera; sound through the microphone; screen; calls; text messages; location; contacts; calendar; files; WhatsApp and other chats	Shows as Wi-Fi or Wi-Fi Service. In Accessibility settings it is called Security Service. Typing *1234* on the keypad opens it, unless the installer changed the code. Its package name changes most years. It asks the installer to turn Play Protect off and can block its own removal with a password.	Sold from its own website. Its guide tells buyers to turn Play Protect off. Kaspersky saw it on 2,099 phones in 2023.	2019-2026	https://github.com/sebdraven/stalkerwares_analyses https://securelist.com/beware-of-stalkerware/90264/
+MobileSpy.at	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+MobileTool	stalkerware	MobTool; Jopsik			Sold on its own Russian-only website.	2019	https://securelist.com/beware-of-stalkerware/90264/
+MobiSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Mobistealth	stalkerware	StealthCell	recordings of live calls; call history; text messages; browser history; photos and videos; location; contacts; calendar	Seen as Data Controller, and as Lookout Secure in 2013.	Cost US$199 a year in 2013. A 2018 break-in exposed messages and locations taken from phones.	2013-2019	https://www.techlicious.com/review/android-spyware-apps-how-dangerous-are-they/ https://www.zscaler.com/blogs/security-research/new-wave-stalkerware-apps
+MocoSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+MonitorMinor	stalkerware		Gmail, Instagram, Facebook, Viber, Skype, Snapchat, LINE and Kik messages; what you type; what you copy; live camera; sound through the microphone; Chrome history; which apps you use; contacts; files	On a rooted phone it copies itself into the system, where the normal remove button cannot reach it, and can read the unlock pattern.	Sold as parental control.	2020-2023	https://securelist.com/monitorminor-vicious-stalkerware/95575/ https://securelist.com/state-of-stalkerware-2023/112135/
+MonitorUltra	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+Mrecorder	stalkerware	mobrec					https://github.com/AssoEchap/stalkerware-indicators
+mSpy	stalkerware	eyeZy; Phonsee; KidSecured; mSpyOnline; FakeSys; FoneMate	chats in social apps; calls; text messages; location; what you type; screen; browsing; email; contacts; calendar; photos and videos	Shows as Update Service and can hide its icon for good. Its notification is called Foreground Service. The installer can leave a file called bt.apk or bt-installer.apk in Downloads. It can become a device admin app, which makes it harder to remove.	Run by the company Brainstack in Ukraine. Sold for watching children or staff, and widely used on partners. Its customer data leaked in 2018 and 2024.	2010-2026	https://www.certosoftware.com/insights/how-to-detect-mspy-on-an-android-phone/ https://techcrunch.com/2024/07/11/mspy-spyware-millions-customers-data-breach
+mSpyitaly	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+MyCellSpy	stalkerware	CellSpy; MCSpy					https://github.com/AssoEchap/stalkerware-indicators
+MySpyApps	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+MzanziSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+NemoSpy	stalkerware	Spyoo					https://github.com/AssoEchap/stalkerware-indicators
+NeoSpy	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+Net Nanny	parental						https://github.com/AssoEchap/stalkerware-indicators
+NetSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+NexSpy	stalkerware	Oxy; MobileBackup					https://github.com/AssoEchap/stalkerware-indicators
+Observer	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+One Locator	tracking	PhoneTrackerByNumber; FamilyLocator					https://github.com/AssoEchap/stalkerware-indicators
+OneSpy	stalkerware	Onemonitar; Chyldmonitor		Hides its name and icon.	Sold as parental control.	2017-2025	https://arxiv.org/html/2504.16087v1 https://securelist.com/android-commercial-spyware/83098/
+Online-status watchers for chat apps	tracking		when you are online in chat apps		They watch other people's status and are more a sign of who uses this phone than of someone watching it.		https://github.com/stopipv/isdi
+Other apps sold for spying	tracking				Store apps with spying in the name. Some are jokes or do very little.		https://github.com/stopipv/isdi
+OwnSpy	stalkerware	WebDetetive; SaferSpy	messages; calls and recordings; photos; sound through the microphone; social apps; location	The WebDetetive version shows as WiFi with a white wireless icon in a blue circle, and as Sistema in its app info page.	OwnSpy is made by Mobile Innovations in Spain. WebDetetive is a Brazilian copy of it. A 2023 break-in at WebDetetive listed 76,794 phones, mostly in Brazil.	2010-2024	https://techcrunch.com/2023/08/26/brazil-webdetetive-spyware-deleted/
+PanSpy	stalkerware	SurveilStar					https://github.com/AssoEchap/stalkerware-indicators
+Parental control and child tracking apps	parental				Sold to parents. On an adult's phone, ask who put it there.		https://github.com/stopipv/isdi
+PatanSpyApp	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+pcTattletale	stalkerware		screenshots of what is on the screen		Sold openly for spying on a partner. It leaked its screenshots in 2021 and shut down after another break-in in 2024. Its maker pleaded guilty in the United States in January 2026.	2021-2024	https://www.malwarebytes.com/blog/news/2026/01/pctattletale-founder-pleads-guilty-as-us-cracks-down-on-stalkerware https://techcrunch.com/2026/04/06/convicted-spyware-maker-bryan-fleming-avoids-jail-at-sentencing/
+Phone and GPS tracker apps	tracking		location		Ordinary location apps. Some can share where you are with another person, so check who can see it.		https://github.com/stopipv/isdi
+Phone Tracker (Spy Phone Labs)	tracking	Spy Phone Labs	location	Does not hide its name or icon.	Sold on Google Play as a family locator.	2025	https://arxiv.org/html/2504.16087v1
+PhoneMonitor	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+PhoneSheriff (Retina-X)	stalkerware	MobileSpy; TeenShield; Mobile Nanny; Retina-X	text messages; calls; location; contacts; calendar; photos and videos; browser history; sound recordings and camera for an extra fee	Buyers were told how to remove its icon. Mobile Spy was seen as SIM Toolkit in 2013.	Sold by Retina-X Studios in the United States for watching children or staff. It was broken into twice, stopped in 2018, and the US Federal Trade Commission acted against it in 2019.	2013-2018	https://ftc.gov/news-events/news/press-releases/2019/10/ftc-brings-first-case-against-developers-stalking-apps https://www.techlicious.com/review/android-spyware-apps-how-dangerous-are-they/
+PhoneSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Qustodio	parental			Does not hide its name or icon.	Sold to parents.	2025	https://arxiv.org/html/2504.16087v1
+RastreadorDeNamorado	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Realtime-Spy (Spytech)	stalkerware	Spytech	what you type and tap; browser history; which apps you use; location		Made by Spytech in the United States, which goes back to 1998. Sold for watching children and openly for watching a partner. A 2024 break-in covered more than 10,000 devices, most of them computers.	2013-2024	https://techcrunch.com/2024/07/25/spytech-data-breach-windows-mac-android-chromebook-spyware
+RecomSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Remote control and screen sharing apps	remote_access		screen; control from far away		Used for support and by scammers. If someone on the phone asked you to install it, remove it.		https://github.com/stopipv/isdi
+Reptilicus	stalkerware	CyberNanny; Vkurse		It asks the installer to remove the phone's antivirus or add an exception for it.	Sold as an app and as a phone with the app already on it. Kaspersky saw it on 4,417 phones in 2021 and 3,089 in 2023.	2019-2023	https://securelist.com/beware-of-stalkerware/90264/ https://securelist.com/state-of-stalkerware-2023/112135/
+RioSPY	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SafeNet	parental						https://github.com/AssoEchap/stalkerware-indicators
+ScreenTime Labs	parental						https://github.com/AssoEchap/stalkerware-indicators
+Secret Camcorder	tracking	SecretCamRecorder				2021	https://github.com/AssoEchap/stalkerware-indicators
+SeekDroid	tracking						https://github.com/AssoEchap/stalkerware-indicators
+SentryPC	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+ShadowSpy	stalkerware			Seen as Mobile display.		2020	https://github.com/diskurse/android-stalkerware
+ShadySpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Shared or public signing key	other				Not an app. A signing key that many unrelated apps share.		https://github.com/AssoEchap/stalkerware-indicators
+SmartKeylogger	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SMS and call forwarding or tracking apps	tracking		text messages; calls		Sold for sending texts or calls to another phone or email address. Check where they go.		https://github.com/stopipv/isdi
+SMS forward (Enix)	tracking						https://github.com/AssoEchap/stalkerware-indicators
+SMS Tracker (Gizmoquip)	stalkerware	CallSMSTracker; Quizmo; Multiverze; HiddenSMSTracker				2021	https://github.com/AssoEchap/stalkerware-indicators
+Snoopza	stalkerware		text messages; calls; contacts; calendar; location; sound through the microphone; camera; files; browser history; which apps you use	The same code as Hoverwatch under another name, with package names that look like part of Android.	Made by the company behind Hoverwatch.	2020-2026	https://github.com/sebdraven/stalkerwares_analyses
+Spapp Monitoring	stalkerware	EasyPhoneTrack; SpyPhoneApp; Ppapp	text messages; call history; contacts; location; calls and sound recordings	Hides its name and icon. It can be controlled by text message, including wiping the phone.	Registered in Cyprus. One version was handed out through Google Drive. We hold more versions of it than of any other app in this list.	2019-2026	https://par.nsf.gov/servlets/purl/10470414 https://securelist.com/beware-of-stalkerware/90264/
+Spy24	stalkerware		contacts; call history; text messages; location; live camera, through a window one dot wide so nothing shows on the screen	Has no icon to open, so a second app starts it. Its package name looks like Wi-Fi.		2023-2025	https://par.nsf.gov/servlets/purl/10470414 https://arxiv.org/html/2504.16087v1
+Spy2Mobile	stalkerware	Gpspy; S2mob; SpyToMobile; Spymob; sap4mobile				2021	https://github.com/AssoEchap/stalkerware-indicators
+SpyAdvice	stalkerware	FreeSpyPhone					https://github.com/AssoEchap/stalkerware-indicators
+SpyApp	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SpyApp247	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SpyAppGhazi	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Spydroid	tracking		camera; sound through the microphone		Free and open-source app that turns a phone into a network camera.		https://f-droid.org/packages/net.majorkernelpanic.spydroid/
+Spyera	stalkerware		what you type; calls; messages; social apps; sound around the phone		Also sold for iPhone, Windows and Mac.	2025	https://clario.co/blog/stalkerware-apps-list
+SpyFly	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SpyFone	stalkerware	Support King	photos; text messages; contacts; browser history; location; sound recordings; email and video chats	Buyers were given steps to hide it from the phone's owner.	Sold in the United States by Support King. The US Federal Trade Commission banned the company from this business in 2021. In 2018 its server was broken into and data on about 2,200 people was taken.	2018-2021	https://www.ftc.gov/news-events/press-releases/2021/09/ftc-bans-spyfone-and-ceo-from-surveillance-business https://techcrunch.com/2022/12/17/support-king-ftc-spytrac/
+Spyhide	stalkerware	Oospy	contacts; text messages; photos; call history and call recordings; location; sound through the microphone	Shows as Google Settings with a cog icon, or as T.Ringtone with a musical note. An older version showed as Wi-Fi Settings and added a second app called Update Settings.	Run by two developers in Iran. A 2023 leak held data from about 60,000 phones going back to 2016. It came back as Oospy and was shut down again.	2016-2023	https://techcrunch.com/?p=2573262 https://www.zscaler.com/blogs/security-research/new-wave-stalkerware-apps
+SpyHuman	stalkerware		text messages; call history; contacts; location	Shows as Wi-Fi or safe service.	Sold from India. A 2018 break-in exposed text messages and call records.	2018-2023	https://par.nsf.gov/servlets/purl/10470414 https://techcrunch.com/2025/02/20/hacked-leaked-exposed-why-you-should-stop-using-stalkerware-apps/
+SpyKontrol	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SpyLive360	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+Spylix	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Spymaster Pro	stalkerware				Broken into in 2018.	2017-2018	https://techcrunch.com/2025/02/20/hacked-leaked-exposed-why-you-should-stop-using-stalkerware-apps/ https://securelist.com/android-commercial-spyware/83098/
+Spymie	stalkerware		what you type; which apps you open; sent out by email, with a copy to its maker	Hides its icon and opens with a code typed on the keypad. The code it comes with is *00##.	Sold as a way to watch children. It was on Google Play, with more than 10,000 installs, until 2018.	2018	https://www.zscaler.com/blogs/security-research/why-you-shouldnt-trust-safe-spying-apps
+SpyMug	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Spynger	stalkerware		what you type; location; calls; social apps; text messages; photos received; browser searches	Its package name looks like an Android update service.	Sold for catching a cheating partner.	2025	https://clario.co/blog/stalkerware-apps-list
+SpyNote	rat	Scream; Screamon	what you type, including the unlock code; phone calls; screenshots; call history; list of installed apps	Has no icon to open, but still shows under Settings, Apps. It closes Settings when someone tries to remove it.	Spread through links in text messages.	2025	https://www.f-secure.com/en/articles/take-a-note-of-spynote-malware
+Spyone	stalkerware					2020	https://github.com/AssoEchap/stalkerware-indicators
+SpySMS	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SpyStealth	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Spytec GPS trackers	tracking						https://github.com/AssoEchap/stalkerware-indicators
+SpyTek	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SpyToApp	stalkerware					2021	https://github.com/AssoEchap/stalkerware-indicators
+SpyTrac	stalkerware	Espía Móvil; StealthX Pro		Hidden on the phone it is put on.	Built by a developer group called Aztec Labs. Its data held more than a million user records, along with licence records from the banned app SpyFone. It shut down after a 2022 news report.	2022	https://techcrunch.com/2022/12/17/support-king-ftc-spytrac/
+SpyX	stalkerware	Msafely; SpyPhone		Hides its name and icon.	Sold as parental control. A June 2024 leak covered 1.97 million accounts.	2024-2025	https://techcrunch.com/2025/03/19/data-breach-at-stalkerware-spyx-affects-close-to-2-million-including-thousands-of-apple-users https://arxiv.org/html/2504.16087v1
+Spyzier	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Stalkerware.app	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+SwiftMobileSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+TalkLog	stalkerware				Sold to Russian speakers.	2019	https://securelist.com/beware-of-stalkerware/90264/
+TheOneSpy	stalkerware	OgyMogy		Hides its name and icon.	Sold as parental control. A 2025 study found it sends private data without scrambling it first.	2025	https://arxiv.org/html/2504.16087v1
+TheTruthSpy	stalkerware	Copy9; MxSpy; iSpyoo; SecondClone; TheSpyApp; ExactSpy; FoneTracker; GuestSpy; InoSpy; PhoneSpying; SpyZee; XySpy; PhoneParental	text messages; calls and call recordings; location; Wi-Fi names; what you type; what you copy; photos and videos; screen; WhatsApp and other chats; email; browser history; contacts; calendar; which apps you use	Its icon is hidden once it is set up. Seen under the name System Service.	Run by the company 1Byte in Vietnam and sold under many names, lately as PhoneParental for parents. Leaked records listed about 360,000 phones.	2018-2025	https://techcrunch.com/2022/10/26/inside-thetruthspy-stalkerware/ https://www.cl.cam.ac.uk/~ah793/papers/2025catch.pdf
+TheWiSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+TiSpy (KidsShield)	stalkerware	TiFamily; SelfSpy; TracerSpy; FreeSpyApp	calls; text messages; contacts; WhatsApp, Facebook, Instagram and Snapchat messages; location; browser history; which apps you use; what you type; files; sound and video; can wipe the phone	Hides its name and icon.	Sold as parental control from US$11.73 a month.	2017-2025	https://sourceforge.net/software/product/TiSPY https://arxiv.org/html/2504.16087v1
+Traccar	tracking		location (it goes to a server the user picks)		Free and open-source tracking app, used for vehicles, staff and family.		https://www.traccar.org
+Track My Phones	stalkerware				Kaspersky saw it on 1,919 phones in 2021.	2021	https://securelist.com/the-state-of-stalkerware-in-2021/106193/
+TrackingSmartphone	stalkerware	XZBO; TrackSmart; TrackingSmart					https://github.com/AssoEchap/stalkerware-indicators
+Trackji	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+Tracku	stalkerware	Kurulum; Bakuf; Clues; IZSpy; IzKid; ESpy					https://github.com/AssoEchap/stalkerware-indicators
+TrackView	tracking	TrackView Viewer; HomeSafe; LifeCircle	location and past locations; alerts when you leave a place; sound through the microphone; camera; can sound an alarm	TrackView Viewer on Google Play is only the remote control. HomeSafe is the app that does the watching. It comes from outside Google Play and has a stealth mode.	Sold as a home camera and family locator. Finding the Viewer means this phone may be used to watch another one. Kaspersky saw TrackView on 4,049 phones in 2023, more than any other app it counts as stalkerware.	2018-2025	https://securelist.com/state-of-stalkerware-2023/112135/ https://www.cl.cam.ac.uk/~ah793/papers/2025catch.pdf
+TrackView (hidden builds)	stalkerware		location and past locations; sound through the microphone; camera; can sound an alarm	Copies of TrackView with a slightly changed package name, so a check for the usual name misses them.	Sold as a home camera and family locator.	2022-2025	https://www.cl.cam.ac.uk/~ah793/papers/2025catch.pdf
+Truple	parental						https://github.com/AssoEchap/stalkerware-indicators
+uMobix	stalkerware			Hides its name and icon. Some versions use a package name that looks like Google Play services.	Sold as parental control. In 2026 payment details of more than 500,000 customers were put online.	2025-2026	https://arxiv.org/html/2504.16087v1 https://techcrunch.com/2025/02/20/hacked-leaked-exposed-why-you-should-stop-using-stalkerware-apps/
+Unisafe	stalkerware				Kaspersky saw it on 981 phones in 2023.	2023	https://securelist.com/state-of-stalkerware-2023/112135/
+Unnamed spyware from the ISDi list	stalkerware			Seen as Update service, UPreferences and Mobile Spy.	Listed by a US clinic that helps people who are being watched, with no maker named.		https://github.com/stopipv/isdi
+VIPTrack	stalkerware					2014-2021	https://github.com/AssoEchap/stalkerware-indicators
+WebWatcher	stalkerware	Atispy; InterGuard; Screentime		A 2025 study lists its name and icon as hidden.	Made by Awareness Technologies. Sold as parental control.	2025	https://arxiv.org/html/2504.16087v1
+WebWatcher viewer	parental				The app the person doing the watching uses. Finding it means this phone may be used to watch another one.		https://github.com/diskurse/android-stalkerware
+Where's My Droid	tracking		location; can ring the phone from far away		A find-my-phone app.		https://wheresmydroid.com
+WiseMo Host	remote_access		screen; full control from far away		A remote support app sold to companies.		https://www.wisemo.com
+Work phone management apps	remote_access				Used by employers to manage phones. Normal on a work phone.		https://github.com/stopipv/isdi
+WtSpy	stalkerware				Kaspersky saw it on 1,050 phones in 2021 and 1,254 in 2023.	2021-2023	https://securelist.com/the-state-of-stalkerware-in-2021/106193/ https://securelist.com/state-of-stalkerware-2023/112135/
+XDSpy	stalkerware						https://github.com/AssoEchap/stalkerware-indicators
+xHunter	rat						https://github.com/AssoEchap/stalkerware-indicators
+Xnore	stalkerware		Facebook and WhatsApp messages; location; email; photos; browser history; calls	Advertised as 100% invisible.	Sold for watching children or staff, and advertised for catching a cheating partner. A 2018 mistake let any customer read what was taken from other phones.	2018	https://www.vice.com/en/article/xnore-copy9-stalkerware-data-breach-thousands-victims
+XNSPY	stalkerware	TrackMyPhone	calls; text messages; photos; browsing; location; sound through the microphone	Changes its name so it looks like something else. Seen under the name SystemTask.	Made by Konext in Pakistan. Sold for watching children, and advertised for catching a cheating partner. A 2022 leak covered at least 60,000 phones.	2014-2026	https://techcrunch.com/2022/12/12/xnspy-stalkerware-iphone-android/ https://arxiv.org/html/2504.16087v1
+XNSPY viewer	parental				The app the person doing the watching uses. Finding it means this phone may be used to watch another one.		https://github.com/AssoEchap/stalkerware-indicators
+XploitSPY	rat				Free remote control code.		https://github.com/AssoEchap/stalkerware-indicators
+ZoeMob	tracking						https://github.com/AssoEchap/stalkerware-indicators

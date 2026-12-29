@@ -1,0 +1,40 @@
+# kind	value	where it was	why it is not in indicators.tsv
+apk_sha256	023e5fb71923cfa2088b9a48ad8566ff7ac92a99630add0629a5edf4679888de	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	05b5e4070b3b8a130b12ea96c5526b4615fcae121bb802b1a10c3a7a70f39901	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	0dff17e3aa12c4928273c70a2e0a6fff25d3e43c0d1b71056abad34a22b03495	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	10bd8f2f8bb9595664bb9160fbc4136f1d796cb5705c551f7ab8b9b1e658085c	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	18394fcc096344e0730e49a0098970b1c53c137f679cff5c7ff8902e651cd8a3	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	1fb9dedf1de81d387eff4bd5e747f730dd03c440157a66f20fdb5e95f64318c0	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	25a9b004cf61fb251c8d4024a8c7383a86cb30f60aa7d59ca53ce9460fcfb7de	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	2a9d21ca07244932939c6c58699448f2147992c1f49cd3bc7d067bd92cb54f3a	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	2e5a56beb63f21d9347310412ae6efb29fd3db2d3a3fc0798865a29a3c578d35	apk_sha256.tsv	file from an iPhone-only spyware (DarkSword (DarkSword)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	3c297829353778857edfeaed3ceeeca1bf8b60534f1979f7d442a0b03c56e541	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	42cc02cecd65f22a3658354c5a5efa6a6ec3d716c7fbbcd12df1d1b077d2591b	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	499f6b1e012d9bc947eea8e23635dfe6464cd7c9d99eb11d5874bd7b613297b1	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	4dc255504a6c3ea8714ccdc95cc04138dc6c92130887274c8582b4a96ebab4a8	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	4dfcf5a71e5a8f27f748ac7fd7760dec0099ce338722215b4a5862b60c5b2bfd	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	6eafd742f58db21fbaf5fd7636e6653446df04b4a5c9bca9104e5dfad34f547c	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	721b46b43b7084b98e51ab00606f08a6ccd30b23bef5e542088f0b5706a8f780	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	91d44c1f62fd863556aac0190cbef3b46abc4cbe880f80c580a1d258f0484c30	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	be28b40df919d3fa87ed49e51135a719bd0616c9ac346ea5f20095cb78031ed9	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	d371e3bed18ee355438b166bbf3bdaf2e7c6a3af8931181b9649020553b07e7a	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	d517c3868c5e7808202f53fa78d827a308d94500ae9051db0a62e11f7852e802	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+apk_sha256	ef2e1c47166fe0c5ab3bf5216baf6ad6b96f759e15ac218d1a1a3cdcc9e0994f	apk_sha256.tsv	hash of a website icon (favicon_hash.txt in the MVT Spyrtacus folder), not of an app
+apk_sha256	f218068ea943a511b230f2a99991f6d1fbc2ac0aec7c796b261e2a26744929ac	apk_sha256.tsv	file from an iPhone-only spyware (Coruna (Coruna)), cannot be an Android app; agent spyware left it out for the same reason
+cert_sha256	b674ab757f8323c10735a600bb06f90354f68f4ee61c71baf22795fa2cc911e6	hexproof.dev	read only through a mirror of a refused host and never checked
+domain	300624.com	echap	shared service or a site not tied to the product: would match honest links
+domain	accounts.wondershare.com	echap	shared service or a site not tied to the product: would match honest links
+domain	alog.umeng.com	echap	shared service or a site not tied to the product: would match honest links
+domain	appjiagu.com	echap	shared service or a site not tied to the product: would match honest links
+domain	apprtc.appspot.com	echap	shared service or a site not tied to the product: would match honest links
+domain	hike.in	echap	shared service or a site not tied to the product: would match honest links
+domain	sbt.tv	echap	shared service or a site not tied to the product: would match honest links
+domain	thd.cc	echap	shared service or a site not tied to the product: would match honest links
+domain	waws-prod-blu-247-e7b3.eastus.cloudapp.azure.com	echap	shared service or a site not tied to the product: would match honest links
+domain	waws-prod-blu-247.sip.azurewebsites.windows.net	echap	shared service or a site not tied to the product: would match honest links
+pkg	com.google.android.apps.adm	isdi	Google's own Find My Device: normal on most phones
+pkg	com.life360.safetymap	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
+pkg	com.lsdroid.cerberus.persona2	hexproof.dev	read only through a mirror of a refused host and never checked
+pkg	com.qustodio.mdm.app.family.pro	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
+pkg	com.qustodio.par.qustodio-family-parental-control-app	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name
+pkg	com.wheremychildren.ios	shipped list (Echap / MVT)	iPhone bundle id, cannot exist on Android; the Android app is listed under its own name

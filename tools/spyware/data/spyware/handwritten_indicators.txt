@@ -1,0 +1,139 @@
+# kind | value | family | strength | source | seen | note
+# Read from the report pages named in SOURCES.md. Package names are strong only when no honest app would use them (misspelt or made up).
+pkg | com.network.android | Pegasus | weak | google-chrysaor | 2017-04 | generic name
+pkg | com.binary.sms.receiver | Pegasus | weak | google-chrysaor | 2017-04 | generic name
+pkg | com.android.copy | Pegasus | weak | google-chrysaor | 2017-04 | looks like a part of Android
+cert_sha1 | 44f6d1caa257799e57f0ecaf4e2e216178f4cb3d | Pegasus | strong | google-chrysaor | 2017-04 |
+cert_sha1 | 516f8f516cc0fd8db53785a48c0a86554f75c3ba | Pegasus | strong | google-chrysaor | 2017-04 |
+cert_sha1 | 7771af1ad3a3d9c0b4d9b55260bb47c2692722cf | Pegasus | strong | google-chrysaor | 2017-04 |
+cert_sha1 | 31a8633c2cd67ae965524d0b2192e9f14d04d016 | Pegasus | strong | google-chrysaor | 2017-04 |
+cert_sha1 | 7c6e4f2e84ebaa8d25040f63d840e14f6f822125 | FinSpy | strong | amnesty-finspy-report | 2019-10 | the page calls it SHA-256 but it has 40 digits, so SHA-1
+domain | www.sufficeconfigure.com | Variston Android spyware | strong | google-variston | 2022-12 |
+domain | www.anglesyen.org | Variston Android spyware | strong | google-variston | 2022-12 |
+domain | assist-online.firebaseio.com | Spyrtacus | strong | osservatorio-spyrtacus | 2025 |
+domain | dusty-apricot.firebasestorage.app | Spyrtacus | strong | osservatorio-spyrtacus | 2025 |
+domain | game-host.org | Morpheus | strong | osservatorio-morpheus | 2026-04 |
+domain | ultra-proxied.ultra-cl-test.robcospa.com | UltraMob | strong | osservatorio-ultramob | 2026-11 |
+domain | minio-api.ultra-cl-test.robcospa.com | UltraMob | strong | osservatorio-ultramob | 2026-11 |
+domain | fleetdm.robcospa.com | UltraMob | strong | osservatorio-ultramob | 2026-11 |
+domain | mtcat.info | ResidentBat | strong | rsf-residentbat | 2025 |
+domain | brightvideodesigns.com | LANDFALL | strong | unit42-landfall | 2024-07 |
+domain | healthyeatingontherun.com | LANDFALL | strong | unit42-landfall | 2024-07 |
+domain | hotelsitereview.com | LANDFALL | strong | unit42-landfall | 2024-07 |
+domain | projectmanagerskills.com | LANDFALL | strong | unit42-landfall | 2024-07 |
+domain | it1.comodo-vpn.com | DCHSpy | strong | lookout-dchspy | 2025-06 |
+domain | r1.earthvpn.org | DCHSpy | strong | lookout-dchspy | 2024-07 |
+domain | r2.earthvpn.org | DCHSpy | strong | lookout-dchspy | 2024-07 |
+domain | n14mit69company.top | DCHSpy | strong | lookout-dchspy | 2025-06 |
+domain | hs1.iphide.net | DCHSpy | strong | lookout-dchspy | 2024-07 |
+domain | hs2.iphide.net | DCHSpy | strong | lookout-dchspy | 2024-07 |
+domain | hs3.iphide.net | DCHSpy | strong | lookout-dchspy | 2024-07 |
+domain | hs4.iphide.net | DCHSpy | strong | lookout-dchspy | 2024-07 |
+domain | wwwgoogl.zapto.org | GuardZoo | strong | lookout-guardzoo | 2019-10 |
+domain | somrasdc.ddns.net | GuardZoo | strong | lookout-guardzoo | 2019-10 |
+domain | llkeyvost.ddns.net | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2022 |
+domain | fiordmoss.ddns.net | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2022 |
+domain | winterknowing.ddns.net | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2022 |
+domain | weeklyoptional.ddns.net | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2022 |
+domain | ltkwark.ddns.net | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2022 |
+domain | ollymap.pw | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2024 |
+domain | wleak.pw | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2024 |
+domain | wstak.pw | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2024 |
+domain | goos.pw | BoneSpy and PlainGnome | strong | lookout-gamaredon | 2024 |
+pkg | com.sjapps.settingswidget | BoneSpy and PlainGnome | weak | lookout-gamaredon | 2024 |
+domain | joinupvts.org | KoSpy | strong | lookout-kospy | 2022-03 |
+domain | resolveissue.org | KoSpy | strong | lookout-kospy | 2022-03 |
+domain | crowdon.info | KoSpy | strong | lookout-kospy | 2022-03 |
+domain | st0746.net | KoSpy | strong | lookout-kospy | 2022-03 |
+pkg | com.file.exploer | KoSpy | strong | lookout-kospy | 2024-03 | misspelt
+domain | shareboxs.net | CapraRAT | strong | sentinelone-caprarat | 2024-07 |
+domain | meetsapp.org | CapraRAT | strong | eset-caprarat | 2022-07 |
+domain | meetup-chat.com | CapraRAT | strong | eset-caprarat | 2022-07 |
+domain | phone-drive.online | CapraRAT | strong | eset-caprarat | 2022-07 |
+domain | share-lienk.info | CapraRAT | strong | eset-caprarat | 2022-07 |
+pkg | com.maeps.crygms.tktols | CapraRAT | strong | sentinelone-caprarat | 2024-07 |
+pkg | com.nobra.crygms.tktols | CapraRAT | strong | sentinelone-caprarat | 2024-07 |
+pkg | com.maeps.vdosa.tktols | CapraRAT | strong | sentinelone-caprarat | 2024-07 |
+pkg | com.meetup.chat | CapraRAT | weak | eset-caprarat | 2022-07 | generic name
+domain | sgnlapp.info | ProSpy | strong | lookout-prospy | 2024 |
+domain | treasuresland.cc | ProSpy | strong | lookout-prospy | 2025 |
+domain | relaxmode.org | ProSpy | strong | lookout-prospy | 2025 |
+domain | track-portal.co | ProSpy | strong | lookout-prospy | 2025 |
+domain | totokapp.info | ProSpy | strong | lookout-prospy | 2024 |
+domain | totok-pro.io | ProSpy | strong | lookout-prospy | 2024-12 |
+domain | clubline.cc | ProSpy | strong | lookout-prospy | 2025 |
+domain | regularsports.org | ProSpy | strong | lookout-prospy | 2025 |
+domain | totok-pro.ai-ae.io | ProSpy | strong | lookout-prospy | 2025 |
+domain | totok-pro.ae | ProSpy | strong | lookout-prospy | 2025 |
+domain | encryption-plug-in-signal.com-ae.net | ProSpy | strong | lookout-prospy | 2025-05 |
+domain | botim-app.pro | ProSpy | strong | lookout-prospy | 2025 |
+domain | join-secure-call.ai-ae.io | ProSpy | strong | lookout-prospy | 2025 |
+pkg | org.thoghtcrime.securesms | ProSpy | strong | lookout-prospy | 2024 | Signal's name, misspelt
+pkg | im.thebot.mesenger | ProSpy | strong | lookout-prospy | 2024 | Botim's name, misspelt
+pkg | al.totok.chat | ProSpy | strong | lookout-prospy | 2024 | close to ToTok's name
+pkg | ae.totok.chat | ProSpy | strong | lookout-prospy | 2024 | close to ToTok's name
+pkg | the.messenger.bot | ProSpy | weak | lookout-prospy | 2024 | generic name
+pkg | com.chatbot.botim | ProSpy | weak | lookout-prospy | 2024 | generic name
+pkg | com.chat.connect | ProSpy | weak | lookout-prospy | 2024 | generic name
+domain | thesecurevpn.com | Bahamut spyware | strong | eset-bahamut | 2022-01 |
+domain | ft8hua063okwfdcu21pw.de | Bahamut spyware | strong | eset-bahamut | 2022-03 |
+pkg | com.secure.vpn | Bahamut spyware | weak | eset-bahamut | 2022-01 | the real SoftVPN uses it too
+pkg | com.openvpn.secure | Bahamut spyware | weak | eset-bahamut | 2022-01 | generic name
+domain | downloadmaghaleh.com | FurBall | strong | eset-furball | 2021-06 |
+pkg | com.getdoc.freepaaper.dissertation | FurBall | strong | eset-furball | 2021-06 |
+domain | pieupdate.online | Hornbill | strong | lookout-sunbird | 2020 |
+domain | chatk.goldenbirdcoin.com | Hornbill | strong | lookout-sunbird | 2020 |
+domain | cucuchat.com | Hornbill | strong | lookout-sunbird | 2020 |
+domain | samaatv.online | Hornbill | strong | lookout-sunbird | 2020 |
+domain | tea-time.link | Hornbill | strong | lookout-sunbird | 2020 |
+domain | wangu.xyz | Hornbill | strong | lookout-sunbird | 2020 |
+domain | data10.000webhostapp.com | SunBird | strong | lookout-sunbird | 2019 |
+domain | global134.000webhostapp.com | SunBird | strong | lookout-sunbird | 2019 |
+domain | wixten.000webhostapp.com | SunBird | strong | lookout-sunbird | 2019 |
+domain | sunshinereal.000webhostapp.com | SunBird | strong | lookout-sunbird | 2019 |
+domain | westvist.myftp.org | PJobRAT | strong | sophos-pjobrat | 2023-01 |
+domain | tryhrwserf.com | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+domain | actuallys.com | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+domain | bat.androidupdated.net | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+domain | apps.androidupdated.net | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+domain | afg.collinformations.com | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+domain | msgupdate.nsupdate.info | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+domain | kuyrfikuhylkjliuyhiuy.nsupdate.info | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+pkg | com.uygur.apkstore | BadBazaar | strong | lookout-badbazaar | 2022-11 |
+pkg | com.android.callservice | BOULDSPY | weak | lookout-bouldspy | 2023-04 | looks like a part of Android
+pkg | com.datingbatch.chatapp | GhostChat | strong | eset-ghostchat | 2025-09 |
+pkg | com.kamran.hunzanews | Kamran | strong | eset | 2023 |
+pkg | com.rebelvox.rebly | AridSpy | strong | eset-aridspy | 2023 |
+pkg | com.chat.lapiza | AridSpy | strong | eset-aridspy | 2022 |
+pkg | com.app.civilpal | AridSpy | strong | eset-aridspy | 2023 |
+pkg | com.setting.manager.admin.handler | AridSpy | strong | eset-aridspy | 2022 |
+pkg | com.services.android.handler | AridSpy | strong | eset-aridspy | 2022 |
+pkg | com.studio.manager.app | AridSpy | weak | eset-aridspy | 2023 | generic name
+pkg | com.weather.services.manager | AridSpy | weak | eset-aridspy | 2023 | generic name
+pkg | com.app.workapp | AridSpy | weak | eset-aridspy | 2023 | generic name
+pkg | cx.ring | AridSpy | weak | eset-aridspy | 2022 | the real Jami app uses it
+pkg | com.rafaqat.news | VajraSpy | strong | eset-vajraspy | 2022-10 |
+pkg | com.nionio.org | VajraSpy | strong | eset-vajraspy | 2021 |
+pkg | com.meeete.org | VajraSpy | strong | eset-vajraspy | 2021 |
+pkg | com.hello.chat | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.chit.chat | VajraSpy | weak | eset-vajraspy | 2023-03 | generic name
+pkg | com.nidus.no | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.tik.talk | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.wave.chat | VajraSpy | weak | eset-vajraspy | 2023-09 | generic name
+pkg | com.priv.talk | VajraSpy | weak | eset-vajraspy | 2021-04 | generic name
+pkg | com.glow.glow | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.letsm.chat | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.qqc.chat | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.yoho.talk | VajraSpy | weak | eset-vajraspy | 2021 | generic name
+pkg | com.infinite.zaangichat | XploitSPY | strong | eset-exoticvisit | 2022-07 |
+pkg | com.reelsmart.wickermessenger | XploitSPY | strong | eset-exoticvisit | 2022-08 |
+pkg | com.techexpert.signallite | XploitSPY | strong | eset-exoticvisit | 2021-12 |
+pkg | com.infinitetech.telcodb | XploitSPY | strong | eset-exoticvisit | 2022-07 |
+pkg | com.infinitetechnology.telcodb | XploitSPY | strong | eset-exoticvisit | 2022-07 |
+pkg | com.techsight.telechat | XploitSPY | strong | eset-exoticvisit | 2022-11 |
+pkg | com.takewis.talkuchat | XploitSPY | strong | eset-exoticvisit | 2023-02 |
+pkg | com.solecreative.expensemanager | XploitSPY | weak | eset-exoticvisit | 2022-11 | generic name
+pkg | com.solecreative.trackbudget | XploitSPY | weak | eset-exoticvisit | 2022-12 | generic name
+pkg | com.zcoders.snapme | XploitSPY | weak | eset-exoticvisit | 2022-12 | generic name
+pkg | com.electron.secureapp | XploitSPY | weak | eset-exoticvisit | 2023 | generic name
+pkg | ahmyth.mine.king.ahmyth | AhMyth | strong | ahmyth-source | 2017 | the name set in the tool's own source code
