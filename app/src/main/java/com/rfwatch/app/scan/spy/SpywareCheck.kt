@@ -18,6 +18,10 @@ import com.rfwatch.app.ui.screens.spyware.CheckAnswer
 import com.rfwatch.app.ui.screens.spyware.DeepPart
 import com.rfwatch.app.ui.screens.spyware.LinkPart
 import com.rfwatch.app.ui.screens.spyware.LivePart
+import com.rfwatch.app.BuildConfig
+import com.rfwatch.app.alerts.AlertManager
+import com.rfwatch.app.scan.spy.watch.SpyWatch
+import com.rfwatch.app.scan.spy.watch.WatchedApps
 import com.rfwatch.app.ui.screens.spyware.LiveSensor
 import com.rfwatch.app.ui.screens.spyware.MemoryPart
 import com.rfwatch.app.ui.screens.spyware.RecordPart
@@ -50,7 +54,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** Everything behind the spyware tab, joined up once. The readers and the lists open when first used. */
-class SpywareCheck(private val context: Context, private val repository: () -> RfWatchRepository) {
+class SpywareCheck(private val context: Context, private val alerts: () -> AlertManager, private val repository: () -> RfWatchRepository) {
 
     private val memory by lazy { ScanMemory(context) }
     private val trackers by lazy { TrackerScanner(context) }
@@ -63,9 +67,23 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private val files by lazy { FileCheck(context) }
     private val identities by lazy { AppIdentityDb() }
 
+    /** Null in the Play edition, which can't list apps: then no switch shows either. */
+    private val watch: SpyWatch? by lazy {
+        if (!BuildConfig.ALLOW_STALKERWARE_SCAN) null else SpyWatch(
+            context, memory,
+            readApps = {
+                // A reader of its own, so that its gaps don't get mixed up with those of a scan running at the same time.
+                val reader = AppReader(context, PowerReader(context))
+                reader.read(withFiles = false).map { WatchedApps(it, reader.gaps) }
+            },
+            notice = { alerts().phoneChanged() },
+            clearNotice = { alerts().phoneChangedSeen() },
+        )
+    }
+
     private val scan = SpywareScan(
         SpywareScanParts(
-            apps = { apps.read(it) },
+            apps = { apps.read(onProgress = it) },
             appGaps = { apps.gaps },
             list = { if (IndicatorDb.selfTest()) IndicatorDb.info() else null },
             match = IndicatorDb::match,
@@ -94,6 +112,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             live = Live(),
             activity = Activity,
             settings = Pages(),
+            watch = watch,
             stillInstalled = ::isInstalled,
             wipes = scan.wipes,
         )
@@ -102,7 +121,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { watch?.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
     }
 
     /** The result still shows. Only the event log entry is missing, so it isn't a gap in the check. */
@@ -156,13 +175,13 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
         override fun lastScanMs() = memory.lastScanMs()
         override var remember: Boolean
             get() = memory.remember
-            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe() } }
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe() } }
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
         override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
-        /** The saved tracker and address results go too: they name the apps that were on this phone. */
-        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe() }
+        /** The saved tracker and address results and the noticed changes go too: they name the apps that were on this phone. */
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe() }
     }
 
     private object Record : RecordPart {

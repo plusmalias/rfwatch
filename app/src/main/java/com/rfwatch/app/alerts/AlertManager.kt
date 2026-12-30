@@ -229,6 +229,24 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         nm.notify(LAW_NOTIFICATION_ID, n)
     }
 
+    /** One quiet notice for any number of changes: a later one takes the place of the first. */
+    fun phoneChanged() {
+        val (title, text) = phoneChangedWords(com.rfwatch.app.discreet.Discreet.neutralNotifications(context))
+        val n = NotificationCompat.Builder(context, CHANGES_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true).setSilent(true).setAutoCancel(true)
+            .setContentIntent(openAppIntent())
+            .build()
+        nm.notify(CHANGES_NOTIFICATION_ID, n)
+    }
+
+    fun phoneChangedSeen() = nm.cancel(CHANGES_NOTIFICATION_ID)
+
     fun lawAlertsEnabled(): Boolean = prefs.getBoolean(PREF_LAW_ALERTS, true)
 
     fun lawSpeakEnabled(): Boolean = prefs.getBoolean(PREF_LAW_SPEAK, true)
@@ -337,7 +355,11 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             if (followerOff) NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_LOW,
         ).apply {
             enableVibration(false)
-        } + NotificationChannel(MONITOR_CHANNEL, "Monitoring active", NotificationManager.IMPORTANCE_LOW)
+        } + NotificationChannel(MONITOR_CHANNEL, "Monitoring active", NotificationManager.IMPORTANCE_LOW) + listOfNotNull(
+            // Last, so that the numbers in the discreet names below stay as they were. The Play edition can't see other apps.
+            if (!com.rfwatch.app.BuildConfig.ALLOW_STALKERWARE_SCAN) null
+            else NotificationChannel(CHANGES_CHANNEL, "Changes on this phone", NotificationManager.IMPORTANCE_LOW).apply { enableVibration(false) },
+        )
         // Android shows the channel name on a long-press, so discreet mode needs neutral ones too.
         // Creating an existing channel again only updates its name and description.
         if (com.rfwatch.app.discreet.Discreet.neutralNotifications(context)) {
@@ -374,8 +396,8 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             AlertType.ATTACK_TOOL, AlertType.CAMERA_IOT_SIGNATURE, AlertType.TRACKER_FOLLOWING, AlertType.POSSIBLE_FOLLOWER,
             AlertType.NEW_AT_HOME, AlertType.EMERGENCY_VEHICLE, AlertType.PRIORITY_NEARBY,
         )
-        private const val NEUTRAL_TITLE = "Reminder"
-        private const val NEUTRAL_TEXT = "Open the app for details"
         private const val LAW_NOTIFICATION_ID = 4242
+        private const val CHANGES_CHANNEL = "ch_phone_changes"
+        private const val CHANGES_NOTIFICATION_ID = 4243
     }
 }

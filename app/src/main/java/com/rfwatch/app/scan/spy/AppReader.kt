@@ -71,7 +71,8 @@ class AppReader(
     /** Forgets the saved file fingerprints, for "delete everything". */
     fun wipe() = cache.wipe()
 
-    suspend fun read(onProgress: (ScanStep, Int, Int) -> Unit = { _, _, _ -> }): Reading<List<AppProfile>> = withContext(Dispatchers.IO) {
+    /** [withFiles] false leaves out the app files' fingerprints, which take the most time. */
+    suspend fun read(withFiles: Boolean = true, onProgress: (ScanStep, Int, Int) -> Unit = { _, _, _ -> }): Reading<List<AppProfile>> = withContext(Dispatchers.IO) {
         gaps = emptyList()
         if (!BuildConfig.ALLOW_STALKERWARE_SCAN) return@withContext Reading.NotRead(WhyNot.NEEDS_PERMISSION, "This edition can't list apps")
         val trouble = Trouble()
@@ -120,7 +121,7 @@ class AppReader(
             )
         }
 
-        val done = hashAll(powered, trouble, onProgress)
+        val done = if (withFiles) hashAll(powered, trouble, onProgress) else powered
         gaps = trouble.gaps() + snapshot.gaps
         Reading.Read(done)
     }

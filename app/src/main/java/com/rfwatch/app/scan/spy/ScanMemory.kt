@@ -88,6 +88,28 @@ class ScanMemory internal constructor(
         }
     }
 
+    /**
+     * What changed since the last scan, which stays the one to compare with: nothing is saved. Changes to the phone itself
+     * aren't looked at. Without a saved scan it is [WhyNot.FIRST_SCAN].
+     */
+    suspend fun compareOnly(apps: List<AppProfile>, atMs: Long, gaps: List<Gap> = emptyList()): Reading<ChangeReport> = withContext(io) {
+        synchronized(lock) {
+            nothingToCompare()?.let { return@withContext it }
+            if (apps.isEmpty()) return@withContext Reading.NotRead(WhyNot.FAILED, NO_APPS)
+            val last = load().valueOrNull()?.last ?: return@withContext Reading.NotRead(WhyNot.FAILED, NOT_ANSWERING)
+            Reading.Read(ScanDiff.diff(last, ScanSnapshot.of(apps, emptyList(), atMs, scanner, system, gaps).fillGapsFrom(last, installed)))
+        }
+    }
+
+    /** Why [compareOnly] can't answer now, or null when it can. Cheap, so ask before reading all the apps. */
+    fun nothingToCompare(): Reading.NotRead? = synchronized(lock) {
+        if (unlocked() && !switch.on) return Reading.NotRead(WhyNot.NEEDS_PERMISSION, SWITCHED_OFF)
+        when (val r = load()) {
+            is Reading.NotRead -> r
+            is Reading.Read -> if (r.value.last == null) Reading.NotRead(WhyNot.FIRST_SCAN, NO_SCAN) else null
+        }
+    }
+
     /** Null: never scanned, not remembered, or not readable now. In the future if the clock has been set back since. */
     fun lastScanMs(): Long? = synchronized(lock) { load().valueOrNull()?.last?.atMs }
 
@@ -162,6 +184,7 @@ class ScanMemory internal constructor(
         const val LOCKED = "Unlock the phone once after a restart, then scan again."
         const val SWITCHED_OFF = "Remembering scans is switched off, so there is nothing to compare with."
         const val NO_APPS = "Android gave no app list, so there was nothing to compare."
+        const val NO_SCAN = "There is no saved scan to compare with yet."
         const val NOT_ANSWERING = "The record of your last scan couldn't be opened this time. If this keeps happening, turn remembering scans off and on again."
         const val NEW_START = "This scan is the new starting point. Apps you marked as yours need marking again."
         const val NOT_SAVED = "This scan couldn't be saved, so the next one may have nothing to compare with."

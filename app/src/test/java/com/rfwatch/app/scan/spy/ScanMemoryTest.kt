@@ -85,6 +85,25 @@ class ScanMemoryTest {
         assertEquals(Reading.Read(found), memory().recentChanges())
     }
 
+    @Test fun comparingOnlyChangesNothingThatIsSaved() {
+        fun ScanMemory.only(vararg apps: AppProfile) = runBlocking { compareOnly(apps.toList(), t0 + day) }
+        assertEquals(WhyNot.FIRST_SCAN, memory().only(app("a.a")).failure().why)
+        assertFalse(path.exists())
+        memory().scan(app("a.a"))
+        val saved = path.readBytes()
+        val m = memory()
+        assertNull(m.nothingToCompare())
+        val seen = m.only(app("a.a"), app("a.b")).report()
+        assertEquals(listOf(ChangeType.INSTALLED), seen.changes.map { it.type })
+        assertEquals(WhyNot.FAILED, m.only().failure().why)
+        assertTrue(saved.contentEquals(path.readBytes()))
+        assertEquals("the next real scan still finds it", seen, m.scan(app("a.a"), app("a.b"), at = t0 + day).report())
+        m.remember = false
+        assertEquals(WhyNot.NEEDS_PERMISSION, m.only(app("a.a")).failure().why)
+        unlocked = false
+        assertEquals(WhyNot.PHONE_LOCKED, m.only(app("a.a")).failure().why)
+    }
+
     @Test fun nothingReadableIsOnDisk() {
         memory().scan(app("com.example.secret"))
         assertFalse("com.example.secret" in path.readText(Charsets.ISO_8859_1))

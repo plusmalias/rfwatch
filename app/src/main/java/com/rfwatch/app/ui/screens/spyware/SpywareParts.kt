@@ -154,6 +154,8 @@ interface WatchPart {
     fun notes(): Reading<List<WatchNote>>
     /** On by default. It only runs while monitoring is on. */
     var daily: Boolean
+    /** When the daily check last had an answer, or why it had none. Null: not tried yet. Off the main thread, like [notes]. */
+    fun lastDaily(): Reading<Long>? = null
 }
 
 /** Bluetooth devices this phone is paired with. */

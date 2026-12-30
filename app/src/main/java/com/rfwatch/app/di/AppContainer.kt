@@ -53,7 +53,7 @@ class AppContainer(context: Context) {
     val rttRanger: RttRanger by lazy { RttRanger(appContext) }
     val cellScanner: CellScanner by lazy { CellScanner(appContext) }
     val classicScanner: com.rfwatch.app.scan.ClassicScanner by lazy { com.rfwatch.app.scan.ClassicScanner(appContext) }
-    val spyware: com.rfwatch.app.scan.spy.SpywareCheck by lazy { com.rfwatch.app.scan.spy.SpywareCheck(appContext) { repository } }
+    val spyware: com.rfwatch.app.scan.spy.SpywareCheck by lazy { com.rfwatch.app.scan.spy.SpywareCheck(appContext, { alertManager }) { repository } }
 
     /** Rule engine built from the bundled packs (all enabled by default). */
     val ruleEngine: RuleEngine by lazy { RuleEngine(RulePacks.loadBuiltin()) }

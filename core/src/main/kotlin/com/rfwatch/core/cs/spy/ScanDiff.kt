@@ -49,12 +49,9 @@ object ScanDiff {
 
         if (a.reinstalledSince(o)) add(ChangeType.REINSTALLED, originLevel(a), null, sourceWords(a.source))
 
-        val signer = a.certs.firstOrNull()
-        val signerBefore = o.certs.firstOrNull()
-        // Android checks that a new key was signed off by the old one, and then lists both. That is a normal key change.
-        if (signer != null && signerBefore != null && signer !in o.certs && signerBefore !in a.certs) {
+        if (newSigner(o.certs, a.certs)) {
             val level = if (a.builtIn && systemUpdated) ChangeLevel.WORTH_A_LOOK else ChangeLevel.LOOK_NOW
-            add(ChangeType.CERT_CHANGED, level, signerBefore, signer)
+            add(ChangeType.CERT_CHANGED, level, o.certs.first(), a.certs.first())
         }
 
         if (a.icon != null && o.icon != null && a.isHidden != o.isHidden) {
@@ -86,6 +83,13 @@ object ScanDiff {
             add(ChangeType.SOURCE_CHANGED, level, sourceWords(o.source), sourceWords(a.source))
         }
     }
+
+    /**
+     * Both lists have the current signer first. Android checks that a new key was signed off by the old one, and then lists
+     * both. That is a normal key change. An empty list means it couldn't be read, which is no change either.
+     */
+    fun newSigner(before: List<String>, now: List<String>): Boolean =
+        before.isNotEmpty() && now.isNotEmpty() && now.first() !in before && before.first() !in now
 
     private fun phoneChanges(old: ScanSnapshot, new: ScanSnapshot): List<AppChange> {
         val before = old.health.associateBy { it.id }
@@ -196,6 +200,9 @@ object ScanDiff {
         Power.LAUNCHER -> "act as your home screen"
         Power.BROWSER -> "open your web links"
     }
+
+    /** The power that [wordsFor] gave these words for. Null for words of another version of RF Watch. */
+    fun powerFor(words: String?): Power? = Power.entries.firstOrNull { wordsFor(it) == words }
 
     /** One plain sentence for a change, for the screen and the saved record alike. */
     fun sentence(c: AppChange): String = when (c.type) {

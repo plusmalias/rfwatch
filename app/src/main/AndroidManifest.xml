@@ -157,5 +157,10 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <service
+            android:name=".scan.spy.watch.SpyWatchJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
     </application>
 </manifest>
