@@ -91,7 +91,7 @@ internal fun alertTitle(type: String): String = when (type) {
     "POSSIBLE_FOLLOWER" -> "Device travelling with you"
     "TRACKER_FOLLOWING" -> "Tracker signal travelling with you"
     "DRONE_NEARBY" -> "Drone detected nearby"
-    "IMSI_CATCHER" -> "Possible fake cell tower"
+    "IMSI_CATCHER" -> "Unusual phone tower"
     "CAMERA_IOT_SIGNATURE" -> "Camera / IoT signature"
     "NEW_AT_HOME" -> "Unknown device at home"
     "EMERGENCY_VEHICLE" -> "Ambulance / fire equipment nearby"
@@ -106,8 +106,9 @@ internal fun alertTitle(type: String): String = when (type) {
 
 private fun alertCategory(type: String): Pair<LogFilter, Color> = when (type) {
     "AXON_SIGNATURE", "LAW_ENFORCEMENT_SIGNATURE", "PRIORITY_NEARBY", "PRIORITY_APPROACHING",
-    "LAW_VEHICLE_FOLLOWING", "DRONE_NEARBY", "IMSI_CATCHER", "ATTACK_TOOL", "BLE_SPAM",
+    "LAW_VEHICLE_FOLLOWING", "DRONE_NEARBY", "ATTACK_TOOL", "BLE_SPAM",
     "EVIL_TWIN", "SKIMMER_SUSPECTED", "STALKERWARE", "SWEEP_HIT" -> LogFilter.ALERTS to DangerRed
+    "IMSI_CATCHER" -> LogFilter.ALERTS to WarnAmber
     "TRACKER_FOLLOWING", "POSSIBLE_FOLLOWER" -> LogFilter.ALERTS to RadarPink
     "CAMERA_IOT_SIGNATURE", "NEW_AT_HOME" -> LogFilter.CHECKS to WarnAmber
     "EMERGENCY_VEHICLE" -> LogFilter.CHECKS to SignalBlue
@@ -127,7 +128,7 @@ internal fun eventTitle(kind: String): String = when (kind) {
     "NEW_AT_HOME" -> "Unknown device at home"
     "FOLLOWER" -> "Co-movement pattern"
     "DRONE" -> "Drone sighting"
-    "IMSI_CATCHER" -> "Possible fake cell tower"
+    "IMSI_CATCHER" -> "Unusual phone tower"
     "BLE_SPAM" -> "Bluetooth spam burst"
     "SURVEILLANCE_KIT" -> "Surveillance kit signature"
     "EVIL_TWIN" -> "Possible fake Wi-Fi network"
@@ -141,8 +142,9 @@ internal fun eventTitle(kind: String): String = when (kind) {
 }
 
 internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
-    "FOLLOWER", "DRONE", "IMSI_CATCHER", "BLE_SPAM", "SURVEILLANCE_KIT", "EVIL_TWIN",
+    "FOLLOWER", "DRONE", "BLE_SPAM", "SURVEILLANCE_KIT", "EVIL_TWIN",
     "ATTACK_TOOL", "LAW_ENCOUNTER" -> LogFilter.ALERTS to DangerRed
+    "IMSI_CATCHER" -> LogFilter.ALERTS to WarnAmber
     "NEW_AT_HOME", "EMERGENCY", "HISTORY_LOCKED", "HISTORY_SET_ASIDE" -> LogFilter.CHECKS to WarnAmber
     "STALKERWARE_SCAN", "SKIMMER_CHECK", "ULTRASONIC_CHECK", "CAR_SWEEP", "CAMERA_CHECK", "ROOM_SWEEP", "MAG_SWEEP",
     "SESSION_SAVED", "RETENTION_PURGE", "LOCATE" -> LogFilter.SCANS to RadarCyan
