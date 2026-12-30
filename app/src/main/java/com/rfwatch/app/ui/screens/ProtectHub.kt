@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     val context = LocalContext.current
     val checks by vm.latestChecksOrNull.collectAsState()
     val home by vm.homeStatus.collectAsState()
+    LaunchedEffect(Unit) { com.rfwatch.app.ui.historyOrNull { vm.ensureHomeLoaded() } } // monitoring may not have read it yet
     val cell by vm.cell.collectAsState()
     val rfEnv by vm.rfEnv.collectAsState()
     val gnss by vm.gnssIntegrity.collectAsState()
@@ -125,10 +127,10 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
                 if (!vm.hasMagnetometer) plain("Can't run: this phone has no magnetic sensor")
                 else saved(CheckKinds.MAGNETIC, "Looks for magnets and wiring close to the phone", ::magHub),
             ),
-            HubTool(HubDest.HOME, "Home watch", Icons.Filled.Home, homeLine(homeHub(home), home.isSet, monitoring)),
+            HubTool(HubDest.HOME, "Home watch", Icons.Filled.Home, homeLine(homeHub(home, monitoring, nowMs), home.isSet, monitoring)),
         ),
         "Check my car" to listOf(
-            HubTool(HubDest.CAR, "Car tracker sweep", Icons.Filled.DirectionsCar, saved(CheckKinds.CAR, "60-second walk around the car", ::carHub)),
+            HubTool(HubDest.CAR, "Car tracker sweep", Icons.Filled.DirectionsCar, saved(CheckKinds.CAR, "Guided walk around the car, place by place", ::carHub)),
         ),
         "Out & about" to listOf(
             HubTool(

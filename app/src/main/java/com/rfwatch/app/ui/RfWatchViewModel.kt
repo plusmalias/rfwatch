@@ -56,6 +56,7 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     val scanHealth = repo.scanHealth
     val followers = repo.followers
     val homeStatus = repo.homeStatus
+    suspend fun ensureHomeLoaded() = repo.ensureHomeLoaded()
     val walkTrack = repo.walkTrack
     val radarTracker get() = repo.radarTracker
     val locateTracker get() = repo.locateTracker
@@ -112,7 +113,6 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     /** Saves a finished check to the event log; [kind] is one of [com.rfwatch.app.repo.CheckKinds]. */
     fun logCheck(kind: String, detail: String) = launchHistory(CHECK_NOT_SAVED) { repo.logCheck(kind, detail) }
     fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) = launchHistory(CHECK_NOT_SAVED) { repo.logUltrasonicCheck(r) }
-    fun logCarSweep(lines: List<String>, heard: Int) = launchHistory(CHECK_NOT_SAVED) { repo.logCarSweep(lines, heard) }
 
     /** A report someone asked for: of one device, or of everything for null. */
     data class ReportRequest(val deviceId: String?)

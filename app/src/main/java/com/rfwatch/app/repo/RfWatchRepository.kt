@@ -983,17 +983,6 @@ class RfWatchRepository(
         )
     }
 
-    suspend fun logCarSweep(lines: List<String>, heard: Int) {
-        val fix = fixHolder.current
-        database.eventDao().insert(
-            com.rfwatch.app.data.EventEntity(
-                kind = "CAR_SWEEP", timestampMs = System.currentTimeMillis(),
-                detail = "Car sweep: $heard signals heard, ${lines.size} to check. " + lines.joinToString(" | "),
-                lat = fix?.lat, lon = fix?.lon,
-            )
-        )
-    }
-
     /** Evidence report share intent (all alerts, or one device's full history). */
     suspend fun evidenceIntent(context: android.content.Context, deviceId: String?): android.content.Intent {
         withContext(ingestDispatcher) { flushPending() }
@@ -1881,7 +1870,7 @@ class RfWatchRepository(
             law?.signatures?.take(2)?.forEach { add("• ${it.label.substringBefore(" (")} ${it.lastRssi} dBm") }
             if (followers.isNotEmpty()) add("• Travelling with you: ${followers.size}")
             if (drones.isNotEmpty()) add("• Drones: " + drones.joinToString { it.info.serial ?: "unidentified" })
-            if (home.isSet) add("• Home watch: " + if (home.mature) "on" else "learning ${home.visitsLearned}/${com.rfwatch.core.cs.Baseline.MIN_SESSIONS}")
+            if (home.isSet) add("• Home watch: " + if (home.ready(System.currentTimeMillis())) "on" else if (home.mature) "learning, alerts start after a full day" else "learning ${home.visitsLearned}/${com.rfwatch.core.cs.Baseline.MIN_SESSIONS}")
             if (running && problem == null) add("• ${live.count { it.kind == com.rfwatch.core.id.DeviceKind.TRACKER }} trackers in range")
         }
         runCatching {
