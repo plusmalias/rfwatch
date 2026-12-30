@@ -36,9 +36,14 @@ class SpywarePagesDeviceTest {
             .putExtra("show", show).putExtra("page", if (page is SpywarePage.App) "app:${page.packageName}" else page.key).putExtra("font", font).putExtra("width", 360)
         ActivityScenario.launch<SpywareSampleActivity>(intent).use {
             rule.waitUntil(20_000) { rule.onAllNodesWithText(has).fetchSemanticsNodes().isNotEmpty() }
+            // The title is there before the report is: a page that is still loading shows nothing worth checking.
+            if (show in WITH_REPORT) rule.waitUntil(20_000) {
+                listOf(SpywareWords.SCAN_FIRST, SpywareWords.CHECKING, SpywareWords.NOT_IN_SCAN).all { rule.onAllNodesWithText(it).fetchSemanticsNodes().isEmpty() }
+            }
             check()
         }
     }
+    private val WITH_REPORT = setOf("known", "look", "none", "partly")
 
     private fun scrollTo(text: String) = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true))
     private val folds = SemanticsMatcher("a fold") { it.config.getOrNull(SemanticsProperties.StateDescription) in setOf(SpywareWords.OPEN_FOR_READER, SpywareWords.CLOSED_FOR_READER) }
