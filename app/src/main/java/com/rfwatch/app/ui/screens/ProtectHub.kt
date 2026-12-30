@@ -72,7 +72,7 @@ private val SUMMARY_ORDER = listOf(
 fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDest) -> Unit) {
     KeepFromOtherApps() // it says how many known spyware apps the last check found
     val context = LocalContext.current
-    val checks by vm.latestChecks.collectAsState()
+    val checks by vm.latestChecksOrNull.collectAsState()
     val home by vm.homeStatus.collectAsState()
     val cell by vm.cell.collectAsState()
     val rfEnv by vm.rfEnv.collectAsState()

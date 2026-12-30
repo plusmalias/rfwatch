@@ -189,9 +189,14 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     val events = historyHealth.watch("events", repo.eventFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Newest saved result of each Protect check, by kind. Null until it has been read. */
-    val latestChecks: StateFlow<Map<String, com.rfwatch.app.data.EventEntity>?> = historyHealth.watch("checks", repo.latestChecks)
+    val latestChecksOrNull: StateFlow<Map<String, com.rfwatch.app.data.EventEntity>?> = historyHealth.watch("checks", repo.latestChecks)
         .map { rows -> rows.associateBy { it.kind } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** As [latestChecksOrNull], but empty until it has been read. */
+    val latestChecks: StateFlow<Map<String, com.rfwatch.app.data.EventEntity>> = latestChecksOrNull
+        .map { it.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     fun startSweep(deviceId: String, guided: Boolean = false) = repo.startSweep(deviceId, guided)
     fun setGuidedHeading(deg: Double) = repo.setGuidedHeading(deg)
