@@ -98,8 +98,7 @@ class RoomSweepRunTest {
         for (n in listOf("Arlo Pro", "my-arlo", "BackyardArlo", "AXIS M30", "Carlos Arlo cam", "Carlos Ring Doorbell")) assertTrue(n, named(n).any { it.threat > Threat.INFO })
     }
 
-    private fun swept(name: String, hint: String? = null, companyIds: Set<Int> = emptySet()): List<RoomSignal> {
-        val id = "DA:11:22:33:44:55"
+    private fun swept(name: String, hint: String? = null, companyIds: Set<Int> = emptySet(), id: String = "DA:11:22:33:44:55"): List<RoomSignal> {
         val facts = DeviceFacts(mac = id, ssid = null, name = name, companyIds = companyIds, rssi = -60)
         val r = recorder().hear()
         r.onSignal(id, Band.BLE, name, -60, start + 1, hint)
@@ -129,7 +128,10 @@ class RoomSweepRunTest {
     @Test fun `brands that also sell plugs and vacuums are to check unless the name says camera`() {
         for (n in listOf("eufy RoboVac", "WyzeScale", "Tapo_Bulb_1A2B")) assertEquals(n, RoomGrade.CHECK, swept(n).single().grade)
         assertEquals("maker code", RoomGrade.CHECK, swept("Scale", companyIds = setOf(0x0870)).single().grade)
-        for (n in listOf("Wyze Cam v3", "WyzeCam_12", "eufyCam 2", "eufy Doorbell", "Tapo_Cam_1A2B", "Reolink_1", "Arlo Pro", "Blink Mini")) assertEquals(n, RoomGrade.CAMERA, swept(n).single().grade)
+        val wyze = "%s:11:22:33".format(RulePacks.loadBuiltin().flatMap { it.rules }.first { it.id == "camera_brand_other_gear" }.ouiPrefixes.first().chunked(2).joinToString(":").uppercase())
+        assertEquals("maker address", RoomGrade.CHECK, swept("WyzeScale", id = wyze).single().grade)
+        assertEquals("maker address", RoomGrade.CAMERA, swept("Wyze Cam v3", id = wyze).single().grade)
+        for (n in listOf("Wyze Cam v3", "WyzeCam_12", "eufyCam 2", "eufy Doorbell", "Tapo_Cam_1A2B", "Tapo_C200", "Tapo C510W", "Reolink_1", "Arlo Pro", "Blink Mini")) assertEquals(n, RoomGrade.CAMERA, swept(n).single().grade)
     }
 
     @Test fun `a weaker match never replaces a more serious one`() {

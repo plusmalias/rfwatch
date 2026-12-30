@@ -199,7 +199,7 @@
         "^LY-?WIFI",
         "^[A-Z]{2,4}CAM(?:ERA)?[-_ ]?[0-9A-F]*\\d",
         "^(?:SPY|MINI|TINY|WIFI|IWF|BV|JXL|FHD)CAM(?!P(?!RO))",
-        "(?<![A-Z])IPCAM|IPCAM(?!P)",
+        "(?<![A-Z])IPCAM(?!P(?!RO))|IPCAM(?:ERA)?(?![A-Z])",
         "^P2P",
         "^DANALE",
         "^SQ(?:1[123]|23)",
@@ -239,6 +239,16 @@
         "eufycam",
         "tapo cam",
         "tapo_cam",
+        "tapo c1",
+        "tapo c2",
+        "tapo c3",
+        "tapo c4",
+        "tapo c5",
+        "tapo_c1",
+        "tapo_c2",
+        "tapo_c3",
+        "tapo_c4",
+        "tapo_c5",
         "nest cam"
       ],
       "note": "Name-based BLE/Wi-Fi-device hint only. Advertised names can be absent or spoofed, and brands also make non-camera devices. Not confirmation of a camera."
@@ -280,7 +290,6 @@
         "001f54",
         "00408c",
         "14ba88",
-        "2caa8e",
         "3ca070",
         "44b423",
         "486264",
@@ -291,8 +300,6 @@
         "70ad43",
         "741348",
         "74ab93",
-        "7c78b2",
-        "80482c",
         "84eb3e",
         "84eb3f",
         "88263f",
@@ -304,13 +311,11 @@
         "bc51fe",
         "c47905",
         "c819d8",
-        "d03f27",
         "e0a700",
         "e43022",
         "e82725",
         "ec71db",
         "f074c1",
-        "f0c88b",
         "f85128",
         "fc9c98"
       ],
@@ -352,12 +357,19 @@
         "^(?:Arlo|Blink|Swann)[-_ ]?(?=[0-9A-F]*\\d)[0-9A-F]{4,}$",
         "^(?:Arlo|Blink|Swann)[-_](?:[-_0-9A-Z]*\\d){4}[-_0-9A-Z]*$"
       ],
-      "note": "IEEE OUIs registered to Uniview, Axis, Hanwha Vision, Lorex, Swann, Reolink, Wyze, Blink (Amazon), Verkada, Avigilon, Vivint, SimpliSafe and Arlo; SIG company ID Axis 0x0D5B; member UUIDs Verkada 0xFC2C/0xFD3A/0xFD3B. Ring/Arlo also share Amazon/Netgear OUIs, so they are name/SSID-matched too. Arlo, Blink and Swann are also people's and businesses' names, so their networks need an ID or a camera word."
+      "note": "IEEE OUIs registered to Uniview, Axis, Hanwha Vision, Lorex, Swann, Reolink, Blink (Amazon), Verkada, Avigilon, Vivint, SimpliSafe and Arlo; SIG company ID Axis 0x0D5B; member UUIDs Verkada 0xFC2C/0xFD3A/0xFD3B. Ring/Arlo also share Amazon/Netgear OUIs, so they are name/SSID-matched too. Arlo, Blink and Swann are also people's and businesses' names, so their networks need an ID or a camera word."
     },
     {
       "id": "camera_brand_other_gear",
       "label": "Smart-home brand that also makes cameras",
       "threat": "NOTABLE",
+      "ouiPrefixes": [
+        "2caa8e",
+        "7c78b2",
+        "80482c",
+        "d03f27",
+        "f0c88b"
+      ],
       "companyIds": [
         2160,
         981
@@ -374,7 +386,7 @@
         "^Wyze",
         "^eufy"
       ],
-      "note": "Wyze (SIG 0x0870/0x03D5, UUID 0xFD7B), eufy and Tapo also sell plugs, bulbs, scales and vacuums, so the brand alone is a lead, not a camera."
+      "note": "Wyze (its IEEE OUIs, SIG 0x0870/0x03D5, UUID 0xFD7B), eufy and Tapo also sell plugs, bulbs, scales and vacuums, so the brand alone is a lead, not a camera."
     },
     {
       "id": "camera_soc",
