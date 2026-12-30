@@ -52,7 +52,7 @@ object AlertPhrasing {
             AlertType.TRACKER_FOLLOWING -> "Persistent item-tracker-like signal detected; this does not show that it is following you"
             AlertType.NEW_AT_HOME -> "New device detected at home"
             AlertType.SWEEP_HIT -> "Unrecognized stationary radio signature during sweep"
-            AlertType.IMSI_CATCHER -> "Unusual cellular network parameter change"
+            AlertType.IMSI_CATCHER -> "Unusual phone tower. Worth checking"
             AlertType.AXON_SIGNATURE -> "Possible public-safety device signature nearby"
             AlertType.LAW_ENFORCEMENT_SIGNATURE -> "Possible public-safety radio signature nearby"
             AlertType.CAMERA_IOT_SIGNATURE -> "Possible camera / IoT radio signature nearby"

@@ -119,10 +119,10 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     private fun flashColor(type: AlertType): Long = when (type) {
         AlertType.AXON_SIGNATURE, AlertType.LAW_ENFORCEMENT_SIGNATURE, AlertType.PRIORITY_NEARBY,
-        AlertType.PRIORITY_APPROACHING, AlertType.IMSI_CATCHER -> 0xFFFF3B4E
+        AlertType.PRIORITY_APPROACHING -> 0xFFFF3B4E
         AlertType.LAW_VEHICLE_FOLLOWING, AlertType.POSSIBLE_FOLLOWER -> 0xFFFF7A1A
         AlertType.DRONE_NEARBY -> 0xFFE040FB
-        AlertType.CAMERA_IOT_SIGNATURE, AlertType.NEW_AT_HOME, AlertType.SWEEP_HIT -> 0xFFFFB020
+        AlertType.CAMERA_IOT_SIGNATURE, AlertType.NEW_AT_HOME, AlertType.SWEEP_HIT, AlertType.IMSI_CATCHER -> 0xFFFFB020
         AlertType.TRACKER_FOLLOWING -> 0xFFF277A6
         AlertType.EMERGENCY_VEHICLE -> 0xFF3B82F6
         AlertType.ATTACK_TOOL, AlertType.BLE_SPAM, AlertType.EVIL_TWIN -> 0xFF22D3EE
@@ -309,7 +309,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
             AlertType.PRIORITY_APPROACHING to "Priority device approaching",
             AlertType.NEW_AT_HOME to "New device at home",
             AlertType.SWEEP_HIT to "Room sweep hit",
-            AlertType.IMSI_CATCHER to "IMSI catcher / fake tower",
+            AlertType.IMSI_CATCHER to "Unusual phone tower",
             AlertType.AXON_SIGNATURE to "Possible Axon device signature",
             AlertType.LAW_ENFORCEMENT_SIGNATURE to "Possible law-enforcement radio signature",
             AlertType.CAMERA_IOT_SIGNATURE to "Possible camera / IoT radio signature",

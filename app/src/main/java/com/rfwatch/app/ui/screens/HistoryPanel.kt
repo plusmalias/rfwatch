@@ -34,7 +34,7 @@ internal val HISTORY_KINDS: Map<String, Pair<String, String>> = linkedMapOf(
     "ATTACK_TOOL" to ("#22D3EE" to "Hacking tool"),
     "BLE_SPAM" to ("#22D3EE" to "Bluetooth spam"),
     "EVIL_TWIN" to ("#22D3EE" to "Fake Wi-Fi"),
-    "IMSI_CATCHER" to ("#FF3B4E" to "Cell-site simulator"),
+    "IMSI_CATCHER" to ("#FFB020" to "Unusual phone tower"),
     "SKIMMER_CHECK" to ("#94A3B8" to "Skimmer check"),
     "CAR_SWEEP" to ("#94A3B8" to "Car check"),
     "LOCATE" to ("#34D399" to "Located device"),

@@ -8,7 +8,7 @@ class AlertsTest {
 
     @Test fun alertPhrasesUseNeutralPlayFriendlyWording() {
         assertEquals(
-            "Unusual cellular network parameter change",
+            "Unusual phone tower. Worth checking",
             AlertPhrasing.phrase(AlertType.IMSI_CATCHER, null, 0.0),
         )
         assertEquals(
