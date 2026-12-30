@@ -2,6 +2,7 @@ package com.rfwatch.app.repo
 
 import android.content.Context
 import android.location.LocationManager
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.location.LocationManagerCompat
 import com.rfwatch.app.ui.screens.bleScanGap
@@ -28,6 +29,18 @@ internal fun locationIsOn(context: Context): () -> Boolean {
     return { manager != null && LocationManagerCompat.isLocationEnabled(manager) }
 }
 
+internal fun screenIsOn(context: Context): () -> Boolean {
+    val power = context.applicationContext.getSystemService(PowerManager::class.java)
+    return { power?.isInteractive != false }
+}
+
+/** Why the sweep can't hear everything right now, or null. That time doesn't count as Bluetooth checked. */
+internal fun roomProblem(locationOn: Boolean, screenOn: Boolean, bleGap: String?): String? = when {
+    !locationOn -> "Location is off, so Android hides nearby signals"
+    !screenOn -> "The screen is off, so Android hides most Bluetooth devices"
+    else -> bleGap
+}
+
 enum class RoomSave { NONE, SAVED, FAILED }
 
 sealed interface RoomSweepState {
@@ -45,10 +58,10 @@ class RoomSweepSession(private val repo: RfWatchRepository, private val location
     private val _state = MutableStateFlow<RoomSweepState>(RoomSweepState.Idle)
     val state: StateFlow<RoomSweepState> = _state.asStateFlow()
 
-    fun start() {
+    fun start(screenOn: () -> Boolean) {
         if (job?.isActive == true) return
         stopAsked = false
-        job = scope.launch { run() }
+        job = scope.launch { run(screenOn) }
     }
 
     fun stopEarly() { stopAsked = true }
@@ -56,7 +69,7 @@ class RoomSweepSession(private val repo: RfWatchRepository, private val location
     /** For "Wipe all data": what was heard must not stay on screen. */
     fun forget() { scope.launch { job?.cancel(); _state.value = RoomSweepState.Idle } }
 
-    private suspend fun run() {
+    private suspend fun run(screenOn: () -> Boolean) {
         val startWall = System.currentTimeMillis()
         val start = SystemClock.elapsedRealtime() // changing the phone's clock must not stretch or cut the sweep
         val recorder = RoomSweepRecorder(startWall, RoomSweepRecorder.PLANNED_MS)
@@ -71,8 +84,7 @@ class RoomSweepSession(private val repo: RfWatchRepository, private val location
             val bands = repo.contacts.value
             repo.roomFindings.value.forEach { recorder.onFinding(it, bands[it.key]?.band ?: Band.WIFI) }
             val health = repo.scanHealth.value
-            val problem = if (!locationOn()) "Location is off, so Android hides nearby signals"
-            else bleScanGap(repo.bleScanState.value, health.updatedMs, health.blePerMin, now)
+            val problem = roomProblem(locationOn(), screenOn(), bleScanGap(repo.bleScanState.value, health.updatedMs, health.blePerMin, now))
             val elapsed = ran()
             recorder.tick(elapsed - last, problem == null, health.lastWifiScanMs)
             last = elapsed
