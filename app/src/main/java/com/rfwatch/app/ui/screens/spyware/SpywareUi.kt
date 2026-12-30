@@ -101,9 +101,10 @@ val AppReport.tone: Tone
 
 /**
  * The match that decided the verdict. The scorer sets a name match aside when the app has its real maker's signature; the
- * verdict is then softer than the match, and showing that match as the answer would accuse a real app.
+ * verdict is then softer than the match, and showing that match as the answer would accuse a real app. An add-on file is never
+ * the answer: honest apps can share one.
  */
-val AppReport.mainMatch get() = matches.filter {
+val AppReport.mainMatch get() = matches.filter { !it.addOn }.filter {
     val c = it.family.category
     when (verdict.level) {
         VerdictLevel.KNOWN_SPYWARE -> it.strength == MatchStrength.STRONG && !c.honest && !c.isUnwanted

@@ -127,18 +127,21 @@ internal class IndicatorStore private constructor(private val bin: ByteArray, fa
 
     fun match(app: AppProfile): List<IndicatorMatch> {
         val out = ArrayList<IndicatorMatch>()
-        fun look(t: Table, value: String) {
+        fun look(t: Table, value: String, addOn: Boolean = false) {
             val h = (if (t.hexLength == 0) find(t, nameKey(value)) else find(t, hexKey(value, t.hexLength))) ?: return
-            if (!h.planted) out += IndicatorMatch(t.kind!!, value, families[h.family], if (h.strong) MatchStrength.STRONG else MatchStrength.WEAK, sourceNames[h.source], h.seen)
+            if (!h.planted) out += IndicatorMatch(t.kind!!, value, families[h.family], if (h.strong && !addOn) MatchStrength.STRONG else MatchStrength.WEAK, sourceNames[h.source], h.seen, addOn)
+        }
+        fun files(h: ApkHashes, addOn: Boolean) {
+            look(Table.APK_SHA256, h.sha256, addOn)
+            look(Table.APK_SHA1, h.sha1, addOn)
+            look(Table.APK_MD5, h.md5, addOn)
         }
         look(Table.PKG, app.packageName)
         app.certSha256.forEach { look(Table.CERT_SHA256, it) }
         app.certSha1.forEach { look(Table.CERT_SHA1, it) }
-        app.hashes.valueOrNull()?.let {
-            look(Table.APK_SHA256, it.sha256)
-            look(Table.APK_SHA1, it.sha1)
-            look(Table.APK_MD5, it.md5)
-        }
+        app.hashes.valueOrNull()?.let { files(it, addOn = false) }
+        // An add-on file can be a language pack or a shared library that honest apps carry too, so it is never enough alone.
+        app.addOnHashes.valueOrNull().orEmpty().forEach { files(it, addOn = true) }
         return out.sortedBy { it.strength }
     }
 

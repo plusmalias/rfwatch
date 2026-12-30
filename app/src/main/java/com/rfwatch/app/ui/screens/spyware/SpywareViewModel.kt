@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.HealthMemory
+import com.rfwatch.core.cs.spy.LeftBehind
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
@@ -226,7 +227,7 @@ class SpywareViewModel(
         val reader = parts.trackers ?: return
         val report = _view.value?.report ?: return
         if (trackerJob?.isActive == true || _scan.value is ScanState.Running) return
-        val apps = report.apps.map { it.app }.filterNot { it.isBuiltIn() }
+        val apps = report.apps.map { it.app }.filterNot { it.isBuiltIn() || it.leftBehind == LeftBehind.REMOVED }
         _trackers.value = TrackerState.Running(0, apps.size)
         trackerJob = launchHeld {
             try {

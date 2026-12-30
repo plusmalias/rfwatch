@@ -2,6 +2,7 @@ package com.rfwatch.app.scan.spy
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -53,6 +54,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
 
     private val memory by lazy { ScanMemory(context) }
     private val trackers by lazy { TrackerScanner(context) }
+    private val addresses by lazy { AddressScanner(context) { memory.remember } }
     private val health by lazy { PhoneHealthReader(context, remember = { memory.remember }) }
     private val apps by lazy { AppReader(context, PowerReader(context)) }
     private val background by lazy { BackgroundReader(context) }
@@ -68,6 +70,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             list = { if (IndicatorDb.selfTest()) IndicatorDb.info() else null },
             match = IndicatorDb::match,
             identifier = { all -> identities.builtInCerts(all).let { certs -> { app -> identities.identify(app, certs) } } },
+            addresses = { all, onProgress -> addresses.scanAll(all, onProgress) },
             startUp = { health.startUpReport() },
             background = { background.read(it) },
             deep = { deep.read(it) },
@@ -99,7 +102,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { trackers.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
     }
 
     /** The result still shows. Only the event log entry is missing, so it isn't a gap in the check. */
@@ -110,9 +113,19 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
     private fun isInstalled(pkg: String): Boolean = try {
         context.packageManager.getPackageInfo(pkg, 0); true
     } catch (_: PackageManager.NameNotFoundException) {
-        false
+        isHidden(pkg)
     } catch (_: Exception) {
         true // Android didn't answer, which doesn't mean the app is gone.
+    }
+
+    /** Still installed, but left out of what Android shows other apps. */
+    private fun isHidden(pkg: String): Boolean = try {
+        val app = context.packageManager.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        app.flags and ApplicationInfo.FLAG_INSTALLED != 0
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    } catch (_: Exception) {
+        true
     }
 
     private object KnownList : DbPart {
@@ -143,13 +156,13 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
         override fun lastScanMs() = memory.lastScanMs()
         override var remember: Boolean
             get() = memory.remember
-            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe() } }
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe() } }
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
         override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
-        /** The saved tracker results go too: they name the apps that were on this phone. */
-        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe() }
+        /** The saved tracker and address results go too: they name the apps that were on this phone. */
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe() }
     }
 
     private object Record : RecordPart {

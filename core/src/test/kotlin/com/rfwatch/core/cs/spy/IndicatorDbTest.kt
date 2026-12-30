@@ -220,4 +220,14 @@ class IndicatorDbTest {
         threads.forEach { it.start() }; threads.forEach { it.join() }
         assertEquals(8, hits.get())
     }
+
+    @Test fun `an add-on file that matches is never a sure match`() {
+        val hash = "3ABE3B8B1FCD9649FB990988705AB03D7377F6006691D4CD29AF7E105FB8F22A"
+        val a = app("com.example.app").copy(addOnHashes = Reading.Read(listOf(ApkHashes(hash, "0".repeat(40), "0".repeat(32)))))
+        val m = IndicatorDb.match(a).single()
+        assertEquals("UltimaSMS", m.family.name)
+        assertTrue(m.addOn && m.strength == MatchStrength.WEAK)
+        assertFalse(IndicatorDb.match(app(sha256 = hash)).single().addOn)
+        assertTrue(IndicatorDb.match(a.copy(addOnHashes = Reading.NotRead(WhyNot.FAILED))).isEmpty())
+    }
 }

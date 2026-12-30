@@ -84,6 +84,41 @@ class OrdinaryPhoneTest {
         })
     }
 
+    private fun address(host: String, category: ThreatCategory, strength: MatchStrength, year: Int?, families: Int = 1) =
+        AddressMatch(host, FamilyInfo("Listed $host", category), strength, year, veryOld = year == null || year < 2021, familiesInApp = families)
+
+    /** Honest apps hold shared and long-forgotten addresses, and some carry a whole list. None of that may point at them. */
+    @Test fun nothingOrdinaryIsPointedAtForItsAddressesOrAfterAVerifiedStart() {
+        val weak = listOf(address("a.example", ThreatCategory.STALKERWARE, MatchStrength.WEAK, 2026), address("b.example", ThreatCategory.BANKER, MatchStrength.STRONG, 2015), address("c.example", ThreatCategory.PARENTAL, MatchStrength.STRONG, null))
+        val list = List(7) { address("l$it.example", ThreatCategory.STALKERWARE, MatchStrength.STRONG, 2026, families = 7) }
+        assertEquals(emptySet<String>(), pointedAt("started verified") { it.copy(startVerified = it.isSystem) })
+        assertEquals(emptySet<String>(), pointedAt("weak and old addresses") { it.copy(addresses = Reading.Read(weak)) })
+        assertEquals(emptySet<String>(), pointedAt("carries a list") { it.copy(addresses = Reading.Read(list)) })
+        assertEquals(emptySet<String>(), pointedAt("both") { it.copy(startVerified = it.isSystem, addresses = Reading.Read(weak)) })
+        val before = scan(); val after = scan { it.copy(startVerified = it.isSystem, addresses = Reading.Read(weak)) }
+        for ((pkg, r) in after) {
+            assertTrue(pkg, r.verdict.level != VerdictLevel.KNOWN_SPYWARE)
+            assertEquals(pkg, before.getValue(pkg).verdict.level, r.verdict.level)
+        }
+    }
+
+    /** The case that asked for the verified start: Google's streaming part has its icon off and reads notifications to pass them on. */
+    @Test fun aBuiltInAppWithItsIconOffIsOrdinaryOnlyAfterAVerifiedStart() {
+        val streaming = AppProfile(
+            "com.google.ambient.streaming", "Cross-Device Services", isSystem = true, icon = IconState.SWITCHED_OFF, install = InstallInfo(InstallSource.BUILT_IN),
+            certSha256 = listOf(unknownKey("com.google.ambient.streaming")), powers = Power.entries.associateWith { if (it == Power.NOTIFICATIONS) PowerState.ON else PowerState.OFF },
+        )
+        for (a in listOf(streaming, streaming.copy(isUpdatedSystem = true))) {
+            fun judge(x: AppProfile) = SpyScorer.assess(x, IndicatorDb.match(x), identities.identify(x, setOf(phoneMaker)), now)
+            assertEquals(VerdictLevel.ORDINARY, judge(a.copy(startVerified = true)).level)
+            val unverified = judge(a)
+            assertEquals("as before", VerdictLevel.LOOK, unverified.level)
+            assertTrue(unverified.headline, unverified.headline.startsWith("Hidden"))
+            val open = a.copy(certSha256 = listOf(testKey), certSha1 = listOf("61ED377E85D386A8DFEE6B864BD85B0BFAA5AF81"))
+            assertEquals("a key anyone has", judge(open), judge(open.copy(startVerified = true)))
+        }
+    }
+
     /**
      * What a phone-copying app brings has no origin we can check. Without a certificate record either, these few hold as much as a
      * spy would, and we can't tell them from a copy. "Worth a look" is the honest answer; a record of their certificates would settle it.

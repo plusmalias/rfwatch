@@ -498,7 +498,7 @@ object SpywareWords {
         add("Package" to a.packageName)
         r.matches.forEach { m ->
             val strength = if (m.strength == MatchStrength.STRONG) "strong" else "weak"
-            add("Match" to listOf(indicator(m.kind), strength, m.family.name, m.source, m.seen).filter { it.isNotBlank() }.joinToString(", "))
+            add("Match" to listOf(if (m.addOn) "add-on file" else indicator(m.kind), strength, m.family.name, m.source, m.seen).filter { it.isNotBlank() }.joinToString(", "))
             add("Matched on" to m.value)
         }
         add("Version" to "${tidy(a.versionName ?: "?")} (${a.versionCode})")
