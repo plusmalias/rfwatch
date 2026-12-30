@@ -16,7 +16,7 @@ class CameraNamesTest {
     @Test fun ordinaryNetworksAreNotCameras() {
         for (s in listOf(
             "Webcam-Office", "BaseCamp WiFi", "BootCamp Gym", "GlamCamp", "TheCamp", "CityCampus", "EastCampus-Guest", "Decameron Guest", "McCamey Home",
-            "HipCamp Guest", "PhilipCampbell", "HD-Campus", "HDCAFE", "HDFCBANK", "WISP-P2P-Tower1", "SQ1 Cafe", "MV2 Home", "A9 Apartments", "A9 Campground",
+            "HipCamp Guest", "PhilipCampbell", "PhilipCameron", "IPCampus", "HD-Campus", "HDCAFE", "HDFCBANK", "WISP-P2P-Tower1", "SQ1 Cafe", "MV2 Home", "A9 Apartments", "A9 Campground",
             "SmartCampus", "MiniCamper", "Hidden Campground", "Smoke Camp BBQ",
             "Arlo Hotel Guest", "Arlo's iPhone", "Arlo\u2019s iPhone", "Arlo-Guest-5G", "Blink Fitness", "Blink Charging", "Blink-182", "Blink-Guest-5G", "Swann's iPhone", "Swann Family", "Kami Sushi",
         )) {
