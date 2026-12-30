@@ -155,6 +155,7 @@ class LocationProvider(private val context: Context) {
                         accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
                         isMock = isMock,
                         timestampMs = fixWallMs,
+                        provider = loc.provider,
                     ),
                 )
             }

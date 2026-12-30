@@ -195,4 +195,35 @@ class GnssIntegrityTest {
         assertEquals(GnssLevel.CLEAR, monitor.snapshot(30_000L).level)
         assertEquals(GnssLevel.NO_FIX, monitor.snapshot(61_000L).level)
     }
+
+    @Test
+    fun aWifiPositionAtTheRealPlaceDoesNotEndAGpsJump() {
+        // 400 ms after a GPS fix, and more than a second after it.
+        for (offset in listOf(400L, 0L)) {
+            val monitor = GnssIntegrityMonitor()
+            monitor.updateFix(fixAt(0.0, 0L).copy(provider = "gps"))
+            var last = monitor.snapshot(0L)
+            for (s in 2L..60L) {
+                if (offset == 0L && s % 10 == 0L) monitor.updateFix(fixAt(0.0, s * 1_000L, accM = 20f).copy(provider = "network"))
+                else {
+                    last = monitor.updateFix(fixAt(0.05, s * 1_000L).copy(provider = "gps"))
+                    if (offset > 0L && s % 10 == 0L) last = monitor.updateFix(fixAt(0.0, s * 1_000L + offset, accM = 20f).copy(provider = "network"))
+                }
+                assertEquals("still away at $s s", false, last.recentJump!!.returned)
+                assertEquals("one jump, not a new one each time", 2_000L, last.recentJump!!.atMs)
+            }
+            assertEquals(true, monitor.updateFix(fixAt(0.0, 70_000L).copy(provider = "gps")).recentJump!!.returned)
+        }
+    }
+
+    @Test
+    fun aJumpThatNeverCameBackIsNotForgottenAfterTenMinutes() {
+        val monitor = GnssIntegrityMonitor()
+        monitor.updateFix(fixAt(0.0, 0L)); monitor.updateFix(fixAt(0.05, 2_000L))
+        assertEquals(false, monitor.updateFix(fixAt(0.05, 60 * 60_000L)).recentJump!!.returned)
+        val back = monitor.updateFix(fixAt(0.0, 90 * 60_000L)).recentJump!!
+        assertEquals(90 * 60_000L, back.returnedAtMs)
+        assertEquals("kept, not moved, while it stays", back, monitor.updateFix(fixAt(0.0, 95 * 60_000L)).recentJump)
+        assertNull(monitor.snapshot(101 * 60_000L).recentJump)
+    }
 }

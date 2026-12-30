@@ -124,7 +124,8 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     Bullet("Turn off 2G (see below). That stops the kind of fake tower this check looks for.")
                     Bullet("Until this clears, don't use normal calls or texts for anything private. Use an app with end-to-end encryption, such as Signal.")
                     Bullet("Move a few streets away. If the phone goes back to 4G or 5G, the cause is something local.")
-                    Bullet("If it lasts over 3 minutes the time and place are saved in the event log. If it keeps happening in one place, ask your phone company about faults there.")
+                    Bullet("If it keeps happening in one place, ask your phone company about faults there.")
+                    a?.let { cellSavedNote(it, live) }?.let { Bullet(it) }
                 }
             }
         }
@@ -137,6 +138,7 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Bullet("Fake towers on 4G or 5G. To an app they look like real ones.")
                 Bullet("Whether calls and texts are encrypted, hidden texts, or anyone asking for your SIM's identity. Android doesn't show apps that.")
                 Bullet("Fake towers that hold your phone for less than about 3 minutes, or only while you are on a call or travelling.")
+                Bullet("Your second SIM. With two SIMs, only one of them is fully checked.")
                 Bullet("Tracking by your phone company, or an app on this phone. For that, use the spyware check.")
                 if (Build.VERSION.SDK_INT >= 36) Text(
                     "Android 16 can warn about some of this itself on phones with a new enough modem. In Settings, search for “Mobile network security” " +

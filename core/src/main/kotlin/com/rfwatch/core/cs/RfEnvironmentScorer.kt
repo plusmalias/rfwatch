@@ -19,6 +19,8 @@ data class RfEnvSnapshot(
     val wifiMeasured: Boolean = true,
     /** The drop has lasted [RfEnvironmentScorer.DROP_LASTING_MS] with the phone in one place all along. */
     val dropLasting: Boolean = false,
+    /** False when there is no fresh tower reading. True with no [cellSignalDbm]: the phone reported no tower in use. */
+    val cellMeasured: Boolean = cellSignalDbm != null,
 )
 
 /**
@@ -40,7 +42,9 @@ class RfEnvironmentScorer(
     private var dropSinceMs: Long? = null
 
     /** [still]: whether the phone has stayed in one place; false when moving or unknown. */
-    fun update(bleCount: Int?, wifiCount: Int?, cellSignalDbm: Int?, nowMs: Long, still: Boolean = false): RfEnvSnapshot {
+    fun update(
+        bleCount: Int?, wifiCount: Int?, cellSignalDbm: Int?, nowMs: Long, still: Boolean = false, cellMeasured: Boolean = cellSignalDbm != null,
+    ): RfEnvSnapshot {
         val ble = (bleCount ?: 0).coerceAtLeast(0)
         val wifi = (wifiCount ?: 0).coerceAtLeast(0)
         val validCellDbm = cellSignalDbm?.takeIf { it in -140..-25 }
@@ -56,7 +60,7 @@ class RfEnvironmentScorer(
                     wifiCount != null -> "Bluetooth isn't being scanned"
                     else -> "Bluetooth and Wi-Fi aren't being scanned"
                 },
-                updatedAtMs = nowMs, bleMeasured = bleCount != null, wifiMeasured = wifiCount != null,
+                updatedAtMs = nowMs, bleMeasured = bleCount != null, wifiMeasured = wifiCount != null, cellMeasured = cellMeasured,
             )
         }
 
@@ -78,6 +82,7 @@ class RfEnvironmentScorer(
                 sampleCount = sampleCount,
                 summary = "Learning normal RF baseline ($sampleCount/$requiredLearning samples)",
                 updatedAtMs = nowMs,
+                cellMeasured = cellMeasured,
             )
         }
 
@@ -133,6 +138,7 @@ class RfEnvironmentScorer(
             summary = summary,
             updatedAtMs = nowMs,
             dropLasting = dropSinceMs?.let { nowMs - it >= DROP_LASTING_MS } == true,
+            cellMeasured = cellMeasured,
         )
     }
 

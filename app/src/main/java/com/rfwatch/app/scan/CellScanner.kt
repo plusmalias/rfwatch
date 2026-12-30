@@ -35,9 +35,13 @@ internal fun cellMeasuredAt(nowMs: Long, elapsedNs: Long, infoNs: Long): Long? {
     return if (ageMs > CELL_INFO_MAX_AGE_MS) null else nowMs - ageMs
 }
 
+/** A tower in use counts even when the phone gives no signal value for it; one merely heard doesn't. Null: leave it out. */
+internal fun signalToKeep(dbm: Int?, registered: Boolean): Int? = dbm ?: Int.MAX_VALUE.takeIf { registered }
+
 /**
  * Which registered cell to watch: the newest radio type, then the one watched before, then the same operator (so a
  * phone with two SIMs is not read as jumping between towers), then the first listed. Null when none is registered.
+ * One without a signal value is chosen only when no registered cell has one.
  */
 internal fun chooseServing(cells: List<CellObservation>, last: CellObservation?): Int? {
     fun rank(radio: RadioType): Int = when (radio) {
@@ -46,7 +50,7 @@ internal fun chooseServing(cells: List<CellObservation>, last: CellObservation?)
         RadioType.GSM, RadioType.CDMA -> 1
         RadioType.UNKNOWN -> 0
     }
-    val registered = cells.indices.filter { cells[it].isRegistered }
+    val registered = cells.indices.filter { cells[it].isRegistered }.let { all -> all.filter { cells[it].hasValidSignal() }.ifEmpty { all } }
     val best = registered.maxOfOrNull { rank(cells[it].radio) } ?: return null
     val top = registered.filter { rank(cells[it].radio) == best }
     val withId = top.filter { cells[it].cellId != null }.ifEmpty { top }
@@ -74,7 +78,7 @@ class CellScanner(context: Context) {
     fun inCall(): Boolean = runCatching { audio?.mode == AudioManager.MODE_IN_CALL }.getOrDefault(false)
 
     @SuppressLint("MissingPermission") // caller gates on READ_PHONE_STATE + ACCESS_FINE_LOCATION
-    suspend fun scanFresh(nowMs: Long = System.currentTimeMillis()): List<CellObservation> {
+    suspend fun scanFresh(): List<CellObservation> {
         val fresh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             withTimeoutOrNull(3_000L) {
                 suspendCancellableCoroutine<List<CellInfo>?> { cont ->
@@ -96,16 +100,12 @@ class CellScanner(context: Context) {
             }
         } else null
         val infos = fresh?.takeIf { it.isNotEmpty() } ?: runCatching { tm.allCellInfo }.getOrNull() ?: return emptyList()
-        return parseInfos(infos, nowMs)
+        return parseInfos(infos)
     }
 
-    @SuppressLint("MissingPermission") // caller gates on READ_PHONE_STATE + ACCESS_FINE_LOCATION
-    fun scanOnce(nowMs: Long = System.currentTimeMillis()): List<CellObservation> {
-        val infos = runCatching { tm.allCellInfo }.getOrNull() ?: return emptyList()
-        return parseInfos(infos, nowMs)
-    }
-
-    private fun parseInfos(infos: List<CellInfo>, nowMs: Long): List<CellObservation> {
+    private fun parseInfos(infos: List<CellInfo>): List<CellObservation> {
+        // Both clocks together: read apart, the wait for the modem would make one old reading look like several.
+        val nowMs = System.currentTimeMillis()
         val elapsedNs = SystemClock.elapsedRealtimeNanos()
         val parsed = infos.mapNotNull { info ->
             @Suppress("DEPRECATION") // its replacement needs Android 11
@@ -121,7 +121,7 @@ class CellScanner(context: Context) {
         is CellInfoLte -> {
             val id = cellIdentity
             val ss = cellSignalStrength
-            val dbm = ss.rsrp.validDbm() ?: ss.dbm.validDbm() ?: return null
+            val dbm = signalToKeep(ss.rsrp.validDbm() ?: ss.dbm.validDbm(), isRegistered) ?: return null
             CellObservation(
                 radio = RadioType.LTE,
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
@@ -138,7 +138,7 @@ class CellScanner(context: Context) {
         }
         is CellInfoGsm -> {
             val id = cellIdentity
-            val dbm = cellSignalStrength.dbm.validDbm() ?: return null
+            val dbm = signalToKeep(cellSignalStrength.dbm.validDbm(), isRegistered) ?: return null
             CellObservation(
                 radio = RadioType.GSM,
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
@@ -155,7 +155,7 @@ class CellScanner(context: Context) {
         }
         is CellInfoWcdma -> {
             val id = cellIdentity
-            val dbm = cellSignalStrength.dbm.validDbm() ?: return null
+            val dbm = signalToKeep(cellSignalStrength.dbm.validDbm(), isRegistered) ?: return null
             CellObservation(
                 radio = RadioType.WCDMA,
                 mcc = mccOf(@Suppress("DEPRECATION") id.mcc) { id.mccString },
@@ -174,7 +174,8 @@ class CellScanner(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && this is CellInfoNr) {
                 val id = cellIdentity as? CellIdentityNr ?: return null
                 val ss = cellSignalStrength as? CellSignalStrengthNr
-                val dbm = ss?.ssRsrp?.validDbm() ?: ss?.csiRsrp?.validDbm() ?: (ss?.dbm ?: cellSignalStrength.dbm).validDbm() ?: return null
+                val dbm = ss?.ssRsrp?.validDbm() ?: ss?.csiRsrp?.validDbm() ?: (ss?.dbm ?: cellSignalStrength.dbm).validDbm()
+                    ?: signalToKeep(null, isRegistered) ?: return null
                 CellObservation(
                     radio = RadioType.NR,
                     mcc = id.mccString?.toIntOrNull(),

@@ -64,7 +64,8 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val nowMs = rememberTickingNow()
 
     val events by vm.events.collectAsState()
-    val twins = remember(events, nowMs) { events.filter { it.kind == "EVIL_TWIN" && nowMs - it.timestampMs <= 7 * 24 * 60 * 60_000L } }
+    val twins = remember(events, nowMs) { events.filter { it.kind == "EVIL_TWIN" && nowMs - it.timestampMs <= FAKE_WIFI_SHOWN_MS } }
+    val latestTwin by vm.latestFakeWifiOrNull.collectAsState()
 
     LazyColumn(
         modifier = modifier
@@ -95,7 +96,7 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
 
         item { RfEnvCard(rfEnv, rfEnv?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
-        item { FakeWifiCard(twins, wifiPosture?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }) }
+        item { FakeWifiCard(twins.size, latestTwin, wifiPosture?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }, nowMs) }
         item { WifiPostureCard(wifiPosture, wifiPosture?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
         item { GnssIntegrityCard(gnss, gnss?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
     }
@@ -132,7 +133,7 @@ private fun RfEnvCard(env: RfEnvSnapshot?, live: Boolean, timeFmt: SimpleDateFor
                     EnvMetric(
                         title = "MOBILE",
                         value = env.cellSignalDbm?.let { "$it" } ?: "—",
-                        sub = if (env.cellSignalDbm != null) "dBm" else "no signal",
+                        sub = if (env.cellSignalDbm != null) "dBm" else if (env.cellMeasured) "no tower" else "not measured",
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -333,25 +334,18 @@ private fun GnssIntegrityCard(g: GnssAssessment?, live: Boolean, timeFmt: Simple
 private fun CardHead(section: String, result: OutsideResult) {
     Text(section, fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
     Text(result.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (result.tone == VerdictTone.UNKNOWN) ConsoleText else result.tone.color())
-    Text(result.meaning, fontSize = 12.5.sp, color = ConsoleText)
+    if (result.meaning.isNotEmpty()) Text(result.meaning, fontSize = 12.5.sp, color = ConsoleText)
 }
 
-/** Fake Wi-Fi networks found while monitoring, from the event log. */
+/** Fake Wi-Fi networks found while monitoring, from the event log. [count]: how many in the last 7 days. */
 @Composable
-private fun FakeWifiCard(found: List<EventEntity>, wifi: WifiPostureSummary?) {
-    val last = found.firstOrNull()
-    val fmt = remember { SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault()) }
-    val result = when {
-        last != null -> OutsideResult("Possible fake Wi-Fi, ${fmt.format(Date(last.timestampMs))}", last.detail, VerdictTone.WARN)
-        wifi == null -> OutsideResult("Not checking now", "Needs monitoring, Wi-Fi and Location on.", VerdictTone.UNKNOWN)
-        else -> OutsideResult(
-            "No odd copy seen", "None among the latest saved events. Networks this phone has heard for over 10 minutes are compared with new ones using the same name.", VerdictTone.UNKNOWN,
-        )
-    }
+private fun FakeWifiCard(count: Int, saved: List<EventEntity>?, wifi: WifiPostureSummary?, nowMs: Long) {
+    val last = recentFakeWifi(saved, nowMs)
+    val result = fakeWifiResult(saved, wifi != null, nowMs)
     OutsideCard {
         CardHead("FAKE WI-FI NETWORKS", result)
         if (last != null) {
-            if (found.size > 1) Text("${found.size} in the last 7 days, among the latest saved events.", fontSize = 12.sp, color = ConsoleMuted)
+            if (count > 1) Text("$count in the last 7 days, among the latest saved events.", fontSize = 12.sp, color = ConsoleMuted)
             Text("What to do", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Bullet("If you just changed your router, its settings, or added a mesh unit or extender, this is probably that.")
             Bullet("Otherwise turn Wi-Fi off and use mobile data here. Don't type your Wi-Fi password into a web page that pops up.")

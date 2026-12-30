@@ -186,6 +186,7 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
             "alerts" to { repo.alertFlow.first() },
             "events" to { repo.eventFlow.first() },
             "checks" to { repo.latestChecks.first() },
+            "fakeWifi" to { repo.latestFakeWifi.first() },
         ),
     )
     /** Why lists may be incomplete, so an empty one doesn't pass for "nothing found". */
@@ -235,6 +236,11 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     val latestChecks: StateFlow<Map<String, com.rfwatch.app.data.EventEntity>> = latestChecksOrNull
         .map { it.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** Newest saved fake Wi-Fi finding, or an empty list when there is none. Null until it has been read. */
+    val latestFakeWifiOrNull: StateFlow<List<com.rfwatch.app.data.EventEntity>?> = historyHealth.watch("fakeWifi", repo.latestFakeWifi)
+        .map<List<com.rfwatch.app.data.EventEntity>, List<com.rfwatch.app.data.EventEntity>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun startSweep(deviceId: String, guided: Boolean = false) = repo.startSweep(deviceId, guided)
     fun setGuidedHeading(deg: Double) = repo.setGuidedHeading(deg)

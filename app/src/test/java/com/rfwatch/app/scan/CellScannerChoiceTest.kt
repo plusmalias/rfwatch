@@ -30,4 +30,31 @@ class CellScannerChoiceTest {
         assertEquals("no usable time", 100_000L, cellMeasuredAt(100_000L, 500 * s, Long.MAX_VALUE))
         assertEquals(100_000L, cellMeasuredAt(100_000L, 500 * s, 0L))
     }
+
+    @Test fun aTowerInUseIsKeptWithoutASignalValue() {
+        assertEquals(-90, signalToKeep(-90, registered = false))
+        assertEquals(Int.MAX_VALUE, signalToKeep(null, registered = true))
+        assertNull(signalToKeep(null, registered = false))
+        val mute = cell(1, 10).copy(signalDbm = Int.MAX_VALUE)
+        assertEquals(0, chooseServing(listOf(mute, cell(2, 10, registered = false)), null))
+        assertEquals("one with a value first", 1, chooseServing(listOf(mute, cell(2, 20, RadioType.GSM)), null))
+    }
+
+    @Test fun oneReadingHasOneTimeHoweverLateItIsRead() {
+        val ns = 1_000_000L
+        // The clocks are read together, so both are later by the same wait.
+        assertEquals(cellMeasuredAt(100_000L, 500_000 * ns, 497_000 * ns), cellMeasuredAt(103_090L, 503_090 * ns, 497_000 * ns))
+    }
+
+    @Test fun theMobileSignalGoesOutOfDate() {
+        val m = MobileSignal()
+        assertEquals(MobileSignal.Reading(null, measured = false), m.read(0))
+        m.update(-85, connected = true, 1_000)
+        assertEquals(MobileSignal.Reading(-85, measured = true), m.read(61_000))
+        assertEquals("flight mode: no new readings", MobileSignal.Reading(null, measured = false), m.read(61_001))
+        m.update(null, connected = false, 70_000)
+        assertEquals("towers heard, none in use", MobileSignal.Reading(null, measured = true), m.read(70_000))
+        m.update(null, connected = true, 80_000)
+        assertEquals("in use, no value given", MobileSignal.Reading(null, measured = false), m.read(80_000))
+    }
 }

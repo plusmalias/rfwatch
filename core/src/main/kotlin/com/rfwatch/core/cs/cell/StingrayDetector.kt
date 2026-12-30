@@ -41,8 +41,10 @@ class StingrayDetector(
     private class Good4gSpot(val lat: Double, val lon: Double)
     private data class Placed(val lat: Double, val lon: Double, val ms: Long)
 
-    /** Cell key to when it was first heard. */
-    private val knownCells = capped<String, Long>(MAX_CELLS)
+    /** Towers heard, whether used or only listed. */
+    private val knownCells = capped<String, Unit>(MAX_CELLS)
+    /** Towers this phone was on, and since when. One only heard nearby is not one it has used. */
+    private val usedCells = capped<String, Long>(MAX_CELLS)
     private val areaByCellId = capped<CellIdKey, Int>(MAX_CELLS)
     private val good4gSpots = ArrayDeque<Good4gSpot>()
     private var last4g: CellObservation? = null
@@ -60,6 +62,10 @@ class StingrayDetector(
     private var travellingBefore2g = false
     private var settledBefore2g = false
     private var steady4gScans = 0
+    private var lastServedMs: Long? = null
+    private var lastPlace: Placed? = null
+    /** Last signal of the 2G tower in use, for readings that come without one. */
+    private var last2gDbm: Int? = null
     /** 2G towers that reached HIGH: hearing one again later does not make it a tower "used before". */
     private val suspects = capped<String, Unit>(MAX_CELLS)
     private var scanCount = 0
@@ -76,21 +82,30 @@ class StingrayDetector(
         val learning = scanCount <= learningScans
         val serving = scan.firstOrNull { it.isServing }
             ?: return CellAssessment(CellThreatLevel.NONE, 0.0, emptyList(), "no serving cell", learning, scanCount, learningScans, null, emptyList(), nowMs)
-        val neighbors = scan.filter { !it.isServing }
+        // A registered cell that isn't the serving one belongs to the other SIM: no neighbour, and not used by this one.
+        val neighbors = scan.filter { !it.isServing && !it.isRegistered }
         val findings = ArrayList<CellFinding>()
         val hasId = serving.hasValidIdentity()
         val hasSignal = serving.hasValidSignal()
         val on2g = serving.radio.generation == 2
         if (inCall) lastCallMs = nowMs
+        val servingKey = serving.key()
+        // After a break the phone may be somewhere else, and what is known about the old stay on 2G says nothing there.
+        // On the same tower the stay goes on: readings may simply be rare, and a fake tower must not profit from that.
+        val moved = lastPlace?.let { lat != null && lon != null && haversineM(it.lat, it.lon, lat, lon) > TRAVEL_M } == true
+        if (on2gSinceMs != null && (isBreak(lastServedMs, nowMs, lastServingKey, servingKey.takeIf { hasId }) || (moved && nowMs - (lastServedMs ?: nowMs) > BREAK_MS))) {
+            on2gSinceMs = null
+        }
+        lastServedMs = nowMs
         notePlace(lat, lon, nowMs)
 
         // Track reselection cadence (ignore cells with missing cellId/areaCode).
-        val servingKey = serving.key()
         if (hasId && lastServingKey != null && lastServingKey != servingKey) {
             reselectionTimes.addLast(nowMs)
             recentChanges.addLast(nowMs)
         }
-        while (recentChanges.isNotEmpty() && nowMs - recentChanges.first() > TRAVEL_WINDOW_MS) recentChanges.removeFirst()
+        // Also those dated after now, from before the clock was set back.
+        recentChanges.removeAll { nowMs - it !in 0..TRAVEL_WINDOW_MS }
         while (reselectionTimes.isNotEmpty() && nowMs - reselectionTimes.first() > reselectionWindowMs) {
             reselectionTimes.removeFirst()
         }
@@ -98,12 +113,13 @@ class StingrayDetector(
         if (on2g && on2gSinceMs == null) {
             on2gSinceMs = nowMs
             had4gBefore2g = last4g != null && nowMs - last4gMs <= RECENT_4G_MS
-            travellingBefore2g = recentTowers.values.count { nowMs - it <= TRAVEL_WINDOW_MS } >= TRAVEL_TOWERS || movedM(nowMs) > TRAVEL_M
+            travellingBefore2g = recentTowers.values.count { nowMs - it in 0..TRAVEL_WINDOW_MS } >= TRAVEL_TOWERS || movedM(nowMs) > TRAVEL_M
             settledBefore2g = if (recentPlaces.isEmpty()) steady4gScans >= STEADY_4G_SCANS else stayedMs(nowMs) >= STAY_MS
         } else if (!on2g) on2gSinceMs = null
+        if (!on2g || lastServingKey != servingKey) last2gDbm = null
 
         // 1. 2G. Any registered cell counts for the switched-off check, so a second SIM is covered too.
-        val gone = scan.firstOrNull { (it.isRegistered || it.isServing) && switchedOff2g(it, lat, lon) }
+        val gone = serving.takeIf { switchedOff2g(it, lat, lon) } ?: scan.firstOrNull { it.isRegistered && switchedOff2g(it, lat, lon) }
         if (gone != null) {
             findings.add(CellFinding(CellFindingType.NO_2G_NETWORK, 0.75,
                 "The phone is on a 2G tower, but this operator switched its 2G network off years ago"))
@@ -125,9 +141,9 @@ class StingrayDetector(
         }
 
         // 3. Unknown cell (only once we've learned the area and cell identity is present).
-        if (!learning && hasId && !usedBefore(servingKey)) {
+        if (!learning && hasId && (if (on2g) !usedBefore(servingKey) else servingKey !in knownCells)) {
             findings.add(CellFinding(CellFindingType.UNKNOWN_CELL, 0.25,
-                "Serving cell ${serving.cellId} not seen here before"))
+                if (on2g) "2G tower ${serving.cellId} was not used by this phone before" else "Serving cell ${serving.cellId} not seen here before"))
         }
 
         // 4. Area-code inconsistency for a known (radio, mcc, mnc, cellId).
@@ -168,11 +184,13 @@ class StingrayDetector(
 
         // Update learned state AFTER assessing this scan.
         if (hasId) {
-            if (servingKey !in knownCells) knownCells[servingKey] = nowMs
+            knownCells[servingKey] = Unit
+            if (servingKey !in usedCells) usedCells[servingKey] = nowMs
+            if (on2g && hasSignal) last2gDbm = serving.signalDbm
             if (on2g && level == CellThreatLevel.HIGH) suspects[servingKey] = Unit
             lastServingKey = servingKey
         }
-        neighbors.forEach { if (it.hasValidIdentity() && it.key() !in knownCells) knownCells[it.key()] = nowMs }
+        neighbors.forEach { if (it.hasValidIdentity()) knownCells[it.key()] = Unit }
         if (idKey != null && area != null) areaByCellId[idKey] = area
         steady4gScans = if (serving.radio.generation >= 4) steady4gScans + 1 else 0
         if (serving.radio.generation >= 4 && hasSignal) {
@@ -206,6 +224,7 @@ class StingrayDetector(
             serving = serving,
             neighbors = neighbors,
             updatedAtMs = nowMs,
+            evidence = gone?.takeIf { it !== serving },
         )
     }
 
@@ -221,7 +240,7 @@ class StingrayDetector(
     private fun steadyGood4g() = recent4gGood.count { it } >= STEADY_SHARE * recent4gGood.size
 
     private fun usedBefore(key: String): Boolean {
-        val first = knownCells[key] ?: return false
+        val first = usedCells[key] ?: return false
         val since = on2gSinceMs ?: return true
         return first < since && key !in suspects
     }
@@ -231,7 +250,7 @@ class StingrayDetector(
         val since = on2gSinceMs ?: nowMs
         val before = last4g?.takeIf { since - last4gMs in 0..RECENT_4G_MS }
         return when {
-            lastCallMs?.let { nowMs - it <= CALL_TAIL_MS } == true -> "a phone call (some networks carry calls on 2G)"
+            lastCallMs?.let { nowMs - it in 0..CALL_TAIL_MS } == true -> "a phone call (some networks carry calls on 2G)"
             before != null && !steadyGood4g() -> "the 4G or 5G signal was weak"
             before != null && (before.mcc != serving.mcc || before.mnc != serving.mnc) -> "the phone changed to another operator"
             // A trip that ends where 4G is known to work no longer explains staying on 2G.
@@ -240,14 +259,14 @@ class StingrayDetector(
             // Passing from one 2G tower to the next means travel too: the held position may be minutes old, or missing.
             recentChanges.any { it > since && nowMs - it <= SETTLED_MS } -> "you were travelling"
             // A fake tower wins phones over by being strong; a faint one is what is left in a basement or a dead spot.
-            serving.hasValidSignal() && serving.signalDbm < FAINT_2G_DBM -> "there is little signal here"
+            (if (serving.hasValidSignal()) serving.signalDbm else last2gDbm ?: 0) < FAINT_2G_DBM -> "there is little signal here"
             serving.hasValidIdentity() && usedBefore(serving.key()) -> "your phone has used this 2G tower before"
             else -> null
         }
     }
 
     private fun notePlace(lat: Double?, lon: Double?, nowMs: Long) {
-        if (lat != null && lon != null) recentPlaces.addLast(Placed(lat, lon, nowMs))
+        if (lat != null && lon != null) Placed(lat, lon, nowMs).let { recentPlaces.addLast(it); lastPlace = it }
         while (recentPlaces.isNotEmpty() && nowMs - recentPlaces.first().ms !in 0..TRAVEL_PLACE_MS) recentPlaces.removeFirst()
     }
 
@@ -262,6 +281,15 @@ class StingrayDetector(
     companion object {
         private const val MAX_CELLS = 4_000
         private const val MAX_SPOTS = 200
+        private const val BREAK_MS = 2 * 60_000L
+        private const val LONG_BREAK_MS = 10 * 60_000L
+
+        /** Whether readings stopped and resumed on another tower. Keys are null when the tower gave no number. */
+        internal fun isBreak(lastMs: Long?, nowMs: Long, lastKey: String?, key: String?): Boolean {
+            val gap = nowMs - (lastMs ?: return false)
+            return if (lastKey != null && key != null) gap > BREAK_MS && lastKey != key else gap > LONG_BREAK_MS
+        }
+
         /** LTE/NR reference power from which staying on 4G is expected. Below it a move to 2G is ordinary. */
         private const val GOOD_4G_DBM = -110
         private const val STEADY_READINGS = 10
@@ -303,7 +331,7 @@ class StingrayDetector(
  * When a HIGH reading becomes an alert: it must hold for [minSpanMs] over [minScans] readings (one odd reading in
  * between is forgiven), long enough to drive out of one tower's reach. Not shorter when the position is known,
  * because a position that stopped updating is held for 2 minutes and makes a moving phone look still.
- * A tower that stays is reported once, not every minute.
+ * A tower that stays is reported once, not every minute. Readings from before a break count only for the same tower.
  */
 class CellAlertGate(
     private val minScans: Int = 3,
@@ -316,8 +344,15 @@ class CellAlertGate(
     private var firstHighMs = 0L
     private var lastAlertMs: Long? = null
     private val alerted = HashMap<String, Long>()
+    private var lastMs: Long? = null
+    private var lastKey: String? = null
 
     fun onAssessment(a: CellAssessment, nowMs: Long): Boolean {
+        a.suspect?.let { cell ->
+            val key = cell.key().takeIf { cell.hasValidIdentity() }
+            if (StingrayDetector.isBreak(lastMs, nowMs, lastKey, key)) { highs = 0; misses = 0 }
+            lastMs = nowMs; lastKey = key
+        }
         if (a.level != CellThreatLevel.HIGH) {
             if (++misses >= 2) { highs = 0; misses = 0 }
             return false
@@ -328,7 +363,7 @@ class CellAlertGate(
         highs++
         if (highs < minScans || nowMs - firstHighMs < minSpanMs) return false
         fun cooling(since: Long?, ms: Long) = since != null && nowMs - since in 0 until ms
-        val key = a.serving?.key().orEmpty()
+        val key = a.suspect?.key().orEmpty()
         if (cooling(lastAlertMs, anyTowerMs) || cooling(alerted[key], sameTowerMs)) return false
         alerted.values.removeAll { !cooling(it, sameTowerMs) }
         lastAlertMs = nowMs
