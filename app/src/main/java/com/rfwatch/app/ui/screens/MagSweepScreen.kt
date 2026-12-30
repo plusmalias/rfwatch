@@ -106,8 +106,8 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             Text("MAGNETIC CHECK", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.3.sp)
             Text("Magnetic field sweep", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ConsoleText)
             Text(
-                "Uses the phone's compass sensor to find magnets, speakers and steel hidden behind things. It only works within a few " +
-                    "centimetres. It is not a way to find hidden cameras: most have little or no magnet.",
+                "Uses the phone's compass sensor to find magnets, speakers and steel hidden behind things. It only works very " +
+                    "close up. It is not a way to find hidden cameras: tests of phone apps that tried this found it didn't work.",
                 fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -202,7 +202,7 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 listOf(
                     "Speakers, laptops, fridges, zips, screws, taps and steel furniture all raise the reading. A strong spot is a place to look, not proof of a device.",
                     "On a car this hardly helps: the steel body sets it off everywhere. Check wheel arches and under the bumpers by eye and hand.",
-                    "A device with no magnet, or one deeper than a few centimetres, won't show. A calm sweep never means a place is clear.",
+                    "A device with no magnet or steel, or one that isn't very close to the phone, won't show. A calm sweep never means a place is clear.",
                 ),
             )
         }

@@ -26,7 +26,10 @@ data class MagReading(
     val startFieldUt: Double = 0.0,
     /** How long the current baseline has been, or was, in the making. */
     val calibratingMs: Long = 0,
-    /** False when the phone says its own sensor readings can't be trusted. */
+    /**
+     * False when the phone says its own sensor readings can't be trusted. Once a baseline is learned from such
+     * readings it stays false for the whole sweep, because everything after is measured against it.
+     */
     val sensorReliable: Boolean = true,
 )
 
@@ -72,6 +75,8 @@ class MagFieldAnalyzer(
     private var inSpot = false
     private var spotIsStrong = false
     private var startFieldUt = 0.0
+    private var learnedUnreliably = false
+    private var reliableNow = true
     private val low = DoubleArray(3) { Double.MAX_VALUE }
     private val high = DoubleArray(3) { -Double.MAX_VALUE }
 
@@ -85,6 +90,7 @@ class MagFieldAnalyzer(
         strongSpots = 0
         raisedSpots = 0
         startFieldUt = 0.0
+        learnedUnreliably = false
         low.fill(Double.MAX_VALUE)
         high.fill(-Double.MAX_VALUE)
     }
@@ -105,7 +111,8 @@ class MagFieldAnalyzer(
         lastValidReading = null
     }
 
-    fun push(xUt: Double, yUt: Double, zUt: Double, nowMs: Long): MagReading {
+    fun push(xUt: Double, yUt: Double, zUt: Double, nowMs: Long, reliable: Boolean = true): MagReading {
+        reliableNow = reliable
         val mag = if (xUt.isFinite() && yUt.isFinite() && zUt.isFinite()) {
             sqrt(xUt * xUt + yUt * yUt + zUt * zUt)
         } else {
@@ -130,6 +137,7 @@ class MagFieldAnalyzer(
                 return reading(mag, mag - baselineUt, MagLevel.CALIBRATING, nowMs).also { lastValidReading = it }
             }
             calibrated = true
+            if (!reliable) learnedUnreliably = true
             learnedUt = baselineUt
             if (startFieldUt == 0.0) startFieldUt = baselineUt
             lastSampleMs = nowMs
@@ -203,6 +211,7 @@ class MagFieldAnalyzer(
         travelUt = (0..2).maxOf { high[it] - low[it] }.coerceAtLeast(0.0),
         startFieldUt = startFieldUt,
         calibratingMs = calibratingMs,
+        sensorReliable = !learnedUnreliably && (calibrated || reliableNow),
     )
 
     private fun appendBaselineSample(value: Double) {

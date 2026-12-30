@@ -81,6 +81,7 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
     var completed by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
+    var stopped by remember { mutableStateOf(false) }
     KeepScreenOn(running)
 
     val assessed = found.values.map { it to assess(it) }.sortedByDescending { it.second.score }
@@ -88,13 +89,13 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
     // Android can withhold devices from an app in the background, so end the check instead of carrying on deaf.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) job?.cancel() }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP && running) { stopped = true; job?.cancel() } }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
 
     fun start() {
-        found.clear(); rssiHistory.clear(); progress = 0f; finished = false; completed = false; running = true
+        found.clear(); rssiHistory.clear(); progress = 0f; finished = false; completed = false; stopped = false; running = true
         job = scope.launch {
             val started = SystemClock.elapsedRealtime()
             var discoveryRan = false
@@ -143,7 +144,7 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
             )
         }
         item {
-            if (running) OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
+            if (running) OutlinedButton(onClick = { stopped = true; job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
             else Button(onClick = ::start, modifier = Modifier.fillMaxWidth()) { Text(if (finished) "Check again (1 minute)" else "Start check (1 minute)") }
             if (running) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -154,7 +155,7 @@ fun SkimmerScreen(modifier: Modifier = Modifier) {
         val medium = assessed.count { it.second.level == SkimmerLevel.MEDIUM }
         if (finished || high + medium > 0) {
             item {
-                val verdict = skimmerVerdict(found.size, high, medium, completed)
+                val verdict = skimmerVerdict(found.size, high, medium, completed, stopped)
                 Text(verdict.text, fontSize = 14.sp, color = verdict.tone.color())
             }
         }

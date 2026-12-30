@@ -46,8 +46,10 @@ class MagFieldScanner(context: Context) {
                     else -> return
                 }
                 // The sensor's own clock: nobody can set it, and it isn't delayed by a busy phone.
-                _reading.value = analyzer.push(field[0], field[1], field[2], event.timestamp / 1_000_000)
-                    .copy(sensorReliable = event.accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE)
+                _reading.value = analyzer.push(
+                    field[0], field[1], field[2], event.timestamp / 1_000_000,
+                    reliable = event.accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE,
+                )
             }
         }
 

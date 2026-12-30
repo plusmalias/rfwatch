@@ -53,6 +53,11 @@ data class UltrasonicResult(
     /** Finding nothing says little when the mic isn't known to hear these pitches. */
     val micMayMiss get() = bandMaybeDeaf || micRated == false
 
+    companion object {
+        /** In a saved line: only with this may a result that found nothing be shown as good. Never reword it. */
+        const val MIC_RATED = "mic rated for 18.5-20 kHz"
+    }
+
     /**
      * Phone mics often roll off above ~18 kHz. When the ultrasonic band sits far below the speech
      * band the mic may not hear it at all, so "nothing found" would be meaningless.
@@ -71,6 +76,7 @@ data class UltrasonicResult(
         )
         append(" · ${"%.1f".format(bandLowHz / 1000)}–${"%.1f".format(bandHighHz / 1000)} kHz, ${frames} frames @ ${sampleRate} Hz")
         if (micMayMiss) append(" · mic may not hear this band well")
+        else if (micRated == true) append(" · $MIC_RATED")
         tones.forEach {
             append(" | ${"%.0f".format(it.freqHz)} Hz ${it.kind} +${"%.0f".format(it.snrDb)} dB, ${"%.0f".format(it.presence * 100)}% of time, ${it.bursts} burst(s)")
         }

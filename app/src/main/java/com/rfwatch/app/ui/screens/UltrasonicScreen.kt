@@ -174,7 +174,7 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 "Good to know",
                 listOf(
                     "Beacon-like: different tones that follow each other or take turns, which is how data is sent.",
-                    "Pulsing: one tone going on and off. Pest repellers and some sensors do this too.",
+                    "Pulsing: one tone going on and off. It could be a beacon or some other device.",
                     "Steady: one constant tone, usually a charger, LED light, TV or monitor.",
                     "A beacon that plays outside these 20 seconds is missed. So is any tone too high or too faint for the phone's mic.",
                     "This can't find hidden microphones or tell you whether someone is listening to you.",
@@ -211,7 +211,7 @@ private fun ResultCard(r: UltrasonicResult) {
             )
             Text(
                 if (r.micMayMiss) "This phone's mic isn't known to hear tones this high, so finding nothing here doesn't mean nothing is there."
-                else "The phone's maker says its mic hears 18.5 to 20 kHz, where the known beacons play. Outside that it may hear less.",
+                else "This phone says its mic hears 18.5 to 20 kHz. Known beacons use 18 to 20 kHz, so the lowest ones could be missed.",
                 fontSize = 11.sp, color = if (r.micMayMiss) WarnAmber else ConsoleMuted,
             )
         }

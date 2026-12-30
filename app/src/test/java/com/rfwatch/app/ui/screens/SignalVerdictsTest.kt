@@ -13,6 +13,8 @@ class SignalVerdictsTest {
         assertEquals(VerdictTone.UNKNOWN, skimmerVerdict(0, 0, 0, completed = true).tone)
         assertEquals(VerdictTone.UNKNOWN, skimmerVerdict(3, 0, 0, completed = true).tone) // a radio check can't clear a terminal
         assertEquals(VerdictTone.DANGER, skimmerVerdict(3, 1, 0, completed = false).tone)
+        assertEquals(VerdictTone.DANGER, skimmerVerdict(3, 1, 0, completed = false, stopped = true).tone)
+        assertEquals(VerdictTone.WARN, skimmerVerdict(3, 0, 0, completed = false, stopped = true).tone)
     }
 
     @Test fun mutedOrStalledMicIsReported() {
@@ -32,7 +34,8 @@ class SignalVerdictsTest {
         assertEquals(VerdictTone.UNKNOWN, skim(4, 0, 0))
         assertEquals(VerdictTone.WARN, ultrasonicHub("Ultrasonic check: No ultrasonic tones · 17.0–22.0 kHz, 400 frames @ 48000 Hz · mic may not hear this band well", "Mon")!!.tone)
         assertEquals(VerdictTone.WARN, ultrasonicHub("Ultrasonic check: Brief ultrasonic blips only", "Mon")!!.tone)
-        assertEquals(VerdictTone.GOOD, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon")!!.tone)
+        // Saved by 0.5.0 and before, which never asked whether the mic hears these tones.
+        assertEquals(VerdictTone.UNKNOWN, ultrasonicHub("Ultrasonic check: No ultrasonic tones · 17.0–22.0 kHz, 400 frames @ 48000 Hz", "Mon", atMs = 1_000, nowMs = 2_000)!!.tone)
     }
 
     @Test fun newSkimmerLinesAreRead() {
@@ -56,9 +59,11 @@ class SignalVerdictsTest {
 
     @Test fun anOldCleanUltrasonicCheckIsNotGreen() {
         val day = 86_400_000L
-        assertEquals(VerdictTone.GOOD, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon", atMs = 5 * day, nowMs = 5 * day + 60_000)!!.tone)
-        assertEquals(VerdictTone.UNKNOWN, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon", atMs = 5 * day, nowMs = 7 * day)!!.tone)
-        assertEquals(VerdictTone.UNKNOWN, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon", atMs = 5 * day, nowMs = 4 * day)!!.tone)
+        val clean = "Ultrasonic check: No ultrasonic tones · mic rated for 18.5-20 kHz"
+        assertEquals("age not known", VerdictTone.UNKNOWN, ultrasonicHub(clean, "Mon")!!.tone)
+        assertEquals(VerdictTone.GOOD, ultrasonicHub(clean, "Mon", atMs = 5 * day, nowMs = 5 * day + 60_000)!!.tone)
+        assertEquals(VerdictTone.UNKNOWN, ultrasonicHub(clean, "Mon", atMs = 5 * day, nowMs = 7 * day)!!.tone)
+        assertEquals(VerdictTone.UNKNOWN, ultrasonicHub(clean, "Mon", atMs = 5 * day, nowMs = 4 * day)!!.tone)
         assertEquals(VerdictTone.DANGER, ultrasonicHub("Ultrasonic check: Beacon-like ultrasonic signal found · x", "Mon", atMs = day, nowMs = 9 * day)!!.tone)
     }
 
@@ -67,6 +72,7 @@ class SignalVerdictsTest {
         fun tone(kind: com.rfwatch.core.cs.ToneKind) = listOf(com.rfwatch.core.cs.UltrasonicTone(19_000.0, 20.0, 0.5, 5, kind))
         val cases = mapOf(
             none to VerdictTone.GOOD,
+            none.copy(micRated = null) to VerdictTone.UNKNOWN,
             none.copy(micRated = false) to VerdictTone.WARN,
             none.copy(speechFloorDb = 0.0) to VerdictTone.WARN,
             none.copy(sequencePitches = 5) to VerdictTone.DANGER,
@@ -76,7 +82,7 @@ class SignalVerdictsTest {
         )
         for ((r, tone) in cases) {
             assertEquals(r.summary(), tone, ultrasonicVerdict(r).tone)
-            assertEquals(r.summary(), tone, ultrasonicHub("Ultrasonic check: " + r.summary(), "Mon")!!.tone)
+            assertEquals(r.summary(), tone, ultrasonicHub("Ultrasonic check: " + r.summary(), "Mon", atMs = 1_000, nowMs = 2_000)!!.tone)
         }
     }
 

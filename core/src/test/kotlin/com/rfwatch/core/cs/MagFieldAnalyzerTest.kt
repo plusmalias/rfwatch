@@ -180,4 +180,16 @@ class MagFieldAnalyzerTest {
         assertEquals(88.0, b.apply(floatArrayOf(188f, 0f, 0f, 140f, 0f, 0f), hold = true)[0], 0.01)
         assertEquals(48.0, b.apply(floatArrayOf(188f, 0f, 0f, 140f, 0f, 0f), hold = false)[0], 0.01)
     }
+
+    @Test
+    fun aBaselineLearnedFromAnUnreliableSensorTaintsTheWholeSweep() {
+        val a = MagFieldAnalyzer()
+        repeat(10) { a.push(48.0, 0.0, 0.0, it * 60L, reliable = false) }
+        assertTrue(!a.push(48.0, 0.0, 0.0, 600, reliable = false).sensorReliable)
+        assertTrue("recovering later doesn't mend it", !a.push(48.0, 0.0, 0.0, 660, reliable = true).sensorReliable)
+        a.reset()
+        assertTrue(!a.push(48.0, 0.0, 0.0, 700, reliable = false).sensorReliable)
+        repeat(10) { a.push(48.0, 0.0, 0.0, 760 + it * 60L, reliable = true) }
+        assertTrue(a.push(48.0, 0.0, 0.0, 1_400, reliable = true).sensorReliable)
+    }
 }
