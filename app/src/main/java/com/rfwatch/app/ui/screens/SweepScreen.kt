@@ -47,7 +47,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rfwatch.app.repo.LiveContact
+import com.rfwatch.app.data.DeviceEntity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import com.rfwatch.app.repo.RfWatchRepository
 import com.rfwatch.app.repo.SweepLive
 import com.rfwatch.app.ui.RfWatchViewModel
@@ -99,6 +108,9 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var swept by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var step by remember { mutableIntStateOf(0) }
     val targetContact = target?.let { contacts[it] }
+    // Kept up here so they outlast picking a target and coming back.
+    val openGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Boolean>() }
+    val listState = rememberLazyListState()
 
     // Guided step sequencer: buzz, set the step angle, dwell, repeat; then fit.
     LaunchedEffect(sweeping, guided) {
@@ -146,29 +158,20 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         )
 
         if (target == null) {
-            Text("TAP A DEVICE TO FIND IT  ·  trackers first", fontSize = 10.sp, color = ConsoleMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-            // Trackers and flagged devices first, then BLE (updates faster), then strongest.
+            Text("TAP A DEVICE TO FIND IT  ·  flagged first", fontSize = 10.sp, color = ConsoleMuted, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             val stored = vm.devices.collectAsState().value.associateBy { it.id }
             val q = targetQuery.trim().lowercase()
             // Only devices heard recently: picking one that's gone (or a phone's old rotated address)
             // made Hunt wait forever. Contacts are kept for the whole session in the repository.
             val now = System.currentTimeMillis()
-            val candidates = contacts.values
-                .filter { it.isLiveNow(now) }
-                .map { it to it.toRowInfo(stored[it.id]) }
-                .filter { (c, info) -> q.isEmpty() || "${info.title} ${info.subtitle} ${c.id}".lowercase().contains(q) }
-                .sortedWith(compareBy<Pair<LiveContact, com.rfwatch.app.ui.DeviceRowInfo>> { (c, info) ->
-                    huntRank(info.badge, c.kind == com.rfwatch.core.id.DeviceKind.TRACKER || c.trackerType != null)
-                }.thenBy { it.first.band != Band.BLE }.thenByDescending { it.first.lastRssi })
+            val candidates = contacts.values.filter { c ->
+                c.isLiveNow(now) && (q.isEmpty() || c.toRowInfo(stored[c.id]).let { "${it.title} ${it.subtitle} ${c.id}" }.lowercase().contains(q))
+            }
             androidx.compose.material3.OutlinedTextField(
                 value = targetQuery, onValueChange = { targetQuery = it }, singleLine = true,
                 placeholder = { Text("Search ${contacts.values.count { it.isLiveNow(System.currentTimeMillis()) }} nearby devices") }, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             )
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(candidates, key = { it.first.id }) { (c, info) ->
-                    com.rfwatch.app.ui.DeviceRowCompact(info) { target = c.id }
-                }
-            }
+            FindList(findGroups(candidates, stored), stored, q, openGroups, listState) { target = it }
         } else {
             Text("ACTIVE TARGET", fontSize = 10.sp, color = ConsoleMuted, letterSpacing = 1.sp, modifier = Modifier.padding(top = 8.dp))
             Text(
@@ -213,8 +216,65 @@ fun SweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** Order of the target list: flagged devices, then trackers, then the rest. */
-internal fun huntRank(badge: String?, tracker: Boolean): Int = when { badge == "ALERT" -> 0; badge == "CHECK" -> 1; tracker -> 2; else -> 3 }
+/**
+ * The grouped list of devices to pick from. Signals change all the time, so rows stay put from the moment a finger
+ * touches the list until it is lifted and scrolling has stopped.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FindList(
+    fresh: List<FindGroup>, stored: Map<String, DeviceEntity>, query: String,
+    openGroups: SnapshotStateMap<String, Boolean>, listState: LazyListState, onPick: (String) -> Unit,
+) {
+    var touching by remember { mutableStateOf(false) }
+    val busy = touching || listState.isScrollInProgress
+    // Stays held a moment longer, to bridge the gap between lifting the finger and the list coasting on.
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (!busy) delay(HOLD_AFTER_MS); held = busy }
+    val last = remember { LastShown() }
+    val groups = if ((busy || held) && last.query == query) holdOrder(last.groups, fresh) else fresh
+    SideEffect {
+        val order = groups.flatMap { g -> listOf(g.key) + g.devices.map { it.id } }
+        // A new search starts at the top. When rows change places, stay at the same spot rather than follow the top row.
+        if (last.query != null && last.query != query) listState.requestScrollToItem(0)
+        else if (!busy && last.order.isNotEmpty() && last.order != order) {
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+        last.query = query
+        last.groups = groups
+        last.order = order
+    }
+    LazyColumn(
+        Modifier.pointerInput(Unit) {
+            try {
+                awaitPointerEventScope {
+                    while (true) touching = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                }
+            } finally { touching = false }
+        },
+        state = listState, verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        val searching = query.isNotEmpty()
+        for (group in groups) {
+            val open = groupOpen(group.key, group.category, openGroups, searching)
+            stickyHeader(key = "group-${group.key}") {
+                GroupHeader(group.category, group.devices.size, 0, open, if (searching) null else { { openGroups[group.key] = !open } }, group.flagged)
+            }
+            if (open) items(group.devices, key = { it.id }) { c ->
+                com.rfwatch.app.ui.DeviceRowCompact(c.toRowInfo(stored[c.id])) { onPick(c.id) }
+            }
+        }
+    }
+}
+
+/** What the list showed last time; plain fields, so writing them doesn't redraw anything. */
+private class LastShown {
+    var query: String? = null
+    var groups: List<FindGroup> = emptyList()
+    var order: List<String> = emptyList()
+}
+
+private const val HOLD_AFTER_MS = 150L
 
 private const val GUIDED_STEPS = 8
 private const val GUIDED_STEP_DEG = 45.0
