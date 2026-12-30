@@ -96,9 +96,7 @@ private fun HomeSeenCards() {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(g.title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            (if (g.isTag) "${g.ids.size} address${if (g.ids.size == 1) "" else "es"} heard. One tag uses many, so this isn't a count of tags."
-                            else if (g.visitsHeard == 0) "Heard on this visit."
-                            else "Heard on ${g.visitsHeard} of ${home.visitsLearned} home visits.") +
+                            homeGroupText(g, home.visitsLearned) +
                                 " First heard ${fmt.format(Date(g.firstMs))}, last ${agoText(now, g.lastMs)}.",
                             fontSize = 12.sp, color = ConsoleMuted,
                         )
@@ -137,7 +135,7 @@ private fun HomeSeenCards() {
         listOf(
             "It can't hear wired cameras, recorders with no radio, or trackers that use only the mobile network.",
             "Tags change address about once a day when their owner is away. One that was always here can look new, and a new one can't be told from an old one of the same make.",
-            "A neighbour's new camera or Wi-Fi can set it off. An alert means \"new here\", not \"hidden here\".",
+            "A neighbour's new camera or Wi-Fi can set it off. An alert means \"not known here\", not \"hidden here\".",
             "It needs scanning on and a location. While RF Watch thinks you're home, its other tracker alerts stay quiet, so without a location that can go on after you leave.",
         ).forEach { Text("• $it", fontSize = 12.sp, color = ConsoleMuted) }
     }
