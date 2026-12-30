@@ -62,7 +62,9 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
     private val addresses by lazy { AddressScanner(context) { memory.remember } }
     private val health by lazy { PhoneHealthReader(context, remember = { memory.remember }) }
     private val apps by lazy { AppReader(context, PowerReader(context)) }
-    private val background by lazy { BackgroundReader(context) }
+    private val dataDays by lazy { DataUseLog(context) { memory.remember } }
+    private val background by lazy { BackgroundReader(context, dataDays) }
+    private val paired by lazy { PairedDevicesReader(context) { memory.remember } }
     private val deep by lazy { DeepScanner(context) }
     private val pages by lazy { AppPages(context) }
     private val files by lazy { FileCheck(context) }
@@ -82,6 +84,9 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
         )
     }
 
+    /** Null in the Play edition, which shows no diary. */
+    private val diary: SensorDiaryKeeper? by lazy { if (BuildConfig.ALLOW_STALKERWARE_SCAN) SensorDiaryKeeper(context, background) { memory.remember } else null }
+
     private val scan = SpywareScan(
         SpywareScanParts(
             apps = { apps.read(onProgress = it) },
@@ -91,6 +96,7 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
             identifier = { all -> identities.builtInCerts(all).let { certs -> { app -> identities.identify(app, certs) } } },
             addresses = { all, onProgress -> addresses.scanAll(all, onProgress) },
             startUp = { health.startUpReport() },
+            paired = { paired.read() },
             background = { background.read(it) },
             deep = { deep.read(it) },
             health = { health.read(it) },
@@ -114,6 +120,9 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
             activity = Activity,
             settings = Pages(),
             watch = watch,
+            paired = paired,
+            diary = diary,
+            dataDays = dataDays,
             stillInstalled = ::isInstalled,
             wipes = scan.wipes,
         )
@@ -122,7 +131,7 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { watch?.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { watch?.wipe() }, { paired.wipe() }, { diary?.wipe() }, { dataDays.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
     }
 
     /** The result still shows. Only the event log entry is missing, so it isn't a gap in the check. */
@@ -176,13 +185,13 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
         override fun lastScanMs() = memory.lastScanMs()
         override var remember: Boolean
             get() = memory.remember
-            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe() } }
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe(); paired.wipe(); diary?.wipe(); dataDays.wipe() } }
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
         override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
         /** The saved tracker and address results and the noticed changes go too: they name the apps that were on this phone. */
-        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe() }
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe(); paired.wipe(); diary?.wipe(); dataDays.wipe() }
     }
 
     private object Record : RecordPart {

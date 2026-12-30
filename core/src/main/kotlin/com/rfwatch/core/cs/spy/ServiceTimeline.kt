@@ -224,4 +224,23 @@ object ServiceTimeline {
         }
         return report.copy(apps = known.values.toList())
     }
+
+    /** [withData], with what was sent and received kept apart. */
+    fun withDataUse(report: BackgroundReport, useByUid: Map<Int, DataUse>, packagesByUid: Map<Int, List<String>>): BackgroundReport {
+        val uids = packagesByUid.flatMap { (uid, packages) -> packages.map { it to uid } }.toMap()
+        val totals = withData(report, useByUid.mapValues { it.value.sentBytes + it.value.receivedBytes }, packagesByUid)
+        return totals.copy(apps = totals.apps.map { a -> uids[a.packageName]?.let { a.copy(data = useByUid[it] ?: DataUse(0, 0, 0, 0)) } ?: a })
+    }
+
+    /** Apps on screen at the end of [events], as far as Android recorded them leaving. */
+    fun inFront(events: List<UsageEvent>): Set<String> {
+        val here = LinkedHashSet<Pair<String, String?>>()
+        for (e in events) when (e.kind) {
+            UsageKind.APP_FRONT -> here += e.packageName to e.className
+            UsageKind.APP_LEFT -> here -= e.packageName to e.className
+            UsageKind.SCREEN_OFF, UsageKind.SHUTDOWN, UsageKind.STARTUP -> here.clear()
+            else -> Unit
+        }
+        return here.mapTo(LinkedHashSet()) { it.first }
+    }
 }

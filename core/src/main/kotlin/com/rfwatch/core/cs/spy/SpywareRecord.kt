@@ -148,6 +148,8 @@ object SpywareRecord {
             findings()
             health()
             changes()
+            paired()
+            removedData()
             notChecked()
             if (scope == RecordScope.EVERY_APP) everyApp()
             return sb.toString()
@@ -327,7 +329,8 @@ object SpywareRecord {
                 },
                 "Last opened" to a?.lastOpenedMs?.let(::time),
                 "Times opened" to a?.timesOpened?.toString(),
-                "Data sent and received" to a?.dataBytes?.let { bytes(it) + BackgroundWords.shared(a.dataSharedWith) },
+                "Data sent and received" to (a?.data?.let { d -> listOfNotNull(DataUseWords.total(d, a.dataSharedWith), DataUseWords.screenOff(d)).joinToString("<br>") }
+                    ?: a?.dataBytes?.let { bytes(it) + BackgroundWords.shared(a.dataSharedWith) }),
             )
             if (a != null && a.runs.isNotEmpty()) {
                 p("Times it ran in the background, newest first" + (if (a.runs.size > MAX_ROWS) " ($MAX_ROWS of ${a.runs.size} shown)" else "") + ":")
@@ -408,6 +411,28 @@ object SpywareRecord {
                     if (shown.size < all.size) p("${count(all.size - shown.size, "ordinary change")} left out.", "note")
                 }
             }
+        }
+
+        /** The short file names only new devices: the rest say a lot about someone and nothing about spying. Never the id. */
+        private fun paired() {
+            val r = report.paired ?: return
+            h2("Paired Bluetooth devices")
+            when (r) {
+                is Reading.NotRead -> p(notChecked(r))
+                is Reading.Read -> {
+                    val shown = if (scope == RecordScope.EVERY_APP) r.value else r.value.filter { it.isNew }
+                    p("${count(r.value.size, "device")} paired with this phone, ${r.value.count { it.isNew }} marked as new since an earlier check.")
+                    if (shown.isNotEmpty()) grid(listOf("Name", "Kind", "First seen by RF Watch", "Marked"), shown.map { d ->
+                        listOf("<bdi>${esc(PairedWords.name(d))}</bdi>", PairedWords.kind(d.kind), time(d.firstSeenMs), if (d.isNew) "New" else if (d.mine) "The owner's" else "")
+                    })
+                }
+            }
+        }
+
+        private fun removedData() {
+            val r = report.background.valueOrNull()?.removedApps ?: return
+            h2("Data of apps removed since")
+            p(DataUseWords.removedApps(r))
         }
 
         private fun notChecked() {

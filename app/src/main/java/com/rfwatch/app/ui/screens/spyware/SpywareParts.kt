@@ -10,6 +10,7 @@ import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
 import com.rfwatch.core.cs.spy.BackgroundReport
+import com.rfwatch.core.cs.spy.DataDay
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.GuideStep
 import com.rfwatch.core.cs.spy.HealthCheck
@@ -162,10 +163,19 @@ interface WatchPart {
 interface PairedPart {
     suspend fun read(): Reading<List<PairedDevice>>
     fun setMine(id: String, on: Boolean)
+    /** Since when new devices are told apart, or why they can't be. Off the main thread, after [read]. */
+    fun compared(): Reading<Long>? = null
 }
 
 /** When the microphone, camera and location were in use while monitoring ran. */
-interface DiaryPart { suspend fun read(): Reading<SensorDiary> }
+interface DiaryPart {
+    suspend fun read(): Reading<SensorDiary>
+    /** Why the diary may be incomplete or may not be kept. Null: it is saved. Off the main thread. */
+    fun notSaved(): Reading.NotRead? = null
+}
+
+/** What an app sent and received per day, newest first. Off the main thread. */
+interface DataDaysPart { fun days(pkg: String): Reading<List<DataDay>> }
 
 class SpywareParts(
     val scanner: SpywareScanner,
@@ -181,6 +191,7 @@ class SpywareParts(
     val watch: WatchPart? = null,
     val paired: PairedPart? = null,
     val diary: DiaryPart? = null,
+    val dataDays: DataDaysPart? = null,
     /** Null: [PlainSettings]. */
     val settings: SettingsPart? = null,
     /** False in the Play edition: the tab then says it can't look, and offers no scan. */

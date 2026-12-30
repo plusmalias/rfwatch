@@ -13,29 +13,42 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.os.UserManager
 import android.provider.Settings
+import com.rfwatch.app.scan.spy.watch.AndroidWatchPhone
 import com.rfwatch.core.cs.spy.BackgroundReport
+import com.rfwatch.core.cs.spy.DataBlock
+import com.rfwatch.core.cs.spy.DataUse
+import com.rfwatch.core.cs.spy.DataUseRules
 import com.rfwatch.core.cs.spy.Gap
+import com.rfwatch.core.cs.spy.PowerRules
 import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.RunningApps
+import com.rfwatch.core.cs.spy.ScreenTimes
 import com.rfwatch.core.cs.spy.ServiceDay
 import com.rfwatch.core.cs.spy.ServiceTimeline
 import com.rfwatch.core.cs.spy.ServiceTypes
 import com.rfwatch.core.cs.spy.UsageEvent
 import com.rfwatch.core.cs.spy.UsageKind
+import com.rfwatch.core.cs.spy.WatchRules
 import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.valueOrNull
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * What ran in the background, from Android's own usage records. Needs usage access, which only the owner can
- * turn on. Nothing here uses the internet: Android keeps the data totals itself.
+ * turn on. Nothing here uses the internet: Android keeps the data totals itself. [log] keeps the daily amounts.
  */
-class BackgroundReader(context: Context) {
+class BackgroundReader(context: Context, private val log: DataUseLog? = null) {
     private val context = context.applicationContext
     private val pm = this.context.packageManager
 
@@ -59,6 +72,7 @@ class BackgroundReader(context: Context) {
         if (!hasAccess()) return@withContext Reading.NotRead(WhyNot.NEEDS_USAGE_ACCESS)
         if (context.getSystemService(UserManager::class.java)?.isUserUnlocked == false) return@withContext Reading.NotRead(WhyNot.PHONE_LOCKED)
         try {
+            val ticket = log?.ticket
             val job = currentCoroutineContext()
             val usage = context.getSystemService(UsageStatsManager::class.java)
             val from = (nowMs - ASK_BACK_MS).coerceAtLeast(0)
@@ -70,10 +84,26 @@ class BackgroundReader(context: Context) {
                 job.ensureActive()
                 types.getOrPut(pkg) { serviceTypes(pkg) }[service].orEmpty()
             }
-            val bytes = dataByUid(ran.fromMs, nowMs, job)
+            val totals = dataByUid(ran.fromMs, nowMs, job)
             job.ensureActive()
-            val report = if (bytes == null) ran else ServiceTimeline.withData(ran, bytes, packagesByUid())
-            Reading.Read(report.copy(gaps = gaps(daysRead = days != null, dataRead = bytes != null)))
+            val gaps = gaps(daysRead = days != null, dataRead = totals != null)
+            if (totals == null) return@withContext Reading.Read(ran.copy(gaps = gaps, removedApps = Reading.NotRead(NO_DATA)))
+
+            // From midnight, so that the first day is a whole one.
+            val zone = ZoneId.systemDefault()
+            val midnight = Instant.ofEpochMilli(ran.fromMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+            // Android gives only blocks that lie wholly in the time asked for, so ask for the one that is still going too.
+            val blocks = dataBlocks(midnight, nowMs + 3 * 3600_000L, job)
+            val screen = if (ran.clockChanged) null else ScreenTimes.of(records.kept, nowMs)
+            val packages = packagesByUid()
+            val inReport = blocks.orEmpty().filter { it.toMs > ran.fromMs }.groupBy { it.uid }
+            val use = totals.mapValues { (uid, total) -> DataUseRules.split(total, inReport[uid].orEmpty(), screen.takeIf { blocks != null }) }
+            job.ensureActive()
+            if (log != null && ticket != null && blocks != null) read { log.add(ticket, DataUseRules.days(blocks, packages, screen, zone)) }
+            Reading.Read(
+                ServiceTimeline.withDataUse(ran, use, packages)
+                    .copy(gaps = gaps, removedApps = Reading.Read(use[NetworkStats.Bucket.UID_REMOVED] ?: DataUse(0, 0, 0, 0))),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
@@ -126,13 +156,13 @@ class BackgroundReader(context: Context) {
     }
 
     /**
-     * Bytes in and out per user id, Wi-Fi plus mobile. Null unless both could be read, because half a total
+     * Sent and received per user id, Wi-Fi plus mobile. Null unless both could be read, because half a total
      * would look like a small one. Android 8 won't give mobile data without the SIM's identity.
      */
-    private fun dataByUid(from: Long, to: Long, job: CoroutineContext): Map<Int, Long>? {
+    private fun dataByUid(from: Long, to: Long, job: CoroutineContext): Map<Int, DataUse>? {
         if (Build.VERSION.SDK_INT < 28) return null
         val stats = context.getSystemService(NetworkStatsManager::class.java) ?: return null
-        val sum = HashMap<Int, Long>()
+        val sum = HashMap<Int, DataUse>()
         return try {
             @Suppress("DEPRECATION")
             for (type in intArrayOf(ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE)) {
@@ -143,7 +173,8 @@ class BackgroundReader(context: Context) {
                     while (res.hasNextBucket()) {
                         job.ensureActive()
                         res.getNextBucket(bucket)
-                        sum[bucket.uid] = (sum[bucket.uid] ?: 0L) + bucket.rxBytes + bucket.txBytes
+                        val before = sum[bucket.uid] ?: DataUse(0, 0)
+                        sum[bucket.uid] = DataUse(before.sentBytes + bucket.txBytes, before.receivedBytes + bucket.rxBytes)
                     }
                 } finally {
                     res.close()
@@ -157,6 +188,65 @@ class BackgroundReader(context: Context) {
         }
     }
 
+    /**
+     * The same amounts in Android's own blocks of time. Android looks up every app on its own for this, so it can be slow:
+     * null when it takes too long or fails, and then only the totals are known.
+     */
+    private fun dataBlocks(from: Long, to: Long, job: CoroutineContext): List<DataBlock>? {
+        val stats = context.getSystemService(NetworkStatsManager::class.java) ?: return null
+        val started = SystemClock.elapsedRealtime()
+        val blocks = ArrayList<DataBlock>()
+        return try {
+            @Suppress("DEPRECATION")
+            for (type in intArrayOf(ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE)) {
+                val res = stats.queryDetails(type, null, from, to) ?: return null
+                try {
+                    val bucket = NetworkStats.Bucket()
+                    while (res.hasNextBucket()) {
+                        job.ensureActive()
+                        if (SystemClock.elapsedRealtime() - started > BLOCKS_MS) return null
+                        res.getNextBucket(bucket)
+                        if (bucket.txBytes > 0 || bucket.rxBytes > 0) blocks += DataBlock(bucket.uid, bucket.startTimeStamp, bucket.endTimeStamp, bucket.txBytes, bucket.rxBytes)
+                    }
+                } finally {
+                    res.close()
+                }
+            }
+            blocks
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Apps that are on screen, have a service going, or are kept going by Android, for the "likely" app in the sensor diary.
+     * Null when any part of that isn't known: then one app too few could be listed, and the wrong one blamed.
+     */
+    internal fun runningNow(nowMs: Long): RunningApps? {
+        if (Build.VERSION.SDK_INT < 29 || !hasAccess()) return null
+        val job = EmptyCoroutineContext
+        val usage = context.getSystemService(UsageStatsManager::class.java)
+        val from = (nowMs - ASK_BACK_MS).coerceAtLeast(0)
+        val records = events(usage, from, nowMs, job) ?: return null
+        val days = serviceDays(usage, from, nowMs, job) ?: return null
+        val ran = ServiceTimeline.build(records.kept, nowMs, records.oldestMs, days)
+        if (ran.clockChanged) return null
+        val phone = AndroidWatchPhone(context)
+        val kept = listOf(phone.accessibility(), phone.notificationAccess()).flatMap { r -> r.valueOrNull() ?: return null }
+        val apps = ServiceTimeline.inFront(records.kept) + ran.apps.filter { a -> a.runs.any { it.endMs == null } }.map { it.packageName } + kept.map { WatchRules.packageOf(it) }
+        return RunningApps(apps, speech())
+    }
+
+    private fun speech(): Set<String>? {
+        val keyboard = read { PowerRules.packageIn(Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty())!! }.valueOrNull() ?: return null
+        // Empty: none chosen. Never written: not known.
+        val assistant = read { Settings.Secure.getString(context.contentResolver, "assistant") ?: Settings.Secure.getString(context.contentResolver, "voice_interaction_service")!! }.valueOrNull() ?: return null
+        val listeners = read { pm.queryIntentServices(Intent("android.speech.RecognitionService"), 0).mapNotNull { it.serviceInfo?.packageName } }.valueOrNull() ?: return null
+        return (listeners + listOfNotNull(keyboard, PowerRules.packageIn(assistant))).toSet()
+    }
+
     private fun packagesByUid(): Map<Int, List<String>> {
         val apps = if (Build.VERSION.SDK_INT >= 33) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
         else @Suppress("DEPRECATION") pm.getInstalledApplications(0)
@@ -167,11 +257,14 @@ class BackgroundReader(context: Context) {
         add(Gap("Short jobs, alarms and messages that wake an app for a moment", WhyNot.ANDROID_HIDES_IT))
         if (Build.VERSION.SDK_INT < 29) add(Gap("Which apps kept running with the screen off", WhyNot.ANDROID_TOO_OLD))
         else if (!daysRead) add(Gap("Apps already running before the records begin", WhyNot.FAILED))
-        if (!dataRead) add(Gap("Data used by each app", if (Build.VERSION.SDK_INT < 28) WhyNot.ANDROID_TOO_OLD else WhyNot.FAILED))
+        if (!dataRead) add(Gap("Data used by each app", NO_DATA))
     }
 
     private companion object {
         /** More than Android keeps (about 10 days), so its oldest record is what decides. */
         const val ASK_BACK_MS = 60L * 24 * 60 * 60 * 1000
+        /** The whole read has a minute. */
+        const val BLOCKS_MS = 20_000L
+        val NO_DATA = if (Build.VERSION.SDK_INT < 28) WhyNot.ANDROID_TOO_OLD else WhyNot.FAILED
     }
 }

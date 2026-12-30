@@ -35,7 +35,11 @@ object BackgroundWords {
             addAll(whatRan(app, activity))
             if (activity.timesOpened > 0) add(opened(activity, ::at))
             else if (runs.isNotEmpty() && !app.isSystem) add("Not opened since the records begin")
-            activity.dataBytes?.takeIf { it > 0 }?.let { add("Used ${amount(it)} of data" + shared(activity.dataSharedWith)) }
+            val data = activity.data?.takeIf { it.sentBytes + it.receivedBytes > 0 }
+            if (data != null) {
+                add(DataUseWords.total(data, activity.dataSharedWith))
+                DataUseWords.screenOff(data)?.let { add(it) }
+            } else activity.dataBytes?.takeIf { it > 0 }?.let { add("Used ${amount(it)} of data" + shared(activity.dataSharedWith)) }
             if (report.clockChanged) add(CLOCK_CHANGED)
         }
     }
