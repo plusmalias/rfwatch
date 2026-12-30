@@ -9,6 +9,7 @@ import com.rfwatch.core.cs.RoomSignal
 import com.rfwatch.core.cs.RoomSweepLog
 import com.rfwatch.core.cs.RoomSweepResult
 import com.rfwatch.core.cs.SpotBlob
+import com.rfwatch.core.cs.SpotFinder
 import com.rfwatch.core.cs.SpotFrame
 import com.rfwatch.core.cs.SpotShape
 import com.rfwatch.core.cs.SpotState
@@ -96,6 +97,23 @@ class CameraVerdictsTest {
         assertEquals(false, pictureUsable(CameraState.RUNNING, false, FinderMode.IR, 120))
         assertEquals(false, pictureUsable(CameraState.RUNNING, true, FinderMode.LENS, 0))
         assertEquals(false, pictureUsable(CameraState.FAILED, false, FinderMode.LENS, 20))
+    }
+
+    @Test fun `a picture too bright for a lens glint is not looking`() {
+        assertTrue(pictureUsable(CameraState.RUNNING, false, FinderMode.LENS, LENS_MAX_BRIGHTNESS))
+        assertEquals(false, pictureUsable(CameraState.RUNNING, false, FinderMode.LENS, LENS_MAX_BRIGHTNESS + 1))
+        assertTrue("No small lights" in status(mode = FinderMode.LENS, mean = LENS_MAX_BRIGHTNESS).text)
+        val bright = status(mode = FinderMode.LENS, mean = LENS_MAX_BRIGHTNESS + 1)
+        assertTrue("Too bright" in bright.text)
+        assertEquals(VerdictTone.WARN, bright.tone)
+        // At the limit a glint can still be found.
+        val picture = ByteArray(200 * 200) { LENS_MAX_BRIGHTNESS.toByte() }
+        for (y in 100..102) for (x in 100..102) picture[y * 200 + x] = 255.toByte()
+        assertEquals(1, SpotFinder.find(picture, 200, 200).spots.size)
+    }
+
+    @Test fun `an unheard Bluetooth sweep says to keep the screen on`() {
+        assertTrue("keep the screen on" in roomGap(result(ble = false)))
     }
 
     @Test fun `a reflection is not called a camera`() {

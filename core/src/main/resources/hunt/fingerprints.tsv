@@ -305,8 +305,10 @@ mac_oui	FC:8E:6E	camera	StreamCCTV surveillance camera	ALERT	IEEE,HUNT	IEEE: Str
 mac_oui	FC:9C:98	camera	Arlo camera	ALERT	IEEE	IEEE: Arlo Technology
 mac_oui	FC:9F:FD	camera	Hikvision camera	ALERT	IEEE	IEEE: Hangzhou Hikvision Digital Technology Co.,Ltd.
 mac_oui	FC:B6:9D	camera	Dahua camera	ALERT	IEEE	IEEE: Zhejiang Dahua Technology Co., Ltd.
-wifi_ssid	^(ezviz|hik|dahua|imou|wyze|reolink|tapo_cam|eufy|arlo|blink|foscam|amcrest|annke|zosi|lorex|swann|wansview|blurams|netvue|sricam|vstarcam|meari|nanit|cuboai|owlet|yi_cam|kami)[ _-]	camera	Camera brand setup network	ALERT	HUNT	
+wifi_ssid	^(arlo|blink|swann|owlet|kami)([ _-]?(cam(era)?s?(?![a-z])|doorbell)|[ _-]?(?=[0-9a-f]*[0-9])[0-9a-f]{4,}$|[_-]([0-9a-z_-]*[0-9]){4}[0-9a-z_-]*$)	camera	Camera brand setup network	ALERT	HUNT	
+wifi_ssid	^(ezviz|hik|dahua|imou|reolink|tapo_cam|foscam|amcrest|annke|zosi|lorex|wansview|blurams|netvue|sricam|vstarcam|meari|nanit|cuboai|yi_cam)[ _-]	camera	Camera brand setup network	ALERT	HUNT	
 wifi_ssid	^(tactacam|spypoint|bushnell[ _-]?wifi|gardepro|campark|suntek|winghome|moultrie|cuddeback|reconyx)	camera	Trail / covert outdoor camera Wi-Fi	ALERT	HUNT	
+wifi_ssid	^(wyze|eufy)[ _-]?(cam(?!p(?!ro))|security|doorbell)	camera	Camera brand setup network	ALERT	HUNT	
 ble_cid	0x02F2	camera	GoPro action camera	NOTICE	SIG,FW	SIG: GoPro, Inc.
 ble_cid	0x03D5	camera	Wyzelink camera / IoT device	NOTICE	SIG,HUNT	SIG: Wyzelink Systems Inc.
 ble_cid	0x06B1	camera	SimpliSafe alarm / camera	NOTICE	SIG,HUNT	SIG: SimpliSafe, Inc.
@@ -396,6 +398,7 @@ mac_oui	F8:51:28	camera	SimpliSafe alarm / camera	NOTICE	IEEE,HUNT	IEEE: SimpliS
 wifi_ssid	^(atn[_ -]?(thor|xsight|x-sight|binox|mars|abl)|pulsar[_ -](thermion|talion|helion|axion|krypton|telos|merger)|infiray[_ -]|nocpix[_ -])	camera	Thermal / night-vision weapon scope Wi-Fi	NOTICE	HUNT	
 wifi_ssid	^(blackvue|thinkware|viofo|nextbase|70mai|ddpai|redtiger|vantrue|rexing|iroad)[ _-]	camera	Dashcam Wi-Fi	NOTICE	HUNT	
 wifi_ssid	^(boblov|lawmate|insta360|gopro|sjcam|akaso|osmo[ _-]?(action|pocket))[ _-]	camera	Action / wearable camera Wi-Fi	NOTICE	HUNT	
+wifi_ssid	^(wyze|eufy)[ _-]	camera	Smart-home brand that also makes cameras	NOTICE	HUNT	also plugs, bulbs, scales, vacuums
 wifi_ssid	^reveal$	camera	Tactacam Reveal trail camera setup Wi-Fi	NOTICE	HUNT	
 ble_cid	0x01F8	camera	Anyka IP-camera SoC (budget mini-cams)	SUPPORT	SIG,HUNT	SIG: Anyka (Guangzhou) Microelectronics Technology Co, LTD; chip supplier used in white-label mini-cams
 ble_cid	0x0CC2	camera	Anker / Eufy device	SUPPORT	SIG	SIG: Anker Innovations Limited; mostly chargers & audio
@@ -629,10 +632,10 @@ ble_svc16	0x3083	hacking_tool	Flipper Zero BLE service	NOTICE	FW	SIG: not SIG-me
 mac_oui	0C:FA:22	hacking_tool	Flipper Zero	NOTICE	IEEE	IEEE: Flipper Devices Inc
 wifi_ssid	^(pwned|brucenet|ghostnet|marauderap|esp32marauder|m5porkchop|m5nemo|pwnagotchi|o\.?mg|deauther|evilportal|hak5|bashbunny|sharkjack|lanturtle|wardriver)	hacking_tool	Wireless security / attack-lab AP	NOTICE	SQ,FW,HUNT	
 wifi_ssid	^pineapple[ _-]	hacking_tool	Wi-Fi Pineapple (rogue access point tool)	NOTICE	FYA,SQ	
-wifi_ssid	^(clock|smoke|outlet|charger|usb)[ _-]?cam	hidden_camera	Disguised camera network	ALERT	FYA	
+wifi_ssid	^((look|cloud|mini|p2p|bv|jxl|smart|iwf|tiny|care|hdmini|fhd)cam(?!p(?!ro))|v380|hdwificam|icsee|yoosee|camhi|gwipc|little elf|littlestars|a9mini|cams_|hcam-|accq-|bccq-|xccq-|sccq-|fccq-|gccq-|vi365|hdsmartipc|homeeye|eyespy|minidv|mini-dv|md80|sq1[123]|sq23|camscura)	hidden_camera	Cheap Wi-Fi / spy camera app network	ALERT	HUNT	camera app default AP names
+wifi_ssid	^(clock|smoke|outlet|charger|usb)[ _-]?cam(?!p(?!ro))	hidden_camera	Disguised camera network	ALERT	FYA	
 wifi_ssid	^(ipc|ipcam|ip[ _-]?cam(era)?)[ _-]?[0-9a-f]*$	hidden_camera	IP camera setup network	ALERT	FYA,HUNT	
-wifi_ssid	^(spy|nanny|hidden|covert|pinhole)[ _-]?cam	hidden_camera	Spy / hidden camera network	ALERT	FYA	
-wifi_ssid	^(v380|hdwificam|icsee|yoosee|lookcam|camhi|cloudcam|minicam|p2pcam|gwipc|bvcam|jxlcam|smartcam|little elf|iwfcam|tinycam|littlestars|a9mini|cams_|hcam-|accq-|bccq-|xccq-|sccq-|fccq-|gccq-|carecam|vi365|hdminicam|hdsmartipc|homeeye|fhdcam|eyespy|minidv|mini-dv|md80|sq1[123]|sq23|camscura)	hidden_camera	Cheap Wi-Fi / spy camera app network	ALERT	HUNT	camera app default AP names
+wifi_ssid	^(spy|nanny|hidden|covert|pinhole)[ _-]?cam(?!p(?!ro))	hidden_camera	Spy / hidden camera network	ALERT	FYA	
 wifi_ssid	^(wifi[ _-]?cam|wificam)[ _-]?[0-9a-f]*$	hidden_camera	Wi-Fi camera setup network	ALERT	FYA	
 wifi_ssid	^cam_[0-9a-f]{8,}$	hidden_camera	White-label Wi-Fi / trail / mini camera AP	ALERT	HUNT	GardePro / Suntek / budget spy-cam AP
 wifi_ssid	^mv[0-9]{7,10}$	hidden_camera	V380 hidden / mini Wi-Fi camera AP	ALERT	HUNT	V380 direct-AP mode (MV + digits)

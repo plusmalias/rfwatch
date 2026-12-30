@@ -94,11 +94,42 @@ class RoomSweepRunTest {
     private fun named(name: String) = DeviceFacts(mac = "DA:11:22:33:44:55", ssid = null, name = name, rssi = -60).let { RoomSweep.analyze(it, engine.evaluate(it)) }
 
     @Test fun `a brand inside a person's name is not a camera`() {
-        for (n in listOf("Carlos's phone", "Marlow speaker", "Praxis scale")) {
-            val f = named(n)
-            assertTrue(n, f.isNotEmpty() && f.all { it.threat == Threat.INFO })
-        }
+        for (n in listOf("Carlos's phone", "Marlow speaker", "Praxis scale", "Metapod")) assertTrue(n, named(n).isEmpty())
         for (n in listOf("Arlo Pro", "my-arlo", "BackyardArlo", "AXIS M30", "Carlos Arlo cam", "Carlos Ring Doorbell")) assertTrue(n, named(n).any { it.threat > Threat.INFO })
+    }
+
+    private fun swept(name: String, hint: String? = null, companyIds: Set<Int> = emptySet()): List<RoomSignal> {
+        val id = "DA:11:22:33:44:55"
+        val facts = DeviceFacts(mac = id, ssid = null, name = name, companyIds = companyIds, rssi = -60)
+        val r = recorder().hear()
+        r.onSignal(id, Band.BLE, name, -60, start + 1, hint)
+        RoomSweep.analyze(facts, engine.evaluate(facts)).map { it.copy(seenMs = start + 5) }
+            .groupBy { it.reason }.values.forEach { r.onFinding(it.reduce { a, b -> RoomSweep.merge(a, b) }, Band.BLE) }
+        return r.done().signals
+    }
+
+    @Test fun `an action camera or dashcam is to check, never nothing heard`() {
+        for (hint in listOf(null, "Camera / IoT candidate", "GoPro action camera")) {
+            val s = swept("GoPro 1234", hint).single()
+            assertEquals("$hint", RoomGrade.CHECK, s.grade)
+        }
+        assertTrue("name it gives itself matches" in swept("GoPro 1234").single().why)
+        assertEquals(1, RoomSweepLog.read(RoomSweepLog.line(recorder().hear().apply {
+            onFinding(finding("02:00:00:00:00:11", SweepReason.CAMERA_IOT_SIGNATURE, Threat.INFO, rule = "dashcam_actioncam"), Band.BLE)
+        }.done())!!)!!.toCheck)
+    }
+
+    @Test fun `camera glasses stay a camera whatever their owner is called`() {
+        val hint = "Ray-Ban / Oakley Meta glasses"
+        assertEquals(RoomGrade.CAMERA, swept("Carlos's glasses", hint).single().grade)
+        assertEquals("a dashcam match must not hide it", RoomGrade.CAMERA, swept("GoPro", hint).single().grade)
+        assertTrue(swept("Carlos's phone").isEmpty())
+    }
+
+    @Test fun `brands that also sell plugs and vacuums are to check unless the name says camera`() {
+        for (n in listOf("eufy RoboVac", "WyzeScale", "Tapo_Bulb_1A2B")) assertEquals(n, RoomGrade.CHECK, swept(n).single().grade)
+        assertEquals("maker code", RoomGrade.CHECK, swept("Scale", companyIds = setOf(0x0870)).single().grade)
+        for (n in listOf("Wyze Cam v3", "WyzeCam_12", "eufyCam 2", "eufy Doorbell", "Tapo_Cam_1A2B", "Reolink_1", "Arlo Pro", "Blink Mini")) assertEquals(n, RoomGrade.CAMERA, swept(n).single().grade)
     }
 
     @Test fun `a weaker match never replaces a more serious one`() {

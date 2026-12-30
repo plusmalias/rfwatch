@@ -520,14 +520,18 @@ mac_vendor	^Hunan Goke Microelectronics	camera	Goke IP-camera SoC	SUPPORT	IEEE,H
 wifi_ssid	^(ipc|ipcam|ip[ _-]?cam(era)?)[ _-]?[0-9a-f]*$	hidden_camera	IP camera setup network	ALERT	FYA,HUNT
 wifi_ssid	^(wifi[ _-]?cam|wificam)[ _-]?[0-9a-f]*$	hidden_camera	Wi-Fi camera setup network	ALERT	FYA
 wifi_ssid	^p2p[ _-]?[0-9a-f]{4,}$	hidden_camera	P2P camera network	ALERT	FYA
-wifi_ssid	^(spy|nanny|hidden|covert|pinhole)[ _-]?cam	hidden_camera	Spy / hidden camera network	ALERT	FYA
-wifi_ssid	^(clock|smoke|outlet|charger|usb)[ _-]?cam	hidden_camera	Disguised camera network	ALERT	FYA
-wifi_ssid	^(v380|hdwificam|icsee|yoosee|lookcam|camhi|cloudcam|minicam|p2pcam|gwipc|bvcam|jxlcam|smartcam|little elf|iwfcam|tinycam|littlestars|a9mini|cams_|hcam-|accq-|bccq-|xccq-|sccq-|fccq-|gccq-|carecam|vi365|hdminicam|hdsmartipc|homeeye|fhdcam|eyespy|minidv|mini-dv|md80|sq1[123]|sq23|camscura)	hidden_camera	Cheap Wi-Fi / spy camera app network	ALERT	HUNT	camera app default AP names
+wifi_ssid	^(spy|nanny|hidden|covert|pinhole)[ _-]?cam(?!p(?!ro))	hidden_camera	Spy / hidden camera network	ALERT	FYA
+wifi_ssid	^(clock|smoke|outlet|charger|usb)[ _-]?cam(?!p(?!ro))	hidden_camera	Disguised camera network	ALERT	FYA
+wifi_ssid	^((look|cloud|mini|p2p|bv|jxl|smart|iwf|tiny|care|hdmini|fhd)cam(?!p(?!ro))|v380|hdwificam|icsee|yoosee|camhi|gwipc|little elf|littlestars|a9mini|cams_|hcam-|accq-|bccq-|xccq-|sccq-|fccq-|gccq-|vi365|hdsmartipc|homeeye|eyespy|minidv|mini-dv|md80|sq1[123]|sq23|camscura)	hidden_camera	Cheap Wi-Fi / spy camera app network	ALERT	HUNT	camera app default AP names
 wifi_ssid	^mv[0-9]{7,10}$	hidden_camera	V380 hidden / mini Wi-Fi camera AP	ALERT	HUNT	V380 direct-AP mode (MV + digits)
 wifi_ssid	^cam_[0-9a-f]{8,}$	hidden_camera	White-label Wi-Fi / trail / mini camera AP	ALERT	HUNT	GardePro / Suntek / budget spy-cam AP
 wifi_ssid	^[a-z]{3,4}-[0-9]{6}-[a-z]{5}$	hidden_camera	P2P UID hidden-camera AP pattern	NOTICE	HUNT	LookCam / HDWifiCamPro / iWFCam / A9 UID AP
 wifi_ssid	^(hap-|mv_)[0-9a-f]	hidden_camera	Camera direct-connect network	NOTICE	HUNT
-wifi_ssid	^(ezviz|hik|dahua|imou|wyze|reolink|tapo_cam|eufy|arlo|blink|foscam|amcrest|annke|zosi|lorex|swann|wansview|blurams|netvue|sricam|vstarcam|meari|nanit|cuboai|owlet|yi_cam|kami)[ _-]	camera	Camera brand setup network	ALERT	HUNT
+wifi_ssid	^(ezviz|hik|dahua|imou|reolink|tapo_cam|foscam|amcrest|annke|zosi|lorex|wansview|blurams|netvue|sricam|vstarcam|meari|nanit|cuboai|yi_cam)[ _-]	camera	Camera brand setup network	ALERT	HUNT
+wifi_ssid	^(wyze|eufy)[ _-]?(cam(?!p(?!ro))|security|doorbell)	camera	Camera brand setup network	ALERT	HUNT
+wifi_ssid	^(wyze|eufy)[ _-]	camera	Smart-home brand that also makes cameras	NOTICE	HUNT	also plugs, bulbs, scales, vacuums
+# These brands are also people's and businesses' names (Blink gyms, Arlo hotels): only with an ID or a camera word.
+wifi_ssid	^(arlo|blink|swann|owlet|kami)([ _-]?(cam(era)?s?(?![a-z])|doorbell)|[ _-]?(?=[0-9a-f]*[0-9])[0-9a-f]{4,}$|[_-]([0-9a-z_-]*[0-9]){4}[0-9a-z_-]*$)	camera	Camera brand setup network	ALERT	HUNT
 # ----------------------------------------------------------------- trackers (full logic in code, per AirGuard)
 ble_svc16	0xFCB2	tracker	Tracker in unwanted-tracking (separated) mode	ALERT	SIG,SQ	DULT standard: advertised when away from owner
 ble_svc16	0xFD44	tracker	Apple Find My network accessory	NOTICE	SIG,FW	Find My network accessory service

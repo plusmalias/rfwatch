@@ -61,8 +61,8 @@ internal fun roomVerdict(r: RoomSweepResult, shown: List<RoomSignal>, mine: Int 
 internal fun roomGap(r: RoomSweepResult): String = when {
     r.clockMoved -> "The phone's clock changed during the sweep, so signals may have been missed. Sweep again."
     r.stoppedEarly -> "The sweep was stopped early, so there may be more. Sweep again for the full 2 minutes."
-    !r.bleChecked && !r.wifiChecked -> "Too little Bluetooth and Wi-Fi could be heard. Check that Bluetooth, Wi-Fi, Location and monitoring are on, then sweep again."
-    !r.bleChecked -> "Bluetooth couldn't be heard for the whole sweep. Check that Bluetooth and monitoring are on, then sweep again."
+    !r.bleChecked && !r.wifiChecked -> "Too little Bluetooth and Wi-Fi could be heard. Check that Bluetooth, Wi-Fi, Location and monitoring are on, keep the screen on, then sweep again."
+    !r.bleChecked -> "Bluetooth couldn't be heard for the whole sweep. Check that Bluetooth and monitoring are on, keep the screen on, then sweep again."
     !r.wifiChecked -> "Android gave too few fresh Wi-Fi lists. Check that Wi-Fi is on, wait 2 minutes, then sweep again."
     else -> ""
 }
@@ -83,9 +83,12 @@ internal enum class CameraState { STARTING, RUNNING, FAILED, NOT_ON_PHONE }
 /** The infrared view needs a dark room: in daylight a small infrared light can't stand out. */
 internal const val IR_MAX_BRIGHTNESS = 90
 
+/** A lens glint must be well brighter than the rest of the picture. Above this there is no room left for that. */
+internal const val LENS_MAX_BRIGHTNESS = 160
+
 /** Whether this picture could have shown a hidden camera. Only such time counts as looking. */
 internal fun pictureUsable(state: CameraState, blank: Boolean, mode: FinderMode, mean: Int, busy: Boolean = false, hasTorch: Boolean = true): Boolean =
-    state == CameraState.RUNNING && !blank && !busy && (if (mode == FinderMode.LENS) hasTorch else mean <= IR_MAX_BRIGHTNESS)
+    state == CameraState.RUNNING && !blank && !busy && (if (mode == FinderMode.LENS) hasTorch && mean <= LENS_MAX_BRIGHTNESS else mean <= IR_MAX_BRIGHTNESS)
 
 /**
  * Infrared looking time and test result for the record. Time with a camera that failed the remote test is left out,
@@ -115,6 +118,7 @@ internal fun finderStatus(state: CameraState, blank: Boolean, mode: FinderMode, 
         state == CameraState.STARTING || frame == null -> Verdict("Starting the camera…", VerdictTone.UNKNOWN)
         blank -> Verdict("The picture is completely black. If it stays black with a light on, camera access is turned off in Android's quick settings and nothing is being checked.", VerdictTone.WARN)
         mode == FinderMode.IR && frame.mean > IR_MAX_BRIGHTNESS -> Verdict("Too bright to see infrared. Turn the lights off and close the curtains.", VerdictTone.WARN)
+        mode == FinderMode.LENS && frame.mean > LENS_MAX_BRIGHTNESS -> Verdict("Too bright here to see a glint. Dim the room, or point away from windows and lamps.", VerdictTone.WARN)
         frame.busy -> Verdict("Too many small lights to tell apart. Cover or switch off screens and string lights, or go closer to one thing at a time.", VerdictTone.WARN)
         steady.isNotEmpty() && steady.all { it.stillMs >= STILL_ON_SCREEN_MS } -> Verdict("This light isn't moving on the screen. Move the phone a little: if the circle stays put, it's a mark on this phone's camera. If it moves with the room, look closer.", VerdictTone.WARN)
         steady.any { it.blob.shape == SpotShape.CLUSTER } -> Verdict("A group of small steady lights, circled red. Night-vision cameras have a ring like this. Go and look at what's there.", VerdictTone.DANGER)

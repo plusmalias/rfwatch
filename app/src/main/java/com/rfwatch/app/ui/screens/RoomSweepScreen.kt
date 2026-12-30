@@ -34,6 +34,7 @@ import com.rfwatch.app.RfWatchApp
 import com.rfwatch.app.repo.CheckKinds
 import com.rfwatch.app.repo.RoomSave
 import com.rfwatch.app.repo.RoomSweepState
+import com.rfwatch.app.repo.screenIsOn
 import com.rfwatch.app.ui.DeviceDest
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
@@ -75,14 +76,14 @@ fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             Text("Room sweep", Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "Walk round the room for 2 minutes while the phone listens for Bluetooth and Wi-Fi signals that look like a camera's. " +
-                    "Monitoring must be on. Switch off any camera you brought yourself, or mark it as yours afterwards.",
+                    "Monitoring must be on, and keep the screen on. Switch off any camera you brought yourself, or mark it as yours afterwards.",
                 fontSize = 12.sp, color = ConsoleMuted,
             )
         }
         item(key = "run") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (running == null) {
-                    Button(onClick = session::start) { Text(if (done == null) "Start 2-minute sweep" else "Sweep again") }
+                    Button(onClick = { session.start(screenIsOn(context)) }) { Text(if (done == null) "Start 2-minute sweep" else "Sweep again") }
                 } else {
                     val left = ((RoomSweepRecorder.PLANNED_MS - running.elapsedMs).coerceAtLeast(0) + 999) / 1000
                     LinearProgressIndicator(progress = { (running.elapsedMs.toFloat() / RoomSweepRecorder.PLANNED_MS).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())

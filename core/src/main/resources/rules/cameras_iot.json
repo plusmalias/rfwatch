@@ -3,7 +3,7 @@
   "name": "Cameras & IoT (room sweep)",
   "category": "CAMERA_IOT",
   "source": "Identifiers checked 2026-10-31 against the bundled IEEE OUI registry and Bluetooth SIG assigned numbers; SSID/name patterns community-reported. Vendor signatures, not proof of recording.",
-  "version": 3,
+  "version": 4,
   "rules": [
     {
       "id": "hikvision",
@@ -185,7 +185,7 @@
         "^Tuya",
         "SmartLife-",
         "^ESP_",
-        "^A9_?"
+        "^A9(?:[-_0-9]|mini| ?cam(?!p(?!ro)))"
       ],
       "note": "Default SoftAP SSIDs for Tuya/Smart Life onboarding and common clone cameras (the 'A9' mini-cam family)."
     },
@@ -194,16 +194,15 @@
       "label": "Likely Wi-Fi spy-cam SSID",
       "threat": "PRIORITY",
       "ssidPatterns": [
-        "^HD-?[0-9A-Fa-f]{4}",
+        "^HD-?(?=[0-9A-F]{0,3}\\d)[0-9A-F]{4}",
         "^ANRAN",
         "^LY-?WIFI",
-        "^[A-Z]{2,4}CAM",
-        "IPCAM",
-        "^MV[-_]?\\d",
-        "P2P",
+        "^[A-Z]{2,4}CAM(?:ERA)?[-_ ]?[0-9A-F]*\\d",
+        "^(?:SPY|MINI|TINY|WIFI|IWF|BV|JXL|FHD)CAM(?!P(?!RO))",
+        "(?<![A-Z])IPCAM|IPCAM(?!P)",
+        "^P2P",
         "^DANALE",
-        "^YG[-_]?\\d",
-        "^SQ\\d",
+        "^SQ(?:1[123]|23)",
         "^CAM-?\\d"
       ],
       "note": "Patterns matching default SSIDs of common disguised/hidden Wi-Fi cameras. Indicative only \u2014 tune per findings."
@@ -221,7 +220,9 @@
         "dahua",
         "reolink",
         "axis",
-        "wyze",
+        "wyze cam",
+        "wyzecam",
+        "wyze_cam",
         "arlo",
         "ring-",
         "ring doorbell",
@@ -234,8 +235,10 @@
         "ring pan",
         "ring video",
         "blink",
-        "eufy",
-        "tapo",
+        "eufy cam",
+        "eufycam",
+        "tapo cam",
+        "tapo_cam",
         "nest cam"
       ],
       "note": "Name-based BLE/Wi-Fi-device hint only. Advertised names can be absent or spoofed, and brands also make non-camera devices. Not confirmation of a camera."
@@ -312,15 +315,12 @@
         "fc9c98"
       ],
       "companyIds": [
-        3419,
-        2160,
-        981
+        3419
       ],
       "serviceUuids": [
         64556,
         64826,
-        64827,
-        64891
+        64827
       ],
       "nameSubstrings": [
         "uniview",
@@ -330,7 +330,9 @@
         "lorex",
         "swann",
         "reolink",
-        "wyze",
+        "wyze cam",
+        "wyzecam",
+        "wyze_cam",
         "blink",
         "verkada",
         "avigilon",
@@ -340,18 +342,39 @@
         "ring doorbell",
         "doorbell",
         "eufycam",
-        "eufy"
+        "eufy cam"
       ],
       "ssidPatterns": [
         "^Reolink",
-        "^Wyze",
-        "^Arlo",
-        "^Swann",
         "^Lorex",
-        "^Blink",
+        "^(?:Wyze|eufy)[-_ ]?(?:Cam(?!p(?!ro))|Security|Doorbell)",
+        "^(?:Arlo|Blink|Swann)[-_ ]?(?:Cam(?:era)?s?(?![A-Z])|Doorbell)",
+        "^(?:Arlo|Blink|Swann)[-_ ]?(?=[0-9A-F]*\\d)[0-9A-F]{4,}$",
+        "^(?:Arlo|Blink|Swann)[-_](?:[-_0-9A-Z]*\\d){4}[-_0-9A-Z]*$"
+      ],
+      "note": "IEEE OUIs registered to Uniview, Axis, Hanwha Vision, Lorex, Swann, Reolink, Wyze, Blink (Amazon), Verkada, Avigilon, Vivint, SimpliSafe and Arlo; SIG company ID Axis 0x0D5B; member UUIDs Verkada 0xFC2C/0xFD3A/0xFD3B. Ring/Arlo also share Amazon/Netgear OUIs, so they are name/SSID-matched too. Arlo, Blink and Swann are also people's and businesses' names, so their networks need an ID or a camera word."
+    },
+    {
+      "id": "camera_brand_other_gear",
+      "label": "Smart-home brand that also makes cameras",
+      "threat": "NOTABLE",
+      "companyIds": [
+        2160,
+        981
+      ],
+      "serviceUuids": [
+        64891
+      ],
+      "nameSubstrings": [
+        "wyze",
+        "eufy",
+        "tapo"
+      ],
+      "ssidPatterns": [
+        "^Wyze",
         "^eufy"
       ],
-      "note": "IEEE OUIs registered to Uniview, Axis, Hanwha Vision, Lorex, Swann, Reolink, Wyze, Blink (Amazon), Verkada, Avigilon, Vivint, SimpliSafe and Arlo; SIG company IDs Axis 0x0D5B, Wyze 0x0870/0x03D5; member UUIDs Verkada 0xFC2C/0xFD3A/0xFD3B, Wyze 0xFD7B. Ring/Arlo also share Amazon/Netgear OUIs, so they are name/SSID-matched too."
+      "note": "Wyze (SIG 0x0870/0x03D5, UUID 0xFD7B), eufy and Tapo also sell plugs, bulbs, scales and vacuums, so the brand alone is a lead, not a camera."
     },
     {
       "id": "camera_soc",
@@ -398,12 +421,23 @@
         "^IPC[-_]?[0-9A-F]{4}",
         "^P2P[-_]",
         "^A9[-_]",
-        "^HD[-_]?CAM",
+        "^HD[-_]?CAM(?!P(?!RO))",
         "^GW_AP",
         "^ACCQ",
         "^CloudEdge"
       ],
       "note": "Access-point SSIDs that cheap mini/hidden cameras broadcast for phone-app setup (V380 'MV\u2026', YCC365, LookCam, iCSee, CamHi, HDWifiCam, Yoosee, A9, CloudEdge) \u2014 community-reported patterns. A camera in setup mode near you that you don't own deserves a look."
+    },
+    {
+      "id": "possible_camera_ssid",
+      "label": "Could be a mini camera",
+      "threat": "NOTABLE",
+      "ssidPatterns": [
+        "^(?:SQ|(?:MV|YG)[-_]?)\\d[-_0-9A-Z]*$",
+        "^HD-[A-F]{4}$",
+        "^(?!WEB)[A-Z]{2,4}CAM(?:ERA)?(?![A-Z])"
+      ],
+      "note": "Short names some mini cameras are reported to use, but not confirmed as defaults and also used by other people. Worth a look, not a warning."
     },
     {
       "id": "dashcam_actioncam",

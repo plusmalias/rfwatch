@@ -93,16 +93,30 @@ class RuleEngine(private val packs: List<RulePack>) {
         return hits
     }
 
-    /** Substring match, except in a possessive: "Bruce's MacBook" names its owner, not the Bruce firmware. */
+    /**
+     * Substring match, except in a possessive: "Bruce's MacBook" names its owner, not the Bruce firmware.
+     * The short camera terms in [WORD_START_TERMS] must also start a word.
+     */
     private fun nameContains(name: String, term: String): Boolean {
+        val asWord = term.lowercase() in WORD_START_TERMS
         var at = name.indexOf(term, ignoreCase = true)
         while (at >= 0) {
             val end = at + term.length
             val possessive = end + 1 < name.length && name[end] in "'\u2019" && name[end + 1] in "sS"
-            if (!possessive) return true
+            if (!possessive && (!asWord || standsAlone(name, at, end))) return true
             at = name.indexOf(term, at + 1, ignoreCase = true)
         }
         return false
+    }
+
+    /** Whether the brand at [at] until [end] is a word of its own: "Arlo Pro" and "BackyardArlo", not "Carlos". */
+    private fun standsAlone(name: String, at: Int, end: Int): Boolean {
+        fun sameWord(i: Int) = name[i - 1].isLetter() && name[i].isLetter() && !(name[i - 1].isLowerCase() && name[i].isUpperCase())
+        if (at > 0 && sameWord(at)) return false
+        val rest = name.substring(end)
+        // "Blinky", "Blinkist"
+        if (rest.isNotEmpty() && name.regionMatches(at, "blink", 0, 5, ignoreCase = true) && sameWord(end)) return false
+        return !OTHER_BUSINESS.containsMatchIn(rest)
     }
 
     private fun matchReason(rule: Rule, facts: DeviceFacts, macNorm: String?): String? {
@@ -123,5 +137,12 @@ class RuleEngine(private val packs: List<RulePack>) {
         rule.companyIds.firstOrNull { it in facts.companyIds }?.let { return "company 0x${it.toString(16)}" }
         rule.serviceUuids.firstOrNull { it in facts.serviceUuids }?.let { return "service 0x${it.toString(16)}" }
         return null
+    }
+
+    private companion object {
+        /** Camera terms short enough to sit inside ordinary words: "arlo" in "Carlos", "ds-2" in "Buds-2". */
+        val WORD_START_TERMS = setOf("arlo", "axis", "blink", "ring-", "eufy", "wyze", "tapo", "swann", "ds-2", "dh-", "hik-", "ipc-")
+        /** Gyms, car chargers and hotels that share a camera brand's name. */
+        val OTHER_BUSINESS = Regex("^[ _-]?(?:fitness|charging|hotel)", RegexOption.IGNORE_CASE)
     }
 }
