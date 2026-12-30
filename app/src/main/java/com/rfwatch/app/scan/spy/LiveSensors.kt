@@ -21,9 +21,11 @@ import com.rfwatch.core.cs.spy.OwnUse
 import com.rfwatch.core.cs.spy.SensorKind
 import com.rfwatch.core.cs.spy.WhyNot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,16 +38,29 @@ import kotlinx.coroutines.launch
  * asks for no permission. Android doesn't tell an app who is using them, so neither do we.
  *
  * While it is collected and something else has GPS on, Android's Privacy dashboard lists RF Watch as having
- * used location, so collect it only while its card is on screen.
+ * used location, so collect [inUseNow] only while its card is on screen. Monitoring uses location anyway.
  */
 class LiveSensors(context: Context) {
     private val context = context.applicationContext
 
-    fun inUseNow(): Flow<LiveSensorsNow> = callbackFlow {
+    fun inUseNow(): Flow<LiveSensorsNow> = watching(TICK_MS, everySatellite = true).distinctUntilChanged().conflate().flowOn(Dispatchers.Default)
+
+    /**
+     * For the diary, which listens for as long as monitoring runs: every answer, also when nothing changed, and none left out.
+     * It asks far less often than the card does, because each time costs battery.
+     */
+    internal fun forDiary(): Flow<LiveSensorsNow> = watching(DIARY_TICK_MS, everySatellite = false).buffer(Channel.UNLIMITED).flowOn(Dispatchers.Default)
+
+    private fun watching(tickMs: Long, everySatellite: Boolean): Flow<LiveSensorsNow> = callbackFlow {
         val thread = HandlerThread("rfwatch-live").apply { start() }
         val handler = Handler(thread.looper)
         val tracker = LiveSensorTracker(SystemClock.elapsedRealtime())
-        fun tell() { trySend(tracker.now(SystemClock.elapsedRealtime(), ownUse())) }
+        fun look() { trySend(tracker.now(SystemClock.elapsedRealtime(), ownUse())) }
+        fun tell() {
+            look()
+            // Whether it is for us, or for a call, can come a moment later than the sensor itself.
+            if (tickMs > LOOK_AGAIN_MS) handler.postDelayed(::look, LOOK_AGAIN_MS)
+        }
 
         val stopCamera = watchCamera(tracker, handler, ::tell)
         val stopMicrophone = watchMicrophone(tracker, handler, ::tell)
@@ -55,9 +70,9 @@ class LiveSensors(context: Context) {
             var stopGps: (() -> Unit)? = null
             try {
                 while (isActive) {
-                    if (stopGps == null) stopGps = watchGps(tracker, handler, ::tell)
-                    tell()
-                    delay(TICK_MS)
+                    if (stopGps == null) stopGps = watchGps(tracker, handler, everySatellite, ::tell)
+                    look()
+                    delay(tickMs)
                 }
             } finally {
                 runCatching { stopGps?.invoke() }
@@ -67,7 +82,7 @@ class LiveSensors(context: Context) {
             listOf(stopCamera, stopMicrophone).forEach { stop -> runCatching { stop?.invoke() } }
             thread.quitSafely()
         }
-    }.distinctUntilChanged().conflate().flowOn(Dispatchers.Default)
+    }
 
     // Each returns how to stop watching, or null after telling the tracker why it can't watch.
 
@@ -99,7 +114,7 @@ class LiveSensors(context: Context) {
     }
 
     @SuppressLint("MissingPermission") // checked first
-    private fun watchGps(tracker: LiveSensorTracker, handler: Handler, tell: () -> Unit): (() -> Unit)? {
+    private fun watchGps(tracker: LiveSensorTracker, handler: Handler, everySatellite: Boolean, tell: () -> Unit): (() -> Unit)? {
         if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             tracker.cantWatch(SensorKind.LOCATION, WhyNot.NEEDS_PERMISSION)
             return null
@@ -110,7 +125,7 @@ class LiveSensors(context: Context) {
             val callback = object : GnssStatus.Callback() {
                 override fun onStarted() { tracker.gpsSign(SystemClock.elapsedRealtime()); tell() }
                 override fun onStopped() { tracker.gpsStopped(); tell() }
-                override fun onSatelliteStatusChanged(status: GnssStatus) { tracker.gpsSign(SystemClock.elapsedRealtime()); tell() }
+                override fun onSatelliteStatusChanged(status: GnssStatus) { tracker.gpsSign(SystemClock.elapsedRealtime()); if (everySatellite) tell() }
             }
             check(location.registerGnssStatusCallback(callback, handler))
             return@watch { location.unregisterGnssStatusCallback(callback) }
@@ -137,5 +152,9 @@ class LiveSensors(context: Context) {
         )
     }
 
-    private companion object { const val TICK_MS = 2_000L }
+    private companion object {
+        const val TICK_MS = 2_000L
+        const val DIARY_TICK_MS = 30_000L
+        const val LOOK_AGAIN_MS = 3_000L
+    }
 }
