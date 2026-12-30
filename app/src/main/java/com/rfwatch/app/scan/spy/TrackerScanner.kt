@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import com.rfwatch.core.cs.spy.AppCopy
 import com.rfwatch.core.cs.spy.AppProfile
+import com.rfwatch.core.cs.spy.LeftBehind
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.TrackerCache
 import com.rfwatch.core.cs.spy.TrackerDb
@@ -95,6 +96,7 @@ class TrackerScanner internal constructor(
             // Without an update time there is no telling one copy of the app from the next.
             val copy = if (app.install.lastUpdateMs > 0) AppCopy(app.packageName, app.versionCode, app.install.lastUpdateMs, files.sumOf { it.length() }) else null
             copy?.let(cache::get)?.let { return Reading.Read(it) }
+            if (app.leftBehind == LeftBehind.REMOVED) return Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE, "This app was removed, so it has no file any more.")
             if (files.isEmpty()) return Reading.NotRead(WhyNot.FAILED, "Android didn't say where the app's file is.")
             if (files.any { it.exists() && !it.canRead() }) return Reading.NotRead(WhyNot.ANDROID_HIDES_IT, "Android doesn't let other apps read this app's file.")
 
@@ -130,7 +132,9 @@ private class ManifestReader(private val pm: PackageManager) {
 
     fun names(packageName: String): ManifestNames? = try {
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
-            PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA or PackageManager.MATCH_DISABLED_COMPONENTS
+            PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA or PackageManager.MATCH_DISABLED_COMPONENTS or
+            // Finds hidden apps too.
+            PackageManager.MATCH_UNINSTALLED_PACKAGES
         val info = if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
         else @Suppress("DEPRECATION") pm.getPackageInfo(packageName, flags)
         val app = info.applicationInfo

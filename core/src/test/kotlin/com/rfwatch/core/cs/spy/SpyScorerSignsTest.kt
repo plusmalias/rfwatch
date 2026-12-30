@@ -52,7 +52,7 @@ class SpyScorerSignsTest {
 
     @Test fun weakAndOldAddressesAreShownAndNotCounted() {
         val plain = judge(app())
-        for ((a, why) in listOf(address(strong = false) to "Honest apps can use", address(year = 2014, old = true) to "last seen in use in 2014", address(year = null, old = true) to "doesn't say when")) {
+        for ((a, why) in listOf(address(strong = false) to "Honest apps can use", address(year = 2014, old = true) to "dates that address to 2014", address(year = null, old = true) to "has no date")) {
             val v = judge(app().with(a))
             assertEquals(ORDINARY, v.level)
             assertEquals(plain.score, v.score)

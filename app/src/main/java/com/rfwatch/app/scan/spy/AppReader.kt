@@ -139,7 +139,8 @@ class AppReader(
      * owner, or removed with their data kept. Asked in a second list because the first one must stay what Android shows everyone.
      */
     private fun leftBehind(listed: Set<String>, trouble: Trouble): List<Pair<PackageInfo, LeftBehind>> {
-        val all = attempt { installed(DETAILS or UNLISTED) }.let { if (it is Reading.Read) it else attempt { installed(UNLISTED) } }
+        val full = attempt { installed(DETAILS or UNLISTED) }
+        val all = if (full is Reading.Read) full else attempt { installed(UNLISTED) }
         if (all is Reading.NotRead) trouble.add(LEFT_BEHIND, all.why)
         return all.orEmptyList().mapNotNull { p ->
             val app = p.applicationInfo
@@ -153,7 +154,11 @@ class AppReader(
                 listed, context.packageName,
             )
             // Android names it in the ordinary way after all: it was installed a moment ago, after the first list.
-            if (kind == null || attempt { info(p.packageName, 0) } is Reading.Read) null else p to kind
+            if (kind == null || attempt { info(p.packageName, 0) } is Reading.Read) return@mapNotNull null
+            // The short list has no certificates or permissions, so ask for those of this app.
+            val details = if (full is Reading.Read) p else (attempt { info(p.packageName, DETAILS or UNLISTED) } as? Reading.Read)?.value
+            if (details == null) trouble.add(LEFT_BEHIND, WhyNot.FAILED, p.packageName)
+            (details ?: p) to kind
         }
     }
 

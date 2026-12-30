@@ -141,6 +141,11 @@ class TrackerScannerTest {
         broken.wipe()
     }
 
+    @Test fun aRemovedAppIsNotAFailure() = runBlocking {
+        val gone = app("gone").copy(leftBehind = com.rfwatch.core.cs.spy.LeftBehind.REMOVED)
+        assertEquals(WhyNot.NOT_ON_THIS_PHONE, (scanner().scan(gone) as Reading.NotRead).why)
+    }
+
     @Test fun noUpdateTimeMeansNoSaving() = runBlocking {
         val app = app("a", apk("a.apk", "classes.dex" to dex), updated = 0)
         repeat(2) { assertEquals(mixpanel, names(scanner().scan(app))) }
