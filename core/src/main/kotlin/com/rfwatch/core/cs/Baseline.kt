@@ -78,3 +78,53 @@ object Baseline {
         return out
     }
 }
+
+/** What is known about one device heard at home, when deciding whether to say it is new there. */
+data class HomeHearing(
+    /** Tracker, GPS unit, camera, drone, police device or hotspot. */
+    val concerning: Boolean,
+    /** A Wi-Fi network with a fixed address. */
+    val stableWifi: Boolean,
+    val mineOrTrusted: Boolean,
+    val hitsThisVisit: Int,
+    val spanThisVisitMs: Long,
+    val rssi: Int,
+    /** Earlier visits it was heard on, of [visits]. */
+    val visitsHeard: Int,
+    val visits: Int,
+    /** Time since Home was first heard. */
+    val learningMs: Long,
+)
+
+/** When Home watch speaks up. Devices heard while learning are taken as normal, whoever put them there. */
+object HomeRule {
+    const val MIN_LEARNING_MS = 24 * 60 * 60_000L
+    const val MIN_HITS = 6
+    const val MIN_SPAN_MS = 10 * 60_000L
+    const val MIN_RSSI = -72
+    private const val KNOWN_PRESENCE = 0.2
+
+    enum class Decision { QUIET, ALERT, /** Alert only once it has been here on a second visit. */ ALERT_IF_SEEN_BEFORE }
+
+    /** Whether alerts can come yet: enough visits, and spread over at least a day. */
+    fun learned(visits: Int, learningMs: Long): Boolean = visits >= Baseline.MIN_SESSIONS && learningMs >= MIN_LEARNING_MS
+
+    fun decide(h: HomeHearing): Decision = when {
+        !learned(h.visits, h.learningMs) || h.mineOrTrusted -> Decision.QUIET
+        h.hitsThisVisit < MIN_HITS || h.spanThisVisitMs < MIN_SPAN_MS || h.rssi < MIN_RSSI -> Decision.QUIET
+        h.visitsHeard.toDouble() / h.visits >= KNOWN_PRESENCE -> Decision.QUIET
+        h.concerning -> Decision.ALERT
+        h.stableWifi -> Decision.ALERT_IF_SEEN_BEFORE
+        else -> Decision.QUIET
+    }
+
+    /**
+     * New visit counts after a visit that heard [heard]. A count of 0 means the person said they don't know that
+     * device: it is never learned again, so it can keep alerting until they mark it as theirs or trusted.
+     */
+    fun learn(heard: Set<String>, counts: Map<String, Int>): Map<String, Int> =
+        heard.filter { counts[it] != 0 }.associateWith { (counts[it] ?: 0) + 1 }
+
+    /** True when a device missed as many visits as learning takes, so it may have come later. It proves nothing. */
+    fun mayHaveComeLater(visitsHeard: Int, visits: Int): Boolean = visits > Baseline.MIN_SESSIONS && visitsHeard <= visits - Baseline.MIN_SESSIONS
+}

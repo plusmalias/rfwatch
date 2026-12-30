@@ -132,9 +132,21 @@ data class HomeStatus(
     val visitsLearned: Int = 0,
     val inside: Boolean = false,
     val newDevices: List<String> = emptyList(),
+    /** False until the saved Home has been read: before that, "no Home" isn't known. */
+    val loaded: Boolean = false,
+    /** Earliest time alerts can start, or 0 when Home was never heard yet. */
+    val alertsFromMs: Long = 0L,
+    /** When the phone last had a location, or 0. [inside] is only as fresh as this. */
+    val lastFixMs: Long = 0L,
 ) {
     val mature: Boolean get() = visitsLearned >= com.rfwatch.core.cs.Baseline.MIN_SESSIONS
+
+    /** Whether Home watch has learned enough to alert at [nowMs]. */
+    fun ready(nowMs: Long): Boolean = mature && alertsFromMs > 0L && nowMs >= alertsFromMs
 }
+
+/** A device Home watch pays attention to, with how many learned visits it was heard on. */
+data class HomeSeen(val device: DeviceEntity, val visitsHeard: Int, val heardThisVisit: Boolean)
 
 /**
  * One GPS point where a device was heard, for the per-device locate chart. Hearings at the same
@@ -191,6 +203,13 @@ internal fun firstSignalsNeeded(target: com.rfwatch.core.cs.DeviceSummary, all: 
 /** True when a Home set at [lat], [lon] is still [old], so the devices learned there remain valid. */
 internal fun sameHome(old: com.rfwatch.app.data.GeofenceEntity?, lat: Double, lon: Double): Boolean =
     old != null && haversineM(old.lat, old.lon, lat, lon) <= old.radiusM
+
+/** What the log may say about earlier visits: a Bluetooth address that wasn't heard before can be an old device's new one. */
+internal fun homeHeardBefore(visitsHeard: Int, visits: Int, bluetooth: Boolean): String = when {
+    visitsHeard > 0 -> "Heard on $visitsHeard of $visits earlier home visits."
+    bluetooth -> "Not heard under this address on $visits earlier home visits. Tags and phones change address, so it may not be new."
+    else -> "Not heard on $visits earlier home visits."
+}
 
 class RfWatchRepository(
     private val database: RfWatchDatabase,
@@ -623,6 +642,37 @@ class RfWatchRepository(
     private val _home = MutableStateFlow(HomeStatus())
     val homeStatus: StateFlow<HomeStatus> = _home.asStateFlow()
 
+    private var lastHomeFixMs = 0L
+
+    /** Reads the saved Home when monitoring hasn't done it yet, so the screens can show it with scanning stopped. */
+    suspend fun ensureHomeLoaded() {
+        withContext(ingestDispatcher) { wipeGate.run { if (!_home.value.loaded) { ensureDeviceCache(); loadHome() } } }
+    }
+
+    /** Trackers, GPS units, cameras and the like that Home watch has heard at home, except the user's own. */
+    suspend fun homeSeen(): List<HomeSeen> = withContext(ingestDispatcher) {
+        ensureDeviceCache()
+        val now = if (insideHome) visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys else emptySet()
+        (homeBaseline.filterValues { it > 0 }.keys + now).mapNotNull { id ->
+            val d = deviceCache[id]?.takeIf { homeConcerning(it) && !it.isOwnDevice && !it.isAllowlisted } ?: return@mapNotNull null
+            HomeSeen(d, homeBaseline[id] ?: 0, id in now)
+        }
+    }
+
+    /** Stops treating [ids] as normal at home, for good: they can alert until marked mine or trusted. False if a wipe is under way. */
+    suspend fun forgetAtHome(ids: Collection<String>): Boolean = withContext(ingestDispatcher + NonCancellable) {
+        val known = ids.filter { (homeBaseline[it] ?: 0) > 0 }
+        wipeGate.run {
+            database.withTransaction { known.forEach { database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, it, 0)) } }
+            known.forEach { homeBaseline[it] = 0 }
+            ids.forEach { id -> lastHomeAlertMs.remove(id); trackerIds.idFor(id)?.let { lastHomeAlertMs.remove(it) } }
+            true
+        } ?: false
+    }
+
+    private fun homeConcerning(d: DeviceEntity): Boolean =
+        d.trackerType != null || runCatching { com.rfwatch.core.id.DeviceKind.valueOf(d.kind ?: "") }.getOrNull() in HOME_CONCERNING_KINDS
+
     private suspend fun loadHome() {
         val fence = database.geofenceDao().all().firstOrNull { it.id == HOME_ID }
         val rows = database.baselineDao().forGeofence(HOME_ID)
@@ -638,6 +688,8 @@ class RfWatchRepository(
         _home.value = HomeStatus(
             isSet = homeFence != null, visitsLearned = homeVisits, inside = insideHome,
             newDevices = (if (newDevice != null) listOf(newDevice) else emptyList()) + _home.value.newDevices.take(9),
+            loaded = true, lastFixMs = lastHomeFixMs,
+            alertsFromMs = if (firstHomeVisitMs > 0L) firstHomeVisitMs + com.rfwatch.core.cs.HomeRule.MIN_LEARNING_MS else 0L,
         )
     }
 
@@ -656,8 +708,10 @@ class RfWatchRepository(
         }
         if (!keepBaseline) { homeBaseline.clear(); homeVisits = 0; lastHomeAlertMs.clear(); _home.value = HomeStatus() }
         val now = System.currentTimeMillis()
-        homeFence = fence; insideHome = true; visitStartMs = now; firstHomeVisitMs = now
-        visitDevices.clear(); homeStableWifiVisits.clear()
+        // Setting the same home again keeps what was learned, so it must not stop alerts for another day either.
+        if (!keepBaseline || firstHomeVisitMs == 0L) firstHomeVisitMs = now
+        if (!keepBaseline || !insideHome) { visitStartMs = now; visitDevices.clear(); homeStableWifiVisits.clear() }
+        homeFence = fence; insideHome = true; lastHomeFixMs = now
         publishHome()
         true
     }
@@ -669,7 +723,7 @@ class RfWatchRepository(
         }
         homeFence = null; homeBaseline.clear(); homeVisits = 0; firstHomeVisitMs = 0L
         insideHome = false; visitDevices.clear(); homeStableWifiVisits.clear(); lastHomeAlertMs.clear()
-        _home.value = HomeStatus()
+        _home.value = HomeStatus(loaded = true)
     }
 
     private suspend fun onHomeFix(fix: GpsFix) {
@@ -687,7 +741,8 @@ class RfWatchRepository(
             // Also when the visit cannot be saved: tracker alerts stay off for as long as this says "home".
             if (inside && visitStartMs == 0L) visitStartMs = now
             if (inside && firstHomeVisitMs == 0L) firstHomeVisitMs = now
-            if (inside != insideHome) { insideHome = inside; publishHome() }
+            lastHomeFixMs = now
+            if (inside != insideHome || now - _home.value.lastFixMs !in 0..60_000L) { insideHome = inside; publishHome() }
         }
     }
 
@@ -696,7 +751,7 @@ class RfWatchRepository(
         try {
             if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
                 val visits = homeVisits + 1
-                val seen = visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.associateWith { (homeBaseline[it] ?: 0) + 1 }
+                val seen = com.rfwatch.core.cs.HomeRule.learn(visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys, homeBaseline)
                 // All or nothing: a visit counted without its devices would make them look new at home.
                 database.withTransaction {
                     (seen + (VISITS_KEY to visits)).forEach { (id, n) -> database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)) }
@@ -718,28 +773,28 @@ class RfWatchRepository(
         if (firstHomeVisitMs == 0L) firstHomeVisitMs = ts
         val (first, hits) = visitDevices[id] ?: (ts to 0)
         visitDevices[id] = first to hits + 1
-        val baselineSpanMs = ts - firstHomeVisitMs
-        if (homeVisits < com.rfwatch.core.cs.Baseline.MIN_SESSIONS || baselineSpanMs < HOME_MIN_BASELINE_SPAN_MS) return
-        if (hits + 1 < HOME_ALERT_MIN_HITS || ts - first < HOME_ALERT_MIN_SPAN_MS || rssi < HOME_ALERT_MIN_RSSI) return
-        if (device.isOwnDevice || device.isAllowlisted) return
-        val known = (homeBaseline[id] ?: 0).toDouble() / homeVisits >= 0.2
-        if (known) return
-        val kind = runCatching { com.rfwatch.core.id.DeviceKind.valueOf(device.kind ?: "") }.getOrNull()
-        val otherConcerning = kind in HOME_CONCERNING_KINDS || device.trackerType != null
-        val stableWifi = device.band == Band.WIFI.name &&
-            id.substringBefore(':').toIntOrNull(16)?.let { !com.rfwatch.core.id.VendorDb.isLocallyAdministered(it) } == true
-        if (!otherConcerning && !stableWifi) return
-        if (stableWifi && !otherConcerning) {
+        val visitsHeard = homeBaseline[id] ?: 0
+        val decision = com.rfwatch.core.cs.HomeRule.decide(
+            com.rfwatch.core.cs.HomeHearing(
+                concerning = homeConcerning(device),
+                stableWifi = device.band == Band.WIFI.name &&
+                    id.substringBefore(':').toIntOrNull(16)?.let { !com.rfwatch.core.id.VendorDb.isLocallyAdministered(it) } == true,
+                mineOrTrusted = device.isOwnDevice || device.isAllowlisted,
+                hitsThisVisit = hits + 1, spanThisVisitMs = ts - first, rssi = rssi,
+                visitsHeard = visitsHeard, visits = homeVisits, learningMs = ts - firstHomeVisitMs,
+            ),
+        )
+        if (decision == com.rfwatch.core.cs.HomeRule.Decision.QUIET) return
+        if (decision == com.rfwatch.core.cs.HomeRule.Decision.ALERT_IF_SEEN_BEFORE) {
             val seenVisits = homeStableWifiVisits.getOrPut(id) { HashSet() }
             seenVisits.add(homeVisits)
-            val totalVisits = maxOf(seenVisits.size, (homeBaseline[id] ?: 0) + 1)
-            if (totalVisits < HOME_STABLE_WIFI_MIN_VISITS) return
+            if (maxOf(seenVisits.size, visitsHeard + 1) < HOME_STABLE_WIFI_MIN_VISITS) return
         }
         if (!cooledDown(ts, lastHomeAlertMs[cooldownKey], HOME_ALERT_COOLDOWN_MS)) return
         lastHomeAlertMs[cooldownKey] = ts
         val what = listOfNotNull(device.displayName, device.brand, device.model ?: device.category).distinct().joinToString(" · ").ifBlank { id }
         val detail = "$what — new at home, heard ${hits + 1}× over ${(ts - first) / 60_000} min (${rssi} dBm). " +
-            "Not seen in ${homeVisits} earlier home visits."
+            homeHeardBefore(visitsHeard, homeVisits, bluetooth = device.band == Band.BLE.name)
         alertManager.raise(AlertType.NEW_AT_HOME, titleFor(AlertType.NEW_AT_HOME), detail, null, 0.0, deviceId = id)
         saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail)) }
         saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon)) }
@@ -2132,7 +2187,7 @@ class RfWatchRepository(
             _contacts.value = emptyMap()
             _room.value = emptyList(); roomSweep.forget()
             _lawEncounter.value = null
-            _home.value = HomeStatus(); _followers.value = emptyMap(); _drones.value = emptyMap()
+            _home.value = HomeStatus(loaded = true); _followers.value = emptyMap(); _drones.value = emptyMap()
             _cellHistory.value = emptyList(); _cellHandovers.value = emptyList(); lastServingEntry = null
             _wifiPosture.value = null; _rfEnv.value = null; _gnssIntegrity.value = null
             latestWifiApCount = 0; latestCellDbm = null
@@ -2308,11 +2363,7 @@ class RfWatchRepository(
         private const val HOME_RADIUS_M = 150.0
         private const val HOME_MIN_VISIT_MS = 20 * 60_000L
         private const val HOME_VISIT_ROLL_MS = 6 * 60 * 60_000L
-        private const val HOME_MIN_BASELINE_SPAN_MS = 24 * 60 * 60_000L
         private const val HOME_BASELINE_MIN_HITS = 3
-        private const val HOME_ALERT_MIN_HITS = 6
-        private const val HOME_ALERT_MIN_SPAN_MS = 10 * 60_000L
-        private const val HOME_ALERT_MIN_RSSI = -72
         private const val HOME_STABLE_WIFI_MIN_VISITS = 2
         private const val HOME_ALERT_COOLDOWN_MS = 24 * 60 * 60_000L
         private val HOME_CONCERNING_KINDS = setOf(
