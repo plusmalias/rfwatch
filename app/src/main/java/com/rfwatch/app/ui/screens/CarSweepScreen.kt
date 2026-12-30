@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens
 
+import android.content.pm.ActivityInfo
 import android.location.LocationManager
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
@@ -94,6 +95,16 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
     // Coming back from Hunt: only while its saved line is still there, so "Wipe all data" removes it here too.
     val kept = remember(events) { CarSweepKeeper.get(System.currentTimeMillis())?.takeIf { k -> events.any { it.detail == k.log } } }
 
+    var problem by remember { mutableStateOf(false) }
+    var unfinished by remember { mutableStateOf(false) }
+
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(phase != CarPhase.IDLE) {
+        // Held low by a wheel the phone would turn its screen, and that starts the screen afresh and loses the sweep.
+        val before = activity?.requestedOrientation
+        if (phase != CarPhase.IDLE) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        onDispose { if (before != null) activity.requestedOrientation = before }
+    }
     val view = LocalView.current
     DisposableEffect(phase != CarPhase.IDLE) {
         val before = view.keepScreenOn
@@ -124,9 +135,11 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
             var listeningSince: Long? = null
             while (!finish) {
                 val now = SystemClock.elapsedRealtime()
+                val hearing = carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))
+                problem = !hearing
                 if (phase == CarPhase.LISTENING) {
                     val since = listeningSince ?: now.also { listeningSince = it }
-                    if (!carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))) scanOk = false
+                    if (!hearing) scanOk = false
                     progress = ((now - since).toFloat() / CAR_STOP_MS).coerceAtMost(1f)
                     if (now - since >= CAR_STOP_MS) {
                         recorder.done += stop
@@ -144,8 +157,10 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
             job.cancel()
         }
         phase = CarPhase.IDLE
-        if (recorder.done.any { it != CarStop.AWAY }) {
-            val r = recorder.result(latestDevices.associateBy { it.id }, latestEvents, scanOk && !leftDuringStop, System.currentTimeMillis())
+        val r = recorder.result(latestDevices.associateBy { it.id }, latestEvents, scanOk && !leftDuringStop, System.currentTimeMillis())
+        // Ended before any place on the car was done: nothing was checked, but what was found still counts.
+        unfinished = r.items.isEmpty() && recorder.done.none { it != CarStop.AWAY }
+        if (!unfinished) {
             result = r
             CarSweepKeeper.put(r)
             r.log?.let { vm.logCheck(CheckKinds.CAR, it) }
@@ -170,15 +185,18 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
             if (phase == CarPhase.IDLE) {
                 Button(onClick = {
                     result = null; CarSweepKeeper.put(null)
-                    finish = false; leftDuringStop = false; progress = 0f; stop = CarStop.AWAY; phase = CarPhase.WALKING; run++
+                    finish = false; leftDuringStop = false; unfinished = false; problem = false; progress = 0f; stop = CarStop.AWAY; phase = CarPhase.WALKING; run++
                 }) { Text(if (shown == null) "Start car sweep · about 3 minutes" else "Sweep again") }
             } else {
                 StopCard(
-                    stop, phase, progress,
+                    stop, phase, progress, problem,
                     onHere = { phase = CarPhase.LISTENING }, onSkip = { next() },
                     onStop = { finish = true },
                 )
             }
+        }
+        if (unfinished && phase == CarPhase.IDLE) {
+            item { Text("Sweep not finished: no place on the car was checked, so there is no result.", fontSize = 14.sp, color = WarnAmber) }
         }
         if (shown != null) {
             item {
@@ -212,11 +230,17 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StopCard(stop: CarStop, phase: CarPhase, progress: Float, onHere: () -> Unit, onSkip: () -> Unit, onStop: () -> Unit) {
+private fun StopCard(stop: CarStop, phase: CarPhase, progress: Float, problem: Boolean, onHere: () -> Unit, onSkip: () -> Unit, onStop: () -> Unit) {
     InfoCard {
         Text("Place ${stop.ordinal + 1} of ${CarStop.entries.size}", fontSize = 12.sp, color = ConsoleMuted)
         Text(stop.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Text(stop.hint, fontSize = 13.sp)
+        if (problem) {
+            Text(
+                "Not listening: Bluetooth, Location or monitoring is off. Turn it on, then finish and start again.",
+                fontSize = 13.sp, color = WarnAmber, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+        }
         if (phase == CarPhase.LISTENING) {
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
             Text("Listening. Keep the phone here. It buzzes when this place is done.", fontSize = 12.sp, color = ConsoleMuted)

@@ -118,6 +118,13 @@ object HomeRule {
         else -> Decision.QUIET
     }
 
-    /** True when a device can't have been there at every one of the first visits, so it may have come later. */
+    /**
+     * New visit counts after a visit that heard [heard]. A count of 0 means the person said they don't know that
+     * device: it is never learned again, so it can keep alerting until they mark it as theirs or trusted.
+     */
+    fun learn(heard: Set<String>, counts: Map<String, Int>): Map<String, Int> =
+        heard.filter { counts[it] != 0 }.associateWith { (counts[it] ?: 0) + 1 }
+
+    /** True when a device missed as many visits as learning takes, so it may have come later. It proves nothing. */
     fun mayHaveComeLater(visitsHeard: Int, visits: Int): Boolean = visits > Baseline.MIN_SESSIONS && visitsHeard <= visits - Baseline.MIN_SESSIONS
 }

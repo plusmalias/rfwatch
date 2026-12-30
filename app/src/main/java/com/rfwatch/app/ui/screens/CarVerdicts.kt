@@ -79,7 +79,7 @@ internal fun carHub(detail: String?, at: String, atMs: Long? = null, nowMs: Long
         }
         heard == 0 -> Verdict("Last sweep $on heard no signals — run it again", VerdictTone.WARN)
         m[4].isNotEmpty() || m[5].isNotEmpty() -> Verdict("Last sweep $on didn't finish — run it again", VerdictTone.WARN)
-        m[6].isNotEmpty() -> Verdict("Last sweep $on: nothing heard, but not checked: ${m[6]}", VerdictTone.WARN)
+        m[6].isNotEmpty() -> Verdict("Last sweep $on: nothing tracker-like, but not checked: ${m[6]}", VerdictTone.WARN)
         stale -> Verdict("Last sweep $on. Too long ago to rely on", VerdictTone.WARN)
         else -> Verdict("Last sweep $on: nothing tracker-like", VerdictTone.GOOD)
     }

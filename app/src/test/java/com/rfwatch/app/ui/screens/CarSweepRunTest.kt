@@ -93,6 +93,14 @@ class CarSweepRunTest {
         assertEquals(VerdictTone.GOOD, quiet.result(emptyMap(), emptyList(), true, start).verdict.tone)
     }
 
+    @Test fun aTagHeardBeforeAnyPlaceWasDoneIsStillShownAndSaved() {
+        val r = CarSweepRecorder(start)
+        r.add(listOf(contact(tag, -80, start + 1, separated, TrackerType.APPLE_FIND_MY)), null)
+        val result = r.result(emptyMap(), emptyList(), true, start)
+        assertEquals(CarStop.ON_CAR.map { it.label }, result.skipped)
+        assertEquals(VerdictTone.DANGER, carHub(result.log, "Mon").tone)
+    }
+
     @Test fun aSweepThatCouldNotListenIsNotSavedAsDone() {
         val r = CarSweepRecorder(start)
         CarStop.entries.forEach { r.done += it }

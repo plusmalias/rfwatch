@@ -42,6 +42,12 @@ class HomeRuleTest {
         assertEquals(Decision.ALERT, HomeRule.decide(newTracker.copy(stableWifi = true)))
     }
 
+    @Test fun whatThePersonDoesntKnowIsNeverLearnedAgain() {
+        val counts = HomeRule.learn(setOf("known", "new", "unknown"), mapOf("known" to 2, "unknown" to 0, "absent" to 4))
+        assertEquals(mapOf("known" to 3, "new" to 1), counts)
+        for (visits in 3..12) assertEquals(Decision.ALERT, HomeRule.decide(newTracker.copy(visitsHeard = 0, visits = visits)))
+    }
+
     @Test fun tellsWhatMayHaveComeAfterLearning() {
         assertFalse(HomeRule.mayHaveComeLater(1, 3))
         assertTrue(HomeRule.mayHaveComeLater(1, 4))

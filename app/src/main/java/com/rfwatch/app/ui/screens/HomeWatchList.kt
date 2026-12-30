@@ -8,7 +8,7 @@ import com.rfwatch.core.cs.TrackerType
 internal data class HomeGroup(
     val title: String, val ids: List<String>, val visitsHeard: Int, val firstMs: Long, val lastMs: Long, val heardThisVisit: Boolean,
     val isTag: Boolean,
-    /** It wasn't there on every early visit, so it may have come after learning. */
+    /** It missed enough visits that it may have come after learning. */
     val maybeLater: Boolean,
 )
 

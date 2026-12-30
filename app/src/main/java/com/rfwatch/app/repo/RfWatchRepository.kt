@@ -656,14 +656,15 @@ class RfWatchRepository(
         }
     }
 
-    /** Stops treating [ids] as normal at home, so they can alert again like any new device. */
-    suspend fun forgetAtHome(ids: Collection<String>) = withContext(ingestDispatcher + NonCancellable) {
+    /** Stops treating [ids] as normal at home, for good: they can alert until marked mine or trusted. False if a wipe is under way. */
+    suspend fun forgetAtHome(ids: Collection<String>): Boolean = withContext(ingestDispatcher + NonCancellable) {
         val known = ids.filter { (homeBaseline[it] ?: 0) > 0 }
         wipeGate.run {
             database.withTransaction { known.forEach { database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, it, 0)) } }
             known.forEach { homeBaseline[it] = 0 }
             ids.forEach { id -> lastHomeAlertMs.remove(id); trackerIds.idFor(id)?.let { lastHomeAlertMs.remove(it) } }
-        }
+            true
+        } ?: false
     }
 
     private fun homeConcerning(d: DeviceEntity): Boolean =
@@ -747,7 +748,7 @@ class RfWatchRepository(
         try {
             if (now - visitStartMs >= HOME_MIN_VISIT_MS) {
                 val visits = homeVisits + 1
-                val seen = visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys.associateWith { (homeBaseline[it] ?: 0) + 1 }
+                val seen = com.rfwatch.core.cs.HomeRule.learn(visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys, homeBaseline)
                 // All or nothing: a visit counted without its devices would make them look new at home.
                 database.withTransaction {
                     (seen + (VISITS_KEY to visits)).forEach { (id, n) -> database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)) }

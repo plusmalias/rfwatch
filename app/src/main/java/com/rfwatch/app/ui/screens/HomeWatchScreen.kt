@@ -97,17 +97,17 @@ private fun HomeSeenCards() {
                         Text(g.title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(
                             (if (g.isTag) "${g.ids.size} address${if (g.ids.size == 1) "" else "es"} heard. One tag uses many, so this isn't a count of tags."
-                            else if (g.visitsHeard == 0) "Heard on this visit"
-                            else "Heard on ${g.visitsHeard} of ${home.visitsLearned} home visits") +
+                            else if (g.visitsHeard == 0) "Heard on this visit."
+                            else "Heard on ${g.visitsHeard} of ${home.visitsLearned} home visits.") +
                                 " First heard ${fmt.format(Date(g.firstMs))}, last ${agoText(now, g.lastMs)}.",
                             fontSize = 12.sp, color = ConsoleMuted,
                         )
-                        if (g.maybeLater) Text("Not heard on every early visit, so it may have come later.", fontSize = 12.sp, color = WarnAmber)
+                        if (g.maybeLater) Text("It missed ${home.visitsLearned - g.visitsHeard} of ${home.visitsLearned} visits, so it may have come later.", fontSize = 12.sp, color = WarnAmber)
                         if (home.ready(now) && g.visitsHeard > 0) {
                             TextButton(onClick = {
                                 scope.launch {
-                                    forgotten = if (com.rfwatch.app.ui.historyOrNull { repo.forgetAtHome(g.ids); true } == true) {
-                                        "${g.title}: no longer treated as normal. You get an alert if one of these addresses is heard clearly at home for 10 minutes."
+                                    forgotten = if (com.rfwatch.app.ui.historyOrNull { repo.forgetAtHome(g.ids) } == true) {
+                                        "${g.title}: no longer treated as normal. You get an alert, at most about once a day, when one of these addresses is heard clearly at home for 10 minutes, until you mark it as Mine or trusted in Devices."
                                     } else {
                                         "That couldn't be saved. Check that the phone has free storage."
                                     }
@@ -235,10 +235,10 @@ internal fun HomeWatchCard() {
 internal fun homeCardText(home: HomeStatus, nowMs: Long): String = when {
     !home.loaded && !home.isSet -> "Reading your saved Home…"
     !home.isSet -> "Set Home while you're there. RF Watch learns the devices normally around it, then alerts when a new tracker, GPS tracker, camera, " +
-        "drone, police device or Wi-Fi network keeps showing up at home. Anything already there counts as normal, so run a Room sweep first."
+        "drone, police device or Wi-Fi network keeps showing up at home. Anything already there counts as normal, so check the list under \"Heard at your home\" on the Home watch page."
     !home.mature -> "Learning: ${home.visitsLearned} of ${Baseline.MIN_SESSIONS} home visits recorded. A visit is 20 minutes or more; a long stay counts again every 6 hours. Alerts start after that, and at least a day after you set Home."
     !home.ready(nowMs) -> "${home.visitsLearned} home visits learned. Alerts start once a full day has passed since you set Home."
-    else -> "${home.visitsLearned} home visits learned. It alerts when something new is heard clearly for 10 minutes."
+    else -> "${home.visitsLearned} home visits learned. It alerts when a new tracker, GPS unit, camera, drone, police device or hotspot is heard clearly for 10 minutes, or a new Wi-Fi network on a second visit. Other new devices give no alert."
 }
 
 private const val CLEAR_HOME_FAILED = "Clearing Home did not finish. Your home location and the devices learned there may still be saved on this phone."
