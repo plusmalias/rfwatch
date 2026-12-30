@@ -125,7 +125,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
                 if (!vm.hasMagnetometer) plain("Can't run: this phone has no magnetic sensor")
                 else saved(CheckKinds.MAGNETIC, "Looks for magnets and wiring close to the phone", ::magHub),
             ),
-            HubTool(HubDest.HOME, "Home watch", Icons.Filled.Home, liveLine(homeHub(home)).let { if (home.isSet) it else it.copy(state = CardState.NOT_CHECKED) }),
+            HubTool(HubDest.HOME, "Home watch", Icons.Filled.Home, homeLine(homeHub(home), home.isSet, monitoring)),
         ),
         "Check my car" to listOf(
             HubTool(HubDest.CAR, "Car tracker sweep", Icons.Filled.DirectionsCar, saved(CheckKinds.CAR, "60-second walk around the car", ::carHub)),
@@ -133,11 +133,11 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
         "Out & about" to listOf(
             HubTool(
                 HubDest.CELL, "Cellular / fake tower checks", Icons.Filled.CellTower,
-                liveLine(cellHub(cell, cellLive)).let { if (cell == null) it.copy(state = CardState.NOT_CHECKED) else it },
+                liveLine(cellHub(cell, cellLive), current = cellLive && cell?.serving != null),
             ),
             HubTool(
                 HubDest.RF_ENV, "Radio environment & GPS", Icons.Filled.NetworkCheck,
-                rfEnvHub(rfLive, gnssLive)?.let(::liveLine) ?: CardLine("Not being checked now. Needs monitoring: Start on Radar", VerdictTone.UNKNOWN, CardState.NOT_CHECKED),
+                rfEnvHub(rfLive, gnssLive)?.let { liveLine(it, current = true) } ?: CardLine("Not being checked now. Needs monitoring: Start on Radar", VerdictTone.UNKNOWN, CardState.NOT_CHECKED),
             ),
             HubTool(HubDest.LOG, "Event log & evidence report", Icons.Filled.History, plain("What was saved, and a report for police or a support service")),
         ),

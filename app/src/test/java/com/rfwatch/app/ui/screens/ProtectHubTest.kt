@@ -71,6 +71,16 @@ class ProtectHubTest {
         assertEquals(CardState.OLD, spywareLine(v, old, now).state)
     }
 
+    @Test fun whatIsNotBeingWatchedNowIsNotChecked() {
+        assertEquals(CardLine("x", VerdictTone.UNKNOWN, CardState.NOT_CHECKED), liveLine(Verdict("x", VerdictTone.GOOD), current = false))
+        assertEquals(CardState.NONE, liveLine(Verdict("x", VerdictTone.GOOD), current = true).state)
+        assertEquals("a finding doesn't go away when monitoring stops", CardState.FOUND, liveLine(Verdict("x", VerdictTone.DANGER), current = false).state)
+        val watching = Verdict("Watching", VerdictTone.GOOD)
+        assertEquals(VerdictTone.GOOD, homeLine(watching, isSet = true, monitoring = true).tone)
+        assertEquals(VerdictTone.UNKNOWN to CardState.NOT_CHECKED, homeLine(watching, isSet = true, monitoring = false).let { it.tone to it.state })
+        assertEquals(CardState.NOT_CHECKED, homeLine(Verdict("Not set", VerdictTone.WARN), isSet = false, monitoring = true).state)
+    }
+
     private fun item(dest: HubDest, state: CardState) = HubItem(dest, dest.name, state)
 
     @Test fun findingsComeBeforeGaps() {

@@ -307,7 +307,7 @@ object EvidenceExporter {
         append("<p>Generated ${esc(text(System.currentTimeMillis()))} by RFWatch ${esc(BuildConfig.VERSION_NAME)} on this phone. ")
         append("Times are shown in the time zone the phone was in when this report was made, with the offset from UTC (${esc(ZoneId.systemDefault().id)}). They come from the phone's own clock: if it was wrong or was changed, they are wrong too.</p>")
         append("<p>")
-        if (summary.latest < summary.earliest) append("There are no dated records in this report.")
+        if (summary.latest < summary.earliest) append("There are no sightings, alerts or events in this report.")
         else append("Records in this report run from ${esc(text(summary.earliest))} to ${esc(text(summary.latest))}.")
         append(" RFWatch is set to delete sightings, alerts and events after $keptDays days, so older ones may be gone.</p>")
         append("<h2>How to read this</h2><ul>")
@@ -316,7 +316,6 @@ object EvidenceExporter {
         append("<li><b>Not shown by this report:</b> who owns a device, why it was there, or that anyone was followed or watched. A check that found nothing doesn't show that nothing was there.</li>")
         append("<li>${esc(POSITION_NOTE)}</li></ul>")
         append("<p class=\"note\">This report records radio signals (Bluetooth / Wi-Fi) that this phone passively received, with time and the phone's location. ")
-        append("Device types and brands are inferred from advertised identifiers and may be wrong; a signal being near you does not by itself show who owns it or why it was there. ")
         append("The phone does not hear every signal, and sightings, alerts and events older than the period chosen in Settings are deleted, so a gap does not show that a device was absent. ")
         append("Keep the original phone and these files unaltered if you intend to give them to police or a lawyer, and don't wipe the app's data first.</p>")
 

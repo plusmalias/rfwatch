@@ -41,15 +41,19 @@ internal fun spywareLine(verdict: Verdict, atMs: Long?, nowMs: Long): CardLine =
     else -> CardLine(verdict.text, verdict.tone, CardState.NONE)
 }
 
-/** The line for something watched all the time. */
-internal fun liveLine(verdict: Verdict): CardLine = CardLine(
-    verdict.text, verdict.tone,
-    when (verdict.tone) {
-        VerdictTone.DANGER -> CardState.FOUND
-        VerdictTone.WARN -> CardState.LOOK
-        else -> CardState.NONE
-    },
-)
+/** The line for something watched all the time. Without a reading from now ([current]) it isn't being checked, unless the last one was a finding. */
+internal fun liveLine(verdict: Verdict, current: Boolean): CardLine = when (verdict.tone) {
+    VerdictTone.DANGER -> CardLine(verdict.text, verdict.tone, CardState.FOUND)
+    VerdictTone.WARN -> CardLine(verdict.text, verdict.tone, CardState.LOOK)
+    else -> if (current) CardLine(verdict.text, verdict.tone, CardState.NONE) else CardLine(verdict.text, VerdictTone.UNKNOWN, CardState.NOT_CHECKED)
+}
+
+/** Home watch: [verdict] is what it would say while running, but it only runs with monitoring on. */
+internal fun homeLine(verdict: Verdict, isSet: Boolean, monitoring: Boolean): CardLine = when {
+    !isSet -> CardLine(verdict.text, verdict.tone, CardState.NOT_CHECKED)
+    !monitoring -> CardLine("Home is set, but nothing is being watched. Needs monitoring: Start on Radar", VerdictTone.UNKNOWN, CardState.NOT_CHECKED)
+    else -> liveLine(verdict, current = true)
+}
 
 /** One check as the summary sees it, in the order to do them. */
 internal data class HubItem(val dest: HubDest, val title: String, val state: CardState)

@@ -327,7 +327,7 @@ class EvidenceExporterTest {
         assertTrue("(UTC)" in html && "after ${com.rfwatch.core.data.RetentionPolicy.DEFAULT_RETENTION_DAYS} days" in html)
         assertTrue("Tracker signal travelling with you</td><td>1</td>" in html)
         for (s in listOf("Recorded by the phone", "Worked out by the app, and may be wrong", "who owns a device", "It is not proof", "phone&#39;s own clock".replace("&#39;", "'"))) assertTrue(s, s in html)
-        assertTrue("There are no dated records" in report().getValue("html"))
+        assertTrue("There are no sightings, alerts or events" in report().getValue("html"))
         assertTrue("No alerts are saved" in report().getValue("html"))
     }
 }
