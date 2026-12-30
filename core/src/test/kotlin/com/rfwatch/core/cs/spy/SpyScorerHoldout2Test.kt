@@ -83,7 +83,6 @@ class SpyScorerHoldout2Test {
         assertEquals("rows", 20, rows.size)
         val reports = SpyScorer.withInstallers(rows.map { AppReport(it.app, it.identity, emptyList(), SpyScorer.assess(it.app, emptyList(), it.identity, now)) })
         val judged = rows.zip(reports) { row, rep -> row to rep.verdict }
-        judged.forEach { (r, v) -> println("holdout2 ${r.truth.padEnd(6)} ${r.id.padEnd(20)} ${v.level} ${v.score}") }
         for (truth in listOf("honest", "spy")) {
             val group = judged.filter { it.first.truth == truth }
             println("holdout2: $truth ${group.count { it.second.level != VerdictLevel.ORDINARY }} of ${group.size} pointed at")

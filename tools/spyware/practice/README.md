@@ -37,7 +37,7 @@ similar), and name it with `-s`.
     for a in hidden accessibility notifications address copied; do
       adb -s $E install -g $a/build/outputs/apk/debug/$a-debug.apk
     done
-    # Android 14 and later refuse an app this old unless told otherwise.
+    # Android 14 and later refuse an app this old unless told otherwise. Leave the flag out on older emulators.
     adb -s $E install -g --bypass-low-target-sdk-block oldtarget/build/outputs/apk/debug/oldtarget-debug.apk
 
 ## Switch on by hand
