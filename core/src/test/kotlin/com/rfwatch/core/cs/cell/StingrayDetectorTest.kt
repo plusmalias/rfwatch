@@ -206,7 +206,7 @@ class FakeTowerRulesTest {
         assertEquals("after 3 minutes", listOf(30L), alerts)
         val flicker = CellAlertGate()
         assertTrue((0L..60L).none { flicker.onAssessment(if (it % 4 < 2) calm else high, it * 6_000) })
-        assertTrue("again after an hour", g.onAssessment(high, 71 * 60_000L) || g.onAssessment(high, 72 * 60_000L) || g.onAssessment(high, 73 * 60_000L))
+        assertEquals("again after an hour, while readings keep coming", listOf(630L), (61L..640L).filter { g.onAssessment(high, it * 6_000) })
     }
 
     /** The other SIM's tower. */
