@@ -50,6 +50,8 @@ class SpyScorerProfilesTest {
             ),
             certSha256 = sha256, certSha1 = sha1,
             hashes = Reading.Read(ApkHashes("", "", "")),
+            targetSdk = r["target_sdk"].orEmpty().toIntOrNull() ?: 0, debugSigned = cert == "debug",
+            accessibilityUnblocked = AppRules.accessibilityUnblocked(34, if (source == "installer_file") 3 else 0, "a11y" in on),
             requested = asked, granted = set("perms").map { "android.permission.$it" }.toSet(),
             powers = powers,
             accessibility = buildSet {

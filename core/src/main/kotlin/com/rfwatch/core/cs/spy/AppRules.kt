@@ -1,5 +1,9 @@
 package com.rfwatch.core.cs.spy
 
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.security.auth.x500.X500Principal
+
 /** What Android says about how an app arrived. Names are null when Android gave none or the installer is gone. */
 data class InstallFacts(
     val isSystem: Boolean,
@@ -13,6 +17,18 @@ data class InstallFacts(
 
 /** One launcher icon an app declares. [shown]: a home screen would list it now. [switchedOff]: turned off after install. */
 data class IconPart(val shown: Boolean, val switchedOff: Boolean)
+
+/** An app Android names only when asked for removed and hidden ones as well. */
+data class UnlistedApp(
+    val packageName: String,
+    val isSystem: Boolean,
+    /** ApplicationInfo.FLAG_INSTALLED: it is still installed for this user. */
+    val installed: Boolean,
+    /** Android 15 put it away to save space, and shows its icon as usual. */
+    val archived: Boolean,
+    /** Its app file is still on the phone. */
+    val hasFile: Boolean,
+)
 
 /** Turns raw package manager answers into the shared types. No Android here, so the awkward cases can be tested. */
 object AppRules {
@@ -101,6 +117,32 @@ object AppRules {
         packages.size < SMALLEST_LIST -> "Android listed only ${packages.size} apps"
         else -> null
     }
+
+    /** This app isn't judged: it is signed with a debug key and holds what a spy app would. */
+    fun <T> withoutOwn(apps: List<T>, own: String, name: (T) -> String): List<T> = apps.filter { name(it) != own }
+
+    /**
+     * What is odd about an app missing from the ordinary list, or null when nothing is. One that isn't installed here but still has
+     * its file belongs to another user or a work profile on this phone.
+     */
+    fun leftBehind(app: UnlistedApp, listed: Set<String>, own: String): LeftBehind? = when {
+        app.packageName in listed || app.packageName == own || app.isSystem || app.archived -> null
+        app.installed -> LeftBehind.HIDDEN
+        app.hasFile -> null
+        else -> LeftBehind.REMOVED
+    }
+
+    /** Whether a certificate is the one developer tools make by themselves. Everyone's is called this, and each has its own key. */
+    fun isDebugKey(certificate: ByteArray): Boolean = try {
+        val cert = CertificateFactory.getInstance("X.509").generateCertificate(certificate.inputStream()) as X509Certificate
+        cert.subjectX500Principal.getName(X500Principal.RFC2253).split(',').map { it.trim() }.containsAll(listOf("CN=Android Debug", "O=Android"))
+    } catch (_: Exception) {
+        false
+    }
+
+    /** From Android 13, an app from a file can't be given Accessibility until someone allows it on a page that is hard to find. */
+    fun accessibilityUnblocked(sdk: Int, packageSource: Int, accessibilityOn: Boolean): Boolean =
+        sdk >= 33 && accessibilityOn && (packageSource == SOURCE_LOCAL_FILE || packageSource == SOURCE_DOWNLOADED_FILE)
 
     /** What the reader calls the gap when Android wouldn't list icons. No packages: none could be read. */
     const val ICONS_GAP = "App icons"
