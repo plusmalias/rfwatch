@@ -117,7 +117,8 @@ class SensorDiaryKeeper internal constructor(
         val due = savedAt.let { it == null || s.steadyMs - it >= SAVE_MS }
         val after = kept.update(ticket, save = { old, new -> (due || new.uses != old.uses).also { if (it) savedAt = s.steadyMs } }) { before = it; it.seen(s) } ?: return
         for ((kind, going) in after.going) if (before.going[kind]?.startMs != going.startMs) later(slow) {
-            phone.likelyApp(kind, s.screenOn)?.let { app -> kept.update(ticket) { it.withLikely(kind, going.startMs, app) } }
+            // Android only says what runs now. Asked late, that could be an app that had nothing to do with it.
+            if (steady() - s.steadyMs in 0..LATE_MS) phone.likelyApp(kind, s.screenOn)?.let { app -> kept.update(ticket) { it.withLikely(kind, going.startMs, app) } }
         }
     }
 
@@ -143,6 +144,7 @@ class SensorDiaryKeeper internal constructor(
 
     internal companion object {
         const val SAVE_MS = 15 * 60_000L
+        const val LATE_MS = 5_000L
 
         /** Null in the Play edition, which shows no diary, and whenever it can't be made: monitoring must go on without it. */
         fun of(context: Context): SensorDiaryKeeper? = try {
@@ -152,7 +154,7 @@ class SensorDiaryKeeper internal constructor(
         }
 
         private fun oneThread(name: String): Executor =
-            ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(), ThreadFactory { Thread(it, name).apply { isDaemon = true; priority = Thread.MIN_PRIORITY } })
+            ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(), ThreadFactory { Thread(it, name).apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } })
                 .apply { allowCoreThreadTimeOut(true) }
     }
 }

@@ -96,7 +96,7 @@ private const val HOUR = 3_600_000L
 private fun <T> sampled(show: String, found: T, nothing: T, why: WhyNot = WhyNot.FAILED): Reading<T> =
     when (show) { "known", "look" -> Reading.Read(found); "partly" -> Reading.NotRead(why); else -> Reading.Read(nothing) }
 
-private class SamplePaired(private val show: String, now: Long) : PairedPart {
+private class SamplePaired(private val show: String, private val now: Long) : PairedPart {
     private var devices = listOf(
         PairedDevice("a", "Old headphones", PairedKind.HEADPHONES, now - 60 * DAY, isNew = false, mine = true),
         PairedDevice("b", "KITCHEN-PC", PairedKind.COMPUTER, now - 2 * DAY, isNew = true),
@@ -104,6 +104,7 @@ private class SamplePaired(private val show: String, now: Long) : PairedPart {
     )
     override suspend fun read() = sampled(show, devices, emptyList(), WhyNot.BLUETOOTH_OFF)
     override fun setMine(id: String, on: Boolean) { devices = devices.map { if (it.id == id) it.copy(mine = on) else it } }
+    override fun compared(): Reading<Long> = Reading.Read(now - 60 * DAY)
 }
 
 private class SampleDiary(private val show: String, private val now: Long) : DiaryPart {
@@ -113,6 +114,13 @@ private class SampleDiary(private val show: String, private val now: Long) : Dia
         SensorDiaryEntry(SensorKind.CAMERA, now - 4 * HOUR, now - 4 * HOUR + 20_000, screenOn = true),
         SensorDiaryEntry(SensorKind.MICROPHONE, now - 3 * HOUR, null, screenOn = null, duringCall = true),
     ), watched), SensorDiary(emptyList(), if (show == "first") emptyList() else watched))
+    override fun notSaved() = if (show == "known") Reading.NotRead(WhyNot.FAILED, "The latest couldn't be saved. Check that the phone has free storage.") else null
+}
+
+private object SampleDays : DataDaysPart {
+    override fun days(pkg: String) = Reading.Read(List(3) { i ->
+        com.rfwatch.core.cs.spy.DataDay(java.time.LocalDate.now().minusDays(i.toLong()), pkg, com.rfwatch.core.cs.spy.DataUse(4_000_000L * (i + 1), 900_000L, 1_000_000L, null))
+    })
 }
 
 private class SampleWatch(private val show: String, private val now: Long) : WatchPart {
@@ -143,7 +151,7 @@ fun sampleViewModel(show: String, page: String?, work: kotlinx.coroutines.Corout
     val report = when (show) { "known" -> SampleScan.known(now); "look" -> SampleScan.look(now); "none" -> SampleScan.nothing(now); "partly" -> SampleScan.partly(now); else -> null }
     val scanner = SampleScanner(report, { if (show == "failed") Reading.NotRead(WhyNot.FAILED) else Reading.Read(report ?: SampleScan.known(System.currentTimeMillis())) }, stuck = show == "scanning")
     val parts = SpywareParts(scanner, SampleDb, SampleTrackers, SampleLinks, SampleMemory(), SampleRecord, deep = SampleDeep(show == "known"), live = SampleLive,
-        watch = SampleWatch(show, now), paired = SamplePaired(show, now), diary = SampleDiary(show, now))
+        watch = SampleWatch(show, now), paired = SamplePaired(show, now), diary = SampleDiary(show, now), dataDays = SampleDays)
     return SpywareViewModel(parts, work = work, looks = SampleLooks(show, now)).apply {
         if (show == "scanning" || show == "failed") startScan()
         if (page != null) open(if (page.startsWith("app:")) SpywarePage.App(page.removePrefix("app:")) else samplePages.firstOrNull { it.key == page } ?: SpywarePage.Home)

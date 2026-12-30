@@ -66,6 +66,16 @@ class SensorDiaryKeeperTest {
         assertNull(keeper().diary().entries.single().likelyApp)
     }
 
+    @Test fun aLookupThatComesLateNamesNobody() {
+        phone.app = "a.b"
+        val waiting = ArrayDeque<Runnable>()
+        val k = keeper(slow = { waiting.add(it) }).apply { start() }
+        after(0); after(30, mic = LiveUse.IN_USE)
+        steady += SensorDiaryKeeper.LATE_MS + 1
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        assertNull(k.diary().entries.single().likelyApp)
+    }
+
     @Test fun aCallIsNotSpying() {
         phone.call = true
         val k = keeper().apply { start() }
