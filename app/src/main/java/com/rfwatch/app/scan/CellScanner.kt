@@ -2,7 +2,9 @@ package com.rfwatch.app.scan
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
@@ -20,6 +22,40 @@ import kotlin.coroutines.resume
 /** GSM / WCDMA / LTE cell IDs are Ints, so "unknown" is Int.MAX_VALUE: check it before widening. */
 internal fun cellIdOrNull(id: Int): Long? = if (id == Int.MAX_VALUE) null else id.toLong()
 
+/** A reading older than this comes from the phone's cache and says nothing about now. */
+internal const val CELL_INFO_MAX_AGE_MS = 60_000L
+
+/**
+ * When a cell was measured, on the wall clock, or null when that is too long ago. Android hands out remembered cell
+ * info when it can't refresh. [infoNs] and [elapsedNs] count from boot; a phone that gives no usable time gets [nowMs].
+ */
+internal fun cellMeasuredAt(nowMs: Long, elapsedNs: Long, infoNs: Long): Long? {
+    if (infoNs <= 0L || infoNs > elapsedNs) return nowMs
+    val ageMs = (elapsedNs - infoNs) / 1_000_000L
+    return if (ageMs > CELL_INFO_MAX_AGE_MS) null else nowMs - ageMs
+}
+
+/**
+ * Which registered cell to watch: the newest radio type, then the one watched before, then the same operator (so a
+ * phone with two SIMs is not read as jumping between towers), then the first listed. Null when none is registered.
+ */
+internal fun chooseServing(cells: List<CellObservation>, last: CellObservation?): Int? {
+    fun rank(radio: RadioType): Int = when (radio) {
+        RadioType.NR, RadioType.LTE -> 3
+        RadioType.WCDMA -> 2
+        RadioType.GSM, RadioType.CDMA -> 1
+        RadioType.UNKNOWN -> 0
+    }
+    val registered = cells.indices.filter { cells[it].isRegistered }
+    val best = registered.maxOfOrNull { rank(cells[it].radio) } ?: return null
+    val top = registered.filter { rank(cells[it].radio) == best }
+    val withId = top.filter { cells[it].cellId != null }.ifEmpty { top }
+    if (last == null) return withId.first()
+    return withId.firstOrNull { cells[it].key() == last.key() }
+        ?: withId.firstOrNull { cells[it].mcc == last.mcc && cells[it].mnc == last.mnc }
+        ?: withId.first()
+}
+
 /**
  * Reads the serving and neighbouring cells from [TelephonyManager] and maps them to the
  * Android-free [CellObservation] that the unit-tested [com.rfwatch.core.cs.cell.StingrayDetector]
@@ -30,7 +66,12 @@ class CellScanner(context: Context) {
 
     private val tm = context.applicationContext.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
 
-    @Volatile private var lastPreferredKey: String? = null
+    private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    @Volatile private var lastServing: CellObservation? = null
+
+    /** Whether a phone call is going on: some networks carry calls on 2G. The audio mode needs no permission. */
+    fun inCall(): Boolean = runCatching { audio?.mode == AudioManager.MODE_IN_CALL }.getOrDefault(false)
 
     @SuppressLint("MissingPermission") // caller gates on READ_PHONE_STATE + ACCESS_FINE_LOCATION
     suspend fun scanFresh(nowMs: Long = System.currentTimeMillis()): List<CellObservation> {
@@ -65,17 +106,14 @@ class CellScanner(context: Context) {
     }
 
     private fun parseInfos(infos: List<CellInfo>, nowMs: Long): List<CellObservation> {
-        val parsed = infos.mapNotNull { it.toObservation(nowMs) }
-        if (parsed.isEmpty()) return emptyList()
-        val registered = parsed.withIndex().filter { it.value.isRegistered }
-        if (registered.isEmpty()) return parsed
-        val bestRank = registered.maxOf { radioRank(it.value.radio) }
-        val topTier = registered.filter { radioRank(it.value.radio) == bestRank }
-        val withId = topTier.filter { it.value.cellId != null }.ifEmpty { topTier }
-        val chosen = withId.firstOrNull { lastPreferredKey != null && it.value.key() == lastPreferredKey }
-            ?: withId.minBy { it.index }
-        lastPreferredKey = chosen.value.key()
-        return parsed.mapIndexed { idx, obs -> obs.copy(isServing = idx == chosen.index) }
+        val elapsedNs = SystemClock.elapsedRealtimeNanos()
+        val parsed = infos.mapNotNull { info ->
+            @Suppress("DEPRECATION") // its replacement needs Android 11
+            cellMeasuredAt(nowMs, elapsedNs, info.timeStamp)?.let { info.toObservation(it) }
+        }
+        val chosen = chooseServing(parsed, lastServing) ?: return parsed
+        lastServing = parsed[chosen]
+        return parsed.mapIndexed { idx, obs -> obs.copy(isServing = idx == chosen) }
     }
 
     private fun CellInfo.toObservation(nowMs: Long): CellObservation? {
@@ -153,13 +191,6 @@ class CellScanner(context: Context) {
             } else null
         }
         }
-    }
-
-    private fun radioRank(radio: RadioType): Int = when (radio) {
-        RadioType.NR, RadioType.LTE -> 3
-        RadioType.WCDMA -> 2
-        RadioType.GSM, RadioType.CDMA -> 1
-        RadioType.UNKNOWN -> 0
     }
 
     // Drop out-of-range readings (e.g. Int.MAX_VALUE / CellInfo.UNAVAILABLE) before StingrayDetector.

@@ -20,8 +20,8 @@ import com.rfwatch.core.cs.WifiPostureAnalyzer
 import com.rfwatch.core.cs.WifiPostureSummary
 import com.rfwatch.core.cs.cell.CellAssessment
 import com.rfwatch.core.cs.cell.CellHandover
+import com.rfwatch.core.cs.cell.CellAlertGate
 import com.rfwatch.core.cs.cell.CellHistoryEntry
-import com.rfwatch.core.cs.cell.CellThreatLevel
 import com.rfwatch.core.cs.cell.StingrayDetector
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -1362,8 +1362,12 @@ class RfWatchRepository(
             while (isActive) {
                 val now = System.currentTimeMillis()
                 val cells = runCatching { cellScanner.scanFresh(now) }.getOrDefault(emptyList())
-                if (cells.isNotEmpty()) {
-                    val assessment = stingray.analyze(cells, now)
+                // The same measurement handed out again is not a second one: it must not confirm an alert.
+                val measuredMs = cells.maxOfOrNull { it.timestampMs }
+                if (measuredMs != null && kotlin.math.abs(measuredMs - lastCellMeasuredMs) > CELL_SAME_READING_MS) {
+                    lastCellMeasuredMs = measuredMs
+                    val here = fixHolder.current?.takeIf { it.accuracyM <= CELL_PLACE_MAX_ACC_M }
+                    val assessment = stingray.analyze(cells, now, here?.lat, here?.lon, cellScanner.inCall())
                     _cell.value = assessment
                     val serving = assessment.serving ?: cells.firstOrNull { it.isServing }
                     if (serving != null) {
@@ -1399,22 +1403,11 @@ class RfWatchRepository(
         }
     }
 
-    private var lastCellAlertMs = 0L
-    private var consecutiveHighCellScans = 0
-    private var firstHighCellScanMs = 0L
+    private var cellAlertGate = CellAlertGate()
+    private var lastCellMeasuredMs = 0L
 
     private suspend fun maybeCellAlert(a: CellAssessment, nowMs: Long) {
-        if (a.level != CellThreatLevel.HIGH) {
-            consecutiveHighCellScans = 0
-            firstHighCellScanMs = 0L
-            return
-        }
-        if (consecutiveHighCellScans == 0) firstHighCellScanMs = nowMs
-        consecutiveHighCellScans++
-        if (consecutiveHighCellScans < CELL_ALERT_MIN_CONSECUTIVE_SCANS) return
-        if (nowMs - firstHighCellScanMs < CELL_ALERT_MIN_SPAN_MS) return
-        if (!cooledDown(nowMs, lastCellAlertMs, ALERT_DEBOUNCE_MS)) return
-        lastCellAlertMs = nowMs
+        if (!cellAlertGate.onAssessment(a, nowMs)) return
         alertManager.raise(AlertType.IMSI_CATCHER, titleFor(AlertType.IMSI_CATCHER), a.servingSummary,
             relativeBearingDeg = null, confidence = a.score)
         saveRecord {
@@ -1430,7 +1423,7 @@ class RfWatchRepository(
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(
                     kind = "IMSI_CATCHER", timestampMs = nowMs,
-                    detail = "${a.servingSummary} — ${a.findings.joinToString { it.type.name }}",
+                    detail = "${a.servingSummary} — ${a.findings.joinToString("; ") { it.detail }}",
                     lat = fix?.lat, lon = fix?.lon,
                 )
             )
@@ -2107,7 +2100,7 @@ class RfWatchRepository(
                 insideHome = false; visitDevices.clear(); homeStableWifiVisits.clear()
                 lastHomeAlertMs.clear(); lastFollowerAlertMs.clear(); droneCooldown.clear()
                 lastAlertMs.clear(); lastKitAlertMs.clear(); lastBleSpamAlertMs.clear(); lastEvilTwinAlertMs.clear()
-                lastCellAlertMs = 0L; consecutiveHighCellScans = 0; firstHighCellScanMs = 0L
+                cellAlertGate = CellAlertGate(); lastCellMeasuredMs = 0L
                 lastEmergencyAlertMs.clear(); lastEmergencyHitMs = 0L; lastToolAlertMs.clear()
                 walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
                 locateTracker = com.rfwatch.core.df.LocateTracker()
@@ -2334,8 +2327,9 @@ class RfWatchRepository(
         private const val CELL_HISTORY_CAP = 60
         private const val CELL_HANDOVER_CAP = 20
         private const val RF_ENV_BLE_WINDOW_MS = 30_000L
-        private const val CELL_ALERT_MIN_CONSECUTIVE_SCANS = 3
-        private const val CELL_ALERT_MIN_SPAN_MS = 18_000L
+        private const val CELL_SAME_READING_MS = 50L
+        /** A rougher position can't tell whether 4G worked in this very place. */
+        private const val CELL_PLACE_MAX_ACC_M = 200.0
         private const val MAX_FIX_AGE_MS = 120_000L
         private const val MAX_FIX_ACCURACY_M = 100.0
         private const val ROOM_FINDING_TTL_MS = 120_000L

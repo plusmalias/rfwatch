@@ -40,7 +40,9 @@ data class CellObservation(
 
 /** A single reason the current serving cell looks suspicious. */
 enum class CellFindingType {
-    DOWNGRADE_2G,        // forced onto 2G after seeing newer RATs — classic catcher move
+    NO_2G_NETWORK,       // on 2G where every 2G network has been switched off
+    DOWNGRADE_2G,        // moved to 2G where 4G/5G was working, with no everyday reason found
+    FALLBACK_2G,         // moved to 2G with an everyday reason (a call, weak 4G, travel, a 2G tower used before)
     LONE_CELL,           // serving cell with no neighbours where neighbours are normal
     UNKNOWN_CELL,        // serving cell never seen here before (after a learning period)
     AREA_INCONSISTENT,   // same cell id now advertises a different LAC/TAC
@@ -63,4 +65,5 @@ data class CellAssessment(
     val serving: CellObservation? = null,
     val neighbors: List<CellObservation> = emptyList(),
     val updatedAtMs: Long = 0L,
+    val placeKnown: Boolean = false,
 )
