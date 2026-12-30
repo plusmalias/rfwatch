@@ -81,8 +81,8 @@ class SpyWatch internal constructor(
             now = System::currentTimeMillis,
         ),
         memory = memory,
-        live = oneThread("spy-watch"),
-        slow = oneThread("spy-watch-daily"),
+        live = oneThread("spy-watch", LIVE_PRIORITY),
+        slow = oneThread("spy-watch-daily", Thread.MIN_PRIORITY),
     )
 
     private val running = AtomicBoolean(false)
@@ -257,6 +257,9 @@ class SpyWatch internal constructor(
         /** For someone who only runs monitoring now and then, when the job keeps coming round at the wrong time. */
         const val DUE_MS = 20 * 3600_000L
 
+        /** Android's usual level for background work. At the lowest one a busy phone kept a new app waiting for five minutes. */
+        const val LIVE_PRIORITY = Thread.NORM_PRIORITY - 1
+
         /** Null in the Play edition, which can't list apps, and whenever it can't be made: monitoring must go on without it. */
         fun of(context: Context): SpyWatch? = try {
             if (BuildConfig.ALLOW_STALKERWARE_SCAN) (context.applicationContext as RfWatchApp).container.spyware.parts.watch as? SpyWatch else null
@@ -266,8 +269,8 @@ class SpyWatch internal constructor(
 
         fun surelyListed(matches: List<IndicatorMatch>) = matches.any { it.strength == MatchStrength.STRONG }
 
-        private fun oneThread(name: String): Executor =
-            ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(), ThreadFactory { Thread(it, name).apply { isDaemon = true; priority = Thread.MIN_PRIORITY } })
+        private fun oneThread(name: String, level: Int): Executor =
+            ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(), ThreadFactory { Thread(it, name).apply { isDaemon = true; priority = level } })
                 .apply { allowCoreThreadTimeOut(true) }
     }
 }
