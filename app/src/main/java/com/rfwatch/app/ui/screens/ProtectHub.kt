@@ -79,6 +79,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
     val cell by vm.cell.collectAsState()
     val rfEnv by vm.rfEnv.collectAsState()
     val gnss by vm.gnssIntegrity.collectAsState()
+    val fakeWifi by vm.latestFakeWifiOrNull.collectAsState()
     val monitoring by MonitorService.running.collectAsState()
     val nowMs = rememberTickingNow()
 
@@ -139,7 +140,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             ),
             HubTool(
                 HubDest.RF_ENV, "Radio environment & GPS", Icons.Filled.NetworkCheck,
-                rfEnvHub(rfLive, gnssLive)?.let { liveLine(it, current = true) } ?: CardLine("Not being checked now. Needs monitoring: Start on Radar", VerdictTone.UNKNOWN, CardState.NOT_CHECKED),
+                rfEnvHub(rfLive, gnssLive, fakeWifi, nowMs)?.let { liveLine(it, current = true) } ?: if (fakeWifi == null) READING_CHECKS else CardLine("Not being checked now. Needs monitoring: Start on Radar", VerdictTone.UNKNOWN, CardState.NOT_CHECKED),
             ),
             HubTool(HubDest.LOG, "Event log & evidence report", Icons.Filled.History, plain("What was saved, and a report for police or a support service")),
         ),
@@ -148,7 +149,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
         ),
     )
     val tools = groups.flatMap { it.second }.associateBy { it.dest }
-    val summary = if (checks == null) null else hubSummary(SUMMARY_ORDER.mapNotNull { tools[it] }.map { HubItem(it.dest, it.title, it.line.state) } +
+    val summary = if (checks == null || fakeWifi == null) null else hubSummary(SUMMARY_ORDER.mapNotNull { tools[it] }.map { HubItem(it.dest, it.title, it.line.state) } +
         // Not something to be sent to for no reason, but a finding there still counts.
         listOfNotNull(tools[HubDest.SKIMMER]).filter { it.line.state == CardState.FOUND || it.line.state == CardState.LOOK }.map { HubItem(it.dest, it.title, it.line.state) })
 

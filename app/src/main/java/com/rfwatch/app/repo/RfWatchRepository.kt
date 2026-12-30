@@ -472,7 +472,7 @@ class RfWatchRepository(
     private var stillAt: GpsFix? = null
     private var stillSinceMs = 0L
     private val grownNetworks = HashMap<String, Long>()
-    @Volatile private var latestCellDbm: Int? = null
+    private val mobileSignal = com.rfwatch.app.scan.MobileSignal()
 
     private val _wifiPosture = MutableStateFlow<WifiPostureSummary?>(null)
     val wifiPosture: StateFlow<WifiPostureSummary?> = _wifiPosture.asStateFlow()
@@ -505,12 +505,14 @@ class RfWatchRepository(
         val canScan = locationProvider.isLocationOn()
         val bleOn = canScan && bleScanner.state.value == com.rfwatch.app.scan.BleScanState.SCANNING
         val wifiFresh = canScan && latestWifiScanMs != 0L && elapsedMs - latestWifiScanMs <= RF_ENV_WIFI_MAX_AGE_MS
+        val mobile = mobileSignal.read(elapsedMs)
         _rfEnv.value = rfEnvScorer.update(
             bleCount = if (bleOn) liveContacts.values.count { it.band == Band.BLE && nowMs - it.lastSeenMs <= RF_ENV_BLE_WINDOW_MS } else null,
             wifiCount = if (wifiFresh) latestWifiApCount else null,
-            cellSignalDbm = latestCellDbm,
+            cellSignalDbm = mobile.dbm,
             nowMs = nowMs,
             still = isStill(elapsedMs),
+            cellMeasured = mobile.measured,
         )
     }
 
@@ -571,6 +573,8 @@ class RfWatchRepository(
     val eventFlow get() = database.eventDao().recent()
     /** Newest saved result of each Protect check. */
     val latestChecks get() = database.eventDao().latestOfEach(CheckKinds.ALL)
+    /** Newest saved fake Wi-Fi finding, or an empty list. */
+    val latestFakeWifi get() = database.eventDao().latestOfEach(listOf("EVIL_TWIN"))
 
     suspend fun recentObservations(deviceId: String, limit: Int = 60) =
         database.observationDao().recentForDevice(deviceId, limit.coerceIn(1, 60))
@@ -1190,16 +1194,21 @@ class RfWatchRepository(
                 !it.wifiSecurity.isNullOrBlank() &&
                 it.wifiSecurity != "Unknown"
         }.sortedBy { it.lastSeenMs }.also { known ->
-            // What was reported as a fake must not come back as one of the network's own access points.
-            val reported = runCatching { database.alertDao().recent(1_000).first() }.getOrDefault(emptyList())
-                .filter { it.type == AlertType.EVIL_TWIN.name && it.deviceId != null }.associate { it.deviceId!! to it.message }
-            known.forEach {
-                val before = reported[it.id]?.let(com.rfwatch.core.cs.EvilTwinDetection::securityBefore)
-                evilTwin.learn(
-                    it.displayName!!, it.id, before ?: it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon,
-                    band = it.wifiBand, flagged = it.id in reported && before == null,
-                )
+            // What was reported as a fake must not come back as one of the network's own access points, so scanning
+            // waits for the alerts as well.
+            var reported: Map<String?, List<String>> = emptyMap()
+            retryStorage(STORAGE_RETRY_MS) {
+                reported = database.alertDao().ofType(AlertType.EVIL_TWIN.name).groupBy({ it.deviceId }, { it.message })
             }
+            evilTwin.seed(
+                known.map {
+                    com.rfwatch.core.cs.StoredAp(
+                        it.displayName!!, it.id, it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon, it.wifiBand,
+                        marked = it.isOwnDevice || it.isAllowlisted, alerts = reported[it.id].orEmpty(),
+                    )
+                },
+                System.currentTimeMillis(),
+            )
         }
         // Taken before this run adds rows stamped with a clock that may be wrong.
         newestAtStartMs = deviceCache.values.maxOfOrNull { it.lastSeenMs } ?: 0L
@@ -1399,7 +1408,8 @@ class RfWatchRepository(
                     twins.newButOrdinary.forEach { grownNetworks[it] = nowMs }
                     grownNetworks.values.removeAll { nowMs - it !in 0..GROWN_NETWORK_KEEP_MS }
                     _wifiPosture.value = WifiPostureAnalyzer.analyze(apSamples, nowMs).copy(grownNetworks = grownNetworks.keys.sorted())
-                    twins.alerts.forEach { d ->
+                    // A lost password first, so that it is the one that sounds.
+                    twins.alerts.sortedByDescending { it.securityDropped }.forEach { d ->
                         onEvilTwin(d, d.suspect.bssid, list.firstOrNull { it.bssid.equals(d.suspect.bssid, ignoreCase = true) }?.facts?.rssi ?: 0, nowMs)
                     }
                     _scanHealth.value = _scanHealth.value.copy(lastWifiScanMs = nowMs)
@@ -1450,7 +1460,7 @@ class RfWatchRepository(
         scope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
-                val cells = runCatching { cellScanner.scanFresh(now) }.getOrDefault(emptyList())
+                val cells = runCatching { cellScanner.scanFresh() }.getOrDefault(emptyList())
                 // The same measurement handed out again is not a second one: it must not confirm an alert.
                 val measuredMs = cells.maxOfOrNull { it.timestampMs }
                 if (measuredMs != null && kotlin.math.abs(measuredMs - lastCellMeasuredMs) > CELL_SAME_READING_MS) {
@@ -1459,8 +1469,10 @@ class RfWatchRepository(
                     val assessment = stingray.analyze(cells, now, here?.lat, here?.lon, cellScanner.inCall())
                     _cell.value = assessment
                     val serving = assessment.serving ?: cells.firstOrNull { it.isServing }
+                    mobileSignal.update(
+                        serving?.signalDbm?.takeIf { serving.hasValidSignal() }, connected = serving != null, android.os.SystemClock.elapsedRealtime(),
+                    )
                     if (serving != null) {
-                        latestCellDbm = serving.signalDbm.takeIf { serving.hasValidSignal() }
                         if (serving.hasValidSignal()) {
                             val entry = CellHistoryEntry(
                                 radio = serving.radio,
@@ -1497,7 +1509,7 @@ class RfWatchRepository(
 
     private suspend fun maybeCellAlert(a: CellAssessment, nowMs: Long) {
         if (!cellAlertGate.onAssessment(a, nowMs)) return
-        alertManager.raise(AlertType.IMSI_CATCHER, titleFor(AlertType.IMSI_CATCHER), a.servingSummary,
+        alertManager.raise(AlertType.IMSI_CATCHER, titleFor(AlertType.IMSI_CATCHER), a.suspectSummary,
             relativeBearingDeg = null, confidence = a.score)
         saveRecord {
             database.alertDao().insert(
@@ -1512,7 +1524,7 @@ class RfWatchRepository(
             database.eventDao().insert(
                 com.rfwatch.app.data.EventEntity(
                     kind = "IMSI_CATCHER", timestampMs = nowMs,
-                    detail = "${a.servingSummary} — ${a.findings.joinToString("; ") { it.detail }}",
+                    detail = "${a.suspectSummary} — ${a.findings.joinToString("; ") { it.detail }}",
                     lat = fix?.lat, lon = fix?.lon,
                 )
             )
@@ -1780,7 +1792,7 @@ class RfWatchRepository(
 
     private var evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
     private val lastBleSpamAlertMs = HashMap<String, Long>()
-    private val lastEvilTwinAlertMs = HashMap<String, Long>()
+    private val evilTwinGate = EvilTwinAlertGate()
     private val lastToolAlertMs = HashMap<String, Long>()
 
     private suspend fun onCadenceBleSpam(key: String, title: String, detail: String, ts: Long) {
@@ -1833,15 +1845,11 @@ class RfWatchRepository(
     }
 
     private suspend fun onEvilTwin(d: com.rfwatch.core.cs.EvilTwinDetection, bssid: String, rssi: Int, ts: Long) {
-        val ssidKey = d.ssid.lowercase()
-        if (!cooledDown(ts, lastEvilTwinAlertMs[ssidKey], EVIL_TWIN_COOLDOWN_MS)) return
-        lastEvilTwinAlertMs[ssidKey] = ts
-        // Another network's alert moments ago keeps this one silent, but it is still saved: it is only reported once.
-        val loud = cooledDown(ts, lastEvilTwinAlertMs["__evil_twin__"], ALERT_DEBOUNCE_MS)
-        if (loud) lastEvilTwinAlertMs["__evil_twin__"] = ts
+        val noise = evilTwinGate.decide(d.ssid, d.securityDropped, ts)
         val detail = d.describe() + " Signal $rssi dBm."
-        if (loud) alertManager.raise(AlertType.EVIL_TWIN, titleFor(AlertType.EVIL_TWIN), detail, null, 0.0)
+        if (noise.loud) alertManager.raise(AlertType.EVIL_TWIN, titleFor(AlertType.EVIL_TWIN), detail, null, 0.0)
         saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EVIL_TWIN.name, timestampMs = ts, deviceId = bssid, message = detail)) }
+        if (!noise.log) return // saved all the same: the next start must know that this address was reported
         val fix = fixHolder.current
         saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EVIL_TWIN", timestampMs = ts, deviceId = bssid, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
     }
@@ -2149,6 +2157,7 @@ class RfWatchRepository(
                 kitCorrelator.purgeDevice(id)
                 _ownDeviceCandidates.value = _ownDeviceCandidates.value.filterNot { it.deviceId == id }
             }
+            if (updated.band == Band.WIFI.name) evilTwin.setMarked(id, updated.isOwnDevice || updated.isAllowlisted)
             deviceCache[id] = updated
             pendingWrites.put(updated)
             flushPending()
@@ -2189,7 +2198,7 @@ class RfWatchRepository(
                 homeFence = null; homeBaseline.clear(); homeVisits = 0; firstHomeVisitMs = 0L
                 insideHome = false; visitDevices.clear(); homeStableWifiVisits.clear()
                 lastHomeAlertMs.clear(); lastFollowerAlertMs.clear(); droneCooldown.clear()
-                lastAlertMs.clear(); lastKitAlertMs.clear(); lastBleSpamAlertMs.clear(); lastEvilTwinAlertMs.clear()
+                lastAlertMs.clear(); lastKitAlertMs.clear(); lastBleSpamAlertMs.clear(); evilTwinGate.reset()
                 cellAlertGate = CellAlertGate(); lastCellMeasuredMs = 0L
                 lastEmergencyAlertMs.clear(); lastEmergencyHitMs = 0L; lastToolAlertMs.clear()
                 walkTrackBuilder = com.rfwatch.core.map.TrackBuilder()
@@ -2215,7 +2224,7 @@ class RfWatchRepository(
             _home.value = HomeStatus(loaded = true); _followers.value = emptyMap(); _drones.value = emptyMap()
             _cellHistory.value = emptyList(); _cellHandovers.value = emptyList(); lastServingEntry = null
             _wifiPosture.value = null; _rfEnv.value = null; _gnssIntegrity.value = null
-            latestWifiApCount = 0; latestWifiScanMs = 0L; lastRfEnvMs = 0L; stillAt = null; grownNetworks.clear(); latestCellDbm = null
+            latestWifiApCount = 0; latestWifiScanMs = 0L; lastRfEnvMs = 0L; stillAt = null; grownNetworks.clear(); mobileSignal.clear()
             publishStatus() // the widget and tile still show the old summary
         } }
     }
@@ -2356,7 +2365,6 @@ class RfWatchRepository(
     companion object {
         private const val ALERT_DEBOUNCE_MS = 60_000L
         private const val BLE_SPAM_COOLDOWN_MS = 5 * 60_000L
-        private const val EVIL_TWIN_COOLDOWN_MS = 5 * 60_000L
         private val OWN_ALERT_CATEGORIES = setOf(
             com.rfwatch.core.rules.RuleCategory.LAW_ENFORCEMENT, com.rfwatch.core.rules.RuleCategory.DRONE,
             com.rfwatch.core.rules.RuleCategory.ATTACK_TOOLS,

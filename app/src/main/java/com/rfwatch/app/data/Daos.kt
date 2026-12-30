@@ -102,6 +102,8 @@ data class FollowerCandidateRow(val deviceId: String, val hits: Int, val firstMs
 interface AlertDao {
     @Insert suspend fun insert(alert: AlertEntity): Long
     @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = LOG_ALERTS): Flow<List<AlertEntity>>
+    /** All of one type, newest first. */
+    @Query("SELECT * FROM alerts WHERE type = :type ORDER BY timestampMs DESC") suspend fun ofType(type: String): List<AlertEntity>
     @Query("UPDATE alerts SET acknowledged = 1 WHERE rowId = :id") suspend fun acknowledge(id: Long)
     /** Newest first, of one device or all, one page at a time: pass the last rowId seen (Long.MAX_VALUE to start). */
     @Query("SELECT * FROM alerts WHERE rowId < :beforeRowId AND (:deviceId IS NULL OR deviceId = :deviceId) ORDER BY rowId DESC LIMIT :limit")
