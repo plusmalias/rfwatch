@@ -848,9 +848,7 @@ private fun RadarScope(
     }
 
     Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
+        modifier
             .background(Color(0xFF050B0F), scopeShape)
             .border(1.dp, scopeBorder, scopeShape),
     ) {
