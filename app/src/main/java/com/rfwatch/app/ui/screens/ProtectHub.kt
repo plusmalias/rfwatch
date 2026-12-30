@@ -121,11 +121,11 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             HubTool(HubDest.CAMERA_FINDER, "Hidden camera finder", Icons.Filled.Videocam, saved(CheckKinds.CAMERA, "Uses this phone's camera to look for small lights and lens glints", ::cameraHub)),
             HubTool(HubDest.ROOM, "Room sweep", Icons.Filled.Wifi, saved(CheckKinds.ROOM, "Looks for Wi-Fi and Bluetooth cameras and smart devices nearby", ::roomHub)),
             HubTool(HubDest.SKIMMER, "Skimmer check", Icons.Filled.CreditCard, saved(CheckKinds.SKIMMER, "Run it at a fuel pump or cash machine", ::skimmerHub)),
-            HubTool(HubDest.ULTRASONIC, "Ultrasonic beacon check", Icons.Filled.GraphicEq, saved(CheckKinds.ULTRASONIC, "Listens for 20 seconds for hidden high-pitched tracking tones", ::ultrasonicHub)),
+            HubTool(HubDest.ULTRASONIC, "Ultrasonic beacon check", Icons.Filled.GraphicEq, saved(CheckKinds.ULTRASONIC, "Listens for 20 seconds for hidden high-pitched tracking tones") { detail, at -> ultrasonicHub(detail, at, checks?.get(CheckKinds.ULTRASONIC)?.timestampMs, nowMs) }),
             HubTool(
                 HubDest.MAG_SWEEP, "Magnetic field sweep", Icons.Filled.Explore,
                 if (!vm.hasMagnetometer) plain("Can't run: this phone has no magnetic sensor")
-                else saved(CheckKinds.MAGNETIC, "Looks for magnets and wiring close to the phone", ::magHub),
+                else saved(CheckKinds.MAGNETIC, "Looks for magnets and steel very close to the phone", ::magHub),
             ),
             HubTool(HubDest.HOME, "Home watch", Icons.Filled.Home, homeLine(homeHub(home, monitoring, nowMs), home.isSet, monitoring)),
         ),

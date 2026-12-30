@@ -2306,7 +2306,7 @@ class RfWatchRepository(
         AlertType.ATTACK_TOOL -> "Known RF/development tool signature nearby"
         AlertType.BLE_SPAM -> "Unusual burst of Bluetooth advertising packets"
         AlertType.EVIL_TWIN -> "Possible duplicate Wi-Fi network with changed parameters"
-        AlertType.SKIMMER_SUSPECTED -> "Generic UART-style Bluetooth module signature nearby"
+        AlertType.SKIMMER_SUSPECTED -> "Possible card skimmer part nearby"
         AlertType.STALKERWARE -> "App with elevated background monitoring permissions found"
     }
 
