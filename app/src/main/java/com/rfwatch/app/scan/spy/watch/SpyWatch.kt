@@ -135,7 +135,11 @@ class SpyWatch internal constructor(
         val app = read ?: AppProfile(pkg, signed[pkg]?.label ?: pkg)
         val listed = listed(app) || read != null && listed(parts.phone.withFile(read))
         val before = signed[pkg]
-        tell(ticket) { file -> file to WatchRules.notJustTold(WatchRules.appEvent(app, isNew, before?.certs, listed, file), file, now()) }
+        tell(ticket) { file ->
+            // It is back, so removing it once more is news too.
+            val next = if (isNew) WatchRules.undone(file, WatchKind.APP_REMOVED, setOf(pkg)) else file
+            next to WatchRules.notJustTold(WatchRules.appEvent(app, isNew, before?.certs, listed, file), file, now())
+        }
         signed[pkg] = SignedApp(app.certSha256.ifEmpty { before?.certs.orEmpty() }, app.label)
     }
 
@@ -155,7 +159,7 @@ class SpyWatch internal constructor(
             if (before == null) return@tell next to emptyList()
             val off = before.mapTo(HashSet()) { WatchRules.packageOf(it) } - packages
             val new = (on - before).mapTo(LinkedHashSet()) { WatchRules.packageOf(it) }
-            WatchRules.switchedOff(next, kind, off) to WatchRules.notJustTold(new.map { WatchFinding(WatchKey(kind, it), labels[it]) }, file, now())
+            WatchRules.undone(next, kind, off) to WatchRules.notJustTold(new.map { WatchFinding(WatchKey(kind, it), labels[it]) }, file, now())
         }
     }
 
@@ -256,7 +260,7 @@ class SpyWatch internal constructor(
         /** Null in the Play edition, which can't list apps, and whenever it can't be made: monitoring must go on without it. */
         fun of(context: Context): SpyWatch? = try {
             if (BuildConfig.ALLOW_STALKERWARE_SCAN) (context.applicationContext as RfWatchApp).container.spyware.parts.watch as? SpyWatch else null
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
 

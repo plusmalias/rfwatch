@@ -82,6 +82,7 @@ class SpyWatchTest {
     private val shown = HashSet<Int>()
     private var notices = 0
     private var reads = 0
+    private var whileReading: () -> Unit = {}
     private val scanPath by lazy { File(folder.root, "memory") }
     private val path by lazy { File(folder.root, "watch") }
     private val memory by lazy { ScanMemory(SealedFile({ scanPath }, XorSeal(), sleep = {}), switch, { unlocked }, { false }, 1, "b1") }
@@ -90,7 +91,7 @@ class SpyWatchTest {
     /** A new one each time stands for the app having been closed in between. */
     private fun watch(allowed: Boolean = true, live: Executor = atOnce, onTheList: (AppProfile) -> Boolean = { it.packageName in listed }) = SpyWatch(
         allowed,
-        WatchPhoneParts(phone, events, job, settings, onTheList, { reads++; Reading.Read(WatchedApps(phone.apps.values.toList(), emptyList())) },
+        WatchPhoneParts(phone, events, job, settings, onTheList, { reads++; whileReading(); Reading.Read(WatchedApps(phone.apps.values.toList(), emptyList())) },
             notice = { notices++; shown += 1 }, clearNotice = { shown.clear() }),
         WatchStore(SealedFile({ path }, seal, sleep = {}), { memory.remember }, { unlocked }, { clock }), memory, live, atOnce, { clock },
     )
@@ -343,6 +344,27 @@ class SpyWatchTest {
         waiting.toList().forEach { it.run() }
         assertEquals("nor does work that was still waiting", before, notices)
         assertFalse(path.exists())
+    }
+
+    @Test fun aWipeDuringTheDailyCheckLeavesNothingBehind() {
+        phone.apps["a.a"] = app("a.a")
+        scan()
+        phone.apps["a.b"] = app("a.b")
+        val w = watch()
+        whileReading = { whileReading = {}; w.wipe() }
+        w.start()
+        assertEquals(1, reads)
+        assertEquals(0, notices)
+        assertFalse(path.exists())
+        assertEquals(emptyList<WatchKind>(), w.kinds())
+        assertNull(settings.problem)
+    }
+
+    @Test fun removingAnAppAgainRightAfterItCameBackIsTold() {
+        phone.apps["a.a"] = app("a.a")
+        val w = watch().apply { start() }
+        remove("a.a"); install(app("a.a")); remove("a.a")
+        assertEquals(listOf(WatchKind.APP_REMOVED, WatchKind.APP_ADDED, WatchKind.APP_REMOVED), w.kinds())
     }
 
     @Test fun startingTwiceListensOnceAndStoppingStopsIt() {

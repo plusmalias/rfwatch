@@ -121,8 +121,8 @@ object WatchRules {
     /** After a removal, whatever this app does when it comes back is news again. */
     fun forgetting(file: WatchFile, pkg: String) = file.copy(told = file.told.filterTo(LinkedHashSet()) { it.packageName != pkg })
 
-    /** Switched off, so switching it on is news again. */
-    fun switchedOff(file: WatchFile, kind: WatchKind, packages: Set<String>) =
+    /** The opposite of [kind] happened to [packages], so [kind] is news again. */
+    fun undone(file: WatchFile, kind: WatchKind, packages: Set<String>) =
         file.copy(told = file.told.filterTo(LinkedHashSet()) { it.kind != kind || it.packageName !in packages })
 
     /**
