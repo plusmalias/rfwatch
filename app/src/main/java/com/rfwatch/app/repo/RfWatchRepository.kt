@@ -929,7 +929,7 @@ class RfWatchRepository(
             val now = System.currentTimeMillis()
             val fix = fixHolder.current
             val high = results.filter { it.level == com.rfwatch.core.cs.SkimmerLevel.HIGH }
-            val summary = "Skimmer check: $devicesSeen Classic Bluetooth devices, ${high.size} high, " +
+            val summary = "Skimmer check: $devicesSeen Bluetooth devices, ${high.size} high, " +
                 "${results.count { it.level == com.rfwatch.core.cs.SkimmerLevel.MEDIUM }} medium. " +
                 results.filter { it.level != com.rfwatch.core.cs.SkimmerLevel.LOW }.joinToString(" | ") {
                     "${it.level} ${it.score}/100 ${it.address} \"${it.name ?: "(no name)"}\": ${it.reasons.joinToString("; ")}"
@@ -973,15 +973,8 @@ class RfWatchRepository(
     }
 
     /** Logs an ultrasonic check's result (with location) to the event log. */
-    suspend fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) {
-        val fix = fixHolder.current
-        database.eventDao().insert(
-            com.rfwatch.app.data.EventEntity(
-                kind = "ULTRASONIC_CHECK", timestampMs = System.currentTimeMillis(),
-                detail = "Ultrasonic check: " + r.summary(), lat = fix?.lat, lon = fix?.lon,
-            )
-        )
-    }
+    suspend fun logUltrasonicCheck(r: com.rfwatch.core.cs.UltrasonicResult) =
+        logCheck(CheckKinds.ULTRASONIC, "Ultrasonic check: " + r.summary())
 
     /** Evidence report share intent (all alerts, or one device's full history). */
     suspend fun evidenceIntent(context: android.content.Context, deviceId: String?): android.content.Intent {

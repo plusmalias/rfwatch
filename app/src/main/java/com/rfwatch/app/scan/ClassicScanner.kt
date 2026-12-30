@@ -25,6 +25,8 @@ data class ClassicFound(
     val rssi: Int,
     /** BluetoothDevice.DEVICE_TYPE_* (CLASSIC / LE / DUAL / UNKNOWN). */
     val type: Int,
+    /** This phone is paired with it. */
+    val paired: Boolean = false,
 )
 
 /** Why a [ClassicScanner.discover] run ended. Only [COMPLETED] means "nothing found" is a real result;
@@ -32,8 +34,8 @@ data class ClassicFound(
 enum class ClassicScanEnd { COMPLETED, BLUETOOTH_OFF, REFUSED }
 
 /**
- * On-demand Classic Bluetooth discovery. Card skimmers mostly use Classic serial modules, which
- * the always-on BLE scanner cannot see. Inquiry runs in ~12 s cycles and is restarted until
+ * On-demand Bluetooth discovery. The skimmers found with Bluetooth mostly used Classic serial modules,
+ * which the always-on BLE scanner cannot see; Android's discovery also lists some BLE devices. Inquiry runs in ~12 s cycles and is restarted until
  * its time is up; it briefly competes with BLE scanning, so it is only run when asked.
  */
 class ClassicScanner(private val context: Context) {
@@ -49,6 +51,7 @@ class ClassicScanner(private val context: Context) {
         val listening = AtomicBoolean(false)
         var retry: Job? = null // main thread only, like the receiver
         val ended = AtomicBoolean(false)
+        val last = HashMap<String, ClassicFound>() // main thread only
         fun startDiscovery() = listening.set(runCatching { bt.startDiscovery() || bt.isDiscovering }.getOrDefault(false))
         fun end(reason: ClassicScanEnd) { if (ended.compareAndSet(false, true)) { onEnd(reason); close() } }
         val receiver = object : BroadcastReceiver() {
@@ -63,13 +66,24 @@ class ClassicScanner(private val context: Context) {
                             intent.getParcelableExtra(BluetoothDevice.EXTRA_CLASS, BluetoothClass::class.java)
                         else @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_CLASS)
                         val name = intent.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: runCatching { device.name }.getOrNull()
-                        trySend(
-                            ClassicFound(
-                                device.address, name, cls?.let { it.deviceClass or (it.majorDeviceClass) },
-                                if (rssi == Short.MIN_VALUE.toInt()) -100 else rssi,
-                                runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN),
-                            )
+                        val found = ClassicFound(
+                            device.address, name, cls?.let { it.deviceClass or (it.majorDeviceClass) },
+                            if (rssi == Short.MIN_VALUE.toInt()) -100 else rssi,
+                            runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN),
+                            runCatching { device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false),
                         )
+                        last[found.address] = found
+                        trySend(found)
+                    }
+                    // A device's name can arrive after the device itself.
+                    BluetoothDevice.ACTION_NAME_CHANGED -> {
+                        val device: BluetoothDevice = (if (android.os.Build.VERSION.SDK_INT >= 33)
+                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                        else @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)) ?: return
+                        val name = intent.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: return
+                        val named = last[device.address]?.takeIf { it.name != name }?.copy(name = name) ?: return
+                        last[device.address] = named
+                        trySend(named)
                     }
                     BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
                         startDiscovery()
@@ -85,6 +99,7 @@ class ClassicScanner(private val context: Context) {
         }
         context.registerReceiver(receiver, IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothDevice.ACTION_NAME_CHANGED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         })

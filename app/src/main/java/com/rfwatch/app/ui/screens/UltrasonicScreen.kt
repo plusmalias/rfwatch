@@ -48,7 +48,6 @@ import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.DangerRed
-import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.ToneKind
@@ -81,6 +80,7 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var usedVoiceFallback by remember { mutableStateOf(!supportsUnprocessed) }
     var message by remember { mutableStateOf<String?>(null) }
     val running = job?.isActive == true
+    KeepScreenOn(running)
 
     fun start() {
         result = null; message = null; progress = 0f
@@ -97,7 +97,7 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
             }.onFailure {
                 message = if (it is kotlinx.coroutines.CancellationException) "Check stopped — no result (keep this screen open for the full 20 s)."
-                else "No result — couldn't use the microphone: ${it.message ?: it.javaClass.simpleName}"
+                else "No result. ${it.message?.replaceFirstChar(Char::uppercase) ?: "The microphone couldn't be used"}. Close other apps that use the microphone and try again."
             }
             job = null
         }
@@ -122,9 +122,8 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             Text("ULTRASONIC BEACON CHECK", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.2.sp)
             Text("Hidden 17–22 kHz tones", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Some ads, TV broadcasts, shops and apps play near-silent high-pitched tones that apps on nearby phones listen " +
-                    "for — to link your devices, confirm you watched an ad or detect you walking into a store. This listens for 20 s " +
-                    "and looks for them. Audio is analysed in memory and thrown away; nothing is recorded.",
+                "Some ads, TV programmes and shops have played high tones most people can't hear, so that apps on nearby phones " +
+                    "can tell what you watch or where you are. This listens for 20 s and looks for them. Audio is analysed in memory and thrown away; nothing is recorded.",
                 fontSize = 12.sp, color = ConsoleMuted,
             )
         }
@@ -151,8 +150,7 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.55f)),
                 ) {
                     Text(
-                        "Mic fallback active (voice recognition source): this device doesn't expose raw unprocessed audio. " +
-                            "Automatic gain control (AGC) may chop or suppress steady tones.",
+                        "This phone doesn't offer apps raw microphone sound, so the check uses the next best kind. Faint tones may be missed.",
                         fontSize = 11.5.sp,
                         color = WarnAmber,
                         modifier = Modifier.padding(10.dp),
@@ -161,12 +159,26 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         }
         result?.let { r -> item { ResultCard(r) } }
+        if (result?.beaconLike == true) item {
+            StepCard(
+                "What to do now",
+                listOf(
+                    "This doesn't prove you're being tracked. A tone only matters if an app on your phone is listening for it.",
+                    "An app can only listen if it may use the microphone. In your phone's Settings, open the microphone permission list and turn it off for apps that don't need it.",
+                    "To find where it comes from, turn off the TV, speakers and other devices one at a time and listen again.",
+                ),
+            )
+        }
         item {
-            Text(
-                "How to read it: BEACON-LIKE = bursts or tones that take turns, the way tracking beacons send data. STEADY = one " +
-                    "constant pitch, usually electronics (phone chargers, LED lights, TVs, monitors). Turn suspect devices off one at a " +
-                    "time and re-check to find the source.",
-                fontSize = 10.sp, color = ConsoleMuted,
+            StepCard(
+                "Good to know",
+                listOf(
+                    "Beacon-like: different tones that follow each other or take turns, which is how data is sent.",
+                    "Pulsing: one tone going on and off. It could be a beacon or some other device.",
+                    "Steady: one constant tone, usually a charger, LED light, TV or monitor.",
+                    "A beacon that plays outside these 20 seconds is missed. So is any tone too high or too faint for the phone's mic.",
+                    "This can't find hidden microphones or tell you whether someone is listening to you.",
+                ),
             )
         }
     }
@@ -174,44 +186,33 @@ fun UltrasonicScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ResultCard(r: UltrasonicResult) {
-    val tone = when {
-        r.beaconLike -> DangerRed
-        r.tones.isNotEmpty() -> WarnAmber
-        r.bandMaybeDeaf -> WarnAmber
-        else -> OkGreen
-    }
+    val verdict = ultrasonicVerdict(r)
+    val tone = verdict.tone.color()
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = ConsolePanel),
         border = BorderStroke(1.dp, tone.copy(alpha = 0.7f)),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                when {
-                    r.beaconLike -> "Beacon-like signal found"
-                    r.tones.any { it.kind == ToneKind.STEADY } -> "Steady tone only — probably electronics"
-                    r.tones.isNotEmpty() -> "Brief blips only — inconclusive"
-                    r.bandMaybeDeaf -> "Nothing heard — but this mic may not hear this band"
-                    else -> "No ultrasonic tones"
-                },
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = tone,
-            )
+            Text(verdict.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = tone)
             r.tones.forEach { t ->
                 Text(
-                    "${"%.2f".format(t.freqHz / 1000)} kHz · ${t.kind.name.replace('_', '-')} · +${t.snrDb.toInt()} dB above noise · " +
+                    "${"%.2f".format(t.freqHz / 1000)} kHz · ${when (t.kind) { ToneKind.BEACON_LIKE -> "on and off"; ToneKind.STEADY -> "steady"; ToneKind.BRIEF -> "brief" }} · +${t.snrDb.toInt()} dB above noise · " +
                         "present ${(t.presence * 100).toInt()}% of the time · ${t.bursts} burst(s)",
                     fontSize = 12.sp,
                 )
             }
-            if (r.alternatingGroup) Text("Several tones take turns — that's how data is sent.", fontSize = 12.sp, color = DangerRed)
+            if (r.alternatingGroup) Text("Several tones take turns. That's how data is sent.", fontSize = 12.sp, color = DangerRed)
+            if (r.sequencePitches > 0) Text("${r.sequencePitches} different tones came one after another. That's how data is sent.", fontSize = 12.sp, color = DangerRed)
             Text(
                 "Band ${"%.1f".format(r.bandLowHz / 1000)}–${"%.1f".format(r.bandHighHz / 1000)} kHz · ${r.sampleRate} Hz · ${r.frames} frames · " +
                     "mic level in band ${(r.bandFloorDb - r.speechFloorDb).toInt()} dB vs speech band",
                 fontSize = 10.sp, color = ConsoleMuted,
             )
-            if (r.bandMaybeDeaf) Text(
-                "The mic picks up very little in this band, so a clean result here doesn't prove there's nothing — many phone mics roll off above ~18 kHz.",
-                fontSize = 10.sp, color = WarnAmber,
+            Text(
+                if (r.micMayMiss) "This phone's mic isn't known to hear tones this high, so finding nothing here doesn't mean nothing is there."
+                else "This phone says its mic hears 18.5 to 20 kHz. Known beacons use 18 to 20 kHz, so the lowest ones could be missed.",
+                fontSize = 11.sp, color = if (r.micMayMiss) WarnAmber else ConsoleMuted,
             )
         }
     }
@@ -230,7 +231,7 @@ private suspend fun listen(context: Context, onProgress: (Float) -> Unit): Liste
     for (r in intArrayOf(48_000, 44_100)) {
         val min = AudioRecord.getMinBufferSize(r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) continue
-        val a = AudioRecord(source, r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, r / 5))
+        val a = AudioRecord(source, r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, r * 2)) // 1 s, so a busy phone doesn't drop audio
         if (a.state == AudioRecord.STATE_INITIALIZED) { rec = a; rate = r; break } else a.release()
     }
     val recorder = rec ?: error("no supported sample rate")
@@ -241,17 +242,24 @@ private suspend fun listen(context: Context, onProgress: (Float) -> Unit): Liste
         val start = SystemClock.elapsedRealtime() // changing the phone's clock must not stretch or cut the check
         var samples = 0L
         var nonZero = 0L
+        var silence = 0L
+        var longestSilence = 0L
         while (isActive && SystemClock.elapsedRealtime() - start < LISTEN_MS) {
             val n = recorder.read(buf, 0, buf.size)
             if (n < 0) error("the microphone stopped (code $n)")
             samples += n
-            for (i in 0 until n) if (buf[i] != 0.toShort()) nonZero++
+            for (i in 0 until n) {
+                if (buf[i] != 0.toShort()) { nonZero++; silence = 0 } else if (++silence > longestSilence) longestSilence = silence
+            }
             if (n > 0) detector.feedPcm16(buf, n)
             withContext(Dispatchers.Main) { onProgress(((SystemClock.elapsedRealtime() - start).toFloat() / LISTEN_MS).coerceAtMost(1f)) }
         }
         if (!isActive) return@withContext null
-        recordingProblem(samples, nonZero, LISTEN_MS * rate / 1000)?.let { error(it) }
-        val res = detector.result().also {
+        val micRated = am.getProperty(AudioManager.PROPERTY_SUPPORT_MIC_NEAR_ULTRASOUND) == "true"
+        val heard = detector.result().copy(micRated = micRated)
+        // A beacon heard before the mic cut out was still heard; only "nothing found" needs the whole recording.
+        if (!heard.beaconLike) recordingProblem(samples, nonZero, LISTEN_MS * rate / 1000, longestSilence)?.let { error(it) }
+        val res = heard.also {
             android.util.Log.i("RFWatchUltra", "source=${if (unprocessed) "UNPROCESSED" else "VOICE_RECOGNITION"} " + it.summary() +
                 " | floors band ${it.bandFloorDb.toInt()} dB speech ${it.speechFloorDb.toInt()} dB")
         }

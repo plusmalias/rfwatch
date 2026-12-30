@@ -95,4 +95,101 @@ class MagFieldAnalyzerTest {
         assertEquals(1, resetReading.sampleCount)
         assertEquals(0.0, resetReading.peakDeltaUt, 0.001)
     }
+
+    /** Feeds samples 60 ms apart, like the phone. */
+    private class Sweep(val analyzer: MagFieldAnalyzer = MagFieldAnalyzer(calibrationSamples = 20, minCalibrationMs = 2_000, maxCalibrationSpreadUt = 8.0)) {
+        var t = 1_000L
+        lateinit var last: MagReading
+        fun push(x: Double, y: Double = 0.0, n: Int = 1) = apply { repeat(n) { last = analyzer.push(x, y, 0.0, t); t += 60 } }
+    }
+
+    @Test
+    fun oneBadSampleIsNotAPeakOrASpot() {
+        val s = Sweep().push(48.0, n = 60).push(400.0).push(48.0, n = 20)
+        assertEquals(0.0, s.last.peakDeltaUt, 0.01)
+        assertEquals(0, s.last.strongSpots + s.last.raisedSpots)
+    }
+
+    @Test
+    fun aStartThatKeepsChangingIsNotLearned() {
+        val s = Sweep()
+        repeat(200) { s.push(if (it % 2 == 0) 40.0 else 60.0) }
+        assertEquals(MagLevel.CALIBRATING, s.last.level)
+        assertEquals(0L, s.last.sweptMs)
+        assertTrue(MagSweep.problem(s.last)!!.contains("never settled"))
+        s.push(48.0, n = 45)
+        assertEquals(MagLevel.NORMAL, s.last.level)
+        assertEquals(48.0, s.last.startFieldUt, 0.01)
+    }
+
+    @Test
+    fun learningTakesTwoSecondsEvenOnAFastSensor() {
+        val a = MagFieldAnalyzer(calibrationSamples = 20, minCalibrationMs = 2_000, maxCalibrationSpreadUt = 8.0)
+        for (ms in 0L until 2_000L step 5) assertEquals(MagLevel.CALIBRATING, a.push(48.0, 0.0, 0.0, ms).level)
+        assertEquals(MagLevel.NORMAL, a.push(48.0, 0.0, 0.0, 2_000).level)
+    }
+
+    @Test
+    fun eachPlaceIsCountedOnceAndKeptWhenTheBaselineIsSetAgain() {
+        val s = Sweep().push(48.0, n = 60)
+        s.push(70.0, n = 5).push(100.0, n = 10).push(70.0, n = 5).push(48.0, n = 10) // one magnet, in and out
+        s.push(66.0, n = 6).push(61.0, n = 2).push(66.0, n = 6).push(48.0, n = 10) // one weak place, wavering
+        assertEquals(1, s.last.strongSpots)
+        assertEquals(1, s.last.raisedSpots)
+        s.analyzer.rezero()
+        s.push(50.0, n = 60)
+        assertEquals(1, s.last.strongSpots)
+        assertEquals(52.0, s.last.peakDeltaUt, 0.01)
+        assertEquals(48.0, s.last.startFieldUt, 0.01)
+        s.analyzer.reset()
+        s.push(50.0, n = 60)
+        assertEquals(0, s.last.strongSpots + s.last.raisedSpots)
+        assertEquals(0.0, s.last.peakDeltaUt, 0.01)
+    }
+
+    @Test
+    fun aMagnetApproachedSlowlyIsNotLearnedAsNormal() {
+        val s = Sweep().push(48.0, n = 60)
+        var x = 48.0
+        while (x < 75.0) { s.push(x); x += 0.03 } // half a µT a second
+        s.push(75.0, n = 100)
+        assertEquals(1, s.last.strongSpots + s.last.raisedSpots)
+    }
+
+    @Test
+    fun aSweepNeedsTimeMovementAndReadings() {
+        assertTrue(MagSweep.problem(null) != null)
+        val still = Sweep().push(48.0, n = 300)
+        assertTrue(MagSweep.problem(still.last)!!.contains("hardly moved"))
+        val short = Sweep().push(48.0, n = 60).push(0.0, 48.0, n = 20)
+        assertTrue(MagSweep.problem(short.last)!!.contains("too short"))
+        val good = Sweep().push(48.0, n = 150).push(0.0, 48.0, n = 150)
+        assertEquals(null, MagSweep.problem(good.last))
+        // Time the sensor was silent isn't time swept.
+        val gap = Sweep().push(48.0, n = 60)
+        gap.t += 60_000
+        gap.push(0.0, 48.0, n = 5)
+        assertTrue(gap.last.sweptMs < 5_000)
+    }
+
+    @Test
+    fun theBiasIsHeldOnceTheBaselineIsLearned() {
+        val b = HeldBias()
+        assertEquals(48.0, b.apply(floatArrayOf(148f, 0f, 0f, 100f, 0f, 0f), hold = false)[0], 0.01)
+        // The phone "learns" a magnet: its bias moves by 40, which must not hide the magnet.
+        assertEquals(88.0, b.apply(floatArrayOf(188f, 0f, 0f, 140f, 0f, 0f), hold = true)[0], 0.01)
+        assertEquals(48.0, b.apply(floatArrayOf(188f, 0f, 0f, 140f, 0f, 0f), hold = false)[0], 0.01)
+    }
+
+    @Test
+    fun aBaselineLearnedFromAnUnreliableSensorTaintsTheWholeSweep() {
+        val a = MagFieldAnalyzer()
+        repeat(10) { a.push(48.0, 0.0, 0.0, it * 60L, reliable = false) }
+        assertTrue(!a.push(48.0, 0.0, 0.0, 600, reliable = false).sensorReliable)
+        assertTrue("recovering later doesn't mend it", !a.push(48.0, 0.0, 0.0, 660, reliable = true).sensorReliable)
+        a.reset()
+        assertTrue(!a.push(48.0, 0.0, 0.0, 700, reliable = false).sensorReliable)
+        repeat(10) { a.push(48.0, 0.0, 0.0, 760 + it * 60L, reliable = true) }
+        assertTrue(a.push(48.0, 0.0, 0.0, 1_400, reliable = true).sensorReliable)
+    }
 }

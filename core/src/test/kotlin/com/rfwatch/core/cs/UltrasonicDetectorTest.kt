@@ -123,4 +123,68 @@ class UltrasonicDetectorTest {
         assertFalse(r.summary(), r.alternatingGroup)
         assertFalse(r.summary(), r.beaconLike)
     }
+
+    /** Five tones one after another, once, inside 20 s of noise: the shape of a SilverPush beacon. */
+    private fun oneBeacon(freqs: List<Double>, each: Double, vararg more: Triple<Double, Double, (Double) -> Boolean>) =
+        run(signal(20.0, *freqs.mapIndexed { i, f -> Triple(f, 0.01, { t: Double -> t >= 7.0 + i * each && t < 7.0 + (i + 1) * each }) }.toTypedArray(), *more))
+
+    @Test fun oneShortRunOfFiveTonesIsBeaconLike() {
+        val r = oneBeacon(listOf(18_000.0, 19_200.0, 18_480.0, 19_840.0, 18_880.0), 0.3)
+        assertTrue(r.summary(), r.dataLike)
+        assertTrue(r.summary(), r.summary().startsWith("Beacon-like ultrasonic signal found"))
+    }
+
+    @Test fun neighbouringLettersAreStillBeaconLike() {
+        // 26 letters between 18 and 20 kHz are about 80 Hz apart.
+        val r = oneBeacon(listOf(18_000.0, 18_080.0, 18_160.0, 18_240.0, 18_320.0), 0.3)
+        assertTrue(r.summary(), r.dataLike)
+    }
+
+    @Test fun aBeaconIsFoundOverAChargerWhine() {
+        val r = oneBeacon(listOf(18_000.0, 19_200.0, 18_480.0, 19_600.0, 18_880.0), 0.3, Triple(20_500.0, 0.01, { _: Double -> true }))
+        assertTrue(r.summary(), r.dataLike)
+    }
+
+    @Test fun faintSteadyWhineThatFlickersIsNotABeacon() {
+        // Levels around the detection limit: some frames miss it, but it never stops.
+        for (amp in listOf(0.00010, 0.00012, 0.00014, 0.00017, 0.0002)) {
+            val r = run(signal(10.0, Triple(20_000.0, amp, { _: Double -> true })))
+            assertFalse("$amp ${r.summary()}", r.beaconLike)
+        }
+    }
+
+    @Test fun aGlidingToneIsNotASequence() {
+        for (hzPerSecond in listOf(40.0, 150.0, 400.0, 1_500.0)) {
+            val x = signal(3.0)
+            for (i in x.indices) { val t = i.toDouble() / sr; x[i] += (0.01 * sin(2 * PI * (18_000 * t + hzPerSecond * t * t / 2))).toFloat() }
+            val r = run(x)
+            assertEquals("$hzPerSecond ${r.summary()}", 0, r.sequencePitches)
+        }
+    }
+
+    @Test fun rattlingKeysAreNotASequence() {
+        // Many short ringing tones at once, at random pitches.
+        val x = signal(10.0)
+        val pick = Random(3)
+        repeat(60) {
+            val at = pick.nextInt(x.size - 6_000)
+            repeat(5) {
+                val f = 17_200 + pick.nextDouble() * 4_300
+                for (i in 0 until 6_000) x[at + i] += (0.02 * Math.exp(-i / 1_200.0) * sin(2 * PI * f * i / sr)).toFloat()
+            }
+        }
+        assertEquals(0, run(x).sequencePitches)
+    }
+
+    @Test fun aSinglePulsingToneIsNotCalledData() {
+        val r = run(signal(6.0, Triple(19_000.0, 0.01, { t: Double -> (t % 0.6) < 0.2 })))
+        assertFalse(r.summary(), r.dataLike)
+        assertTrue(r.summary(), r.summary().startsWith("Pulsing ultrasonic tone"))
+    }
+
+    @Test fun aMicNotRatedForTheBandIsSaid() {
+        val r = run(signal(3.0))
+        assertFalse(r.summary(), "mic may not hear" in r.copy(micRated = true).summary())
+        assertTrue("mic may not hear" in r.copy(micRated = false).summary())
+    }
 }
