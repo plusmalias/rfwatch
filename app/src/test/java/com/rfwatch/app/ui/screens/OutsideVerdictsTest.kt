@@ -27,10 +27,11 @@ class OutsideVerdictsTest {
 
     private fun gnss(
         level: GnssLevel = GnssLevel.CLEAR, used: Int = 8, mock: Boolean = false, jump: GnssJump? = null, reasons: List<String> = emptyList(),
+        compared: Boolean = true,
     ) = GnssAssessment(
         level = level, score = 0.0, totalSats = 12, usedSats = used, constellationCount = 1, constellationNames = listOf("GPS"),
         meanCn0DbHz = 30.0, cn0StdDevDb = 5.0, isMock = mock,
-        lastJumpSpeedMps = null, reasons = reasons, updatedAtMs = now, recentJump = jump,
+        lastJumpSpeedMps = null, reasons = reasons, updatedAtMs = now, recentJump = jump, positionsCompared = compared,
     )
 
     private fun env(state: RfEnvState, lasting: Boolean = false) =
@@ -65,6 +66,7 @@ class OutsideVerdictsTest {
 
     @Test fun gpsIsNeverGreenAndOldReadingsAreNotAResult() {
         assertEquals("Nothing odd seen", gnssResult(gnss(), true).title)
+        assertEquals("Not compared yet", gnssResult(gnss(compared = false), true).title)
         assertEquals(VerdictTone.UNKNOWN, gnssResult(gnss(), true).tone)
         assertEquals("Not checking now", gnssResult(gnss(mock = true), false).title)
         assertEquals("No satellite position right now", gnssResult(gnss(GnssLevel.NO_FIX, 0), true).title)

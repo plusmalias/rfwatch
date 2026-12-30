@@ -41,6 +41,8 @@ data class GnssAssessment(
     val updatedAtMs: Long,
     /** The last implausible jump, kept [GnssIntegrityMonitor.JUMP_KEEP_MS] after the return, or a day without one. */
     val recentJump: GnssJump? = null,
+    /** Two accurate GPS positions were compared lately. Without that, nothing is known about how the position moves. */
+    val positionsCompared: Boolean = false,
 )
 
 /** The position moved [distanceM] faster than the phone can have. [returned]: it came back, at [returnedAtMs]. */
@@ -58,6 +60,7 @@ class GnssIntegrityMonitor {
     private var lastJumpSpeedMps: Double? = null
     private var jump: GnssJump? = null
     private var jumpFrom: GnssFixSample? = null
+    private var lastComparedMs: Long? = null
 
     fun updateStatus(status: GnssConstellationSnapshot) {
         lastStatus = status
@@ -75,6 +78,7 @@ class GnssIntegrityMonitor {
             val prev = lastAccurateFix
             val dtSec = if (prev != null) (fix.timestampMs - prev.timestampMs) / 1000.0 else 0.0
             if (prev != null && dtSec >= MIN_JUMP_DT_SEC) {
+                lastComparedMs = fix.timestampMs
                 val distM = haversineM(prev.lat, prev.lon, fix.lat, fix.lon)
                 // Each reading may be off by more than it says.
                 val slackM = JUMP_ACCURACY_FACTOR * ((prev.accuracyM ?: 0f) + (fix.accuracyM ?: 0f))
@@ -175,6 +179,7 @@ class GnssIntegrityMonitor {
             reasons = reasons,
             updatedAtMs = nowMs,
             recentJump = recentJump,
+            positionsCompared = lastComparedMs?.let { nowMs - it in -STALE_MS..STALE_MS } == true,
         )
     }
 

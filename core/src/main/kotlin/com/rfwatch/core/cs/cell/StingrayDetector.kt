@@ -93,7 +93,7 @@ class StingrayDetector(
         // After a break the phone may be somewhere else, and what is known about the old stay on 2G says nothing there.
         // On the same tower the stay goes on: readings may simply be rare, and a fake tower must not profit from that.
         val moved = lastPlace?.let { lat != null && lon != null && haversineM(it.lat, it.lon, lat, lon) > TRAVEL_M } == true
-        if (on2gSinceMs != null && (isBreak(lastServedMs, nowMs, lastServingKey, servingKey.takeIf { hasId }) || (moved && nowMs - (lastServedMs ?: nowMs) > BREAK_MS))) {
+        if (on2gSinceMs != null && (isBreak(lastServedMs, nowMs, lastServingKey, servingKey.takeIf { hasId }, sameTowerGoesOn = true) || (moved && nowMs - (lastServedMs ?: nowMs) > BREAK_MS))) {
             on2gSinceMs = null
         }
         lastServedMs = nowMs
@@ -284,10 +284,14 @@ class StingrayDetector(
         private const val BREAK_MS = 2 * 60_000L
         private const val LONG_BREAK_MS = 10 * 60_000L
 
-        /** Whether readings stopped and resumed on another tower. Keys are null when the tower gave no number. */
-        internal fun isBreak(lastMs: Long?, nowMs: Long, lastKey: String?, key: String?): Boolean {
+        /**
+         * Whether readings stopped for so long, or resumed on another tower, that the old ones no longer count.
+         * Keys are null when the tower gave no number. [sameTowerGoesOn]: a long gap on one tower is no break.
+         */
+        internal fun isBreak(lastMs: Long?, nowMs: Long, lastKey: String?, key: String?, sameTowerGoesOn: Boolean): Boolean {
             val gap = nowMs - (lastMs ?: return false)
-            return if (lastKey != null && key != null) gap > BREAK_MS && lastKey != key else gap > LONG_BREAK_MS
+            val known = lastKey != null && key != null
+            return if (gap > LONG_BREAK_MS) !(sameTowerGoesOn && known && lastKey == key) else gap > BREAK_MS && known && lastKey != key
         }
 
         /** LTE/NR reference power from which staying on 4G is expected. Below it a move to 2G is ordinary. */
@@ -331,7 +335,8 @@ class StingrayDetector(
  * When a HIGH reading becomes an alert: it must hold for [minSpanMs] over [minScans] readings (one odd reading in
  * between is forgiven), long enough to drive out of one tower's reach. Not shorter when the position is known,
  * because a position that stopped updating is held for 2 minutes and makes a moving phone look still.
- * A tower that stays is reported once, not every minute. Readings from before a break count only for the same tower.
+ * A tower that stays is reported once, not every minute. Readings from before a break count only for the same tower,
+ * and never after more than 10 minutes without any: nothing shows that it held all that time.
  */
 class CellAlertGate(
     private val minScans: Int = 3,
@@ -350,7 +355,7 @@ class CellAlertGate(
     fun onAssessment(a: CellAssessment, nowMs: Long): Boolean {
         a.suspect?.let { cell ->
             val key = cell.key().takeIf { cell.hasValidIdentity() }
-            if (StingrayDetector.isBreak(lastMs, nowMs, lastKey, key)) { highs = 0; misses = 0 }
+            if (StingrayDetector.isBreak(lastMs, nowMs, lastKey, key, sameTowerGoesOn = false)) { highs = 0; misses = 0 }
             lastMs = nowMs; lastKey = key
         }
         if (a.level != CellThreatLevel.HIGH) {

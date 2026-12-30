@@ -226,4 +226,13 @@ class GnssIntegrityTest {
         assertEquals("kept, not moved, while it stays", back, monitor.updateFix(fixAt(0.0, 95 * 60_000L)).recentJump)
         assertNull(monitor.snapshot(101 * 60_000L).recentJump)
     }
+
+    @Test
+    fun wifiPositionsAloneAreNotAComparison() {
+        val monitor = GnssIntegrityMonitor()
+        for (s in 0L..5L) assertEquals(false, monitor.updateFix(fixAt(0.0, s * 2_000L).copy(provider = "network")).positionsCompared)
+        assertEquals("one GPS position", false, monitor.updateFix(fixAt(0.0, 12_000L).copy(provider = "gps")).positionsCompared)
+        assertEquals(true, monitor.updateFix(fixAt(0.0, 14_000L).copy(provider = "gps")).positionsCompared)
+        assertEquals("GPS stopped, Wi-Fi goes on", false, monitor.updateFix(fixAt(0.0, 10 * 60_000L).copy(provider = "network")).positionsCompared)
+    }
 }
