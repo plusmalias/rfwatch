@@ -1,5 +1,8 @@
 package com.rfwatch.app.ui.screens
 
+import com.rfwatch.core.cs.MagReading
+import com.rfwatch.core.cs.MagSweep
+
 /**
  * Skimmer check result. [completed] is false when discovery never ran or Bluetooth went off. A clean check is
  * never green: even inspectors' Bluetooth scans missed 6 of 42 skimmers (Bluetana, USENIX Security 2019).
@@ -73,5 +76,33 @@ internal fun ultrasonicHub(detail: String?, at: String, atMs: Long? = null, nowM
     }
 }
 
+/**
+ * Result of a magnetic sweep. Never green: small magnets show only from a few centimetres, and the app can't
+ * know which places were passed over.
+ */
+internal fun magVerdict(r: MagReading?): Verdict {
+    val problem = MagSweep.problem(r)
+    return when {
+        r != null && r.strongSpots > 0 -> Verdict("${r.strongSpots} place${if (r.strongSpots == 1) "" else "s"} with a strong magnet or magnetic metal. Look there closely.", VerdictTone.WARN)
+        r != null && r.raisedSpots > 0 -> Verdict(
+            "${r.raisedSpots} place${if (r.raisedSpots == 1) "" else "s"} a little stronger than the rest. Screws, wires, metal frames and speakers do this. Nothing strong.", VerdictTone.UNKNOWN,
+        )
+        r == null || problem != null -> Verdict("No result: $problem.", VerdictTone.WARN)
+        !MagSweep.plausibleField(r.startFieldUt) -> Verdict("Nothing stood out, but something magnetic was already close when you began, so a magnet could be missed.", VerdictTone.WARN)
+        else -> Verdict("Nothing strongly magnetic where you passed the phone. That doesn't rule out hidden devices: most have little or no magnet.", VerdictTone.UNKNOWN)
+    }
+}
+
+private val MAG_LINE = Regex("^Magnetic sweep: (?:finished|stopped early), \\d+ s, (\\d+) strong, (\\d+) raised, ")
+
 /** Magnetic sweep line, read back from the event log. Null when never run. */
-internal fun magHub(detail: String?, at: String): Verdict? = detail?.let { Verdict("Last sweep $at", VerdictTone.UNKNOWN) }
+internal fun magHub(detail: String?, at: String): Verdict? {
+    detail ?: return null
+    val (strong, raised) = MAG_LINE.find(detail)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return unreadable(at) } ?: return unreadable(at)
+    return when {
+        strong > 0 -> Verdict("Last sweep $at: $strong strong spot${if (strong == 1) "" else "s"} to look at", VerdictTone.WARN)
+        raised > 0 -> Verdict("Last sweep $at: $raised weak spot${if (raised == 1) "" else "s"}, nothing strong", VerdictTone.UNKNOWN)
+        "began close to something magnetic" in detail -> Verdict("Last sweep $at: began near something magnetic. Sweep again", VerdictTone.WARN)
+        else -> Verdict("Last sweep $at: nothing strongly magnetic", VerdictTone.UNKNOWN)
+    }
+}

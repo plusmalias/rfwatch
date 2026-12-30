@@ -79,4 +79,36 @@ class SignalVerdictsTest {
             assertEquals(r.summary(), tone, ultrasonicHub("Ultrasonic check: " + r.summary(), "Mon")!!.tone)
         }
     }
+
+    private val calm = com.rfwatch.core.cs.MagReading(
+        48.0, 48.0, 0.0, 3.2, com.rfwatch.core.cs.MagLevel.NORMAL, 500, 40_000, sweptMs = 45_000, travelUt = 60.0, startFieldUt = 48.0,
+    )
+
+    @Test fun magneticSweepIsNeverGreenAndMatchesItsSavedLine() {
+        val cases = mapOf(
+            calm to VerdictTone.UNKNOWN,
+            calm.copy(raisedSpots = 2) to VerdictTone.UNKNOWN,
+            calm.copy(strongSpots = 1) to VerdictTone.WARN,
+            calm.copy(startFieldUt = 180.0) to VerdictTone.WARN,
+        )
+        for ((r, tone) in cases) for (finished in listOf(true, false)) {
+            val line = com.rfwatch.core.cs.MagSweep.line(r, finished)
+            assertEquals(line, tone, magVerdict(r).tone)
+            assertEquals(line, tone, magHub(line, "Mon")!!.tone)
+        }
+        assertEquals(VerdictTone.WARN, magVerdict(null).tone)
+        assertEquals(VerdictTone.WARN, magVerdict(calm.copy(sweptMs = 2_000)).tone)
+    }
+
+    @Test fun magneticLineSurvivesOtherLanguagesAndBadText() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"))
+            assertEquals("Magnetic sweep: finished, 45 s, 0 strong, 0 raised, largest change 3 µT, starting field 48 µT", com.rfwatch.core.cs.MagSweep.line(calm, true))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+        assertNull(magHub(null, ""))
+        for (text in listOf("", "garbage", "Magnetic sweep: finished")) assertEquals(VerdictTone.UNKNOWN, magHub(text, "Mon")!!.tone)
+    }
 }
