@@ -18,8 +18,8 @@ import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.spy.PairedDevice
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.SensorDiaryEntry
-import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.WatchKind
+import com.rfwatch.core.cs.spy.WhyNot
 import com.rfwatch.core.cs.spy.valueOrNull
 
 /** Reads this page's part when it opens, and again when the person comes back from Settings. */
@@ -110,7 +110,6 @@ internal fun DiaryPage(vm: SpywareViewModel) {
             block("opening") { OpeningCard(diaryOpening(r)) { go -> vm.go(go, vm::loadDiary) } }
             val diary = r.valueOrNull()
             val watched = diary?.watched.orEmpty().filter { it.last > it.first }.sortedByDescending { it.first }
-            if (diary != null && diary.entries.isNotEmpty() && watched.isEmpty()) block("unwatched") { Note(SpywareWords.WATCHED_UNKNOWN, color = WarnAmber) }
             if (watched.isNotEmpty()) {
                 heading("watched-title", SpywareWords.WATCHED_TITLE)
                 block("watched") {
@@ -195,16 +194,16 @@ internal fun LazyListScope.lookWarnings() = block("careful") {
     }
 }
 
-internal fun LazyListScope.lookItems(vm: SpywareViewModel, name: String, items: List<LookItem>, looked: Reading<Map<String, Long>>?, extra: (LookItem) -> String? = { null }) =
-    group(name, items.withIndex().toList(), { "${it.index}" }) { (_, item) -> LookRow(vm, item, looked, extra(item)) }
+internal fun LazyListScope.lookItems(vm: SpywareViewModel, name: String, items: List<LookItem>, looked: Reading<Map<String, Long>>?) =
+    group(name, items.withIndex().toList(), { "${it.index}" }) { (_, item) -> LookRow(vm, item, looked) }
 
 @Composable
-private fun LookRow(vm: SpywareViewModel, item: LookItem, looked: Reading<Map<String, Long>>?, extra: String?) {
+private fun LookRow(vm: SpywareViewModel, item: LookItem, looked: Reading<Map<String, Long>>?) {
     val say = LocalSay.current
     val times = LocalTimes.current
     // Its reason is on the row, so nobody has to open it to learn that it wasn't checked.
     Fold(item.title, listOfNotNull(item.why, lookedNote(item, looked, times)).joinToString("\n")) {
-        extra?.let { Lines(listOf(it)) }
+        item.about?.let { Lines(listOf(it)) }
         Lines(item.steps.mapIndexed(SpywareWords::numbered), Color.Unspecified)
         if (vm.looks != null) LineButton(SpywareWords.I_LOOKED, Modifier.padding(top = 4.dp).semantics { contentDescription = SpywareWords.lookedForReader(item.title) }) {
             vm.markLooked(item.id) { saved -> if (!saved) say(SpywareWords.NOT_SAVED) }

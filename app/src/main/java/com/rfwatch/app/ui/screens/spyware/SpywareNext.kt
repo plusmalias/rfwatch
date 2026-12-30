@@ -94,7 +94,7 @@ fun changesOpening(v: ReportView, t: Times): Opening = when (val r = v.report.ch
 // ---- What wasn't checked, and what only the person can look at -------------------------------
 
 /** Something to look at by hand. [id] is what the date is kept under; it never holds the name of an app. */
-data class LookItem(val id: String, val title: String, val why: String, val steps: List<String>)
+data class LookItem(val id: String, val title: String, val why: String, val steps: List<String>, /** The apps it is about, by name. */ val about: String? = null)
 
 /** A limit of Android as something to look at by hand. Phone health says itself where to look. */
 fun lookItem(g: Gap, v: ReportView): LookItem {
@@ -105,8 +105,12 @@ fun lookItem(g: Gap, v: ReportView): LookItem {
         g.what in RUNNING -> SpywareWords.STEPS_RUNNING
         else -> SpywareWords.STEPS_OTHER
     }
-    return LookItem("gap:${g.what}", g.what, "${SpywareWords.why(g.why)}.", steps)
+    val about = g.packages.distinct().takeIf { it.isNotEmpty() }?.let { SpywareWords.names(it.map(v::labelOf)) }
+    return LookItem("gap:${g.what}", g.what, "${SpywareWords.why(g.why)}.", steps, about)
 }
+
+/** One list: what this scan couldn't see, then what no scan can. */
+fun lookYourself(v: ReportView): List<LookItem> = v.gaps.filter { gapKind(it) == GapKind.NEVER }.map { lookItem(it, v) } + SpywareWords.LOOK_ITEMS
 
 private val RUNNING = setOf(com.rfwatch.core.cs.spy.NotChecked.BACKGROUND) + SpywareWords.GAPS_ABOUT_RUNNING
 
@@ -232,7 +236,8 @@ fun diaryOpening(r: Reading<SensorDiary>): Opening = when {
         else Opening(SpywareWords.DIARY_NONE, SpywareWords.NEXT_AGAIN, also = SpywareWords.WATCHED_ONLY)
     r is Reading.Read -> {
         val unexplained = r.value.entries.any { it.screenOn == false && !it.duringCall }
-        Opening(SpywareWords.diaryCount(r.value.entries.size), if (unexplained) SpywareWords.NEXT_SCREEN_OFF else SpywareWords.NEXT_KNOW_TIMES, tone = if (unexplained) Tone.LOOK else Tone.PLAIN, also = SpywareWords.WATCHED_ONLY)
+        Opening(SpywareWords.diaryCount(r.value.entries.size), if (unexplained) SpywareWords.NEXT_SCREEN_OFF else SpywareWords.NEXT_KNOW_TIMES, tone = if (unexplained) Tone.LOOK else Tone.PLAIN,
+            also = if (r.value.watched.any { it.last > it.first }) SpywareWords.WATCHED_ONLY else SpywareWords.WATCHED_UNKNOWN)
     }
     else -> notCheckedOpening(WhyNot.FAILED)
 }

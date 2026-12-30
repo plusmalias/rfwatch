@@ -30,11 +30,12 @@ import org.junit.runner.RunWith
 class SpywarePagesDeviceTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun shown(show: String, page: SpywarePage, font: Float, check: () -> Unit) {
+    /** [has]: text that is on the page once it is drawn. */
+    private fun shown(show: String, page: SpywarePage, font: Float, has: String = SpywareWords.title(page), check: () -> Unit) {
         val intent = Intent(InstrumentationRegistry.getInstrumentation().targetContext, SpywareSampleActivity::class.java)
-            .putExtra("show", show).putExtra("page", page.key).putExtra("font", font).putExtra("width", 360)
+            .putExtra("show", show).putExtra("page", if (page is SpywarePage.App) "app:${page.packageName}" else page.key).putExtra("font", font).putExtra("width", 360)
         ActivityScenario.launch<SpywareSampleActivity>(intent).use {
-            rule.waitUntil(20_000) { rule.onAllNodesWithText(SpywareWords.title(page)).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(20_000) { rule.onAllNodesWithText(has).fetchSemanticsNodes().isNotEmpty() }
             check()
         }
     }
@@ -45,6 +46,17 @@ class SpywarePagesDeviceTest {
 
     @Test fun everyPageDrawsInEveryStateAndTextSize() {
         for (show in listOf("known", "none", "partly")) for (font in listOf(1f, 2f)) for (page in samplePages) shown(show, page, font) {}
+    }
+
+    @Test fun theFirstPageKeepsItsOrder() {
+        for (show in listOf("known", "look", "none", "partly")) for (font in listOf(1f, 2f)) shown(show, SpywarePage.Home, font, SpywareWords.SCAN_AGAIN) {
+            HomePart.entries.forEach { scrollTo(SpywareWords.homePart(it)) }
+        }
+        for (show in listOf("first", "failed", "scanning")) for (font in listOf(1f, 2f)) shown(show, SpywarePage.Home, font, when (show) { "first" -> SpywareWords.SCAN; "failed" -> SpywareWords.TRY_AGAIN; else -> SpywareWords.STOP }) {}
+    }
+
+    @Test fun anAppsOwnPageWarnsBeforeItSaysHowToRemove() {
+        for (font in listOf(1f, 2f)) for (name in listOf("com.example.helper", "com.example.remote")) shown("known", SpywarePage.App(name), font) { scrollTo("may notice") }
     }
 
     @Test fun whatCouldNotBeReadSaysSoFirst() {

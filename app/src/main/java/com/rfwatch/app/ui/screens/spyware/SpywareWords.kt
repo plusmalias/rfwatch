@@ -901,6 +901,8 @@ object SpywareWords {
     }
     const val GAPS_NONE = "Every check in this scan worked."
     const val NO_APP_CAN = "No app can see this"
+    /** The last things in that list are the same for everyone, whatever the scan did. */
+    val NO_APP_CAN_LINE get() = "$NO_APP_CAN: ${names(LOOK_ITEMS.map { it.title.replaceFirstChar { c -> c.lowercase() } })}."
     /** What only the person can look at. The steps look and change nothing: signing a device out can be noticed. */
     val LOOK_ITEMS = listOf(
         LookItem(

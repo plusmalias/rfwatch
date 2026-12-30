@@ -249,15 +249,11 @@ internal fun GapsPage(vm: SpywareViewModel) {
         val kinds = v.gaps.groupBy(::gapKind)
         block("opening") { OpeningCard(gapsOpening(v, vm.parts.deep != null), vm::go) }
         listOf(GapKind.FAILED, GapKind.OPTIONAL, GapKind.LATER).forEach { k -> gaps(v, k, kinds[k].orEmpty(), if (vm.parts.deep == null) null else ({ vm.open(SpywarePage.Deep) })) }
-        val never = kinds[GapKind.NEVER].orEmpty()
         heading("yourself-title", SpywareWords.gapKind(GapKind.NEVER))
         lookWarnings()
-        lookItems(vm, "never", never.map { lookItem(it, v) }, looked) { item ->
-            never.firstOrNull { it.what == item.title }?.packages?.takeIf { it.isNotEmpty() }?.let { SpywareWords.names(it.distinct().map(v::labelOf)) }
-        }
-        // True of every scan by any app, so it isn't counted with the rest.
-        heading("no-app-title", SpywareWords.NO_APP_CAN)
-        lookItems(vm, "no-app", SpywareWords.LOOK_ITEMS, looked)
+        // The last ones are true of every scan by any app, so they aren't in the count above.
+        block("no-app") { Note(SpywareWords.NO_APP_CAN_LINE) }
+        lookItems(vm, "yourself", lookYourself(v), looked)
     }
 }
 
@@ -299,7 +295,7 @@ internal fun MorePage(vm: SpywareViewModel, saveRecord: ((ScanReport) -> Unit)?)
                     page(SpywarePage.AllApps, v.rows.size.toString()) { vm.openApps(null) }
                     page(SpywarePage.Since)
                 }
-                if (vm.parts.deep != null) page(SpywarePage.Deep)
+                if (vm.parts.deep != null && vm.parts.canListApps) page(SpywarePage.Deep)
                 if (v != null && saveRecord != null) add { NavRow(SpywareWords.SAVE_RECORD) { saveRecord(v.report) } }
                 if (vm.parts.db != null) page(SpywarePage.Facts)
             })

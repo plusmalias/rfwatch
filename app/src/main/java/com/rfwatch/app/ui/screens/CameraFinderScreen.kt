@@ -173,7 +173,7 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
             }
             FoundCameraAdvice()
         } else if (last == null) Text("No check saved yet.", Modifier.semantics { heading() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        else Text("Last check, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last.timestampMs))}: ${last.detail}", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        else Text("Last check, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last.timestampMs))}: ${last.detail} A camera can still be missed.", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 
         Text(
             when (mode) {

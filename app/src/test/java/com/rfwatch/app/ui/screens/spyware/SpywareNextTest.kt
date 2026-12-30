@@ -4,13 +4,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.rfwatch.core.cs.spy.*
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /** How each page opens, the order of the first page, and that nothing unread ever looks like nothing found. */
 class SpywareNextTest {
@@ -142,6 +142,8 @@ class SpywareNextTest {
     @Test fun `everything to look at has a reason and two or three steps`() {
         val health = listOf(check("sim", HealthState.COULD_NOT_CHECK, "SIM cards", "Settings, SIM cards."))
         val v = view(report(app("a.b"), health = health))
+        // The name the count gives a health check must be the one its own words are found by.
+        assertEquals("Settings, SIM cards.", lookItem(NotChecked.all(v.report).single { it.what == "SIM cards" }, v).steps[0])
         val made = listOf(Gap("SIM cards", WhyNot.ANDROID_HIDES_IT), Gap("App files", WhyNot.ANDROID_HIDES_IT, listOf("a.b")), Gap(NotChecked.BACKGROUND, WhyNot.ANDROID_TOO_OLD), Gap("Other", WhyNot.NOT_ON_THIS_PHONE)).map { lookItem(it, v) }
         (SpywareWords.LOOK_ITEMS + made).forEach {
             assertTrue(it.steps.size in 2..3, it.title)
@@ -150,6 +152,20 @@ class SpywareNextTest {
         assertEquals("Settings, SIM cards.", made[0].steps[0])
         assertFalse(made.any { "a.b" in it.id })
         assertEquals(SpywareWords.LOOK_ITEMS.size, SpywareWords.LOOK_ITEMS.map { it.id }.toSet().size)
+    }
+
+    @Test fun `what this scan couldn't see and what no scan can are one list, each with its own apps`() {
+        val gaps = listOf(Gap("App files", WhyNot.ANDROID_HIDES_IT, listOf("a.one")), Gap("App files", WhyNot.ANDROID_TOO_OLD, listOf("a.two")), Gap("Records", WhyNot.FAILED))
+        val list = lookYourself(view(report(app("a.one", label = "One"), app("a.two", label = "Two"), gaps = gaps)))
+        assertEquals(listOf("One", "Two"), list.filter { it.title == "App files" }.map { it.about })
+        assertTrue(list.none { it.title == "Records" })
+        assertEquals(SpywareWords.LOOK_ITEMS, list.takeLast(SpywareWords.LOOK_ITEMS.size))
+    }
+
+    @Test fun `a diary that doesn't know when it was watching says that`() {
+        val e = SensorDiaryEntry(SensorKind.CAMERA, NOW - 9_000, NOW, screenOn = true)
+        assertEquals(SpywareWords.WATCHED_UNKNOWN, diaryOpening(Reading.Read(SensorDiary(listOf(e), emptyList()))).also)
+        assertEquals(SpywareWords.WATCHED_ONLY, diaryOpening(Reading.Read(SensorDiary(listOf(e), listOf(NOW - 10_000..NOW)))).also)
     }
 
     @Test fun `the thing looked at longest ago comes next, and an unread date isn't called never`() {
