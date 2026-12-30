@@ -50,7 +50,7 @@ object AlertPhrasing {
             AlertType.PRIORITY_NEARBY -> "Priority device nearby"
             AlertType.PRIORITY_APPROACHING -> "Priority device approaching"
             AlertType.TRACKER_FOLLOWING -> "Persistent item-tracker-like signal detected; this does not show that it is following you"
-            AlertType.NEW_AT_HOME -> "New device detected at home"
+            AlertType.NEW_AT_HOME -> "Unknown device detected at home"
             AlertType.SWEEP_HIT -> "Unrecognized stationary radio signature during sweep"
             AlertType.IMSI_CATCHER -> "Unusual phone tower. Worth checking"
             AlertType.AXON_SIGNATURE -> "Possible public-safety device signature nearby"

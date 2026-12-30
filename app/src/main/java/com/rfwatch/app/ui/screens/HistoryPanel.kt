@@ -29,7 +29,7 @@ internal val HISTORY_KINDS: Map<String, Pair<String, String>> = linkedMapOf(
     "LAW_ENCOUNTER" to ("#FF3B4E" to "Police equipment"),
     "FOLLOWER" to ("#FF7A1A" to "Travelling with you"),
     "DRONE" to ("#E040FB" to "Drone"),
-    "NEW_AT_HOME" to ("#FFB020" to "New device at home"),
+    "NEW_AT_HOME" to ("#FFB020" to "Unknown device at home"),
     "EMERGENCY" to ("#3B82F6" to "Ambulance / fire"),
     "ATTACK_TOOL" to ("#22D3EE" to "Hacking tool"),
     "BLE_SPAM" to ("#22D3EE" to "Bluetooth spam"),

@@ -307,7 +307,7 @@ class AlertManager(private val context: Context) : TextToSpeech.OnInitListener {
         val channels = listOf(
             AlertType.PRIORITY_NEARBY to "Priority device nearby",
             AlertType.PRIORITY_APPROACHING to "Priority device approaching",
-            AlertType.NEW_AT_HOME to "New device at home",
+            AlertType.NEW_AT_HOME to "Unknown device at home",
             AlertType.SWEEP_HIT to "Room sweep hit",
             AlertType.IMSI_CATCHER to "Unusual phone tower",
             AlertType.AXON_SIGNATURE to "Possible Axon device signature",
