@@ -80,10 +80,10 @@ internal fun DiscreetCard() {
         Text(
             if (BuildConfig.ALLOW_DISGUISED_ICON) {
                 "For when someone else may look at your phone. With a PIN set, opening the app shows a working calculator: " +
-                    "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while any of these are on."
+                    "type the PIN and press = to get in. Screenshots and the Recents preview are blocked while a PIN, the disguise or neutral notifications are on."
             } else {
                 "Optional privacy controls: lock the app with a PIN and keep notifications neutral. With a PIN set, the lock screen is a working calculator — " +
-                    "type the PIN and press = to get in. Screenshots and Recents previews are blocked while enabled."
+                    "type the PIN and press = to get in. Screenshots and Recents previews are blocked while a PIN or neutral notifications are on."
             },
             fontSize = 12.sp,
             color = ConsoleMuted,
