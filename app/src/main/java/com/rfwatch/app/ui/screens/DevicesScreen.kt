@@ -62,9 +62,7 @@ import com.rfwatch.core.id.DeviceKind
 import com.rfwatch.core.cs.FollowerExclusion
 import com.rfwatch.core.cs.FollowerScore
 import com.rfwatch.core.detect.Category
-import com.rfwatch.app.ui.DeviceGroup
 import com.rfwatch.app.ui.DeviceListView
-import com.rfwatch.app.ui.categoryTier
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -76,7 +74,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.text.style.TextOverflow
 import java.util.Date
 import java.util.Locale
@@ -228,8 +225,10 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             for (group in view.groups) {
                 val key = group.category?.name ?: YOURS
                 val forced = view.filter.opensGroups
-                val open = forced || (openGroups[key] ?: (group.category != null && group.category !in ClosedByDefault))
-                stickyHeader(key = "group-$key") { GroupHeader(group, open, if (forced) null else { { openGroups[key] = !open } }) }
+                val open = groupOpen(key, group.category, openGroups, forced)
+                stickyHeader(key = "group-$key") {
+                    GroupHeader(group.category, group.devices.size, group.flagged, open, if (forced) null else { { openGroups[key] = !open } })
+                }
                 if (open) items(group.devices, key = { it.id }) { d ->
                     com.rfwatch.app.ui.DeviceRowCompact(d.toRowInfo(now)) { selectedId = d.id }
                 }
@@ -253,7 +252,9 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             // Yours don't count towards a category, but the ones of that type are said to be there.
             view.yoursLeftOut?.let { group ->
                 val open = openGroups[YOURS] ?: view.filter.query.isNotBlank()
-                stickyHeader(key = "group-$YOURS") { GroupHeader(group, open) { openGroups[YOURS] = !open } }
+                stickyHeader(key = "group-$YOURS") {
+                    GroupHeader(group.category, group.devices.size, group.flagged, open, { openGroups[YOURS] = !open })
+                }
                 if (open) items(group.devices, key = { it.id }) { d ->
                     com.rfwatch.app.ui.DeviceRowCompact(d.toRowInfo(now)) { selectedId = d.id }
                 }
@@ -261,14 +262,6 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
         }
     }
 }
-
-private const val YOURS = "yours"
-/** Usually the longest groups and the ones with least to say; the same two start closed on Radar. */
-private val ClosedByDefault = setOf(Category.UNNAMED, Category.HIDDEN_NETS)
-private val OpenGroupsSaver = androidx.compose.runtime.saveable.listSaver<SnapshotStateMap<String, Boolean>, String>(
-    save = { m -> m.map { "${it.key}=${it.value}" } },
-    restore = { l -> mutableStateMapOf<String, Boolean>().apply { l.forEach { put(it.substringBefore('='), it.endsWith("=true")) } } },
-)
 
 /** Which category is shown; tapping it opens the same picker as on Radar. */
 @Composable
@@ -287,30 +280,6 @@ private fun CategoryBar(chosen: Category?, view: DeviceListView, modifier: Modif
         )
         if (chosen != null) IconButton(onClick = onClear) { Icon(Icons.Filled.Close, "Show all categories", tint = color, modifier = Modifier.size(16.dp)) }
         else Text("▾", color = color, fontSize = 12.sp, modifier = Modifier.padding(end = 10.dp))
-    }
-}
-
-/** Heading of one group; it stays at the top while its devices scroll. [onToggle] is null while the group can't be closed. */
-@Composable
-private fun GroupHeader(group: DeviceGroup, open: Boolean, onToggle: (() -> Unit)?) {
-    val color = group.category?.let { categoryColor(it) } ?: com.rfwatch.app.ui.theme.OkGreen
-    val alert = group.category?.let { categoryTier(it) } == DeviceTier.ALERT
-    Row(
-        Modifier.fillMaxWidth().background(com.rfwatch.app.ui.theme.ConsoleBackground)
-            .background(if (alert) color.copy(alpha = 0.08f) else Color.Transparent)
-            .let { if (onToggle != null) it.clickable(onClickLabel = if (open) "Close" else "Open", onClick = onToggle) else it }
-            .heightIn(min = 40.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Text(if (open) "▾" else "▸", color = ConsoleMuted, fontSize = 13.sp)
-        Icon(group.category?.let { categoryIcon(it) } ?: Icons.Filled.Star, null, tint = color, modifier = Modifier.size(16.dp))
-        Text(
-            (group.category?.title ?: "Yours & trusted").uppercase(), fontSize = 11.5.sp, letterSpacing = 1.sp,
-            color = if (alert) color else Color.Unspecified, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        Text("${group.devices.size}", color = color, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-        if (!open && group.flagged > 0) Text("· ${group.flagged} flagged", color = com.rfwatch.app.ui.theme.WarnAmber, fontSize = 12.sp, maxLines = 1)
     }
 }
 

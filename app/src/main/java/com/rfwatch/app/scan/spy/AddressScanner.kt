@@ -23,7 +23,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -83,7 +82,13 @@ class AddressScanner internal constructor(
         try {
             coroutineScope {
                 order.map { app ->
-                    async { app.packageName to workers.withPermit { scanOne(app, list, end, ticket) }.also { onProgress(done.incrementAndGet(), order.size) } }
+                    // Waited for here and not in the job, or jobs started together could overtake each other and leave the owner's apps for last.
+                    workers.acquire()
+                    async {
+                        val read = try { scanOne(app, list, end, ticket) } finally { workers.release() }
+                        onProgress(done.incrementAndGet(), order.size)
+                        app.packageName to read
+                    }
                 }.awaitAll()
             }.toMap()
         } finally {

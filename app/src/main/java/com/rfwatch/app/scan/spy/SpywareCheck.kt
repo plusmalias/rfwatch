@@ -52,6 +52,7 @@ import com.rfwatch.core.cs.spy.TrackerSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Everything behind the spyware tab, joined up once. The readers and the lists open when first used. */
 class SpywareCheck(private val context: Context, private val alerts: () -> AlertManager, private val repository: () -> RfWatchRepository) {
@@ -140,7 +141,7 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
     /** Still installed, but left out of what Android shows other apps. */
     private fun isHidden(pkg: String): Boolean = try {
         val app = context.packageManager.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
-        app.flags and ApplicationInfo.FLAG_INSTALLED != 0
+        app.flags and ApplicationInfo.FLAG_INSTALLED != 0 && app.sourceDir?.let { File(it).exists() } == true
     } catch (_: PackageManager.NameNotFoundException) {
         false
     } catch (_: Exception) {

@@ -17,6 +17,7 @@ import com.rfwatch.core.cs.spy.Gap
 import com.rfwatch.core.cs.spy.HealthCheck
 import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.IndicatorMatch
+import com.rfwatch.core.cs.spy.LeftBehind
 import com.rfwatch.core.cs.spy.MatchStrength
 import com.rfwatch.core.cs.spy.NotChecked
 import com.rfwatch.core.cs.spy.PairedDevice
@@ -133,7 +134,7 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
             coroutineContext.ensureActive()
             val matches = if (list == null) emptyList() else orNull { parts.match(app) } ?: emptyList<IndicatorMatch>().also { unmatched += app.packageName }
             val identity = if (identify == null) AppIdentity() else orNull { identify(app) } ?: AppIdentity().also { unknown += app.packageName }
-            val verdict = orNull { parts.judge(app, matches, identity, at) } ?: notJudged(matches).also { unjudged += app.packageName }
+            val verdict = orNull { parts.judge(app, matches, identity, at) } ?: notJudged(app, matches).also { unjudged += app.packageName }
             onProgress(ScanStep.KNOWN_SPYWARE, i + 1, apps.size)
             AppReport(app, identity, matches, verdict)
         }
@@ -184,14 +185,15 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
     }
 
     /** One app that breaks the scoring mustn't pass as ordinary, or hide what the list says about it. */
-    private fun notJudged(matches: List<IndicatorMatch>): SpyVerdict {
+    private fun notJudged(app: AppProfile, matches: List<IndicatorMatch>): SpyVerdict {
         val sure = matches.filter { it.strength == MatchStrength.STRONG }.map { it.family }
         val spyware = sure.firstOrNull { !it.category.honest && !it.category.isUnwanted }
         // Adware and the like stay amber here too, and come before an app sold openly.
         val unwanted = sure.firstOrNull { it.category.isUnwanted }
         val found = (spyware ?: unwanted ?: sure.firstOrNull())?.let { Evidence(EvidenceGroup.KNOWN_MATCH, "It matches ${it.name} on the list of apps RF Watch knows.", 0) }
         return SpyVerdict(
-            level = if (spyware != null) VerdictLevel.KNOWN_SPYWARE else if (unwanted == null && found != null) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.LOOK,
+            // Nothing of a removed app can run, so it is never an alarm.
+            level = if (app.leftBehind == LeftBehind.REMOVED) VerdictLevel.LOOK else if (spyware != null) VerdictLevel.KNOWN_SPYWARE else if (unwanted == null && found != null) VerdictLevel.KNOWN_DUAL_USE else VerdictLevel.LOOK,
             score = 0,
             headline = if (found != null) "On the list of known apps" else "Couldn't be checked fully",
             evidence = listOfNotNull(found, Evidence(EvidenceGroup.ORIGIN, "RF Watch couldn't finish checking this app. That doesn't mean something is wrong with it.", 0)),

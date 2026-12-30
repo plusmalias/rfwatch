@@ -197,6 +197,20 @@ class AddressScannerTest {
         assertTrue("the next scan goes on from there", again.values.all { it is Reading.Read } && reads.get() - before == r.values.count { it is Reading.NotRead })
     }
 
+    /** Two are read at a time. They must be the first two, so that a run that is cut short has done the ones that matter. */
+    @Test fun theFirstAppsAreReadFirst() = runBlocking {
+        repeat(20) { round ->
+            val asked = java.util.Collections.synchronizedSet(HashSet<String>())
+            val both = CountDownLatch(2); val goOn = CountDownLatch(1)
+            val s = scanner { asked += it; both.countDown(); goOn.await(); true }
+            val job = async(Dispatchers.Default) { s.scanAll(List(20) { app("r${round}x$it", bad) }) }
+            both.await()
+            val first = asked.toSet()
+            goOn.countDown(); job.await()
+            assertEquals(setOf("com.r${round}x0", "com.r${round}x1"), first)
+        }
+    }
+
     @Test fun stoppingSavesWhatWasDone() = runBlocking {
         val reached = CountDownLatch(1); val stopped = CountDownLatch(1); val firstDone = CountDownLatch(1)
         val s = scanner { if (it != "com.first") { reached.countDown(); stopped.await() }; true }

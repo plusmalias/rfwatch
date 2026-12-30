@@ -140,6 +140,15 @@ class SpywareScanTest {
         }
     }
 
+    /** Nothing of it can run, so it is never an alarm, whatever breaks. */
+    @Test fun aRemovedAppThatCantBeJudgedIsNotAnAlarm() {
+        val m = IndicatorMatch(IndicatorKind.CERT_SHA1, "AA", FamilyInfo("Thing", ThreatCategory.STALKERWARE), MatchStrength.STRONG)
+        val gone = AppProfile("com.gone", "Gone").copy(leftBehind = com.rfwatch.core.cs.spy.LeftBehind.REMOVED)
+        val r = run(parts(read = { Reading.Read(listOf(gone)) }, match = { listOf(m) }, judge = { _, _, _, _ -> error("x") })).valueOrNull()!!
+        assertEquals(VerdictLevel.LOOK, r.apps.single().verdict.level)
+        assertTrue("Thing" in r.apps.single().verdict.evidence.first().text)
+    }
+
     @Test fun aWipeThatIsStillGoingEndsTheScanWithAnAnswer() {
         val scan = SpywareScan(parts(save = { false }))
         assertTrue("not left waiting for ever", runBlocking { scan.scan { _, _, _ -> } } is Reading.NotRead)
