@@ -38,7 +38,7 @@ internal fun ultrasonicVerdict(r: UltrasonicResult): Verdict = when {
     r.dataLike -> Verdict("Beacon-like tones found", VerdictTone.DANGER)
     r.beaconLike -> Verdict("A pulsing tone found. It could be a beacon", VerdictTone.WARN)
     r.tones.any { it.kind == ToneKind.STEADY } -> Verdict("Steady tone only. Probably electronics", VerdictTone.WARN)
-    r.tones.isNotEmpty() -> Verdict("Brief blips only. Can't tell what they are", VerdictTone.WARN)
+    r.tones.isNotEmpty() || r.shortTone -> Verdict("Brief blips only. Can't tell what they are", VerdictTone.WARN)
     r.micMayMiss -> Verdict("Nothing heard, but this mic may not hear these tones", VerdictTone.WARN)
     r.micRated == null -> Verdict("Nothing heard", VerdictTone.UNKNOWN)
     else -> Verdict("No ultrasonic tones in these 20 seconds", VerdictTone.GOOD)
@@ -82,32 +82,53 @@ internal fun ultrasonicHub(detail: String?, at: String, atMs: Long? = null, nowM
 }
 
 /**
- * Result of a magnetic sweep. Never green: small magnets show only from very close, and the app can't
- * know which places were passed over.
+ * Result of a magnetic sweep; [finished] is false when it was left early. Never green: small magnets show only
+ * from very close, and the app can't know which places were passed over.
  */
-internal fun magVerdict(r: MagReading?): Verdict {
+internal fun magVerdict(r: MagReading?, finished: Boolean = true): Verdict {
     val problem = MagSweep.problem(r)
+    if (r != null && r.strongSpots > 0) {
+        return Verdict("${r.strongSpots} place${if (r.strongSpots == 1) "" else "s"} with a strong magnet or magnetic metal. Look there closely.", VerdictTone.WARN)
+    }
+    if (r != null && r.raisedSpots > 0) {
+        val found = "${r.raisedSpots} place${if (r.raisedSpots == 1) "" else "s"} a little stronger than the rest. Screws, wires, metal frames and speakers do this."
+        val doubt = when {
+            !finished -> "the sweep was cut short"
+            problem != null -> problem
+            MagSweep.beganNearMagnet(r) -> "something magnetic was already close when the starting reading was taken"
+            !r.sensorReliable -> "the phone's compass needed calibrating"
+            else -> return Verdict("$found Nothing strong.", VerdictTone.UNKNOWN)
+        }
+        return Verdict("$found Only partly checked: $doubt. Sweep again.", VerdictTone.WARN)
+    }
     return when {
-        r != null && r.strongSpots > 0 -> Verdict("${r.strongSpots} place${if (r.strongSpots == 1) "" else "s"} with a strong magnet or magnetic metal. Look there closely.", VerdictTone.WARN)
-        r != null && r.raisedSpots > 0 -> Verdict(
-            "${r.raisedSpots} place${if (r.raisedSpots == 1) "" else "s"} a little stronger than the rest. Screws, wires, metal frames and speakers do this. Nothing strong.", VerdictTone.UNKNOWN,
-        )
+        !finished -> Verdict("The sweep was cut short, so there is no result.", VerdictTone.WARN)
         r == null || problem != null -> Verdict("No result: $problem.", VerdictTone.WARN)
-        !MagSweep.plausibleField(r.startFieldUt) -> Verdict("Nothing stood out, but something magnetic was already close when you began, so a magnet could be missed.", VerdictTone.WARN)
+        MagSweep.beganNearMagnet(r) -> Verdict("Nothing stood out, but something magnetic was already close when the starting reading was taken, so a magnet could be missed.", VerdictTone.WARN)
+        !r.sensorReliable -> Verdict("Nothing stood out, but the phone's compass needed calibrating, so a magnet could be missed.", VerdictTone.WARN)
         else -> Verdict("Nothing strongly magnetic where you passed the phone. That doesn't rule out a hidden device: this can't find ones without a magnet or steel.", VerdictTone.UNKNOWN)
     }
 }
 
-private val MAG_LINE = Regex("^Magnetic sweep: (?:finished|stopped early), \\d+ s, (\\d+) strong, (\\d+) raised, ")
+private val MAG_LINE = Regex("^Magnetic sweep: (finished|stopped early), (\\d+) s, (\\d+) strong, (\\d+) raised, ")
 
 /** Magnetic sweep line, read back from the event log. Null when never run. */
 internal fun magHub(detail: String?, at: String): Verdict? {
     detail ?: return null
-    val (strong, raised) = MAG_LINE.find(detail)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return unreadable(at) } ?: return unreadable(at)
+    val m = MAG_LINE.find(detail)?.groupValues ?: return unreadable(at)
+    val (seconds, strong, raised) = m.drop(2).map { it.toIntOrNull() ?: return unreadable(at) }
+    val spots = "$raised weak spot${if (raised == 1) "" else "s"}"
+    // Earlier lines never say "only partly checked", so the seconds are looked at too.
+    val doubt = when {
+        m[1] != "finished" || seconds < MagSweep.MIN_SWEEP_MS / 1000 || MagSweep.PARTLY in detail -> "only partly checked"
+        MagSweep.BEGAN_NEAR in detail -> "began near something magnetic"
+        MagSweep.SENSOR_OFF in detail -> "the compass needed calibrating"
+        else -> null
+    }
     return when {
         strong > 0 -> Verdict("Last sweep $at: $strong strong spot${if (strong == 1) "" else "s"} to look at", VerdictTone.WARN)
-        raised > 0 -> Verdict("Last sweep $at: $raised weak spot${if (raised == 1) "" else "s"}, nothing strong", VerdictTone.UNKNOWN)
-        "began close to something magnetic" in detail -> Verdict("Last sweep $at: began near something magnetic. Sweep again", VerdictTone.WARN)
+        doubt != null -> Verdict("Last sweep $at: ${if (raised > 0) "$spots, but " else ""}$doubt. Sweep again", VerdictTone.WARN)
+        raised > 0 -> Verdict("Last sweep $at: $spots, nothing strong", VerdictTone.UNKNOWN)
         else -> Verdict("Last sweep $at: nothing strongly magnetic", VerdictTone.UNKNOWN)
     }
 }

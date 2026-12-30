@@ -182,6 +182,27 @@ class UltrasonicDetectorTest {
         assertTrue(r.summary(), r.summary().startsWith("Pulsing ultrasonic tone"))
     }
 
+    @Test fun aShortToneIsNotCalledNothing() {
+        val chirp = run(signal(20.0, Triple(19_000.0, 0.01, { t: Double -> t in 7.0..7.5 })))
+        assertTrue(chirp.summary(), chirp.tones.isEmpty() && chirp.shortTone)
+        assertTrue(chirp.summary(), chirp.summary().startsWith("Brief ultrasonic blips"))
+        val two = oneBeacon(listOf(18_500.0, 19_500.0), 0.4)
+        assertTrue(two.summary(), two.summary().startsWith("Brief ultrasonic blips"))
+    }
+
+    @Test fun aQuietRoomOrAClickIsNotAShortTone() {
+        val x = signal(20.0)
+        assertFalse(run(x).shortTone)
+        for (i in 100_000 until 100_050) x[i] = if (i % 2 == 0) 0.9f else -0.9f
+        val r = run(x)
+        assertTrue(r.summary(), r.summary().startsWith("No ultrasonic tones"))
+    }
+
+    @Test fun aShortFaintToneBesideALoudOneIsPartOfIt() {
+        val r = run(signal(20.0, Triple(19_000.0, 0.3, { _: Double -> true }), Triple(19_440.0, 0.0006, { t: Double -> t in 7.0..7.5 })))
+        assertFalse(r.summary(), r.shortTone)
+    }
+
     @Test fun aMicNotRatedForTheBandIsSaid() {
         val r = run(signal(3.0))
         assertFalse(r.summary(), "mic may not hear" in r.copy(micRated = true).summary())

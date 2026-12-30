@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
@@ -30,8 +31,11 @@ data class ClassicFound(
 )
 
 /** Why a [ClassicScanner.discover] run ended. Only [COMPLETED] means "nothing found" is a real result;
- * [REFUSED] also covers a scan Android would not let continue part-way. */
+ * [REFUSED] also covers a scan Android would not let continue part-way, or let run for less than half its time. */
 enum class ClassicScanEnd { COMPLETED, BLUETOOTH_OFF, REFUSED }
+
+/** Whether discovery ran for enough of a check for "nothing found" to mean something. */
+internal fun listenedEnough(ranMs: Long, durationMs: Long): Boolean = ranMs >= durationMs / 2
 
 /**
  * On-demand Bluetooth discovery. The skimmers found with Bluetooth mostly used Classic serial modules,
@@ -105,7 +109,16 @@ class ClassicScanner(private val context: Context) {
         })
         runCatching { bt.cancelDiscovery() }
         startDiscovery()
-        val timer = launch { delay(durationMs); end(if (listening.get()) ClassicScanEnd.COMPLETED else ClassicScanEnd.REFUSED) }
+        val timer = launch {
+            // [listening] only says that the last start was accepted, so ask Android whether discovery is really running.
+            val until = SystemClock.elapsedRealtime() + durationMs
+            var ranMs = 0L
+            while (SystemClock.elapsedRealtime() < until) {
+                delay(TICK_MS)
+                if (runCatching { bt.isDiscovering }.getOrDefault(false)) ranMs += TICK_MS
+            }
+            end(if (listening.get() && listenedEnough(ranMs, durationMs)) ClassicScanEnd.COMPLETED else ClassicScanEnd.REFUSED)
+        }
         awaitClose {
             timer.cancel()
             retry?.cancel()
@@ -115,5 +128,8 @@ class ClassicScanner(private val context: Context) {
         }
     }
 
-    private companion object { const val RETRY_MS = 1_000L }
+    private companion object {
+        const val RETRY_MS = 1_000L
+        const val TICK_MS = 250L
+    }
 }

@@ -44,6 +44,8 @@ data class UltrasonicResult(
     val sequencePitches: Int = 0,
     /** Whether the phone's maker says its mic hears 18.5–20 kHz; null when not known. */
     val micRated: Boolean? = null,
+    /** A tone too short to list in [tones] was heard. */
+    val shortTone: Boolean = false,
 ) {
     /** Tones that take turns or follow each other, which is how beacons carry data. */
     val dataLike get() = alternatingGroup || sequencePitches > 0
@@ -70,7 +72,7 @@ data class UltrasonicResult(
                 dataLike -> "Beacon-like ultrasonic signal found"
                 beaconLike -> "Pulsing ultrasonic tone found (could be a beacon)"
                 tones.any { it.kind == ToneKind.STEADY } -> "Steady ultrasonic tone only (usually electronics)"
-                tones.isNotEmpty() -> "Brief ultrasonic blips only"
+                tones.isNotEmpty() || shortTone -> "Brief ultrasonic blips only"
                 else -> "No ultrasonic tones"
             },
         )
@@ -259,9 +261,9 @@ class UltrasonicDetector(
         // A loud tone drags faint flickering side tones along (speaker / amplifier distortion, AGC);
         // those are part of it, not separate beacons. Measured on a ZTE next to a laptop speaker:
         // a +65 dB steady 19 kHz tone came with +19–23 dB spurs within ±0.5 kHz.
-        val real = present.filter { t ->
-            present.none { o -> o !== t && abs(o.centre - t.centre) * binHz <= SIDEBAND_HZ && o.maxSnr - t.maxSnr >= SIDEBAND_DB }
-        }
+        fun ownTone(t: Track) = present.none { o -> o !== t && abs(o.centre - t.centre) * binHz <= SIDEBAND_HZ && o.maxSnr - t.maxSnr >= SIDEBAND_DB }
+        val real = present.filter(::ownTone)
+        val shortTone = tracks.any { it.hits.size < minFrames && longestRun(it.hits) >= HELD_FRAMES && ownTone(it) }
         // FSK-style: two or more non-steady tones that mostly don't sound in the same frames and
         // genuinely switch back and forth at least MIN_ALT_TRANSITIONS times.
         val on = real.associateWith { framesOn(it) }
@@ -296,7 +298,19 @@ class UltrasonicDetector(
             speechFloors.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] },
             alternating,
             longestSequence(real - nonSteady.toSet()),
+            shortTone = shortTone,
         )
+    }
+
+    /** The most frames in a row in [frames], which are in order. */
+    private fun longestRun(frames: List<Int>): Int {
+        var run = 1
+        var best = 1
+        for (i in 1 until frames.size) {
+            run = if (frames[i] == frames[i - 1] + 1) run + 1 else 1
+            best = max(best, run)
+        }
+        return best
     }
 
     private fun countTransitions(aFrames: Set<Int>, bFrames: Set<Int>): Int {
@@ -324,7 +338,7 @@ class UltrasonicDetector(
         const val TRACK_BINS = 3
         const val MERGE_HZ = 100.0
         const val MIN_ALT_TRANSITIONS = 4
-        /** A tone must be in at least this share of frames (or 3 frames) to count at all. */
+        /** A tone must be in at least this share of frames (or 3 frames) to be listed. */
         const val MIN_PRESENCE = 0.04
         const val STEADY_PRESENCE = 0.9
         /** Frames of silence that split one burst from the next (~0.17 s at 48 kHz / 4096 / 50 %). */
