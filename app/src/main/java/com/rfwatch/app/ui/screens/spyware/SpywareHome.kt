@@ -91,6 +91,10 @@ internal fun HomePage(vm: SpywareViewModel, saveRecord: ((ScanReport) -> Unit)?)
                 group("known", v.known, { it.packageName }) { AppRowItem(it) { p -> vm.open(SpywarePage.App(p)) } }
             }
         }
+        // Beside the result, not only in its row below: the last scan can be older than what was noticed.
+        noticed?.takeIf { vm.parts.canListApps && it.listed() > 0 }?.let { n ->
+            block("listed") { RowCard(listOf({ NavRow(SpywareWords.noticedListed(n.listed()), SpywareWords.title(SpywarePage.Noticed), tone = Tone.LOOK) { vm.open(SpywarePage.Noticed) } })) }
+        }
         if (scan != ScanState.Done && scan !is ScanState.Running && v != null) block("last") {
             RowCard(listOf({ NavRow(SpywareWords.lastScan(v.report.atMs, times), onClick = vm::showLastReport) }))
         }
