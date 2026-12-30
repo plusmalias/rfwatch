@@ -46,6 +46,7 @@ import com.rfwatch.app.data.AlertEntity
 import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.data.LOG_ALERTS
 import com.rfwatch.app.data.LOG_EVENTS
+import com.rfwatch.app.ui.HistoryProblem
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
 import com.rfwatch.app.ui.theme.ConsoleMuted
@@ -153,8 +154,12 @@ internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
 @Composable
 fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     KeepFromOtherApps() // spyware checks in the log name the apps they found
-    val events by vm.events.collectAsState()
-    val alerts by vm.alerts.collectAsState()
+    val savedEvents by vm.eventsOrNull.collectAsState()
+    val savedAlerts by vm.alertsOrNull.collectAsState()
+    val problems by vm.historyProblems.collectAsState()
+    val events = savedEvents.orEmpty()
+    val alerts = savedAlerts.orEmpty()
+    val read = savedEvents != null && savedAlerts != null
     val context = LocalContext.current
     var activeFilter by remember { mutableStateOf(LogFilter.ALL) }
 
@@ -210,7 +215,7 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { vm.requestReport(null) }) { Text("Make report") }
-                OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("Copy JSON") }
+                OutlinedButton(onClick = { exportJson(context, events, alerts, problems) }, enabled = read) { Text("Copy JSON") }
             }
         }
 
@@ -260,7 +265,7 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             if (visible.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        if (timeline.isEmpty()) "No alerts or checks recorded yet." else "No ${activeFilter.label.lowercase()} in this list.",
+                        emptyLogText(read, problems) ?: if (timeline.isEmpty()) "No alerts or checks recorded yet." else "No ${activeFilter.label.lowercase()} in this list.",
                         fontSize = 12.5.sp,
                         color = ConsoleMuted,
                         modifier = Modifier.padding(top = 18.dp),
@@ -275,9 +280,10 @@ private fun exportJson(
     context: Context,
     events: List<EventEntity>,
     alerts: List<AlertEntity>,
+    problems: List<HistoryProblem>,
 ) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("Copied list", logJson(events, alerts, System.currentTimeMillis()))
+    val clip = ClipData.newPlainText("Copied list", logJson(events, alerts, System.currentTimeMillis(), problems))
     // Keeps the text out of the system's clipboard preview; other apps' clipboard history may still hold it.
     clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     val copied = runCatching { cm.setPrimaryClip(clip) }.isSuccess // a very large log can exceed what the clipboard accepts
@@ -294,9 +300,23 @@ internal fun logLimitNote(alerts: Int, events: Int): String? =
     listOfNotNull("$LOG_ALERTS alerts".takeIf { alerts >= LOG_ALERTS }, "$LOG_EVENTS checks and events".takeIf { events >= LOG_EVENTS })
         .takeIf { it.isNotEmpty() }?.let { "Only the newest ${it.joinToString(" and ")} are listed. A report has everything that is still saved." }
 
-internal fun logJson(events: List<EventEntity>, alerts: List<AlertEntity>, nowMs: Long): String {
+/** Why the list is empty when that doesn't mean nothing was recorded. Null when it does. */
+internal fun emptyLogText(read: Boolean, problems: List<HistoryProblem>): String? = when {
+    HistoryProblem.UNREADABLE in problems || HistoryProblem.LOCKED in problems -> "Saved history couldn't be read, so entries may be missing here."
+    !read -> "Reading the saved log…"
+    else -> null
+}
+
+/** What the copied text covers, so a gap in it doesn't pass for nothing recorded. */
+internal fun logCopyNote(alerts: Int, events: Int, problems: List<HistoryProblem>): String = listOfNotNull(
+    if (problems.isEmpty()) null else "Entries may be missing here: ${problems.joinToString("; ") { it.title }}.",
+    logLimitNote(alerts, events) ?: if (problems.isEmpty()) "All alerts and events in the log when this was copied." else null,
+    "Devices and sightings are only in a report.",
+).joinToString(" ")
+
+internal fun logJson(events: List<EventEntity>, alerts: List<AlertEntity>, nowMs: Long, problems: List<HistoryProblem> = emptyList()): String {
     fun time(ms: Long) = jsonStr(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())))
-    val sb = StringBuilder("{\n  \"copiedAt\": ${time(nowMs)},\n  \"note\": ${jsonStr(logLimitNote(alerts.size, events.size) ?: "Everything saved when this was copied.")},\n  \"alerts\": [\n")
+    val sb = StringBuilder("{\n  \"copiedAt\": ${time(nowMs)},\n  \"note\": ${jsonStr(logCopyNote(alerts.size, events.size, problems))},\n  \"alerts\": [\n")
     alerts.forEachIndexed { i, a ->
         sb.append("    {\"type\":${jsonStr(a.type)},\"ts\":${a.timestampMs},\"time\":${time(a.timestampMs)},\"device\":${jsonStr(a.deviceId)},\"message\":${jsonStr(a.message)},\"bearing\":${a.bearingDeg},\"confidence\":${a.confidence}}")
         sb.append(if (i < alerts.size - 1) ",\n" else "\n")

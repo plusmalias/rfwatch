@@ -256,6 +256,9 @@ class RfWatchRepository(
 
     private val writeMutex = Mutex()
     private val wipeGate = WipeGate()
+    private val _wipes = MutableStateFlow(0)
+    /** Goes up by one at every wipe, once the files are gone, so a screen can drop what it holds too. */
+    val wipes: StateFlow<Int> = _wipes.asStateFlow()
     private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.collectGated(block: suspend (T) -> Unit) =
         collect { skipStorageErrors { wipeGate.run { block(it) } } }
 
@@ -2164,7 +2167,7 @@ class RfWatchRepository(
                 try {
                     saveHealth.track { database.clearAllTables() }
                 } finally {
-                    deleteOtherFiles()
+                    try { deleteOtherFiles() } finally { _wipes.update { it + 1 } }
                     newestAtStartMs = 0L; savePurgeClock(null)
                 }
                 _devices.value = emptyList()

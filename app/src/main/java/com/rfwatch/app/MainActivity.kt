@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +47,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -471,17 +473,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     reportRequest?.let { request ->
                         com.rfwatch.app.ui.screens.ReportWarning(
                             oneDevice = request.deviceId != null,
-                            // Locked while it was being made: opening the share sheet would show it over the lock.
-                            onMake = { vm.makeReport { intent -> if (!locked.value) startActivity(intent) } },
+                            onMake = { vm.makeReport(::openReport) },
                             onCancel = vm::cancelReport,
                         )
                     }
                     if (reportBusy) com.rfwatch.app.ui.screens.MakingReport()
+                    val readyReport by vm.readyReport.collectAsState()
+                    if (readyReport != null) ReportReady(onShare = { vm.takeReadyReport()?.let(::startActivity) }, onDrop = { vm.takeReadyReport() })
                     com.rfwatch.app.ui.AlertFlashOverlay((application as RfWatchApp).container.alertManager.flashes)
                 }
                             }
             }
         }
+    }
+
+    /** False if it can't be shown now: from the background the share sheet would open over other apps or the lock. */
+    private fun openReport(intent: Intent): Boolean {
+        if (isFinishing || !mayOpenReport(lifecycle.currentState, locked.value)) return false
+        startActivity(intent)
+        return true
     }
 
     private fun isLocationEnabled(): Boolean {
@@ -559,7 +569,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         finishAndRemoveTask()
     }
 
-    /** Block screenshots and Recents thumbnails while any discreet option is on. */
+    /** Block screenshots and Recents thumbnails while a lock, the disguise or neutral notifications are on. */
     private fun applySecureFlag() {
         val d = com.rfwatch.app.discreet.Discreet
         d.nameInRecents(this)
@@ -615,6 +625,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 }
 
+/** Whether a finished report may open its share sheet by itself. Only in front: while the app is being left it is still started for a moment. */
+internal fun mayOpenReport(state: Lifecycle.State, locked: Boolean): Boolean = !locked && state == Lifecycle.State.RESUMED
+
 /** Why nearby Bluetooth devices aren't being checked, in badge wording, or null when they are. */
 internal fun scanProblem(running: Boolean, locationOn: Boolean, bluetoothAllowed: Boolean, ble: BleScanState): String? = when {
     !running -> "NOT SCANNING"
@@ -646,6 +659,18 @@ internal fun runtimePermissions(sdk: Int): List<String> = buildList {
  * precise location; with less, the service would stop at once or run without finding anything.
  */
 internal fun canMonitor(isGranted: (String) -> Boolean): Boolean = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+
+/** Offers a report that was finished while the app was away or locked. A tap beside it doesn't lose the report. */
+@androidx.compose.runtime.Composable
+private fun ReportReady(onShare: () -> Unit, onDrop: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Your report is ready") },
+        text = { Text("Nothing has been sent. Tap Share to choose where it goes.") },
+        confirmButton = { TextButton(onClick = onShare) { Text("Share") } },
+        dismissButton = { TextButton(onClick = onDrop) { Text("Don't share") } },
+    )
+}
 
 @androidx.compose.runtime.Composable
 private fun LocationNotice(title: String, text: String, button: String? = null, onClick: () -> Unit = {}) {
