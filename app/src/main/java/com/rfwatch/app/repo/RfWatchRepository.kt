@@ -424,6 +424,9 @@ class RfWatchRepository(
     private val _room = MutableStateFlow<List<com.rfwatch.core.cs.SweepFinding>>(emptyList())
     val roomFindings: StateFlow<List<com.rfwatch.core.cs.SweepFinding>> = _room.asStateFlow()
 
+    /** The guided room sweep. Kept here so its result is still there after opening Hunt or turning the phone. */
+    val roomSweep = RoomSweepSession(this, com.rfwatch.app.repo.locationIsOn(locationProvider.appContext))
+
     private val _cell = MutableStateFlow<CellAssessment?>(null)
     val cellAssessment: StateFlow<CellAssessment?> = _cell.asStateFlow()
 
@@ -1524,7 +1527,7 @@ class RfWatchRepository(
             .filter { band == Band.WIFI || it.reason == com.rfwatch.core.cs.SweepReason.CAMERA_IOT_SIGNATURE }
         findings.forEach {
             val findingKey = it.key + ":" + it.reason.name
-            roomMap[findingKey] = it
+            roomMap[findingKey] = com.rfwatch.core.cs.RoomSweep.merge(roomMap[findingKey], it.copy(seenMs = ts))
             roomLastSeenMs[findingKey] = ts
         }
         if (findings.isNotEmpty()) roomDirty = true
@@ -2127,7 +2130,7 @@ class RfWatchRepository(
             synchronized(sweepLock) { sweepHeadings.clear(); sweepRssi.clear(); sweepStepSamples = 0; _sweepLive.value = null }
             _sweep.value = null
             _contacts.value = emptyMap()
-            _room.value = emptyList()
+            _room.value = emptyList(); roomSweep.forget()
             _lawEncounter.value = null
             _home.value = HomeStatus(); _followers.value = emptyMap(); _drones.value = emptyMap()
             _cellHistory.value = emptyList(); _cellHandovers.value = emptyList(); lastServingEntry = null

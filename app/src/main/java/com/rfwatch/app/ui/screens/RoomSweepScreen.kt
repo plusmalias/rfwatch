@@ -1,93 +1,175 @@
 package com.rfwatch.app.ui.screens
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rfwatch.app.RfWatchApp
+import com.rfwatch.app.repo.CheckKinds
+import com.rfwatch.app.repo.RoomSave
+import com.rfwatch.app.repo.RoomSweepState
+import com.rfwatch.app.ui.DeviceDest
 import com.rfwatch.app.ui.RfWatchViewModel
-import com.rfwatch.app.ui.theme.DangerRed
-import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
+import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
-import com.rfwatch.app.ui.theme.ConsoleMuted
-import com.rfwatch.core.rules.Threat
-import com.rfwatch.core.df.EmitterEstimate
-import com.rfwatch.core.df.EstimateStatus
-import java.util.Locale
+import com.rfwatch.app.ui.theme.ConsoleText
+import com.rfwatch.app.ui.theme.DangerRed
+import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.RoomGrade
+import com.rfwatch.core.cs.RoomSignal
+import com.rfwatch.core.cs.RoomSweepRecorder
+import com.rfwatch.core.model.Band
+import java.text.DateFormat
+import java.util.Date
 
-/** Heuristic BLE/Wi-Fi review; passive radio scans cannot confirm that a device is a camera. */
+/**
+ * Guided 2-minute sweep of one room for camera-like Bluetooth and Wi-Fi signals. Only signals heard between start and end
+ * count. Radio signals can't confirm a camera, and a silent one can't be heard, so the result is never an all-clear.
+ */
 @Composable
 fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
-    val findings by vm.room.collectAsState()
-    val health by vm.scanHealth.collectAsState()
-    val bleState by vm.bleScanState.collectAsState()
-    val estimates = remember { mutableStateMapOf<String, EmitterEstimate>() }
-    Column(modifier.fillMaxSize().padding(12.dp)) {
-        Text("ENVIRONMENT CHECK", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.3.sp)
-        Text("Room sweep", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        Text(
-            "Checks advertised BLE names and Wi-Fi identifiers for camera/IoT signatures. " +
-                "Candidates are not proof; wired, powered-off, and non-broadcasting cameras are invisible to radio scans. " +
-                "Walk slowly round the room for ~2 min (Wi-Fi scans are rate-limited), then tap Hunt on a finding and follow " +
-                "hotter / colder to the object.",
-            fontSize = 12.sp, color = Color(0xFF9CA3AF), modifier = Modifier.padding(bottom = 8.dp),
-        )
-        if (findings.isEmpty()) {
-            val gap = bleScanGap(bleState, health.updatedMs, health.blePerMin, System.currentTimeMillis())
+    KeepFromOtherApps()
+    val context = LocalContext.current
+    val session = remember { (context.applicationContext as RfWatchApp).container.repository.roomSweep }
+    val state by session.state.collectAsState()
+    val earlier by vm.room.collectAsState()
+    val devices by vm.devices.collectAsState()
+    val checks by vm.latestChecks.collectAsState()
+    val running = state as? RoomSweepState.Running
+    val done = state as? RoomSweepState.Done
+    KeepScreenOn(running != null)
+    val mine = remember(devices) { devices.filter { it.isOwnDevice || it.isAllowlisted }.mapTo(HashSet()) { it.id } }
+    val (own, shown) = remember(done, mine) { done?.result?.signals.orEmpty().partition { it.id in mine } }
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "top") {
+            Text("CHECK A PLACE", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.3.sp)
+            Text("Room sweep", Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (gap != null) "$gap." else "No matching advertised BLE / Wi-Fi patterns yet. Keep monitoring on and give it ~2 minutes.",
-                fontSize = 13.sp, color = if (gap != null) WarnAmber else Color.Unspecified,
+                "Walk round the room for 2 minutes while the phone listens for Bluetooth and Wi-Fi signals that look like a camera's. " +
+                    "Monitoring must be on. Switch off any camera you brought yourself, or mark it as yours afterwards.",
+                fontSize = 12.sp, color = ConsoleMuted,
             )
         }
-        LazyColumn {
-            items(findings, key = { "${it.key}:${it.reason}" }) { f ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = ConsolePanel), border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(
-                            f.reason.name.replace('_', ' '),
-                            fontSize = 14.sp,
-                            color = when (f.threat) {
-                                Threat.PRIORITY -> DangerRed
-                                Threat.NOTABLE -> WarnAmber
-                                else -> Color.White
-                            },
-                        )
-                        Text(f.detail, fontSize = 12.sp, color = Color(0xFF9CA3AF))
-                        Text("${f.key} · ${f.rssi} dBm", fontSize = 11.sp, color = Color(0xFF6B7280))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            // Hunt (hotter / colder) is what works inside one room; the path-loss Locate fit needs 100 m+ of movement.
-                            Button(onClick = { vm.openDevice(f.key, com.rfwatch.app.ui.DeviceDest.HUNT) }) { Text("Hunt") }
-                            androidx.compose.material3.TextButton(onClick = { vm.estimate(f.key) { estimates[f.key] = it } }) { Text("Locate (outdoors)") }
-                        }
-                        estimates[f.key]?.let { estimate ->
-                            val result = when {
-                                estimate.status == EstimateStatus.LOCATED && estimate.lat != null && estimate.lon != null -> {
-                                    val error = estimate.ellipse?.semiMajorM?.let { " · ±${it.toInt()} m" } ?: ""
-                                    "Estimated transmitter ${String.format(Locale.US, "%.5f, %.5f", estimate.lat, estimate.lon)}$error · ${estimate.sampleCount} samples"
-                                }
-                                estimate.status == EstimateStatus.MOBILE -> "Signal source appears mobile; fixed location suppressed."
-                                else -> "Not enough movement yet: ${estimate.reason ?: "collect more GPS-tagged sightings"}."
-                            }
-                            Text(result, fontSize = 11.sp, color = Color(0xFF9CA3AF))
-                        }
+        item(key = "run") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (running == null) {
+                    Button(onClick = session::start) { Text(if (done == null) "Start 2-minute sweep" else "Sweep again") }
+                } else {
+                    val left = ((RoomSweepRecorder.PLANNED_MS - running.elapsedMs).coerceAtLeast(0) + 999) / 1000
+                    LinearProgressIndicator(progress = { (running.elapsedMs.toFloat() / RoomSweepRecorder.PLANNED_MS).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    Text(roomStep(running.elapsedMs), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 15.sp)
+                    Text("$left s left · ${running.heard} signals heard · ${running.wifiScans} Wi-Fi list${if (running.wifiScans == 1) "" else "s"}", fontSize = 12.sp, color = ConsoleMuted)
+                    running.problem?.let { Text("$it.", fontSize = 13.sp, color = WarnAmber) }
+                    OutlinedButton(onClick = session::stopEarly) { Text("Stop now") }
+                }
+            }
+        }
+        if (done != null) {
+            val r = done.result
+            val verdict = roomVerdict(r, shown)
+            item(key = "result") {
+                PlacePanel("Result, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(r.finishedAtMs))}", verdict.tone.color().copy(alpha = 0.6f)) {
+                    Text(verdict.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 15.sp, color = verdict.tone.color())
+                    Text("Bluetooth: ${if (r.bleChecked) "checked" else "not fully checked"}, ${r.bleHeard} heard", fontSize = 12.sp, color = if (r.bleChecked) ConsoleText else WarnAmber)
+                    Text("Wi-Fi: ${if (r.wifiChecked) "checked" else "not fully checked"}, ${r.wifiHeard} networks in ${r.wifiScans} list${if (r.wifiScans == 1) "" else "s"}", fontSize = 12.sp, color = if (r.wifiChecked) ConsoleText else WarnAmber)
+                    Text(
+                        when (done.save) {
+                            RoomSave.SAVED -> "Saved to the event log."
+                            RoomSave.FAILED -> "Not saved: check that the phone has free storage. Take a screenshot if you need this result."
+                            RoomSave.NONE -> if (r.complete || shown.any { it.grade != RoomGrade.LOW }) "Saving…" else "Not saved, because the sweep wasn't finished."
+                        },
+                        fontSize = 12.sp, color = if (done.save == RoomSave.FAILED) WarnAmber else ConsoleMuted,
+                    )
+                    if (own.isNotEmpty()) Text("${own.size} camera-like or hidden signal${if (own.size == 1) " is" else "s are"} left out because you marked ${if (own.size == 1) "it" else "them"} as yours or trusted: ${own.joinToString { it.name ?: it.id }}", fontSize = 12.sp, color = ConsoleMuted)
+                }
+            }
+            section("Looks like a camera", shown.filter { it.grade == RoomGrade.CAMERA }, vm)
+            section("Worth checking", shown.filter { it.grade == RoomGrade.CHECK }, vm)
+            section("Probably something else", shown.filter { it.grade == RoomGrade.LOW }, vm)
+            if (shown.any { it.grade != RoomGrade.LOW }) item(key = "advice") { FoundCameraAdvice() }
+        } else if (running == null) {
+            checks[CheckKinds.ROOM]?.let { e ->
+                item(key = "last") {
+                    PlacePanel("Last saved sweep, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.timestampMs))}") {
+                        Text(e.detail, fontSize = 12.sp, color = ConsoleMuted)
                     }
                 }
+            }
+            if (earlier.isNotEmpty()) item(key = "earlier") {
+                val names = earlier.distinctBy { it.key }
+                PlacePanel("Heard by monitoring in the last 2 minutes") {
+                    Text("These may be from before you came in. Start a sweep to check this room.", fontSize = 12.sp, color = WarnAmber)
+                    names.take(8).forEach { f -> Text("• ${f.detail} · ${f.rssi} dBm", fontSize = 12.sp, color = ConsoleMuted) }
+                    if (names.size > 8) Text("and ${names.size - 8} more", fontSize = 12.sp, color = ConsoleMuted)
+                }
+            }
+        }
+        item(key = "limits") {
+            PlacePanel("What this can't find") {
+                listOf(
+                    "A camera already connected to the place's Wi-Fi. Android only shows apps the networks around you, not what is connected to them.",
+                    "A camera that records to a memory card, uses a cable or a SIM card, or is switched off.",
+                    "Which room a signal is in. Walls let signals through, so a neighbour's doorbell camera can show up.",
+                ).forEach { Text("• $it", fontSize = 12.sp, color = ConsoleMuted) }
+                Text("So also look with your own eyes and use the hidden camera finder.", fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String, signals: List<RoomSignal>, vm: RfWatchViewModel) {
+    if (signals.isEmpty()) return
+    item(key = "h-$title") { Text("$title (${signals.size})", Modifier.padding(top = 6.dp).semantics { heading() }, fontSize = 13.sp, color = ConsoleMuted) }
+    items(signals, key = { it.id }) { SignalCard(it, vm) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SignalCard(s: RoomSignal, vm: RfWatchViewModel) {
+    val color = when {
+        s.grade == RoomGrade.CAMERA && s.close -> DangerRed
+        s.grade == RoomGrade.LOW -> ConsoleOutline
+        else -> WarnAmber
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ConsolePanel), border = BorderStroke(1.dp, color.copy(alpha = 0.6f))) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(s.name ?: "No name", fontSize = 15.sp)
+            Text(s.why, fontSize = 12.sp, color = ConsoleMuted)
+            Text(if (s.close) "Strong enough to be in this room" else "Faint: maybe another room or next door", fontSize = 12.sp, color = if (s.close) WarnAmber else ConsoleMuted)
+            Text("${if (s.band == Band.WIFI) "Wi-Fi" else "Bluetooth"} · ${s.id} · strongest ${s.peakRssi} dBm", fontSize = 11.sp, color = ConsoleMuted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Hotter / colder is what works inside one room; a position on the map needs 100 m or more of walking.
+                Button(onClick = { vm.openDevice(s.id, DeviceDest.HUNT) }) { Text("Hunt") }
+                OutlinedButton(onClick = { vm.setDeviceFlags(s.id, own = true) }) { Text("It's mine") }
             }
         }
     }
