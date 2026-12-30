@@ -46,7 +46,8 @@ object CarSweep {
     /** A body or a door in the way moves a reading by this much, so smaller differences mean nothing. */
     const val CLEAR_DB = 8
 
-    private val UNKNOWN_KINDS = setOf(DeviceKind.UNKNOWN, DeviceKind.HOTSPOT, DeviceKind.SMART_HOME)
+    /** Camera is here because a chip maker's address is enough to be called one, and home-made trackers use the same chips. */
+    private val UNKNOWN_KINDS = setOf(DeviceKind.UNKNOWN, DeviceKind.HOTSPOT, DeviceKind.SMART_HOME, DeviceKind.CAMERA_IOT)
 
     /**
      * Why to check a device, or null. A tracker counts as "owner close by" only when its own signal says so;
@@ -71,7 +72,12 @@ object CarSweep {
         val usable = readings.filterValues { it.size >= MIN_READINGS }.mapValues { median(it.value) }
         val near = usable.filterKeys { it != CarStop.AWAY }
         val away = usable[CarStop.AWAY]
-        val best = near.maxByOrNull { it.value } ?: return if (away != null) CarShape.StrongerAway else CarShape.TooFew
+        val best = near.maxByOrNull { it.value }
+        if (best == null) {
+            // A few readings beside the car are too few to compare, but they are not silence.
+            val beside = readings.filterKeys { it != CarStop.AWAY }.values
+            return if (away != null && beside.isNotEmpty() && beside.all { it.isEmpty() }) CarShape.StrongerAway else CarShape.TooFew
+        }
         if (away != null && away - best.value >= CLEAR_DB) return CarShape.StrongerAway
         if (near.size == 1) {
             // "Only there" needs other places on the car where it was listened for and not heard at all.

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.rfwatch.app.RfWatchApp
 import com.rfwatch.app.repo.CheckKinds
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleMuted
@@ -78,6 +79,8 @@ private enum class CarPhase { IDLE, WALKING, LISTENING }
 @Composable
 fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: (String) -> Unit) {
     val location = LocalContext.current.getSystemService(LocationManager::class.java)
+    val appContext = LocalContext.current.applicationContext
+    val restarts = remember { (appContext as RfWatchApp).container.bleScanner.stallRestarts }
     val haptics = LocalHapticFeedback.current
     val devices by vm.devices.collectAsState()
     val events by vm.events.collectAsState()
@@ -96,6 +99,7 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
     val kept = remember(events) { CarSweepKeeper.get(System.currentTimeMillis())?.takeIf { k -> events.any { it.detail == k.log } } }
 
     var problem by remember { mutableStateOf(false) }
+    var quietHere by remember { mutableStateOf(false) }
     var unfinished by remember { mutableStateOf(false) }
 
     val activity = LocalContext.current.findActivity()
@@ -121,7 +125,7 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
     fun next() {
         val following = CarStop.entries.getOrNull(stop.ordinal + 1)
         if (following == null) finish = true else { stop = following; phase = CarPhase.WALKING }
-        progress = 0f
+        progress = 0f; quietHere = false
     }
 
     LaunchedEffect(run) {
@@ -133,19 +137,27 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
         coroutineScope {
             val job = launch { vm.contacts.collect { recorder.add(it.values, stop.takeIf { phase == CarPhase.LISTENING }) } }
             var listeningSince: Long? = null
+            var restartsBefore = 0
             while (!finish) {
                 val now = SystemClock.elapsedRealtime()
                 val hearing = carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))
                 problem = !hearing
                 if (phase == CarPhase.LISTENING) {
-                    val since = listeningSince ?: now.also { listeningSince = it }
+                    // When a stalled scan had to be started again, the time before that wasn't listened to: begin this place again.
+                    if (restarts.value != restartsBefore) listeningSince = null
+                    val since = listeningSince ?: now.also {
+                        listeningSince = it
+                        restartsBefore = restarts.value
+                        recorder.startStop(System.currentTimeMillis())
+                    }
                     if (!hearing) scanOk = false
                     progress = ((now - since).toFloat() / CAR_STOP_MS).coerceAtMost(1f)
                     if (now - since >= CAR_STOP_MS) {
-                        recorder.done += stop
+                        val heardAny = recorder.endStop(stop)
                         listeningSince = null
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        next()
+                        // The first place is only to compare with, and it is meant to be a quiet one.
+                        if (heardAny || stop == CarStop.AWAY) next() else { quietHere = true; phase = CarPhase.WALKING; progress = 0f }
                     }
                 } else {
                     listeningSince = null
@@ -158,8 +170,8 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
         }
         phase = CarPhase.IDLE
         val r = recorder.result(latestDevices.associateBy { it.id }, latestEvents, scanOk && !leftDuringStop, System.currentTimeMillis())
-        // Ended before any place on the car was done: nothing was checked, but what was found still counts.
-        unfinished = r.items.isEmpty() && recorder.done.none { it != CarStop.AWAY }
+        // Ended before any place on the car was done: nothing was checked, but what was found still counts. Quiet places get their own words.
+        unfinished = r.items.isEmpty() && (recorder.done + recorder.quiet).none { it != CarStop.AWAY }
         if (!unfinished) {
             result = r
             CarSweepKeeper.put(r)
@@ -185,12 +197,12 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
             if (phase == CarPhase.IDLE) {
                 Button(onClick = {
                     result = null; CarSweepKeeper.put(null)
-                    finish = false; leftDuringStop = false; unfinished = false; problem = false; progress = 0f; stop = CarStop.AWAY; phase = CarPhase.WALKING; run++
+                    finish = false; leftDuringStop = false; unfinished = false; problem = false; quietHere = false; progress = 0f; stop = CarStop.AWAY; phase = CarPhase.WALKING; run++
                 }) { Text(if (shown == null) "Start car sweep · about 3 minutes" else "Sweep again") }
             } else {
                 StopCard(
-                    stop, phase, progress, problem,
-                    onHere = { phase = CarPhase.LISTENING }, onSkip = { next() },
+                    stop, phase, progress, problem, quietHere,
+                    onHere = { quietHere = false; phase = CarPhase.LISTENING }, onSkip = { next() },
                     onStop = { finish = true },
                 )
             }
@@ -230,7 +242,7 @@ fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StopCard(stop: CarStop, phase: CarPhase, progress: Float, problem: Boolean, onHere: () -> Unit, onSkip: () -> Unit, onStop: () -> Unit) {
+private fun StopCard(stop: CarStop, phase: CarPhase, progress: Float, problem: Boolean, quietHere: Boolean, onHere: () -> Unit, onSkip: () -> Unit, onStop: () -> Unit) {
     InfoCard {
         Text("Place ${stop.ordinal + 1} of ${CarStop.entries.size}", fontSize = 12.sp, color = ConsoleMuted)
         Text(stop.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -241,12 +253,18 @@ private fun StopCard(stop: CarStop, phase: CarPhase, progress: Float, problem: B
                 fontSize = 13.sp, color = WarnAmber, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
             )
         }
+        if (quietHere && !problem) {
+            Text(
+                "No Bluetooth at all was heard here, so this place doesn't count as checked yet. Check it again. If it stays quiet, skip it and go on.",
+                fontSize = 13.sp, color = WarnAmber, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         if (phase == CarPhase.LISTENING) {
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
             Text("Listening. Keep the phone here. It buzzes when this place is done.", fontSize = 12.sp, color = ConsoleMuted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (phase == CarPhase.WALKING) Button(onClick = onHere) { Text("I'm there") }
+            if (phase == CarPhase.WALKING) Button(onClick = onHere) { Text(if (quietHere) "Check again" else "I'm there") }
             OutlinedButton(onClick = onSkip) { Text("Skip this place") }
             TextButton(onClick = onStop) { Text("Finish now") }
         }
@@ -282,7 +300,7 @@ private fun ItemCard(item: CarSweepItem, marked: Boolean, travelling: String?, o
                 CarConcern.TRACKER_OWNER_NEAR ->
                     "It says its owner's phone is close by. That is normal for your own or a passer-by's tag, phone or earphones. A tag hidden by someone " +
                         "who is close by now looks the same, so sweep again somewhere else, at least 30 minutes after leaving them."
-                CarConcern.UNKNOWN_STRONG -> "It doesn't say what it is, and it was very close. Often a phone, a watch or part of the car."
+                CarConcern.UNKNOWN_STRONG -> "RF Watch can't be sure what it is, and it was very close. Often a phone, a watch, a dashcam or part of the car."
             },
             fontSize = 12.sp,
         )

@@ -22,6 +22,20 @@ internal class CarSweepRecorder(private val startedMs: Long) {
 
     private val heard = HashMap<String, Heard>()
     val done = LinkedHashSet<CarStop>()
+    /** Places where it listened, but no Bluetooth at all came in. They don't count as checked. */
+    val quiet = LinkedHashSet<CarStop>()
+    private var stopStartedMs = 0L
+    private var bleAtStop = 0
+
+    /** Listening at a place starts, or starts again, now. */
+    fun startStop(nowMs: Long) { stopStartedMs = nowMs; bleAtStop = 0 }
+
+    /** The time at [stop] is up. False when no Bluetooth was heard there: a scan that has stalled looks just the same. */
+    fun endStop(stop: CarStop): Boolean {
+        val heardAny = bleAtStop > 0
+        if (heardAny) { done += stop; quiet -= stop } else quiet += stop
+        return heardAny
+    }
 
     /** [stop] is null while the person walks to the next place: that counts as heard, but not as a place. */
     fun add(contacts: Collection<LiveContact>, stop: CarStop?) {
@@ -32,6 +46,8 @@ internal class CarSweepRecorder(private val startedMs: Long) {
             // A tracker that was recognised once stays one, also when a later advert says less.
             h.contact = if (h.contact.trackerType != null && c.trackerType == null) c.copy(trackerType = h.contact.trackerType, rawAdvHex = h.contact.rawAdvHex) else c
             h.maxRssi = maxOf(h.maxRssi, c.lastRssi); h.hits++; h.lastMs = c.lastSeenMs
+            // A reading from the walk can arrive a moment after the stop began.
+            if (stop != null && c.band == Band.BLE && c.lastSeenMs >= stopStartedMs) bleAtStop++
             if (stop != null) h.byStop.getOrPut(stop) { ArrayList() } += c.lastRssi
         }
     }
@@ -54,14 +70,16 @@ internal class CarSweepRecorder(private val startedMs: Long) {
                 id = c.id, name = name, concern = concern, band = c.band, maxRssi = h.maxRssi, hits = h.hits,
                 about = listOfNotNull(d?.brand ?: c.brand, d?.model ?: c.model, d?.category ?: c.category).distinct().joinToString(" · "),
                 // Wi-Fi is heard too rarely, and from too far away, to place it round a car.
-                shape = if (c.band == Band.BLE) CarSweep.shape(done.associateWith { h.byStop[it].orEmpty() }) else null,
+                // A place that doesn't count as checked still counts here when this signal was heard there.
+                shape = if (c.band == Band.BLE) CarSweep.shape((done + h.byStop.keys).associateWith { h.byStop[it].orEmpty() }) else null,
                 firstSeenMs = d?.firstSeenMs, timesHeard = d?.seenCount ?: 0, radioDetails = d?.radioDetails,
                 earlierSweepMs = earlierSweeps.filter { it.kind == CheckKinds.CAR && c.id in it.detail }.maxOfOrNull { it.timestampMs },
             )
         }.sortedWith(compareBy<CarSweepItem> { it.concern.ordinal }.thenByDescending { it.maxRssi })
         return CarSweepResult(
             items = items, heard = heard.size, bleHeard = heard.values.count { it.contact.band == Band.BLE },
-            skipped = CarStop.ON_CAR.filter { it !in done }.map { it.label }, scanOk = scanOk, leftOut = mine.sorted(), atMs = atMs,
+            skipped = CarStop.ON_CAR.filter { it !in done }.map { if (it in quiet) "${it.label} (no Bluetooth heard)" else it.label },
+            quiet = CarStop.ON_CAR.any { it in quiet }, scanOk = scanOk, leftOut = mine.sorted(), atMs = atMs,
         )
     }
 }
@@ -74,16 +92,19 @@ internal data class CarSweepItem(
 )
 
 internal data class CarSweepResult(
-    val items: List<CarSweepItem>, val heard: Int, val bleHeard: Int, val skipped: List<String>, val scanOk: Boolean,
+    val items: List<CarSweepItem>, val heard: Int, val bleHeard: Int, val skipped: List<String>,
+    /** A place was listened at, but no Bluetooth at all was heard there. */
+    val quiet: Boolean,
+    val scanOk: Boolean,
     /** Names of things that would be listed if they weren't marked as mine or trusted. */
     val leftOut: List<String>,
     val atMs: Long,
 ) {
-    val verdict: Verdict = carSweepVerdict(heard, bleHeard, items.size, items.count { it.concern.red }, scanOk, skipped)
+    val verdict: Verdict = carSweepVerdict(heard, bleHeard, items.size, items.count { it.concern.red }, scanOk, skipped, leftOut.size, quiet)
 
     /** The text to save, or null when nothing could be checked: that is not a finished check. */
-    val log: String? = if (items.isEmpty() && (!scanOk || bleHeard == 0)) null
-    else carSweepLog(heard, bleHeard, items.map { CarLine(it.concern, it.name, it.id, it.maxRssi, it.shape?.saved()) }, scanOk, skipped)
+    val log: String? = if (items.isEmpty() && (!scanOk || bleHeard == 0 || skipped.size == CarStop.ON_CAR.size)) null
+    else carSweepLog(heard, bleHeard, items.map { CarLine(it.concern, it.name, it.id, it.maxRssi, it.shape?.saved()) }, scanOk, skipped, leftOut.size)
 }
 
 /** The last result, kept in memory while the app runs so that going to Hunt and back doesn't lose it. */

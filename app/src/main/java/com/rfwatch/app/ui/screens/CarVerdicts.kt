@@ -19,10 +19,13 @@ internal const val CAR_SWEEP_STALE_MS = 7 * 86_400_000L
 /**
  * Car sweep result. [scanOk] is false when Bluetooth could not be heard for the whole sweep or the clock was changed.
  * [bleHeard] is the Bluetooth part of [heard]: a stalled scan still says it is running, and Wi-Fi alone can't clear a car.
- * [trackers] is how many of [toCheck] are shown in red. [skipped] names the places on the car that were not checked.
+ * [trackers] is how many of [toCheck] are shown in red. [skipped] names the places on the car that were not checked;
+ * [quiet] is true when one of them was listened at but no Bluetooth at all was heard. [leftOut] is how many devices
+ * would be listed if they weren't marked as mine or trusted: someone else may have marked them, so that is never green.
  */
 internal fun carSweepVerdict(
     heard: Int, bleHeard: Int, toCheck: Int, trackers: Int, scanOk: Boolean, skipped: List<String> = emptyList(),
+    leftOut: Int = 0, quiet: Boolean = false,
 ): Verdict = when {
     toCheck > 0 -> Verdict(
         "$toCheck device${if (toCheck == 1) "" else "s"} to check, out of $heard heard. Use Hunt to walk to the strongest point." +
@@ -35,30 +38,37 @@ internal fun carSweepVerdict(
         if (trackers > 0) VerdictTone.DANGER else VerdictTone.WARN,
     )
     !scanOk -> Verdict("Sweep incomplete: Bluetooth scanning was interrupted, Location was off, the phone's clock changed or RF Watch was closed during a stop. Check that Bluetooth and Location are on and monitoring is started, then run it again.", VerdictTone.WARN)
-    heard == 0 -> Verdict("No result: no signals at all were heard. Check that Bluetooth, permissions and monitoring are on, then run it again.", VerdictTone.WARN)
-    bleHeard == 0 -> Verdict("No result: only Wi-Fi was heard, no Bluetooth, so trackers can't be ruled out. Turn Bluetooth off and on, then run it again.", VerdictTone.WARN)
-    skipped.isNotEmpty() -> Verdict("Nothing tracker-like heard so far, but not every place was checked. Not checked: ${skipped.joinToString()}.", VerdictTone.WARN)
+    heard == 0 -> Verdict("No result: no signals at all were heard. Check that Bluetooth, permissions and monitoring are on, then run it again.${if (quiet) QUIET_NOTE else ""}", VerdictTone.WARN)
+    bleHeard == 0 -> Verdict("No result: only Wi-Fi was heard, no Bluetooth, so trackers can't be ruled out. Turn Bluetooth off and on, then run it again.${if (quiet) QUIET_NOTE else ""}", VerdictTone.WARN)
+    skipped.isNotEmpty() -> Verdict("Nothing tracker-like heard so far, but not every place was checked. Not checked: ${skipped.joinToString()}.${if (quiet) QUIET_NOTE else ""}", VerdictTone.WARN)
     else -> Verdict(
-        "Nothing tracker-like among $heard signals heard. Note: many GPS trackers only use cellular and stay silent on Bluetooth/Wi-Fi — a physical check is still worth doing.",
-        VerdictTone.GOOD,
+        "Nothing tracker-like among $heard signals heard${apartFrom(leftOut)}. Note: many GPS trackers only use cellular and stay silent on Bluetooth/Wi-Fi — a physical check is still worth doing.",
+        if (leftOut > 0) VerdictTone.UNKNOWN else VerdictTone.GOOD,
     )
 }
+
+/** For a place where no Bluetooth was heard: the phone can't tell a quiet spot from a scan that has stopped. */
+private const val QUIET_NOTE = " Hearing no Bluetooth can be normal in a very quiet spot, but the phone may also have stopped listening. " +
+    "To be sure, sweep again with something that sends Bluetooth close by, such as earphones in pairing mode."
+
+private fun apartFrom(leftOut: Int): String = if (leftOut > 0) ", apart from $leftOut marked as yours or trusted" else ""
 
 /** One saved line of a sweep. The ID lets a later sweep recognise the same address. */
 internal data class CarLine(val concern: CarConcern, val name: String, val id: String, val maxRssi: Int, val place: String?)
 
 /** The text saved for a sweep. Every count comes before the first device name, because a name can hold any text. */
-internal fun carSweepLog(heard: Int, bleHeard: Int, lines: List<CarLine>, scanOk: Boolean, skipped: List<String>): String =
+internal fun carSweepLog(heard: Int, bleHeard: Int, lines: List<CarLine>, scanOk: Boolean, skipped: List<String>, leftOut: Int = 0): String =
     "Car sweep: $heard signals heard, ${lines.size} to check. ${lines.count { it.concern.red }} red. " +
         (if (!scanOk) "Interrupted. " else "") +
         (if (bleHeard == 0) "No Bluetooth heard. " else "") +
         (if (skipped.isNotEmpty()) "Not checked: ${skipped.joinToString()}. " else "") +
+        (if (leftOut > 0) "$leftOut left out as yours or trusted. " else "") +
         lines.joinToString(" | ") { l ->
             val name = l.name.replace('|', '/').replace('\n', ' ')
             "${l.concern.label}: $name${if (name == l.id) "" else " [${l.id}]"} max ${l.maxRssi} dBm" + (l.place?.let { ", $it" } ?: "")
         }
 
-private val CAR_LOG = Regex("^Car sweep: (\\d+) signals heard, (\\d+) to check\\.(?: (\\d+) red\\.)?( Interrupted\\.)?( No Bluetooth heard\\.)?(?: Not checked: ([^.|]*)\\.)?(.*)$", RegexOption.DOT_MATCHES_ALL)
+private val CAR_LOG = Regex("^Car sweep: (\\d+) signals heard, (\\d+) to check\\.(?: (\\d+) red\\.)?( Interrupted\\.)?( No Bluetooth heard\\.)?(?: Not checked: ([^.|]*)\\.)?(?: (\\d+) left out as yours or trusted\\.)?(.*)$", RegexOption.DOT_MATCHES_ALL)
 
 /**
  * Protect page line. Lines saved before 0.6 have no "red" count, so it is worked out from the label in front of each device.
@@ -74,13 +84,14 @@ internal fun carHub(detail: String?, at: String, atMs: Long? = null, nowMs: Long
     val on = if (stale) SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(atMs!!)) else at
     return when {
         toCheck > 0 -> {
-            val red = m[3].toIntOrNull()?.let { it > 0 } ?: !onlyUnidentified(m[7], toCheck)
+            val red = m[3].toIntOrNull()?.let { it > 0 } ?: !onlyUnidentified(m[8], toCheck)
             Verdict("Last sweep $on: $toCheck to check", if (red) VerdictTone.DANGER else VerdictTone.WARN)
         }
         heard == 0 -> Verdict("Last sweep $on heard no signals — run it again", VerdictTone.WARN)
         m[4].isNotEmpty() || m[5].isNotEmpty() -> Verdict("Last sweep $on didn't finish — run it again", VerdictTone.WARN)
         m[6].isNotEmpty() -> Verdict("Last sweep $on: nothing tracker-like, but not checked: ${m[6]}", VerdictTone.WARN)
         stale -> Verdict("Last sweep $on. Too long ago to rely on", VerdictTone.WARN)
+        m[7].isNotEmpty() -> Verdict("Last sweep $on: nothing tracker-like, apart from ${m[7]} marked as yours or trusted", VerdictTone.UNKNOWN)
         else -> Verdict("Last sweep $on: nothing tracker-like", VerdictTone.GOOD)
     }
 }

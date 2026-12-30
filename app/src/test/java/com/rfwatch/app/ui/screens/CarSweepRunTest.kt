@@ -70,6 +70,8 @@ class CarSweepRunTest {
             val r = sweep().result(mapOf(tag to d), emptyList(), true, start)
             assertTrue(r.items.isEmpty())
             assertEquals(1, r.leftOut.size)
+            assertEquals(VerdictTone.UNKNOWN, r.verdict.tone)
+            assertEquals(VerdictTone.UNKNOWN, carHub(r.log, "Mon").tone)
         }
     }
 
@@ -108,6 +110,58 @@ class CarSweepRunTest {
         r.add(listOf(contact(other, -90, start + 1)), CarStop.FRONT)
         assertNull(r.result(emptyMap(), emptyList(), false, start).log)
         assertNotNull(r.result(emptyMap(), emptyList(), true, start).log)
+    }
+
+    /** Goes to every place; [heardAt] says where a Bluetooth signal comes in. */
+    private fun walk(heardAt: (CarStop) -> Boolean): CarSweepRecorder {
+        val r = CarSweepRecorder(start)
+        var t = start
+        for (stop in CarStop.entries) {
+            t += 1_000
+            r.startStop(t)
+            if (heardAt(stop)) r.add(listOf(contact(other, -90, t + 500)), stop)
+            assertEquals(heardAt(stop), r.endStop(stop))
+        }
+        return r
+    }
+
+    @Test fun aScanThatStallsAfterTheFirstPlaceIsNotGreen() {
+        val r = walk { it == CarStop.AWAY || it == CarStop.FRONT }.result(emptyMap(), emptyList(), true, start)
+        assertEquals("Right side (no Bluetooth heard)", r.skipped.first())
+        assertEquals(CarStop.ON_CAR.size - 1, r.skipped.size)
+        assertEquals(VerdictTone.WARN, r.verdict.tone)
+        assertEquals(VerdictTone.WARN, carHub(r.log, "Mon").tone)
+        assertEquals(VerdictTone.GOOD, walk { true }.result(emptyMap(), emptyList(), true, start).verdict.tone)
+        assertEquals("the first place is meant to be quiet", VerdictTone.GOOD, walk { it != CarStop.AWAY }.result(emptyMap(), emptyList(), true, start).verdict.tone)
+    }
+
+    @Test fun aSilentSweepGetsAnAnswerButIsNotSaved() {
+        val silent = walk { false }.result(emptyMap(), emptyList(), true, start)
+        val onlyAway = walk { it == CarStop.AWAY }.result(emptyMap(), emptyList(), true, start)
+        for (r in listOf(silent, onlyAway)) {
+            assertNull(r.log)
+            assertEquals(VerdictTone.WARN, r.verdict.tone)
+            assertTrue("very quiet spot" in r.verdict.text)
+        }
+    }
+
+    @Test fun checkingAQuietPlaceAgainCanCountIt() {
+        val r = walk { it != CarStop.BOOT }
+        r.startStop(start + 90_000)
+        r.add(listOf(contact(other, -90, start + 91_000)), CarStop.BOOT)
+        assertTrue(r.endStop(CarStop.BOOT))
+        assertEquals(VerdictTone.GOOD, r.result(emptyMap(), emptyList(), true, start).verdict.tone)
+    }
+
+    @Test fun onlyBluetoothHeardDuringTheStopCounts() {
+        val r = CarSweepRecorder(start)
+        r.startStop(start + 5_000)
+        r.add(listOf(contact(other, -90, start + 4_900), contact(tag, -50, start + 6_000, band = Band.WIFI)), CarStop.FRONT)
+        assertTrue(!r.endStop(CarStop.FRONT))
+        // Listening began again after a restart: what came before doesn't count.
+        r.add(listOf(contact(other, -90, start + 7_000)), CarStop.FRONT)
+        r.startStop(start + 8_000)
+        assertTrue(!r.endStop(CarStop.FRONT))
     }
 
     @Test fun remembersAnAddressFromAnEarlierSweep() {

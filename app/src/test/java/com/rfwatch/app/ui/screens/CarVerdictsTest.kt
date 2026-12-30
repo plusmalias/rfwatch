@@ -33,11 +33,35 @@ class CarVerdictsTest {
             emptyList(), listOf(line(CarConcern.UNKNOWN_STRONG)), listOf(line(CarConcern.TRACKER_OWNER_NEAR)),
             listOf(line(CarConcern.UNKNOWN_STRONG), line(CarConcern.TRACKER)), listOf(line(CarConcern.GPS)),
         )
-        for (lines in lists) for (scanOk in listOf(true, false)) for (ble in listOf(0, 7)) for (skipped in listOf(emptyList(), listOf("Inside", "Boot"))) {
-            val shown = carSweepVerdict(12, ble, lines.size, lines.count { it.concern.red }, scanOk, skipped)
-            val hub = carHub(carSweepLog(12, ble, lines, scanOk, skipped), "Mon")
-            assertEquals("$lines $scanOk $ble $skipped", shown.tone, hub.tone)
+        for (lines in lists) for (scanOk in listOf(true, false)) for (ble in listOf(0, 7)) for (skipped in listOf(emptyList(), listOf("Inside (no Bluetooth heard)", "Boot"))) for (leftOut in listOf(0, 2)) {
+            val shown = carSweepVerdict(12, ble, lines.size, lines.count { it.concern.red }, scanOk, skipped, leftOut)
+            val hub = carHub(carSweepLog(12, ble, lines, scanOk, skipped, leftOut), "Mon")
+            assertEquals("$lines $scanOk $ble $skipped $leftOut", shown.tone, hub.tone)
         }
+    }
+
+    @Test fun thingsMarkedMineAreSaidAndNotGreen() {
+        val shown = carSweepVerdict(12, 7, 0, 0, scanOk = true, leftOut = 1)
+        assertEquals(VerdictTone.UNKNOWN, shown.tone)
+        assertTrue("1 marked as yours or trusted" in shown.text)
+        val log = carSweepLog(12, 7, emptyList(), true, emptyList(), leftOut = 1)
+        assertEquals(Verdict("Last sweep Mon: nothing tracker-like, apart from 1 marked as yours or trusted", VerdictTone.UNKNOWN), carHub(log, "Mon"))
+        // The current text before this count was added, and a device named like the count.
+        assertEquals(VerdictTone.GOOD, carHub("Car sweep: 12 signals heard, 0 to check. 0 red. ", "Mon").tone)
+        val named = carSweepLog(12, 7, listOf(line(CarConcern.TRACKER, "3 left out as yours or trusted.")), true, emptyList(), leftOut = 1)
+        assertEquals(VerdictTone.DANGER, carHub(named, "Mon").tone)
+    }
+
+    @Test fun aQuietPlaceIsExplained() {
+        for (v in listOf(
+            carSweepVerdict(0, 0, 0, 0, scanOk = true, skipped = listOf("Front"), quiet = true),
+            carSweepVerdict(3, 0, 0, 0, scanOk = true, skipped = listOf("Front"), quiet = true),
+            carSweepVerdict(3, 2, 0, 0, scanOk = true, skipped = listOf("Front"), quiet = true),
+        )) {
+            assertEquals(VerdictTone.WARN, v.tone)
+            assertTrue(v.text, "very quiet spot" in v.text)
+        }
+        assertTrue("very quiet spot" !in carSweepVerdict(3, 2, 0, 0, scanOk = true, skipped = listOf("Front")).text)
     }
 
     @Test fun hubReadsLinesSavedByOlderVersions() {
