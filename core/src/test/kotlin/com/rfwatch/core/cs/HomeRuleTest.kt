@@ -48,6 +48,13 @@ class HomeRuleTest {
         for (visits in 3..12) assertEquals(Decision.ALERT, HomeRule.decide(newTracker.copy(visitsHeard = 0, visits = visits)))
     }
 
+    @Test fun whatThePersonDoesntKnowIncludesAnAddressHeardOnlyOnThisVisit() {
+        val counts = mapOf("learned" to 1, "said before" to 0, "other" to 4)
+        val marked = HomeRule.dontKnow(listOf("learned", "this visit", "said before"), counts)
+        assertEquals(mapOf("learned" to 0, "this visit" to 0), marked)
+        assertEquals("the visit ends", mapOf("other" to 5), HomeRule.learn(setOf("learned", "this visit", "other"), counts + marked))
+    }
+
     @Test fun tellsWhatMayHaveComeAfterLearning() {
         assertFalse(HomeRule.mayHaveComeLater(1, 3))
         assertTrue(HomeRule.mayHaveComeLater(1, 4))

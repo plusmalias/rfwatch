@@ -105,7 +105,7 @@ class ProtectHubTest {
         fun event(i: Long) = com.rfwatch.app.data.EventEntity(rowId = i, kind = "CAR_SWEEP", timestampMs = now, detail = "a \"quoted\"\nline")
         val alert = com.rfwatch.app.data.AlertEntity(type = "X\"Y", timestampMs = now, deviceId = null, message = "m")
         fun parsed(n: Int) = kotlinx.serialization.json.Json.parseToJsonElement(logJson((1L..n).map(::event), listOf(alert), now)).toString()
-        assertTrue("Everything saved" in parsed(2))
+        assertTrue("All alerts and events in the log when this was copied. Devices and sightings are only in a report." in parsed(2))
         assertTrue("Only the newest 500 checks and events are listed" in parsed(LOG_EVENTS))
         assertNull(logLimitNote(LOG_ALERTS - 1, LOG_EVENTS - 1))
         assertEquals("Only the newest 200 alerts and 500 checks and events are listed. A report has everything that is still saved.", logLimitNote(200, 500))

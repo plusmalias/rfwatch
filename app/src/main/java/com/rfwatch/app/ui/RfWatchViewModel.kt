@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -25,6 +26,26 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** A finished report that couldn't be opened at once. A wipe deletes its files, so none from before one is kept or opened. */
+internal class HeldReport<T : Any>(private val wipes: StateFlow<Int>) {
+    private val _ready = MutableStateFlow<T?>(null)
+    val ready: StateFlow<T?> = _ready
+
+    /** Builds a report and gives it to [open], or keeps it when that returns false. False if everything was wiped meanwhile. */
+    suspend fun make(build: suspend () -> T, open: (T) -> Boolean): Boolean {
+        val before = wipes.value
+        val report = build()
+        if (wipes.value != before) return false
+        if (!open(report)) _ready.value = report
+        return true
+    }
+
+    fun take(): T? = _ready.value.also { _ready.value = null }
+
+    /** Runs until cancelled. */
+    suspend fun dropAtWipe() { wipes.drop(1).collect { _ready.value = null } }
+}
 
 /** Exposes repository state to Compose and forwards user-driven DF actions. */
 class RfWatchViewModel(private val repo: RfWatchRepository, private val appContext: android.content.Context) : ViewModel() {
@@ -127,15 +148,24 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
     fun requestReport(deviceId: String?) { if (!_reportBusy.value) _reportRequest.value = ReportRequest(deviceId) }
     fun cancelReport() { _reportRequest.value = null }
 
-    /** The person has read the warning: builds the report and hands back the share-sheet intent. */
-    fun makeReport(onReady: (android.content.Intent) -> Unit) {
+    private val heldReport = HeldReport<android.content.Intent>(repo.wipes)
+    init { viewModelScope.launch { heldReport.dropAtWipe() } }
+    /** The share-sheet intent of a report finished while the app was away or locked, for MainActivity to offer. */
+    val readyReport: StateFlow<android.content.Intent?> = heldReport.ready
+    /** The person chose to share it or not: either way it is offered once. */
+    fun takeReadyReport(): android.content.Intent? = heldReport.take()
+
+    /** The person has read the warning: builds the report. [open] shows its share sheet, or returns false if it can't be shown now. */
+    fun makeReport(open: (android.content.Intent) -> Boolean) {
         val deviceId = (_reportRequest.value ?: return).deviceId
         _reportRequest.value = null
         if (!_reportBusy.compareAndSet(false, true)) return
         val context = appContext
         viewModelScope.launch {
             try {
-                onReady(repo.evidenceIntent(context, deviceId))
+                if (!heldReport.make({ repo.evidenceIntent(context, deviceId) }, open)) {
+                    android.widget.Toast.makeText(context, "No report was made. Nothing was shared.", android.widget.Toast.LENGTH_LONG).show()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // e.g. storage full
@@ -185,8 +215,16 @@ class RfWatchViewModel(private val repo: RfWatchRepository, private val appConte
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DeviceListView())
 
-    val alerts = historyHealth.watch("alerts", repo.alertFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val events = historyHealth.watch("events", repo.eventFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** The event log's lists. Null until they have been read. */
+    val alertsOrNull: StateFlow<List<com.rfwatch.app.data.AlertEntity>?> =
+        historyHealth.watch("alerts", repo.alertFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val eventsOrNull: StateFlow<List<com.rfwatch.app.data.EventEntity>?> =
+        historyHealth.watch("events", repo.eventFlow).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** As [eventsOrNull], but empty until it has been read. */
+    val events: StateFlow<List<com.rfwatch.app.data.EventEntity>> = eventsOrNull
+        .map { it.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Newest saved result of each Protect check, by kind. Null until it has been read. */
     val latestChecksOrNull: StateFlow<Map<String, com.rfwatch.app.data.EventEntity>?> = historyHealth.watch("checks", repo.latestChecks)

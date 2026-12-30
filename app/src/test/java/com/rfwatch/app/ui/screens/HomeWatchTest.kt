@@ -3,6 +3,7 @@ package com.rfwatch.app.ui.screens
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.HomeSeen
 import com.rfwatch.app.repo.HomeStatus
+import com.rfwatch.app.repo.homeAlertDetail
 import com.rfwatch.app.repo.homeHeardBefore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +45,28 @@ class HomeWatchTest {
         assertEquals(95L to 200L, groups[0].firstMs to groups[0].lastMs)
         assertFalse("one address says nothing about when the tag came", groups[0].maybeLater)
         assertEquals(listOf(true, false), groups.drop(1).map { it.maybeLater })
+    }
+
+    @Test fun whatThePersonSaidTheyDontKnowIsNotCalledNew() {
+        fun detail(visitsHeard: Int?) = homeAlertDetail("Tile", 6, 10, -60, visitsHeard, 8, bluetooth = false)
+        assertEquals("Tile — heard at home 6× over 10 min (-60 dBm). You said you don't know this device, so it isn't treated as normal.", detail(0))
+        assertEquals("Tile — new at home, heard 6× over 10 min (-60 dBm). Not heard on 8 earlier home visits.", detail(null))
+        assertEquals("Tile — new at home, heard 6× over 10 min (-60 dBm). Heard on 1 of 8 earlier home visits.", detail(1))
+        // These titles stand above both kinds of line, in the log and in the report.
+        for (title in listOf(alertTitle("NEW_AT_HOME"), eventTitle("NEW_AT_HOME"))) assertEquals("Unknown device at home", title)
+    }
+
+    @Test fun theListSaysWhatThePersonDoesntKnow() {
+        val camera = homeGroups(listOf(seen("c", null, 0, 900).copy(notKnown = true, heardThisVisit = true)), 8).single()
+        assertFalse(camera.maybeLater)
+        assertEquals("You said you don't know this one, so it isn't treated as normal.", homeGroupText(camera, 8))
+        assertEquals("Heard on this visit.", homeGroupText(homeGroups(listOf(seen("c", null, 0, 900)), 8).single(), 8))
+        assertEquals("Heard on 8 of 8 home visits.", homeGroupText(homeGroups(listOf(seen("c", null, 8, 900)), 8).single(), 8))
+
+        val a = seen("a", "TILE", 0, 100).copy(notKnown = true)
+        assertTrue("You said you don't know this one" in homeGroupText(homeGroups(listOf(a), 8).single(), 8))
+        val mixed = homeGroupText(homeGroups(listOf(a, seen("b", "TILE", 1, 200)), 8).single(), 8)
+        assertTrue(mixed, "You said you don't know 1 of these addresses." in mixed)
     }
 
     @Test fun alertTextClaimsOnlyWhatIsKnown() {

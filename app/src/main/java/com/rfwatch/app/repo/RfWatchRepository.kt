@@ -146,8 +146,8 @@ data class HomeStatus(
     fun ready(nowMs: Long): Boolean = mature && alertsFromMs > 0L && nowMs >= alertsFromMs
 }
 
-/** A device Home watch pays attention to, with how many learned visits it was heard on. */
-data class HomeSeen(val device: DeviceEntity, val visitsHeard: Int, val heardThisVisit: Boolean)
+/** A device Home watch pays attention to, with how many learned visits it was heard on. [notKnown]: the person said they don't know it. */
+data class HomeSeen(val device: DeviceEntity, val visitsHeard: Int, val heardThisVisit: Boolean, val notKnown: Boolean = false)
 
 /**
  * One GPS point where a device was heard, for the per-device locate chart. Hearings at the same
@@ -212,6 +212,11 @@ internal fun homeHeardBefore(visitsHeard: Int, visits: Int, bluetooth: Boolean):
     else -> "Not heard on $visits earlier home visits."
 }
 
+/** The Home watch line for the alert and the log. [visitsHeard] is null for a device not learned, and 0 once the person said they don't know it. */
+internal fun homeAlertDetail(what: String, hits: Int, minutes: Long, rssi: Int, visitsHeard: Int?, visits: Int, bluetooth: Boolean): String =
+    if (visitsHeard == 0) "$what — heard at home $hits× over $minutes min ($rssi dBm). You said you don't know this device, so it isn't treated as normal."
+    else "$what — new at home, heard $hits× over $minutes min ($rssi dBm). " + homeHeardBefore(visitsHeard ?: 0, visits, bluetooth)
+
 class RfWatchRepository(
     private val database: RfWatchDatabase,
     private val alertManager: AlertManager,
@@ -252,6 +257,9 @@ class RfWatchRepository(
 
     private val writeMutex = Mutex()
     private val wipeGate = WipeGate()
+    private val _wipes = MutableStateFlow(0)
+    /** Goes up by one at every wipe, once the files are gone, so a screen can drop what it holds too. */
+    val wipes: StateFlow<Int> = _wipes.asStateFlow()
     private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.collectGated(block: suspend (T) -> Unit) =
         collect { skipStorageErrors { wipeGate.run { block(it) } } }
 
@@ -682,18 +690,19 @@ class RfWatchRepository(
     suspend fun homeSeen(): List<HomeSeen> = withContext(ingestDispatcher) {
         ensureDeviceCache()
         val now = if (insideHome) visitDevices.filterValues { it.second >= HOME_BASELINE_MIN_HITS }.keys else emptySet()
-        (homeBaseline.filterValues { it > 0 }.keys + now).mapNotNull { id ->
+        (homeBaseline.keys + now).mapNotNull { id ->
             val d = deviceCache[id]?.takeIf { homeConcerning(it) && !it.isOwnDevice && !it.isAllowlisted } ?: return@mapNotNull null
-            HomeSeen(d, homeBaseline[id] ?: 0, id in now)
+            HomeSeen(d, homeBaseline[id] ?: 0, id in now, notKnown = homeBaseline[id] == 0)
         }
     }
 
-    /** Stops treating [ids] as normal at home, for good: they can alert until marked mine or trusted. False if a wipe is under way. */
+    /** Stops treating [ids] as normal at home, for good: they can alert until marked mine or trusted. False if Home is gone or being wiped. */
     suspend fun forgetAtHome(ids: Collection<String>): Boolean = withContext(ingestDispatcher + NonCancellable) {
-        val known = ids.filter { (homeBaseline[it] ?: 0) > 0 }
+        if (homeFence == null) return@withContext false
+        val marked = com.rfwatch.core.cs.HomeRule.dontKnow(ids, homeBaseline)
         wipeGate.run {
-            database.withTransaction { known.forEach { database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, it, 0)) } }
-            known.forEach { homeBaseline[it] = 0 }
+            database.withTransaction { marked.forEach { (id, n) -> database.baselineDao().upsert(com.rfwatch.app.data.BaselineEntity(HOME_ID, id, n)) } }
+            homeBaseline.putAll(marked)
             ids.forEach { id -> lastHomeAlertMs.remove(id); trackerIds.idFor(id)?.let { lastHomeAlertMs.remove(it) } }
             true
         } ?: false
@@ -802,7 +811,8 @@ class RfWatchRepository(
         if (firstHomeVisitMs == 0L) firstHomeVisitMs = ts
         val (first, hits) = visitDevices[id] ?: (ts to 0)
         visitDevices[id] = first to hits + 1
-        val visitsHeard = homeBaseline[id] ?: 0
+        val learned = homeBaseline[id]
+        val visitsHeard = learned ?: 0
         val decision = com.rfwatch.core.cs.HomeRule.decide(
             com.rfwatch.core.cs.HomeHearing(
                 concerning = homeConcerning(device),
@@ -822,8 +832,7 @@ class RfWatchRepository(
         if (!cooledDown(ts, lastHomeAlertMs[cooldownKey], HOME_ALERT_COOLDOWN_MS)) return
         lastHomeAlertMs[cooldownKey] = ts
         val what = listOfNotNull(device.displayName, device.brand, device.model ?: device.category).distinct().joinToString(" · ").ifBlank { id }
-        val detail = "$what — new at home, heard ${hits + 1}× over ${(ts - first) / 60_000} min (${rssi} dBm). " +
-            homeHeardBefore(visitsHeard, homeVisits, bluetooth = device.band == Band.BLE.name)
+        val detail = homeAlertDetail(what, hits + 1, (ts - first) / 60_000, rssi, learned, homeVisits, bluetooth = device.band == Band.BLE.name)
         alertManager.raise(AlertType.NEW_AT_HOME, titleFor(AlertType.NEW_AT_HOME), detail, null, 0.0, deviceId = id)
         saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.NEW_AT_HOME.name, timestampMs = ts, deviceId = id, message = detail)) }
         saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "NEW_AT_HOME", timestampMs = ts, deviceId = id, detail = detail, lat = homeFence?.lat, lon = homeFence?.lon)) }
@@ -1897,7 +1906,7 @@ class RfWatchRepository(
             law != null -> "Possible public-safety equipment nearby"
             followers.isNotEmpty() -> "${followers.size} persistent nearby"
             drones.isNotEmpty() -> "Possible drone signal nearby"
-            home.inside && home.newDevices.isNotEmpty() -> "New device at home"
+            home.inside && home.newDevices.isNotEmpty() -> "Unknown device at home"
             problem != null -> problem
             else -> "Monitoring · ${live.size} signals"
         }
@@ -2201,7 +2210,7 @@ class RfWatchRepository(
                 try {
                     saveHealth.track { database.clearAllTables() }
                 } finally {
-                    deleteOtherFiles()
+                    try { deleteOtherFiles() } finally { _wipes.update { it + 1 } }
                     newestAtStartMs = 0L; savePurgeClock(null)
                 }
                 _devices.value = emptyList()
@@ -2336,7 +2345,7 @@ class RfWatchRepository(
         AlertType.TRACKER_FOLLOWING -> "Persistent item-tracker-like signal"
         AlertType.PRIORITY_NEARBY -> "Priority device nearby"
         AlertType.PRIORITY_APPROACHING -> "Priority device approaching"
-        AlertType.NEW_AT_HOME -> "New device detected at home"
+        AlertType.NEW_AT_HOME -> "Unknown device detected at home"
         AlertType.SWEEP_HIT -> "Unrecognized stationary radio signature during sweep"
         AlertType.IMSI_CATCHER -> "Unusual phone tower. Worth checking"
         AlertType.AXON_SIGNATURE -> "Possible public-safety device signature nearby"

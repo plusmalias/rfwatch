@@ -125,6 +125,10 @@ object HomeRule {
     fun learn(heard: Set<String>, counts: Map<String, Int>): Map<String, Int> =
         heard.filter { counts[it] != 0 }.associateWith { (counts[it] ?: 0) + 1 }
 
+    /** The counts to save when the person says they don't know [ids]. Also for one heard only on this visit, or it would be learned when the visit ends. */
+    fun dontKnow(ids: Collection<String>, counts: Map<String, Int>): Map<String, Int> =
+        ids.filter { counts[it] != 0 }.associateWith { 0 }
+
     /** True when a device missed as many visits as learning takes, so it may have come later. It proves nothing. */
     fun mayHaveComeLater(visitsHeard: Int, visits: Int): Boolean = visits > Baseline.MIN_SESSIONS && visitsHeard <= visits - Baseline.MIN_SESSIONS
 }
