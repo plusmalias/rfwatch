@@ -138,7 +138,7 @@ private fun RfEnvCard(env: RfEnvSnapshot?, live: Boolean, timeFmt: SimpleDateFor
                 }
 
                 Text(
-                    "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(env.updatedAtMs))} ",
+                    "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(env.updatedAtMs))}",
                     fontSize = 11.sp,
                     color = ConsoleMuted,
                 )
@@ -345,13 +345,13 @@ private fun FakeWifiCard(found: List<EventEntity>, wifi: WifiPostureSummary?) {
         last != null -> OutsideResult("Possible fake Wi-Fi, ${fmt.format(Date(last.timestampMs))}", last.detail, VerdictTone.WARN)
         wifi == null -> OutsideResult("Not checking now", "Needs monitoring, Wi-Fi and Location on.", VerdictTone.UNKNOWN)
         else -> OutsideResult(
-            "No odd copy seen", "None in the last 7 days. Networks this phone has heard for over 10 minutes are compared with new ones using the same name.", VerdictTone.UNKNOWN,
+            "No odd copy seen", "None among the latest saved events. Networks this phone has heard for over 10 minutes are compared with new ones using the same name.", VerdictTone.UNKNOWN,
         )
     }
     OutsideCard {
         CardHead("FAKE WI-FI NETWORKS", result)
         if (last != null) {
-            if (found.size > 1) Text("${found.size} in the last 7 days. All are in the event log.", fontSize = 12.sp, color = ConsoleMuted)
+            if (found.size > 1) Text("${found.size} in the last 7 days, among the latest saved events.", fontSize = 12.sp, color = ConsoleMuted)
             Text("What to do", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Bullet("If you just changed your router, its settings, or added a mesh unit or extender, this is probably that.")
             Bullet("Otherwise turn Wi-Fi off and use mobile data here. Don't type your Wi-Fi password into a web page that pops up.")
