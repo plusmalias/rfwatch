@@ -107,14 +107,36 @@ data class ApRecord(
     val firstSeenMs: Long,
     val lat: Double? = null,
     val lon: Double? = null,
+    /** "2.4 GHz", "5 GHz" or "6 GHz", when known. */
+    val band: String? = null,
 )
 
+/** One access point of a Wi-Fi scan, for [EvilTwinDetector.observeScan]. */
+data class ScannedAp(val ssid: String?, val bssid: String, val security: String, val band: String? = null)
+
+/** [newButOrdinary]: names of known networks that gained access points the way a mesh or extender does. */
+data class TwinScanResult(val alerts: List<EvilTwinDetection>, val newButOrdinary: List<String>)
+
 data class EvilTwinDetection(val ssid: String, val suspect: ApRecord, val known: List<ApRecord>, val reasons: List<String>) {
+    /** Whether the network lost its password protection, the kind that matters most. */
+    val securityDropped: Boolean get() = reasons.any { it.startsWith("security dropped") }
+
     fun describe(): String =
         "\"$ssid\" is now also broadcast by ${suspect.bssid} (${suspect.security}, ${suspect.vendor ?: "unknown maker"}" +
             (if (suspect.randomised) ", randomised address" else "") + "). " +
-            "Previously seen only from: " + known.joinToString { "${it.bssid} (${it.security}, ${it.vendor ?: "unknown maker"})" } + ". " +
-            "Why flagged: ${reasons.joinToString("; ")}. Don't join it; if it's your own network, check your router."
+            "Previously seen only from: " + known.take(MAX_LISTED).joinToString { "${it.bssid} (${it.security}, ${it.vendor ?: "unknown maker"})" } +
+            (if (known.size > MAX_LISTED) " and ${known.size - MAX_LISTED} more" else "") + ". " +
+            "Why flagged: ${reasons.joinToString("; ")}. Don't join it until you know what it is. " +
+            "A new router, mesh unit or extender, or a changed Wi-Fi setting, can cause this too."
+
+    companion object {
+        private const val MAX_LISTED = 5
+        internal const val SAME_ADDRESS = "on the same address"
+        private val BEFORE = Regex("security dropped from (.+?) to .+? $SAME_ADDRESS")
+
+        /** From a saved alert about a real access point's own address: the security it had before. Null for any other alert. */
+        fun securityBefore(message: String): String? = BEFORE.find(message)?.groupValues?.get(1)
+    }
 }
 
 /**
@@ -123,13 +145,27 @@ data class EvilTwinDetection(val ssid: String, val suspect: ApRecord, val known:
  * a randomised address when the known ones are a single real vendor. Mesh systems add BSSIDs from
  * the same vendor with the same security, which is not flagged. Hidden and generic/public SSIDs
  * are ignored.
+ *
+ * The app feeds whole scans to [observeScan]. A network that lost its password is flagged at once; an odd address
+ * alone has to stay around first, and is let through when it comes with sister radios as mesh units do. An address
+ * that was flagged never counts as a known one.
  */
 class EvilTwinDetector(
     private val minKnownAgeMs: Long = 10 * 60_000L,
     private val maxScopeMeters: Double = 500.0,
     private val maxSsids: Int = 10_000,
     private val maxApsPerSsid: Int = 256,
+    private val oddStayMs: Long = 90_000L,
+    private val oddScans: Int = 3,
 ) {
+    private class Ap(var record: ApRecord, var lastHeardMs: Long?) {
+        /** Not to be compared against: flagged, or not cleared yet. */
+        var flagged = false
+        var pending = false
+        var scans = 1
+    }
+    private class Judged(val established: List<ApRecord>, val reasons: List<String>, val drop: Boolean, val odd: Boolean, val ordinary: Boolean)
+
     /**
      * A capped map for things heard on air, where a beacon flooder (or a long drive) supplies new ones without end.
      * Entries [keep] was called for are proven; the rest were only ever heard for a moment. When full, the unproven
@@ -140,7 +176,7 @@ class EvilTwinDetector(
         private val proven = LinkedHashMap<String, V>(16, 0.75f, true)
 
         val size get() = unproven.size + proven.size
-        val keys get() = proven.keys.asSequence() + unproven.keys.asSequence()
+        val entries get() = proven.entries.asSequence() + unproven.entries.asSequence()
         val values get() = proven.values.asSequence() + unproven.values.asSequence()
 
         /** Also marks [key] as just heard. */
@@ -158,7 +194,7 @@ class EvilTwinDetector(
         fun keep(key: String) { unproven.remove(key)?.let { proven[key] = it } }
     }
 
-    private val bySsid = HeardMap<HeardMap<ApRecord>>(maxSsids)
+    private val bySsid = HeardMap<HeardMap<Ap>>(maxSsids)
     private val alerted = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) = size > maxSsids
     }
@@ -167,16 +203,20 @@ class EvilTwinDetector(
     @Synchronized
     internal fun trackedAps(): Int = bySsid.values.sumOf { it.size }
 
-    /** Seed from stored history (BSSID, SSID, security) without alerting. */
+    /** Seed from stored history without alerting. [flagged]: it was reported before, so it is known but not trusted. */
     @Synchronized
-    fun learn(ssid: String, bssid: String, security: String, ts: Long, lat: Double? = null, lon: Double? = null) {
+    fun learn(
+        ssid: String, bssid: String, security: String, ts: Long, lat: Double? = null, lon: Double? = null,
+        band: String? = null, flagged: Boolean = false,
+    ) {
         if (ssid.isBlank() || isIgnoredSsid(ssid)) return
-        val aps = bySsid[ssid] ?: HeardMap<ApRecord>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = true) }
+        val aps = bySsid[ssid] ?: HeardMap<Ap>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = true) }
         bySsid.keep(ssid)
         val key = bssid.lowercase()
-        if (aps[key] == null) aps.add(key, record(bssid, security, ts, lat, lon), isProven = true)
+        if (aps[key] == null) aps.add(key, Ap(record(bssid, security, ts, lat, lon, band), null).also { it.flagged = flagged }, isProven = true)
     }
 
+    /** Judges one access point on its own, at once. */
     @Synchronized
     fun observe(
         ssid: String?,
@@ -187,59 +227,129 @@ class EvilTwinDetector(
         lon: Double? = null,
     ): EvilTwinDetection? {
         if (ssid.isNullOrBlank() || isIgnoredSsid(ssid)) return null
-        val aps = bySsid[ssid] ?: HeardMap<ApRecord>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = false) }
+        val aps = apsOf(ssid)
         val key = bssid.lowercase()
-        aps[key]?.let {
-            if (ts - it.firstSeenMs >= minKnownAgeMs) { aps.keep(key); bySsid.keep(ssid) }
-            return null
-        }
-        val established = aps.values.filter { ap ->
-            ts - ap.firstSeenMs >= minKnownAgeMs && inScope(ap, lat, lon)
-        }.toList()
-        val rec = record(bssid, security, ts, lat, lon)
-        aps.add(key, rec, isProven = false)
-        if (established.isEmpty() || alerted[ssid + key] != null) return null
-        val reasons = ArrayList<String>()
-        val knownSecure = established.all { rank(it.security) >= 2 }
-        val estMinRank = established.minOf { rank(it.security) }
-        val recRank = rank(rec.security)
-        val recLower = rec.security.lowercase()
-        val isTransition = (recRank in 3..4 && estMinRank in 3..4) || "owe" in recLower || "enhanced" in recLower
-        val secDrop = knownSecure && recRank >= 0 && recRank < estMinRank
-        if (secDrop && !isTransition) {
-            reasons += "security dropped from ${established.joinToString("/") { it.security }} to ${rec.security}"
-        } else if (secDrop && isTransition) {
-            reasons += "security changed from ${established.joinToString("/") { it.security }} to ${rec.security} (transition mode)"
-        }
-        val knownVendors = established.mapNotNull { it.vendor }.toSet()
-        val allKnownReal = established.none { it.randomised }
-        // Routers derive extra BSSIDs (5 GHz radio, guest / mesh backhaul) from their own address by setting the
-        // locally-administered bit and bumping the last bytes, so those look "randomised" but are the same box.
-        val derived = aps.keys.any { it != key && derivedFrom(key, it) }
-        val hasRandomised = allKnownReal && rec.randomised && !derived
-        if (hasRandomised) reasons += "known access points use real manufacturer addresses, this one uses a randomised address"
-        val hasDifferentVendor = knownVendors.isNotEmpty() && rec.vendor != null && rec.vendor !in knownVendors
-        if (hasDifferentVendor) {
-            reasons += "different manufacturer (${rec.vendor} vs ${knownVendors.joinToString()})"
-        }
-        // A different vendor or transition-mode change alone is common (extenders, WPA3/OWE transitions);
-        // require a clear security drop, a non-derived randomised address, or a transition change plus vendor mismatch.
-        val hasSecurityDrop = reasons.any { it.startsWith("security dropped") }
-        val hasTransitionDrop = reasons.any { it.startsWith("security changed") }
-        val strong = hasSecurityDrop || hasRandomised || (hasTransitionDrop && hasDifferentVendor)
-        if (!strong) return null
-        alerted[ssid + key] = Unit
-        return EvilTwinDetection(ssid, rec, established, reasons)
+        aps[key]?.let { return heardAgain(ssid, key, it, aps, security, ts, lat, lon) }
+        val ap = Ap(record(bssid, security, ts, lat, lon, null), ts)
+        aps.add(key, ap, isProven = false)
+        val j = judge(key, ap.record, aps, ts, lat, lon, needPlace = false)
+        return if (j.drop || j.odd) flag(ssid, key, ap, j) else null
     }
 
-    private fun inScope(ap: ApRecord, lat: Double?, lon: Double?): Boolean {
-        if (lat == null || lon == null || ap.lat == null || ap.lon == null) return true
+    /** Judges a whole scan together, so the order of its rows doesn't matter and radios of one unit vouch for each other. */
+    @Synchronized
+    fun observeScan(scan: List<ScannedAp>, ts: Long, lat: Double? = null, lon: Double? = null): TwinScanResult {
+        val alerts = ArrayList<EvilTwinDetection>()
+        val ordinary = LinkedHashSet<String>()
+        val open = ArrayList<Triple<String, String, Ap>>()
+        for (row in scan) {
+            val ssid = row.ssid
+            if (ssid.isNullOrBlank() || isIgnoredSsid(ssid) || rank(row.security) < 0) continue
+            val aps = apsOf(ssid)
+            val key = row.bssid.lowercase()
+            val known = aps[key]
+            if (known == null) {
+                val ap = Ap(record(row.bssid, row.security, ts, lat, lon, row.band), ts).also { it.pending = true }
+                aps.add(key, ap, isProven = false)
+                open += Triple(ssid, key, ap)
+            } else {
+                heardAgain(ssid, key, known, aps, row.security, ts, lat, lon)?.let { alerts += it }
+                if (known.pending) { known.scans++; open += Triple(ssid, key, known) }
+            }
+        }
+        for ((ssid, key, ap) in open) {
+            if (!ap.pending) continue
+            val aps = apsOf(ssid)
+            val j = judge(key, ap.record, aps, ts, lat, lon, needPlace = true)
+            when {
+                j.drop -> flag(ssid, key, ap, j)?.let { alerts += it }
+                !j.odd -> { ap.pending = false; if (j.ordinary) ordinary += ssid }
+                ap.scans >= oddScans && ts - ap.record.firstSeenMs >= oddStayMs -> flag(ssid, key, ap, j)?.let { alerts += it }
+            }
+        }
+        return TwinScanResult(alerts, ordinary.toList())
+    }
+
+    private fun apsOf(ssid: String) = bySsid[ssid] ?: HeardMap<Ap>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = false) }
+
+    private fun flag(ssid: String, key: String, ap: Ap, j: Judged): EvilTwinDetection? {
+        ap.pending = false
+        ap.flagged = true
+        if (alerted[ssid + key] != null) return null
+        alerted[ssid + key] = Unit
+        return EvilTwinDetection(ssid, ap.record, j.established, j.reasons)
+    }
+
+    /** A known address. A fake can copy it, so losing the password on it is flagged as well. */
+    private fun heardAgain(
+        ssid: String, key: String, ap: Ap, aps: HeardMap<Ap>, security: String, ts: Long, lat: Double?, lon: Double?,
+    ): EvilTwinDetection? {
+        val was = ap.record
+        val old = ts - was.firstSeenMs >= minKnownAgeMs
+        if (old) { aps.keep(key); bySsid.keep(ssid) }
+        ap.lastHeardMs = ts
+        if (was.lat == null || was.lon == null) ap.record = was.copy(lat = lat, lon = lon)
+        val now = rank(security); val before = rank(was.security)
+        if (now >= 2 && before >= 0 && now != before) { if (!ap.flagged) ap.record = ap.record.copy(security = security); return null }
+        if (!old || ap.flagged || ap.pending || before < 2 || now !in 0..1 || alerted[ssid + key] != null) return null
+        alerted[ssid + key] = Unit
+        return EvilTwinDetection(
+            ssid, was.copy(security = security), listOf(was),
+            listOf("security dropped from ${was.security} to $security ${EvilTwinDetection.SAME_ADDRESS}"),
+        )
+    }
+
+    /** [needPlace]: without positions, only an access point heard lately shows that this is the same place. */
+    private fun judge(key: String, rec: ApRecord, aps: HeardMap<Ap>, ts: Long, lat: Double?, lon: Double?, needPlace: Boolean): Judged {
+        val established = aps.values.filter { ap ->
+            !ap.flagged && !ap.pending && ap.record.bssid.lowercase() != key && ts - ap.record.firstSeenMs >= minKnownAgeMs &&
+                (inScope(ap.record, lat, lon) ?: (!needPlace || ap.lastHeardMs?.let { ts - it <= HEARD_LATELY_MS } == true))
+        }.map { it.record }.toList()
+        if (established.isEmpty()) return Judged(established, emptyList(), drop = false, odd = false, ordinary = false)
+        val reasons = ArrayList<String>()
+        // Routers derive extra BSSIDs (5 GHz radio, guest / mesh backhaul) from their own address by setting the
+        // locally-administered bit and bumping the last bytes, so those look "randomised" but are the same box.
+        val derived = aps.entries.any { (k, ap) -> k != key && !ap.flagged && derivedFrom(key, k) }
+        // 6 GHz allows nothing below WPA3, so there it says nothing about the same network's other bands.
+        val estMinRank = established.minOf { if (it.band == BAND_6 && rec.band != BAND_6) minOf(rank(it.security), 3) else rank(it.security) }
+        val recRank = rank(rec.security)
+        val before = established.map { it.security }.distinct().joinToString("/")
+        val lower = estMinRank >= 2 && recRank >= 0 && recRank < estMinRank
+        // WPA2 next to WPA2/WPA3 is normal (older mesh units and extenders), and so is a second radio of a known box.
+        val harmless = recRank >= 3 && (estMinRank <= 4 || derived)
+        val passwordless = "owe" in rec.security.lowercase() || "enhanced" in rec.security.lowercase()
+        val drop = lower && !harmless && !passwordless
+        if (drop) reasons += "security dropped from $before to ${rec.security}"
+        val knownVendors = established.mapNotNull { it.vendor }.toSet()
+        val differentVendor = knownVendors.isNotEmpty() && rec.vendor != null && rec.vendor !in knownVendors
+        val oweOfOther = lower && passwordless && differentVendor
+        if (lower && passwordless) reasons += "security changed from $before to ${rec.security} (no password)"
+        val randomised = established.none { it.randomised } && rec.randomised
+        // Three or more new ones with the same security within half an hour is someone setting up a mesh.
+        val arrivals = aps.values.count {
+            !it.flagged && rank(it.record.security) == recRank && kotlin.math.abs(it.record.firstSeenMs - rec.firstSeenMs) <= SETUP_MS &&
+                ts - it.record.firstSeenMs < minKnownAgeMs + SETUP_MS && it.record !in established
+        }
+        val several = arrivals >= 3 && !lower
+        val oddAddress = randomised && !derived && !several
+        if (oddAddress) reasons += "known access points use real manufacturer addresses, this one uses a randomised address"
+        // A different maker alone is common (extenders).
+        if (differentVendor) reasons += "different manufacturer (${rec.vendor} vs ${knownVendors.joinToString()})"
+        return Judged(established, reasons, drop || oweOfOther, oddAddress, ordinary = true)
+    }
+
+    /** Null when either position is missing. */
+    private fun inScope(ap: ApRecord, lat: Double?, lon: Double?): Boolean? {
+        if (lat == null || lon == null || ap.lat == null || ap.lon == null) return null
         return haversineM(lat, lon, ap.lat, ap.lon) <= maxScopeMeters
     }
 
     companion object {
+        private const val BAND_6 = "6 GHz"
+        private const val HEARD_LATELY_MS = 30 * 60_000L
+        private const val SETUP_MS = 30 * 60_000L
         private val GENERIC_SSID_RE = Regex(
-            "^(guest(\\s*(wi-?fi|net(work)?))?|eduroam|free\\s*wi-?fi|telstra\\s*air|optus(\\s*(wi-?fi|air))?|xfinitywifi|androidap.*|hp-print-.*|direct-.*)$|\\biphone\\b",
+            "^(guest(\\s*(wi-?fi|net(work)?))?|eduroam|free\\s*wi-?fi|telstra\\s*air|optus(\\s*(wi-?fi|air))?|xfinitywifi|androidap.*|hp-print-.*|direct-.*)$|\\b(iphone|ipad)\\b",
             RegexOption.IGNORE_CASE,
         )
 
@@ -267,9 +377,9 @@ class EvilTwinDetector(
         }
     }
 
-    private fun record(bssid: String, security: String, ts: Long, lat: Double?, lon: Double?): ApRecord {
+    private fun record(bssid: String, security: String, ts: Long, lat: Double?, lon: Double?, band: String?): ApRecord {
         val first = bssid.substringBefore(':').toIntOrNull(16)
-        return ApRecord(bssid, security, VendorDb.ouiVendor(bssid), first?.let(VendorDb::isLocallyAdministered) ?: false, ts, lat, lon)
+        return ApRecord(bssid, security, VendorDb.ouiVendor(bssid), first?.let(VendorDb::isLocallyAdministered) ?: false, ts, lat, lon, band)
     }
 
     /** Rough security strength: unknown -1, open 0, OWE/WEP 1, WPA 2, WPA2 3, WPA2/WPA3 4, WPA3/Enterprise 5. */

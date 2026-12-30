@@ -122,3 +122,90 @@ class StingrayDetectorTest {
         assertTrue(a1.learning)
     }
 }
+
+/** What counts as a fake tower, with a place and in a country that still has 2G (MCC 234) unless said otherwise. */
+class FakeTowerRulesTest {
+    private fun cell(radio: RadioType, cid: Long, dbm: Int, serving: Boolean, mcc: Int = 234, mnc: Int = 10) =
+        CellObservation(radio, mcc, mnc, 5, cid, null, null, dbm, serving, serving, 0)
+    private fun lte(dbm: Int = -85, mcc: Int = 234, mnc: Int = 10) =
+        listOf(cell(RadioType.LTE, 100, dbm, true, mcc, mnc), cell(RadioType.LTE, 101, dbm - 8, false, mcc, mnc), cell(RadioType.LTE, 102, dbm - 9, false, mcc, mnc))
+    private fun gsm(dbm: Int = -65, cid: Long = 900, mcc: Int = 234, mnc: Int = 10) = listOf(cell(RadioType.GSM, cid, dbm, true, mcc, mnc))
+
+    private var t = 0L
+    private fun StingrayDetector.feed(n: Int, scan: List<CellObservation>, lat: Double? = 52.0, call: Boolean = false): CellAssessment {
+        var a: CellAssessment? = null
+        repeat(n) { t += 6_000; a = analyze(scan, t, lat, lat?.let { -1.5 }, call) }
+        return a!!
+    }
+    private fun CellAssessment.has(type: CellFindingType) = findings.any { it.type == type }
+
+    @Test fun aLoneNew2gTowerStaysHighForAsLongAsItHoldsThePhone() {
+        val d = StingrayDetector(); d.feed(40, lte())
+        repeat(200) { assertEquals(CellThreatLevel.HIGH, d.feed(1, gsm()).level) }
+        assertEquals(CellThreatLevel.NONE, d.feed(1, lte()).level)
+        assertEquals("it does not become a tower used before", CellThreatLevel.HIGH, d.feed(1, gsm()).level)
+    }
+
+    @Test fun everydayReasonsAreNamedAndNeverHigh() {
+        fun check(word: String, before: List<CellObservation>, on2g: List<CellObservation>, lat: Double = 52.0, call: Boolean = false) {
+            val d = StingrayDetector(); d.feed(40, before)
+            val a = d.feed(20, on2g, lat, call)
+            assertTrue("$word: ${a.findings}", a.findings.any { it.type == CellFindingType.FALLBACK_2G && word in it.detail })
+            assertTrue(word, a.level.ordinal < CellThreatLevel.HIGH.ordinal)
+        }
+        check("phone call", lte(), gsm(), call = true)
+        check("signal was weak", lte(-115), gsm())
+        check("another operator", lte(), gsm(mnc = 20))
+        check("little signal", lte(), gsm(-100))
+        val d = StingrayDetector(); d.feed(40, lte()); d.feed(1, lte(), 52.01)
+        assertTrue(d.feed(1, gsm(), 52.02).findings.any { "travelling" in it.detail })
+    }
+
+    @Test fun afterACallTheTowerIsJudgedAgain() {
+        val d = StingrayDetector(); d.feed(40, lte()); d.feed(10, gsm(), call = true)
+        assertEquals(CellThreatLevel.HIGH, d.feed(12, gsm()).level)
+    }
+
+    @Test fun rural2gFarFromAnyGood4gIsNotADowngrade() {
+        val d = StingrayDetector(); d.feed(40, lte())
+        t += 60 * 60_000L
+        val a = d.feed(20, gsm(), 52.3)
+        assertTrue(a.findings.none { it.type == CellFindingType.DOWNGRADE_2G }); assertTrue(a.level.ordinal < CellThreatLevel.HIGH.ordinal)
+    }
+
+    @Test fun twoGOnAnAustralianOperatorIsHighOnlyWhereItWasSwitchedOff() {
+        fun level(lat: Double?, lon: Double, mnc: Int = 1): CellThreatLevel {
+            val d = StingrayDetector(learningScans = 0)
+            return d.analyze(gsm(-90, mcc = 505, mnc = mnc), 0, lat, lat?.let { lon }).level
+        }
+        assertEquals(CellThreatLevel.HIGH, level(-30.0, 145.0))
+        assertEquals("Christmas Island kept 2G", CellThreatLevel.LOW, level(-10.45, 105.6))
+        assertEquals("place unknown", CellThreatLevel.LOW, level(null, 0.0))
+        assertEquals("another operator", CellThreatLevel.LOW, level(-30.0, 145.0, mnc = 62))
+    }
+
+    @Test fun secondSimOn2gIsSeenBehindThe4gOne() {
+        val d = StingrayDetector(learningScans = 0)
+        val scan = lte(mcc = 505, mnc = 1) + cell(RadioType.GSM, 9, -80, false, 505, 2).copy(isRegistered = true)
+        assertTrue(d.analyze(scan, 0, -30.0, 145.0).has(CellFindingType.NO_2G_NETWORK))
+    }
+
+    @Test fun travelSignsAloneNeverReachHigh() {
+        val d = StingrayDetector(learningScans = 2); d.feed(5, lte())
+        repeat(30) { i ->
+            val a = d.feed(1, listOf(cell(RadioType.LTE, 1_000L + i, -80, true)), 52.0 + i * 0.002)
+            assertTrue("${a.findings}", a.level.ordinal < CellThreatLevel.HIGH.ordinal)
+        }
+    }
+
+    @Test fun gateNeedsThreeMinutesForgivesOneMissAndReportsATowerOnce() {
+        val d = StingrayDetector(); d.feed(40, lte())
+        val high = d.feed(1, gsm()); val calm = d.feed(1, lte())
+        val g = CellAlertGate()
+        val alerts = (0L..60L).filter { g.onAssessment(if (it == 5L) calm else high, it * 6_000) }
+        assertEquals("after 3 minutes", listOf(30L), alerts)
+        val flicker = CellAlertGate()
+        assertTrue((0L..60L).none { flicker.onAssessment(if (it % 4 < 2) calm else high, it * 6_000) })
+        assertTrue("again after an hour", g.onAssessment(high, 71 * 60_000L) || g.onAssessment(high, 72 * 60_000L) || g.onAssessment(high, 73 * 60_000L))
+    }
+}

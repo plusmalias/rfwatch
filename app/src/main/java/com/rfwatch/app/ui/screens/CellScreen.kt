@@ -1,9 +1,13 @@
 package com.rfwatch.app.ui.screens
 
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,11 +18,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +38,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,21 +50,18 @@ import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.ConsoleText
-import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.RadarCyan
-import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.cell.CellBand
 import com.rfwatch.core.cs.cell.CellHandover
 import com.rfwatch.core.cs.cell.CellHistoryEntry
-import com.rfwatch.core.cs.cell.CellThreatLevel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Cell / IMSI-catcher ("stingray") monitor. Shows the serving cell, neighbours, live scan
- * progress, current heuristic threat level, and explicit honesty note on non-rooted limits.
+ * Fake tower check: the result in plain words, what to do, the reasons, and what an ordinary app can't see.
+ * Tower numbers and signal history are folded away below.
  */
 @Composable
 fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
@@ -62,102 +71,101 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
     val monitoring by MonitorService.running.collectAsState()
     val nowMs = rememberTickingNow()
+    var details by rememberSaveable { mutableStateOf(false) }
+    val a = assessment
+    val live = a != null && readingIsLive(a.updatedAtMs, nowMs, monitoring)
+    val result = cellResult(a, live)
 
     LazyColumn(
         modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text("CELLULAR SECURITY", fontSize = 10.sp, color = OkGreen, letterSpacing = 1.3.sp)
-            Text("Serving cell monitor", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("OUT & ABOUT", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.3.sp)
+            Text("Fake phone tower check", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Heuristic only (non-rooted phones cannot read baseband signalling). Roaming, " +
-                    "new towers, or real 2G fallbacks can trigger checks — treat HIGH as worth verifying, not proof.",
-                fontSize = 11.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
+                "Watches which phone towers your phone uses and points out changes that don't fit. It can't confirm a fake tower.",
+                fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
             )
         }
 
-        val a = assessment
-        if (a == null) {
-            item {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Waiting for cell data…", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Needs Phone + Location permission and an active SIM signal. Polling every 6 s.", fontSize = 12.sp, color = ConsoleMuted)
-                    }
+        item {
+            OutsideCard {
+                Text(result.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = result.tone.color())
+                Text(result.meaning, fontSize = 13.sp, color = ConsoleText)
+                if (live && a != null && a.learning) {
+                    LinearProgressIndicator(
+                        progress = { (a.scanCount.toFloat() / a.learningScans.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        color = RadarCyan, trackColor = ConsoleOutline, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (a != null && a.updatedAtMs > 0L) {
+                    Text("${if (live) "Checked" else "Last checked"} ${timeFmt.format(Date(a.updatedAtMs))}", fontSize = 11.5.sp, color = ConsoleMuted)
                 }
             }
-            return@LazyColumn
         }
 
-        val live = readingIsLive(a.updatedAtMs, nowMs, monitoring)
-        val (label, color) = when (a.level) {
-            CellThreatLevel.HIGH -> "HIGH" to DangerRed
-            CellThreatLevel.MEDIUM -> "MEDIUM" to WarnAmber
-            CellThreatLevel.LOW -> "LOW" to WarnAmber
-            CellThreatLevel.NONE -> if (!live) "NOT LIVE" to ConsoleMuted else if (a.serving == null) "NO SERVICE" to ConsoleMuted else if (a.learning) "LEARNING ${a.scanCount.coerceAtMost(a.learningScans)}/${a.learningScans}" to RadarCyan else "CLEAR" to OkGreen
-        }
-        item {
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-                border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color, modifier = Modifier.weight(1f))
-                        if (a.updatedAtMs > 0L) {
-                            Text("Updated ${timeFmt.format(Date(a.updatedAtMs))}", fontSize = 11.sp, color = ConsoleMuted)
-                        }
-                    }
-                    Text(a.servingSummary, fontSize = 12.sp, color = Color(0xFFD1D5DB))
-                    if (!live) {
-                        Text("Not updating — this is the last reading. Start monitoring and check Phone + Location permission.", fontSize = 11.sp, color = WarnAmber)
-                    } else if (a.learning && a.learningScans > 0) {
-                        LinearProgressIndicator(
-                            progress = { (a.scanCount.toFloat() / a.learningScans.toFloat()).coerceIn(0f, 1f) },
-                            color = RadarCyan,
-                            trackColor = ConsoleOutline,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text("Learning normal cells in this area (scan #${a.scanCount}, every 6 s).", fontSize = 11.sp, color = ConsoleMuted)
-                    } else {
-                        Text("Live monitoring active (scan #${a.scanCount}, every 6 s).", fontSize = 11.sp, color = ConsoleMuted)
+        if (a != null && a.findings.isNotEmpty()) {
+            item {
+                OutsideCard {
+                    Text(if (live) "What was seen" else "What was seen in the last reading", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    a.findings.forEach { f ->
+                        Text(cellFindingTitle(f.type), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+                        Text(f.detail, fontSize = 12.sp, color = ConsoleMuted)
                     }
                 }
             }
         }
+
+        if (result.tone == VerdictTone.WARN) {
+            item {
+                OutsideCard {
+                    Text("What to do", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Bullet("Turn off 2G (see below). That stops the kind of fake tower this check looks for.")
+                    Bullet("Until this clears, don't use normal calls or texts for anything private. Use an app with end-to-end encryption, such as Signal.")
+                    Bullet("Move a few streets away. If the phone goes back to 4G or 5G, the cause is something local.")
+                    Bullet("If it lasts over 3 minutes the time and place are saved in the event log. If it keeps happening in one place, ask your phone company about faults there.")
+                }
+            }
+        }
+
+        item { TwoGCard() }
+
+        item {
+            OutsideCard {
+                Text("What this can't check", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Bullet("Fake towers on 4G or 5G. To an app they look like real ones.")
+                Bullet("Whether calls and texts are encrypted, hidden texts, or anyone asking for your SIM's identity. Android doesn't show apps that.")
+                Bullet("Fake towers that hold your phone for less than about 3 minutes, or only while you are on a call or travelling.")
+                Bullet("Tracking by your phone company, or an app on this phone. For that, use the spyware check.")
+                if (Build.VERSION.SDK_INT >= 36) Text(
+                    "Android 16 can warn about some of this itself on phones with a new enough modem. In Settings, search for “Mobile network security” " +
+                        "and turn on its notifications: they start switched off. If nothing comes up, this phone doesn't have it.",
+                    fontSize = 12.5.sp, color = ConsoleText, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+
+        if (a == null) return@LazyColumn
+        item {
+            TextButton(onClick = { details = !details }) { Text(if (details) "Hide tower details" else "Show tower details") }
+        }
+        if (!details) return@LazyColumn
 
         a.serving?.let { s ->
             item {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline),
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("SERVING CELL", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
-                        Text(
-                            "${s.radio.name} · PLMN ${s.mcc ?: "?"}-${s.mnc?.toString()?.padStart(2, '0') ?: "?"} · ${if (s.hasValidSignal()) "${s.signalDbm} dBm" else "signal unknown"}",
-                            fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        )
-                        CellBand.describe(s.radio, s.channel)?.let { band ->
-                            Text(
-                                "Band: $band",
-                                fontSize = 11.5.sp,
-                                fontFamily = HuntMono,
-                                color = OkGreen,
-                            )
-                        }
-                        Text(
-                            "Cell ID: ${s.cellId ?: "—"} · Area: ${s.areaCode ?: "—"} · PCI: ${s.pci ?: "—"} · Ch: ${s.channel ?: "—"}",
-                            fontSize = 11.5.sp, color = ConsoleMuted,
-                        )
-                    }
+                OutsideCard {
+                    Text("TOWER IN USE", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
+                    Text(
+                        "${s.radio.name} · network ${s.mcc ?: "?"}-${s.mnc?.toString()?.padStart(2, '0') ?: "?"} · ${if (s.hasValidSignal()) "${s.signalDbm} dBm" else "signal unknown"}",
+                        fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    )
+                    CellBand.describe(s.radio, s.channel)?.let { Text("Band: $it", fontSize = 11.5.sp, fontFamily = HuntMono, color = ConsoleText) }
+                    Text(
+                        "Cell ID: ${s.cellId ?: "—"} · Area: ${s.areaCode ?: "—"} · PCI: ${s.pci ?: "—"} · Ch: ${s.channel ?: "—"}",
+                        fontSize = 11.5.sp, color = ConsoleMuted,
+                    )
+                    Text("With two SIMs, this follows one of them.", fontSize = 11.5.sp, color = ConsoleMuted)
                 }
             }
         }
@@ -166,43 +174,49 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
         item { CellHandoversCard(handovers, timeFmt) }
 
-        if (a.findings.isNotEmpty()) {
-            item { Text("Reasons", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)) }
-            items(a.findings) { f ->
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline),
-                ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(f.type.name.replace('_', ' '), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(f.detail, fontSize = 11.sp, color = ConsoleMuted)
-                    }
+        item { Text("Other towers heard (${a.neighbors.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)) }
+        if (a.neighbors.isEmpty()) {
+            item { Text("The phone listed no other towers this time. Common indoors and on some networks.", fontSize = 11.5.sp, color = ConsoleMuted) }
+        } else {
+            items(a.neighbors) { n ->
+                OutsideCard {
+                    Text("${n.radio.name} · PCI ${n.pci ?: "—"} · Ch ${n.channel ?: "—"} · ${if (n.hasValidSignal()) "${n.signalDbm} dBm" else "?"}", fontSize = 12.sp)
+                    Text("Cell ID: ${n.cellId ?: "—"} · Area: ${n.areaCode ?: "—"}", fontSize = 11.sp, color = ConsoleMuted)
                 }
             }
         }
+    }
+}
 
-        item { Text("Neighbours (${a.neighbors.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)) }
-        if (a.neighbors.isEmpty()) {
-            item {
-                Text(
-                    "Modem reported 0 neighbour cells in this scan (normal indoors or on some carriers).",
-                    fontSize = 11.5.sp, color = ConsoleMuted,
-                )
-            }
-        } else {
-            items(a.neighbors) { n ->
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline),
-                ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text("${n.radio.name} · PCI ${n.pci ?: "—"} · Ch ${n.channel ?: "—"} · ${if (n.hasValidSignal()) "${n.signalDbm} dBm" else "?"}", fontSize = 12.sp)
-                        Text("Cell ID: ${n.cellId ?: "—"} · Area: ${n.areaCode ?: "—"}", fontSize = 11.sp, color = ConsoleMuted)
-                    }
+@Composable
+internal fun OutsideCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = ConsolePanel),
+        border = BorderStroke(1.dp, ConsoleOutline),
+    ) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content) }
+}
+
+@Composable
+internal fun Bullet(text: String) = Text("• $text", fontSize = 12.5.sp, color = ConsoleText)
+
+@Composable
+private fun TwoGCard() {
+    val context = LocalContext.current
+    OutsideCard {
+        Text("Turn off 2G", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "2G is old and weakly protected, and many fake towers push phones onto it. Without 2G you may lose signal where nothing newer " +
+                "exists, some of it abroad. Android can still use 2G for emergency calls.",
+            fontSize = 12.5.sp, color = ConsoleText,
+        )
+        Text(turnOff2gSteps(Build.VERSION.SDK_INT), fontSize = 12.5.sp, color = ConsoleText)
+        if (Build.VERSION.SDK_INT >= 31) {
+            OutlinedButton(onClick = {
+                for (action in listOf(Settings.ACTION_NETWORK_OPERATOR_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS)) {
+                    if (runCatching { context.startActivity(Intent(action)) }.isSuccess) break
                 }
-            }
+            }) { Text("Open mobile network settings") }
         }
     }
 }
@@ -232,7 +246,7 @@ private fun CellSignalSparklineCard(history: List<CellHistoryEntry>) {
 
             if (samples.size < 2) {
                 Text(
-                    "Collecting readings for sparkline (${samples.size}/2 minimum)…",
+                    "Not enough readings yet.",
                     fontSize = 11.5.sp,
                     color = ConsoleMuted,
                 )
@@ -246,6 +260,7 @@ private fun CellSignalSparklineCard(history: List<CellHistoryEntry>) {
 
                 Canvas(
                     Modifier
+                        .semantics { contentDescription = "Signal strength over the last ${samples.size} readings, from $minDbm to $maxDbm dBm, now $latestDbm" }
                         .fillMaxWidth()
                         .height(74.dp),
                 ) {
@@ -334,12 +349,12 @@ private fun CellHandoversCard(handovers: List<CellHandover>, timeFmt: SimpleDate
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("RECENT TOWER HANDOVERS", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
+                Text("RECENT TOWER CHANGES", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
                 Text("${handovers.size}", fontSize = 10.5.sp, fontFamily = HuntMono, color = ConsoleMuted)
             }
             if (handovers.isEmpty()) {
                 Text(
-                    "No serving cell handovers observed yet in this session.",
+                    "No tower changes seen since monitoring started.",
                     fontSize = 11.5.sp,
                     color = ConsoleMuted,
                 )

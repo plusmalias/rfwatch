@@ -4,6 +4,8 @@ import com.rfwatch.core.alerts.LawAction
 import com.rfwatch.core.alerts.LawEncounterTracker
 import com.rfwatch.core.cs.BleAdvertisement
 import com.rfwatch.core.cs.EvilTwinDetector
+import com.rfwatch.core.cs.ScannedAp
+import com.rfwatch.core.cs.cell.CellAlertGate
 import com.rfwatch.core.cs.cell.CellObservation
 import com.rfwatch.core.cs.cell.CellThreatLevel
 import com.rfwatch.core.cs.cell.RadioType
@@ -79,8 +81,9 @@ class AlertRateSimulationTest {
     private fun twinAlerts(before: List<Pair<String, String>>, after: List<Pair<String, String>>): Int {
         val d = EvilTwinDetector()
         var n = 0
-        for (m in 0..60) for ((b, s) in before) if (d.observe("OurHome", b, s, m * 60_000L, -37.0, 144.0) != null) n++
-        for (m in 61..1500) for ((b, s) in after) if (d.observe("OurHome", b, s, m * 60_000L, -37.0, 144.0) != null) n++
+        fun scan(aps: List<Pair<String, String>>, m: Int) { n += d.observeScan(aps.map { (b, s) -> ScannedAp("OurHome", b, s) }, m * 60_000L, -37.0, 144.0).alerts.size }
+        for (m in 0..60) scan(before, m)
+        for (m in 61..1500) scan(after, m)
         return n
     }
 
@@ -99,6 +102,7 @@ class AlertRateSimulationTest {
             "real twin: open $open%, WPA2 random address $hotspot%, WPA2 real-looking address of other maker $clone%")
         assertEquals("router replacement", 0, swap)
         assertEquals("mesh of one maker", 0, meshSame)
+        assertEquals("mesh with unrelated local addresses", 0, meshRandom)
         assertEquals("open twin", 100, open)
         assertEquals("twin on a random address", 100, hotspot)
     }
@@ -108,16 +112,14 @@ class AlertRateSimulationTest {
     private fun cell(radio: RadioType, id: Long, area: Int, dbm: Int, serving: Boolean) =
         CellObservation(radio, 505, 1, area, id, null, null, dbm, serving, serving, 0)
 
-    /** The app's rule: HIGH three scans in a row over at least 18 s, scans every 6 s, 60 s cooldown. */
     private fun cellAlerts(scans: List<List<CellObservation>>): Pair<Int, Int> {
         val d = StingrayDetector()
-        var run = 0; var first = 0L; var last = -1_000_000L; var alerts = 0; var high = 0
+        val gate = CellAlertGate()
+        var alerts = 0; var high = 0
         scans.forEachIndexed { i, s ->
-            val now = i * 6_000L
-            if (d.analyze(s, now).level != CellThreatLevel.HIGH) { run = 0; return@forEachIndexed }
-            high++
-            if (run++ == 0) first = now
-            if (run >= 3 && now - first >= 18_000 && now - last >= 60_000) { alerts++; last = now }
+            val a = d.analyze(s, i * 6_000L)
+            if (a.level == CellThreatLevel.HIGH) high++
+            if (gate.onAssessment(a, i * 6_000L)) alerts++
         }
         return alerts to high
     }

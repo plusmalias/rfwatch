@@ -154,4 +154,45 @@ class GnssIntegrityTest {
         monitor.updateFix(fixAt(0.0, 1_000L))
         assertEquals(GnssLevel.ALERT, monitor.updateFix(fixAt(0.05, 3_000L)).level)
     }
+
+    @Test
+    fun roughIndoorReadingsThatDisagreeAreNotAJump() {
+        val monitor = GnssIntegrityMonitor()
+        // Wi-Fi and GPS positions taking turns, 200 m apart, each claiming 35 to 45 m.
+        for (i in 0 until 60) {
+            val a = monitor.updateFix(fixAt(if (i % 2 == 0) 0.0 else 0.0018, i * 1_000L, accM = if (i % 2 == 0) 35f else 45f))
+            assertEquals(GnssLevel.CLEAR, a.level); assertNull(a.recentJump)
+        }
+    }
+
+    @Test
+    fun planeAndTunnelAreNotJumps() {
+        val plane = GnssIntegrityMonitor()
+        for (i in 0 until 60) assertEquals(GnssLevel.CLEAR, plane.updateFix(fixAt(i * 0.00225, i * 1_000L).copy(speedMps = 250f)).level)
+        val tunnel = GnssIntegrityMonitor()
+        tunnel.updateFix(fixAt(0.0, 0L))
+        assertEquals("nothing heard inside", GnssLevel.NO_FIX, tunnel.snapshot(100_000L).level)
+        assertEquals("3.3 km in 2 min", GnssLevel.CLEAR, tunnel.updateFix(fixAt(0.03, 120_000L)).level)
+    }
+
+    @Test
+    fun aJumpIsRememberedAndMarkedWhenThePositionComesBack() {
+        val stays = GnssIntegrityMonitor()
+        stays.updateFix(fixAt(0.0, 0L)); stays.updateFix(fixAt(0.05, 2_000L))
+        val later = stays.updateFix(fixAt(0.05, 30_000L))
+        assertEquals(false, later.recentJump!!.returned); assertEquals(5_560.0, later.recentJump!!.distanceM, 20.0)
+        val back = GnssIntegrityMonitor()
+        back.updateFix(fixAt(0.0, 0L)); back.updateFix(fixAt(0.05, 2_000L))
+        assertEquals(true, back.updateFix(fixAt(0.0, 4_000L)).recentJump!!.returned)
+        back.updateFix(fixAt(0.0, 700_000L))
+        assertNull(back.snapshot(700_000L).recentJump)
+    }
+
+    @Test
+    fun anOldPositionIsNotAClearResult() {
+        val monitor = GnssIntegrityMonitor()
+        monitor.updateFix(fixAt(0.0, 0L))
+        assertEquals(GnssLevel.CLEAR, monitor.snapshot(30_000L).level)
+        assertEquals(GnssLevel.NO_FIX, monitor.snapshot(61_000L).level)
+    }
 }

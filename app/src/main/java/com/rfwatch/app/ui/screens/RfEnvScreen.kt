@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rfwatch.app.data.EventEntity
 import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleBackground
@@ -39,19 +40,15 @@ import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.ConsoleText
 import com.rfwatch.app.ui.theme.DangerRed
-import com.rfwatch.app.ui.theme.OkGreen
 import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.SignalBlue
 import com.rfwatch.app.ui.theme.WarnAmber
 import com.rfwatch.core.cs.GnssAssessment
-import com.rfwatch.core.cs.GnssLevel
 import com.rfwatch.core.cs.RfEnvSnapshot
-import com.rfwatch.core.cs.RfEnvState
 import com.rfwatch.core.cs.WifiPostureSummary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * Passive radio environment, Wi-Fi security posture, and GNSS integrity dashboard.
@@ -66,6 +63,9 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val monitoring by MonitorService.running.collectAsState()
     val nowMs = rememberTickingNow()
 
+    val events by vm.events.collectAsState()
+    val twins = remember(events, nowMs) { events.filter { it.kind == "EVIL_TWIN" && nowMs - it.timestampMs <= 7 * 24 * 60 * 60_000L } }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -75,7 +75,7 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     ) {
         item {
             Text(
-                "PASSIVE ENVIRONMENT",
+                "OUT & ABOUT",
                 fontSize = 10.sp,
                 color = RadarCyan,
                 letterSpacing = 1.3.sp,
@@ -87,7 +87,7 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 color = ConsoleText,
             )
             Text(
-                "Summarises existing BLE, Wi-Fi, cell, and satellite readings on-device. No extra radio polling or uploads.",
+                "Looks for fake Wi-Fi networks, sudden loss of signals and a GPS position that makes no sense. All worked out on this phone.",
                 fontSize = 11.5.sp,
                 color = ConsoleMuted,
                 modifier = Modifier.padding(top = 4.dp),
@@ -95,49 +95,19 @@ fun RfEnvScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
 
         item { RfEnvCard(rfEnv, rfEnv?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
-        item { WifiPostureCard(wifiPosture, timeFmt) }
+        item { FakeWifiCard(twins, wifiPosture?.takeIf { readingIsLive(it.updatedAtMs, nowMs, monitoring) }) }
+        item { WifiPostureCard(wifiPosture, wifiPosture?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
         item { GnssIntegrityCard(gnss, gnss?.let { readingIsLive(it.updatedAtMs, nowMs, monitoring) } == true, timeFmt) }
     }
 }
 
 @Composable
 private fun RfEnvCard(env: RfEnvSnapshot?, live: Boolean, timeFmt: SimpleDateFormat) {
-    val (label, color) = when (env?.state) {
-        null -> "WAITING" to ConsoleMuted
-        RfEnvState.LEARNING -> "LEARNING" to RadarCyan
-        RfEnvState.QUIET -> "QUIET" to SignalBlue
-        RfEnvState.NORMAL -> if (live) "NORMAL" to OkGreen else "NOT LIVE" to ConsoleMuted
-        RfEnvState.BUSY -> "BUSY" to WarnAmber
-        RfEnvState.CROWDED -> "CROWDED" to WarnAmber
-        RfEnvState.SUDDEN_DROP -> "SUDDEN DROP" to DangerRed
-    }
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-        border = BorderStroke(
-            1.dp,
-            if (env?.state == RfEnvState.SUDDEN_DROP) DangerRed.copy(alpha = 0.6f) else ConsoleOutline,
-        ),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("RADIO ENVIRONMENT", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
-                StatusPill(label, color)
-            }
-
-            if (env == null) {
-                Text(
-                    "Waiting for initial BLE, Wi-Fi, and cell readings…",
-                    fontSize = 12.5.sp,
-                    color = ConsoleMuted,
-                )
-            } else {
-                Text(env.summary, fontSize = 13.sp, color = ConsoleText)
-
+    val result = rfEnvResult(env, live)
+    OutsideCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CardHead("SIGNALS AROUND YOU", result)
+            if (env != null) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -146,39 +116,29 @@ private fun RfEnvCard(env: RfEnvSnapshot?, live: Boolean, timeFmt: SimpleDateFor
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     EnvMetric(
-                        title = "BLE",
-                        value = "${env.bleCount}",
-                        sub = env.bleBaseline?.let { "base %.0f".format(it) } ?: "learning",
+                        title = "BLUETOOTH",
+                        value = if (env.bleMeasured) "${env.bleCount}" else "—",
+                        sub = env.bleBaseline?.let { "usual %.0f".format(it) } ?: "—",
                         modifier = Modifier.weight(1f),
                     )
                     MetricDivider()
                     EnvMetric(
                         title = "WI-FI",
-                        value = "${env.wifiCount}",
-                        sub = env.wifiBaseline?.let { "base %.0f".format(it) } ?: "learning",
+                        value = if (env.wifiMeasured) "${env.wifiCount}" else "—",
+                        sub = env.wifiBaseline?.let { "usual %.0f".format(it) } ?: "—",
                         modifier = Modifier.weight(1f),
                     )
                     MetricDivider()
                     EnvMetric(
-                        title = "CELL",
+                        title = "MOBILE",
                         value = env.cellSignalDbm?.let { "$it" } ?: "—",
                         sub = if (env.cellSignalDbm != null) "dBm" else "no signal",
                         modifier = Modifier.weight(1f),
                     )
                 }
 
-                env.dropRatio?.let { ratio ->
-                    val ratioPct = (ratio * 100.0).roundToInt()
-                    Text(
-                        "Combined signal density: $ratioPct% of rolling baseline",
-                        fontSize = 11.sp,
-                        fontFamily = HuntMono,
-                        color = if (env.state == RfEnvState.SUDDEN_DROP) DangerRed else ConsoleMuted,
-                    )
-                }
-
                 Text(
-                    "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(env.updatedAtMs))} · ${env.sampleCount} samples",
+                    "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(env.updatedAtMs))}",
                     fontSize = 11.sp,
                     color = ConsoleMuted,
                 )
@@ -188,7 +148,7 @@ private fun RfEnvCard(env: RfEnvSnapshot?, live: Boolean, timeFmt: SimpleDateFor
 }
 
 @Composable
-private fun WifiPostureCard(p: WifiPostureSummary?, timeFmt: SimpleDateFormat) {
+private fun WifiPostureCard(p: WifiPostureSummary?, live: Boolean, timeFmt: SimpleDateFormat) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = ConsolePanel),
@@ -200,16 +160,16 @@ private fun WifiPostureCard(p: WifiPostureSummary?, timeFmt: SimpleDateFormat) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("WI-FI SECURITY POSTURE", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
+                Text("WI-FI NETWORKS NEARBY", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
                 StatusPill(
-                    text = if (p != null) "${p.totalAps} APs" else "WAITING",
+                    text = if (p != null) "${p.totalAps} heard" else "NOT CHECKED",
                     color = if (p != null) RadarCyan else ConsoleMuted,
                 )
             }
 
             if (p == null) {
                 Text(
-                    "Waiting for the next Wi-Fi scan result…",
+                    "No Wi-Fi scan yet. Needs monitoring, Wi-Fi and Location on.",
                     fontSize = 12.5.sp,
                     color = ConsoleMuted,
                 )
@@ -218,29 +178,29 @@ private fun WifiPostureCard(p: WifiPostureSummary?, timeFmt: SimpleDateFormat) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PosturePill(
-                            label = "Open",
+                            label = "No password",
                             count = p.openCount,
-                            color = if (p.openCount > 0) WarnAmber else OkGreen,
+                            color = if (p.openCount > 0) WarnAmber else ConsoleMuted,
                             modifier = Modifier.weight(1f),
                         )
                         PosturePill(
-                            label = "WEP/WPA1",
+                            label = "Old security",
                             count = p.legacyWepWpa1Count,
-                            color = if (p.legacyWepWpa1Count > 0) DangerRed else OkGreen,
+                            color = if (p.legacyWepWpa1Count > 0) WarnAmber else ConsoleMuted,
                             modifier = Modifier.weight(1f),
                         )
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PosturePill(
-                            label = "Hidden",
+                            label = "Hidden name",
                             count = p.hiddenCount,
-                            color = if (p.hiddenCount > 0) RadarCyan else ConsoleMuted,
+                            color = ConsoleMuted,
                             modifier = Modifier.weight(1f),
                         )
                         PosturePill(
-                            label = "Hotspot clusters",
+                            label = "Hotspots",
                             count = p.hotspotClusterCount,
-                            color = if (p.hotspotClusterCount > 0) WarnAmber else ConsoleMuted,
+                            color = ConsoleMuted,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -296,23 +256,21 @@ private fun WifiPostureCard(p: WifiPostureSummary?, timeFmt: SimpleDateFormat) {
 
                 p.congestedChannel?.let { ch ->
                     Text(
-                        "Most congested: Ch $ch (${p.congestedChannelCount} APs)",
+                        "Busiest channel: $ch (${p.congestedChannelCount} networks)",
                         fontSize = 11.5.sp,
                         fontFamily = HuntMono,
                         color = ConsoleText,
                     )
                 }
 
-                if (p.notes.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        p.notes.forEach { note ->
-                            Text("• $note", fontSize = 11.5.sp, color = ConsoleMuted)
-                        }
-                    }
-                }
+                Text(
+                    "These are counts, not warnings. On a network with no password or old security, others nearby may be able to see what you " +
+                        "send. Avoid joining those, or use mobile data for anything private.",
+                    fontSize = 12.sp, color = ConsoleText,
+                )
 
                 Text(
-                    "Updated ${timeFmt.format(Date(p.updatedAtMs))}",
+                    "${if (live) "Updated" else "Not updating — last reading"} ${timeFmt.format(Date(p.updatedAtMs))}",
                     fontSize = 11.sp,
                     color = ConsoleMuted,
                 )
@@ -323,42 +281,11 @@ private fun WifiPostureCard(p: WifiPostureSummary?, timeFmt: SimpleDateFormat) {
 
 @Composable
 private fun GnssIntegrityCard(g: GnssAssessment?, live: Boolean, timeFmt: SimpleDateFormat) {
-    val (label, color) = when (g?.level) {
-        null -> "WAITING" to ConsoleMuted
-        GnssLevel.NO_FIX -> "NO FIX" to ConsoleMuted
-        GnssLevel.CLEAR -> if (live) "CLEAR" to OkGreen else "NOT LIVE" to ConsoleMuted
-        GnssLevel.CHECK -> "CHECK" to WarnAmber
-        GnssLevel.ALERT -> "ALERT" to DangerRed
-    }
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = ConsolePanel),
-        border = BorderStroke(
-            1.dp,
-            when (g?.level) {
-                GnssLevel.ALERT -> DangerRed.copy(alpha = 0.6f)
-                GnssLevel.CHECK -> WarnAmber.copy(alpha = 0.55f)
-                else -> ConsoleOutline
-            },
-        ),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("GPS / GNSS INTEGRITY", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
-                StatusPill(label, color)
-            }
-
-            if (g == null) {
-                Text(
-                    "Waiting for satellite status and location fixes…",
-                    fontSize = 12.5.sp,
-                    color = ConsoleMuted,
-                )
-            } else {
+    val result = gnssResult(g, live)
+    OutsideCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CardHead("GPS POSITION", result)
+            if (g != null) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -367,60 +294,25 @@ private fun GnssIntegrityCard(g: GnssAssessment?, live: Boolean, timeFmt: Simple
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     EnvMetric(
-                        title = "SATS USED",
+                        title = "SATELLITES",
                         value = "${g.usedSats}/${g.totalSats}",
                         sub = "${g.constellationCount} systems",
                         modifier = Modifier.weight(1f),
                     )
                     MetricDivider()
                     EnvMetric(
-                        title = "MEAN C/N0",
+                        title = "STRENGTH",
                         value = if (g.totalSats > 0) "%.1f".format(g.meanCn0DbHz) else "—",
                         sub = if (g.totalSats > 0) "± %.1f dB-Hz".format(g.cn0StdDevDb) else "no signal",
                         modifier = Modifier.weight(1f),
                     )
                     MetricDivider()
                     EnvMetric(
-                        title = "MOCK LOC",
-                        value = if (g.isMock) "FLAG" else "NO",
-                        sub = if (g.isMock) "provider mock" else "clean",
-                        valueColor = if (g.isMock) DangerRed else OkGreen,
+                        title = "SET BY APP",
+                        value = if (g.isMock) "YES" else "NO",
+                        sub = "made-up location",
+                        valueColor = if (g.isMock) DangerRed else ConsoleText,
                         modifier = Modifier.weight(1f),
-                    )
-                }
-
-                val constellations = if (g.constellationNames.isNotEmpty()) {
-                    g.constellationNames.joinToString(", ")
-                } else {
-                    "None reported yet"
-                }
-                Text(
-                    "Constellations: $constellations",
-                    fontSize = 12.sp,
-                    color = ConsoleText,
-                )
-
-                g.lastJumpSpeedMps?.let { spd ->
-                    val suspicious = spd > 120.0
-                    Text(
-                        "Last fix jump speed: %.1f m/s (%.0f km/h)".format(spd, spd * 3.6),
-                        fontSize = 11.5.sp,
-                        fontFamily = HuntMono,
-                        color = if (suspicious) WarnAmber else ConsoleMuted,
-                    )
-                }
-
-                if (g.reasons.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        g.reasons.forEach { reason ->
-                            Text("• $reason", fontSize = 11.5.sp, color = if (g.level == GnssLevel.CLEAR) ConsoleMuted else color)
-                        }
-                    }
-                } else if (g.level == GnssLevel.CLEAR) {
-                    Text(
-                        "Satellite geometry and signal variation look consistent.",
-                        fontSize = 11.5.sp,
-                        color = ConsoleMuted,
                     )
                 }
 
@@ -433,6 +325,45 @@ private fun GnssIntegrityCard(g: GnssAssessment?, live: Boolean, timeFmt: Simple
                 }
             }
         }
+    }
+}
+
+/** Section name, then the result in plain words. The words carry the meaning; the color only repeats it. */
+@Composable
+private fun CardHead(section: String, result: OutsideResult) {
+    Text(section, fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.1.sp)
+    Text(result.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (result.tone == VerdictTone.UNKNOWN) ConsoleText else result.tone.color())
+    Text(result.meaning, fontSize = 12.5.sp, color = ConsoleText)
+}
+
+/** Fake Wi-Fi networks found while monitoring, from the event log. */
+@Composable
+private fun FakeWifiCard(found: List<EventEntity>, wifi: WifiPostureSummary?) {
+    val last = found.firstOrNull()
+    val fmt = remember { SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault()) }
+    val result = when {
+        last != null -> OutsideResult("Possible fake Wi-Fi, ${fmt.format(Date(last.timestampMs))}", last.detail, VerdictTone.WARN)
+        wifi == null -> OutsideResult("Not checking now", "Needs monitoring, Wi-Fi and Location on.", VerdictTone.UNKNOWN)
+        else -> OutsideResult(
+            "No odd copy seen", "None among the latest saved events. Networks this phone has heard for over 10 minutes are compared with new ones using the same name.", VerdictTone.UNKNOWN,
+        )
+    }
+    OutsideCard {
+        CardHead("FAKE WI-FI NETWORKS", result)
+        if (last != null) {
+            if (found.size > 1) Text("${found.size} in the last 7 days, among the latest saved events.", fontSize = 12.sp, color = ConsoleMuted)
+            Text("What to do", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Bullet("If you just changed your router, its settings, or added a mesh unit or extender, this is probably that.")
+            Bullet("Otherwise turn Wi-Fi off and use mobile data here. Don't type your Wi-Fi password into a web page that pops up.")
+            Bullet("If it is your home network, check that the router still has a password, and change the password if you think someone else knows it.")
+        }
+        wifi?.grownNetworks?.takeIf { it.isNotEmpty() }?.let {
+            Text("New access points on ${it.joinToString { n -> "“$n”" }}. They look like a mesh, an extender or a second radio, so there was no alert. If you didn't add any, look into it.", fontSize = 12.sp, color = ConsoleText)
+        }
+        Text(
+            "It can't spot a copy that uses the same kind of address and password as the real one, a network this phone never heard before, or common public names such as “Free WiFi”.",
+            fontSize = 12.sp, color = ConsoleMuted,
+        )
     }
 }
 
@@ -488,7 +419,7 @@ private fun PosturePill(label: String, count: Int, color: Color, modifier: Modif
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, fontSize = 11.5.sp, color = ConsoleText, maxLines = 1)
+        Text(label, fontSize = 11.5.sp, color = ConsoleText, modifier = Modifier.weight(1f))
         Text(
             "$count",
             fontSize = 13.sp,

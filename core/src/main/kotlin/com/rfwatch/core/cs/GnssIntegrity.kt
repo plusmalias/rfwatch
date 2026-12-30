@@ -37,7 +37,12 @@ data class GnssAssessment(
     val lastJumpSpeedMps: Double?,
     val reasons: List<String>,
     val updatedAtMs: Long,
+    /** The last implausible jump, kept [GnssIntegrityMonitor.JUMP_KEEP_MS]. */
+    val recentJump: GnssJump? = null,
 )
+
+/** The position moved [distanceM] faster than the phone can have. [returned]: it came back, as after a bad reading. */
+data class GnssJump(val atMs: Long, val distanceM: Double, val returned: Boolean)
 
 /**
  * Passive GNSS integrity monitor checking mock-location flags, implausible jumps between
@@ -49,6 +54,8 @@ class GnssIntegrityMonitor {
     private var lastAccurateFix: GnssFixSample? = null
     private var lastStatus: GnssConstellationSnapshot? = null
     private var lastJumpSpeedMps: Double? = null
+    private var jump: GnssJump? = null
+    private var jumpFrom: GnssFixSample? = null
 
     fun updateStatus(status: GnssConstellationSnapshot) {
         lastStatus = status
@@ -66,8 +73,18 @@ class GnssIntegrityMonitor {
             val dtSec = if (prev != null) (fix.timestampMs - prev.timestampMs) / 1000.0 else 0.0
             if (prev != null && dtSec >= MIN_JUMP_DT_SEC) {
                 val distM = haversineM(prev.lat, prev.lon, fix.lat, fix.lon)
-                lastJumpSpeedMps = if (distM.isFinite()) distM / dtSec else null
+                // Readings from GPS, Wi-Fi and cell come mixed, and each may be off by more than it says.
+                val slackM = JUMP_ACCURACY_FACTOR * ((prev.accuracyM ?: 0f) + (fix.accuracyM ?: 0f))
+                val speed = distM / dtSec
+                // On a plane or fast train the receiver itself reports the speed.
+                val reallyMoving = fix.speedMps != null && fix.speedMps >= REAL_SPEED_SHARE * speed
+                lastJumpSpeedMps = if (distM.isFinite() && (distM > slackM || speed <= JUMP_SPEED_CHECK_MPS) && !reallyMoving) speed else null
+                if ((lastJumpSpeedMps ?: 0.0) > JUMP_SPEED_CHECK_MPS) {
+                    // The jump back is the end of the first one, not another.
+                    if (!isBack(fix)) { jump = GnssJump(fix.timestampMs, distM, returned = false); jumpFrom = prev }
+                }
             }
+            if (isBack(fix)) jump = jump?.copy(returned = true)
             if (prev == null || dtSec >= MIN_JUMP_DT_SEC || dtSec < 0.0) lastAccurateFix = fix
         }
 
@@ -76,8 +93,10 @@ class GnssIntegrityMonitor {
     }
 
     fun snapshot(nowMs: Long): GnssAssessment {
-        val status = lastStatus
-        val fix = lastFix
+        val status = lastStatus?.takeIf { nowMs - it.timestampMs in -STALE_MS..STALE_MS }
+        // An old position says nothing about now, however many satellites are being heard.
+        val fix = lastFix?.takeIf { nowMs - it.timestampMs in -STALE_MS..STALE_MS }
+        val recentJump = jump?.takeIf { nowMs - it.atMs in -STALE_MS..JUMP_KEEP_MS }
 
         val totalSats = status?.totalSats ?: 0
         val usedSats = status?.usedSats ?: 0
@@ -100,6 +119,7 @@ class GnssIntegrityMonitor {
                 lastJumpSpeedMps = null,
                 reasons = emptyList(),
                 updatedAtMs = nowMs,
+                recentJump = recentJump,
             )
         }
 
@@ -151,7 +171,13 @@ class GnssIntegrityMonitor {
             lastJumpSpeedMps = jumpSpeed,
             reasons = reasons,
             updatedAtMs = nowMs,
+            recentJump = recentJump,
         )
+    }
+
+    private fun isBack(fix: GnssFixSample): Boolean {
+        val from = jumpFrom ?: return false
+        return haversineM(from.lat, from.lon, fix.lat, fix.lon) <= JUMP_ACCURACY_FACTOR * ((from.accuracyM ?: 0f) + (fix.accuracyM ?: 0f)) + 50.0
     }
 
     private fun isValidCoordinate(lat: Double, lon: Double): Boolean =
@@ -166,6 +192,10 @@ class GnssIntegrityMonitor {
         if (b.ordinal > a.ordinal) b else a
 
     companion object {
+        const val JUMP_KEEP_MS = 10 * 60_000L
+        private const val STALE_MS = 60_000L
+        private const val JUMP_ACCURACY_FACTOR = 3f
+        private const val REAL_SPEED_SHARE = 0.5
         private const val MIN_JUMP_DT_SEC = 1.0
         private const val MAX_JUMP_ACCURACY_M = 50f
         private const val JUMP_SPEED_CHECK_MPS = 120.0
