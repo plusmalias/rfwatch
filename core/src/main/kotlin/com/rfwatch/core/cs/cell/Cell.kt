@@ -65,4 +65,14 @@ data class CellAssessment(
     val serving: CellObservation? = null,
     val neighbors: List<CellObservation> = emptyList(),
     val updatedAtMs: Long = 0L,
-)
+    /** The tower a finding is about when that is not [serving], as with a second SIM. */
+    val evidence: CellObservation? = null,
+) {
+    /** The tower to name in an alert. */
+    val suspect: CellObservation? get() = evidence ?: serving
+
+    /** [suspect] in words. */
+    val suspectSummary: String get() = evidence?.let {
+        "${it.radio.name} cell ${it.cellId} / area ${it.areaCode} @ ${if (it.hasValidSignal()) "${it.signalDbm} dBm" else "signal unknown"}"
+    } ?: servingSummary
+}

@@ -132,4 +132,12 @@ class RfEnvironmentScorerTest {
         val d = learned(ble = 60, wifi = 6)
         assertTrue(d.update(5, 6, -90, 70_000L, still = true).state != RfEnvState.SUDDEN_DROP)
     }
+
+    @Test
+    fun noTowerInUseIsNotTheSameAsNotMeasured() {
+        val d = RfEnvironmentScorer()
+        assertEquals(false, d.update(5, 5, null, 0L).cellMeasured)
+        assertEquals(true, d.update(5, 5, null, 10_000L, cellMeasured = true).cellMeasured)
+        assertEquals(true, d.update(5, null, -90, 20_000L).cellMeasured)
+    }
 }

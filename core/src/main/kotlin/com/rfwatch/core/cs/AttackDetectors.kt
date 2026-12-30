@@ -114,6 +114,16 @@ data class ApRecord(
 /** One access point of a Wi-Fi scan, for [EvilTwinDetector.observeScan]. */
 data class ScannedAp(val ssid: String?, val bssid: String, val security: String, val band: String? = null)
 
+/**
+ * A saved access point, for [EvilTwinDetector.seed]. [marked]: the user called it mine or trusted. [alerts]: the texts
+ * of its saved fake Wi-Fi alerts, newest first.
+ */
+data class StoredAp(
+    val ssid: String, val bssid: String, val security: String, val firstSeenMs: Long,
+    val lat: Double? = null, val lon: Double? = null, val band: String? = null,
+    val marked: Boolean = false, val alerts: List<String> = emptyList(),
+)
+
 /** [newButOrdinary]: names of known networks that gained access points the way a mesh or extender does. */
 data class TwinScanResult(val alerts: List<EvilTwinDetection>, val newButOrdinary: List<String>)
 
@@ -148,7 +158,7 @@ data class EvilTwinDetection(val ssid: String, val suspect: ApRecord, val known:
  *
  * The app feeds whole scans to [observeScan]. A network that lost its password is flagged at once; an odd address
  * alone has to stay around first, and is let through when it comes with sister radios as mesh units do. An address
- * that was flagged never counts as a known one.
+ * that was flagged never counts as a known one, unless the user marks it as theirs.
  */
 class EvilTwinDetector(
     private val minKnownAgeMs: Long = 10 * 60_000L,
@@ -158,9 +168,10 @@ class EvilTwinDetector(
     private val oddStayMs: Long = 90_000L,
     private val oddScans: Int = 3,
 ) {
-    private class Ap(var record: ApRecord, var lastHeardMs: Long?) {
-        /** Not to be compared against: flagged, or not cleared yet. */
-        var flagged = false
+    private class Ap(val key: String, var record: ApRecord, var lastHeardMs: Long?) {
+        /** Reported as a possible fake, now or in an earlier run. */
+        var reported = false
+        /** Not cleared yet, so not to be compared against. */
         var pending = false
         var scans = 1
     }
@@ -199,9 +210,76 @@ class EvilTwinDetector(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) = size > maxSsids
     }
 
+    /** Addresses the user marked as mine or trusted. */
+    private val marked = HashSet<String>()
+
+    /** Not to be compared against. The user's own mark overrules the report. */
+    private val Ap.flagged get() = reported && key !in marked
+
     /** Access points currently remembered, over all SSIDs. */
     @Synchronized
     internal fun trackedAps(): Int = bySsid.values.sumOf { it.size }
+
+    /**
+     * Loads the access points saved by earlier runs, the most recently heard last. Alert rows are deleted after a while
+     * and access points are not, so a missing alert does not prove that an access point is genuine.
+     */
+    @Synchronized
+    fun seed(rows: List<StoredAp>, nowMs: Long) {
+        rows.forEach { if (it.marked) marked += it.bssid.lowercase() }
+        val untrusted = rows.filter { !it.ssid.isBlank() }.groupBy { it.ssid }.values.flatMapTo(HashSet(), ::openLatecomers)
+        for (row in rows) {
+            val before = row.alerts.firstNotNullOfOrNull(EvilTwinDetection::securityBefore)
+            val asCopy = row.alerts.any { EvilTwinDetection.securityBefore(it) == null }
+            // The network's own address that lost its password: remember what it had, and that this was reported.
+            val stillOpen = before != null && rank(row.security) < 2
+            learn(
+                row.ssid, row.bssid, if (stillOpen) before!! else row.security, minOf(row.firstSeenMs, nowMs), row.lat, row.lon, row.band,
+                flagged = asCopy || row in untrusted,
+            )
+            if (stillOpen && row.ssid.isNotBlank()) alerted[row.ssid + row.bssid.lowercase()] = Unit
+        }
+    }
+
+    /**
+     * Rows of one name without a password that were first heard well after a secured one nearby: a fake whose alert is
+     * gone looks like that. Where the first ones heard included an open one, the network really mixes both.
+     */
+    private fun openLatecomers(rows: List<StoredAp>): List<StoredAp> {
+        val trusted = ArrayList<StoredAp>()
+        val late = ArrayList<StoredAp>()
+        for (row in rows.sortedBy { it.firstSeenMs }) {
+            // Reported as a copy, or an open one the user marked: no yardstick for the others.
+            val asCopy = row.alerts.any { EvilTwinDetection.securityBefore(it) == null }
+            if (if (row.marked) isPasswordless(row.security) else asCopy) continue
+            // One whose own password was dropped and reported counts with what it had.
+            if (isPasswordless(row.security) && row.alerts.isEmpty()) {
+                val here = trusted.filter {
+                    row.firstSeenMs - it.firstSeenMs >= minKnownAgeMs && inScope(record(it.bssid, it.security, 0, it.lat, it.lon, null), row.lat, row.lon) == true
+                }
+                if (here.isNotEmpty() && here.none { isPasswordless(it.security) && it.alerts.isEmpty() }) { late += row; continue }
+            }
+            trusted += row
+        }
+        return late
+    }
+
+    /** Open or WEP. OWE has no password either, but routers offer it beside an open network on purpose. */
+    private fun isPasswordless(security: String) = rank(security) == 0 || "wep" in security.lowercase()
+
+    /** The user marked [bssid] as mine or trusted, or took the mark back. */
+    @Synchronized
+    fun setMarked(bssid: String, isMarked: Boolean) {
+        val key = bssid.lowercase()
+        if (!isMarked) { marked -= key; return }
+        marked += key
+        for ((ssid, aps) in bySsid.entries) {
+            val ap = aps[key] ?: continue
+            ap.pending = false
+            // It is a known one from now on, so losing its password is news again.
+            if (ap.reported) alerted.remove(ssid + key)
+        }
+    }
 
     /** Seed from stored history without alerting. [flagged]: it was reported before, so it is known but not trusted. */
     @Synchronized
@@ -213,7 +291,7 @@ class EvilTwinDetector(
         val aps = bySsid[ssid] ?: HeardMap<Ap>(maxApsPerSsid).also { bySsid.add(ssid, it, isProven = true) }
         bySsid.keep(ssid)
         val key = bssid.lowercase()
-        if (aps[key] == null) aps.add(key, Ap(record(bssid, security, ts, lat, lon, band), null).also { it.flagged = flagged }, isProven = true)
+        if (aps[key] == null) aps.add(key, Ap(key, record(bssid, security, ts, lat, lon, band), null).also { it.reported = flagged }, isProven = true)
     }
 
     /** Judges one access point on its own, at once. */
@@ -230,7 +308,7 @@ class EvilTwinDetector(
         val aps = apsOf(ssid)
         val key = bssid.lowercase()
         aps[key]?.let { return heardAgain(ssid, key, it, aps, security, ts, lat, lon) }
-        val ap = Ap(record(bssid, security, ts, lat, lon, null), ts)
+        val ap = Ap(key, record(bssid, security, ts, lat, lon, null), ts)
         aps.add(key, ap, isProven = false)
         val j = judge(key, ap.record, aps, ts, lat, lon, needPlace = false)
         return if (j.drop || j.odd) flag(ssid, key, ap, j) else null
@@ -249,7 +327,7 @@ class EvilTwinDetector(
             val key = row.bssid.lowercase()
             val known = aps[key]
             if (known == null) {
-                val ap = Ap(record(row.bssid, row.security, ts, lat, lon, row.band), ts).also { it.pending = true }
+                val ap = Ap(key, record(row.bssid, row.security, ts, lat, lon, row.band), ts).also { it.pending = true }
                 aps.add(key, ap, isProven = false)
                 open += Triple(ssid, key, ap)
             } else {
@@ -263,7 +341,7 @@ class EvilTwinDetector(
             val j = judge(key, ap.record, aps, ts, lat, lon, needPlace = true)
             when {
                 j.drop -> flag(ssid, key, ap, j)?.let { alerts += it }
-                !j.odd -> { ap.pending = false; if (j.ordinary) ordinary += ssid }
+                !j.odd || key in marked -> { ap.pending = false; if (j.ordinary) ordinary += ssid }
                 ap.scans >= oddScans && ts - ap.record.firstSeenMs >= oddStayMs -> flag(ssid, key, ap, j)?.let { alerts += it }
             }
         }
@@ -274,7 +352,7 @@ class EvilTwinDetector(
 
     private fun flag(ssid: String, key: String, ap: Ap, j: Judged): EvilTwinDetection? {
         ap.pending = false
-        ap.flagged = true
+        ap.reported = true
         if (alerted[ssid + key] != null) return null
         alerted[ssid + key] = Unit
         return EvilTwinDetection(ssid, ap.record, j.established, j.reasons)
@@ -284,6 +362,8 @@ class EvilTwinDetector(
     private fun heardAgain(
         ssid: String, key: String, ap: Ap, aps: HeardMap<Ap>, security: String, ts: Long, lat: Double?, lon: Double?,
     ): EvilTwinDetection? {
+        // First heard while the clock was ahead: it would not count as known until that date.
+        if (ap.record.firstSeenMs > ts) ap.record = ap.record.copy(firstSeenMs = ts)
         val was = ap.record
         val old = ts - was.firstSeenMs >= minKnownAgeMs
         if (old) { aps.keep(key); bySsid.keep(ssid) }
@@ -311,9 +391,11 @@ class EvilTwinDetector(
         // locally-administered bit and bumping the last bytes, so those look "randomised" but are the same box.
         val derived = aps.entries.any { (k, ap) -> k != key && !ap.flagged && derivedFrom(key, k) }
         // 6 GHz allows nothing below WPA3, so there it says nothing about the same network's other bands.
-        val estMinRank = established.minOf { if (it.band == BAND_6 && rec.band != BAND_6) minOf(rank(it.security), 3) else rank(it.security) }
+        // An open one the user marked as theirs says nothing about what other new ones should be.
+        val yardstick = established.filterNot { rank(it.security) < 2 && it.bssid.lowercase() in marked }
+        val estMinRank = yardstick.minOfOrNull { if (it.band == BAND_6 && rec.band != BAND_6) minOf(rank(it.security), 3) else rank(it.security) } ?: -1
         val recRank = rank(rec.security)
-        val before = established.map { it.security }.distinct().joinToString("/")
+        val before = yardstick.map { it.security }.distinct().joinToString("/")
         val lower = estMinRank >= 2 && recRank >= 0 && recRank < estMinRank
         // WPA2 next to WPA2/WPA3 is normal (older mesh units and extenders), and so is a second radio of a known box.
         val harmless = recRank >= 3 && (estMinRank <= 4 || derived)

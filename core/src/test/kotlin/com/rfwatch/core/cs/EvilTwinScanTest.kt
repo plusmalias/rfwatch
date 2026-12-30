@@ -97,4 +97,114 @@ class EvilTwinScanTest {
         for (m in 0..60) here.observeScan(listOf(router.copy(ssid = "ChainCafe")), m * min)
         assertEquals("the real one was heard minutes ago", 1, here.observeScan(listOf(open), 65 * min).alerts.size)
     }
+
+    // After a restart: what was stored, then scans.
+
+    private val day = 24 * 60 * min
+    private val now = 100 * day
+    private fun row(a: ScannedAp, firstDay: Long, alerts: List<String> = emptyList(), marked: Boolean = false, atLat: Double? = lat) =
+        StoredAp(a.ssid!!, a.bssid, a.security, firstDay * day, atLat, lon.takeIf { atLat != null }, a.band, marked, alerts)
+    private fun restarted(vararg rows: StoredAp) = EvilTwinDetector().also { it.seed(rows.toList(), now) }
+    /** 10 minutes of the same scan. */
+    private fun EvilTwinDetector.hear(aps: List<ScannedAp>, from: Long = now, atLat: Double? = lat) =
+        (0..20).map { observeScan(aps, from + it * 30_000L, atLat, lon) }.alerts()
+    private fun alertFor(after: List<ScannedAp>) = live(listOf(router), after).alerts().single().describe()
+
+    private val fakeA = ap("02:11:aa:00:00:01", "Open")
+    private val fakeB = ap("02:11:aa:00:00:02", "Open", "2.4 GHz")
+    private val newFake = ap("02:77:aa:00:00:01", "Open")
+
+    @Test fun aStoredFakeWhoseAlertIsGoneIsNotTrustedAfterARestart() {
+        // Neither has an alert row left: one was never saved by an older version, the other was deleted by age.
+        val d = restarted(row(router, 1), row(fakeA, 5), row(fakeB, 5))
+        assertTrue("already reported once", d.hear(listOf(router, fakeA, fakeB)).isEmpty())
+        val found = d.hear(listOf(router, fakeA, fakeB, newFake), now + 60 * min)
+        assertEquals(listOf(newFake.bssid), found.map { it.suspect.bssid })
+        assertTrue(found.single().securityDropped)
+    }
+
+    @Test fun aNetworkThatMixesOpenAndSecuredStaysQuietAfterARestart() {
+        val open = ap("a0:40:a0:00:00:01", "Open"); val laterOpen = ap("a0:40:a0:00:07:01", "Open")
+        // First heard minutes apart, or the open one first; another open one joined days later.
+        for (first in listOf(row(open, 1).copy(firstSeenMs = 1 * day + 5 * min), row(open, 0))) {
+            val d = restarted(row(router, 1), first, row(laterOpen, 9))
+            assertTrue(d.hear(listOf(router, open, laterOpen, ap("a0:40:a0:00:09:01", "Open"))).isEmpty())
+        }
+        // Another branch 2 km away that is open.
+        val far = lat + 0.02
+        val d = restarted(row(router, 1), row(open, 5, atLat = far))
+        assertTrue(d.hear(listOf(open, ap("a0:40:a0:00:09:01", "Open")), atLat = far).isEmpty())
+    }
+
+    @Test fun aReportedDropOnTheSameAddressIsNotRepeatedWhileItIsStillOpen() {
+        val said = alertFor(listOf(router.copy(security = "Open")))
+        val open = router.copy(security = "Open")
+        for (marked in listOf(false, true)) {
+            val d = restarted(row(open, 1, listOf(said), marked))
+            assertTrue(d.hear(listOf(open)).isEmpty())
+            assertEquals("and it still counts as a secured network", 1, d.hear(listOf(open, newFake), now + 60 * min).size)
+        }
+        val recovered = restarted(row(router, 1, listOf(said)))
+        assertTrue(recovered.hear(listOf(router)).isEmpty())
+        assertEquals("it had its password back, so losing it again is news", 1, recovered.hear(listOf(open), now + 60 * min).size)
+    }
+
+    @Test fun aRouterMarkedAsMineStillAlertsWhenItLosesItsPassword() {
+        val d = restarted(row(router, 1, marked = true))
+        assertEquals(1, d.hear(listOf(router.copy(security = "Open"))).size)
+    }
+
+    @Test fun markingAReportedMeshUnitClearsItAtOnceAndAfterARestart() {
+        val unit = ap("02:11:aa:00:00:01"); val sister = ap("02:11:aa:00:00:05", band = "2.4 GHz")
+        val said = alertFor(listOf(router, unit))
+        assertEquals("not marked: its next radio alerts", 1, restarted(row(router, 1), row(unit, 5, listOf(said))).hear(listOf(router, unit, sister)).size)
+        assertTrue(restarted(row(router, 1), row(unit, 5, listOf(said), marked = true)).hear(listOf(router, unit, sister)).isEmpty())
+        val d = restarted(row(router, 1), row(unit, 5, listOf(said)))
+        d.setMarked(unit.bssid.uppercase(), true)
+        assertTrue(d.hear(listOf(router, unit, sister)).isEmpty())
+        assertEquals("a copy on its own address", 1, d.hear(listOf(router, unit.copy(security = "Open"), sister), now + 60 * min).size)
+
+        // In the run that reported it, too.
+        val live = EvilTwinDetector()
+        for (m in 0..60) live.observeScan(listOf(router), m * min, lat, lon)
+        assertEquals(1, live.hear(listOf(router, unit), 61 * min).size)
+        live.setMarked(unit.bssid, true)
+        assertTrue(live.hear(listOf(router, unit, sister), 90 * min).isEmpty())
+        assertEquals(1, live.hear(listOf(router, unit.copy(security = "Open"), sister), 120 * min).size)
+    }
+
+    @Test fun takingTheMarkBackMakesItSuspectAgain() {
+        val unit = ap("02:11:aa:00:00:01")
+        val d = restarted(row(router, 1), row(unit, 5, listOf(alertFor(listOf(router, unit)))))
+        d.setMarked(unit.bssid, true); d.setMarked(unit.bssid, false)
+        assertEquals(1, d.hear(listOf(router, unit, ap("02:11:aa:00:00:05"))).size)
+    }
+
+    @Test fun aMarkedOpenAccessPointDoesNotLowerWhatIsExpected() {
+        val said = alertFor(listOf(router, fakeA))
+        val seeded = restarted(row(router, 1), row(fakeA, 5, listOf(said), marked = true))
+        val noAlertLeft = restarted(row(router, 1), row(fakeA, 5, marked = true))
+        val live = restarted(row(router, 1), row(fakeA, 5, listOf(said))).also { it.setMarked(fakeA.bssid, true) }
+        for (d in listOf(seeded, noAlertLeft, live)) assertEquals(1, d.hear(listOf(router, fakeA, newFake)).size)
+        // A network that is open altogether has nothing to lose.
+        assertTrue(restarted(row(fakeA, 1, marked = true)).hear(listOf(fakeA, newFake)).isEmpty())
+    }
+
+    @Test fun theMeshStaysQuietAfterARestart() {
+        val units = listOf(ap("02:11:aa:00:00:01"), ap("06:22:bb:00:00:01"), ap("0a:33:cc:00:00:01"))
+        val d = restarted(row(router, 1), *units.map { row(it, 5) }.toTypedArray())
+        assertTrue(d.hear(listOf(router) + units).isEmpty())
+        assertTrue("one more unit", d.hear(listOf(router) + units + ap("0e:44:dd:00:00:01"), now + 60 * min).isEmpty())
+    }
+
+    @Test fun aRouterFirstHeardWithTheClockAheadCountsAgainAfterTenMinutes() {
+        val d = restarted(row(router, 465))
+        assertTrue(d.hear(listOf(router)).isEmpty())
+        assertEquals(1, d.hear(listOf(router, newFake), now + 11 * min).size)
+        // The clock put right while running.
+        val live = EvilTwinDetector()
+        live.observeScan(listOf(router), now + 365 * day, lat, lon)
+        live.hear(listOf(router))
+        assertEquals(1, live.hear(listOf(router.copy(security = "Open")), now + 11 * min).size)
+    }
 }

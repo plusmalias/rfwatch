@@ -12,6 +12,8 @@ data class GnssFixSample(
     val accuracyM: Float?,
     val isMock: Boolean,
     val timestampMs: Long,
+    /** Android's name for the source ("gps", "network", "fused"), when known. */
+    val provider: String? = null,
 )
 
 data class GnssConstellationSnapshot(
@@ -37,12 +39,12 @@ data class GnssAssessment(
     val lastJumpSpeedMps: Double?,
     val reasons: List<String>,
     val updatedAtMs: Long,
-    /** The last implausible jump, kept [GnssIntegrityMonitor.JUMP_KEEP_MS]. */
+    /** The last implausible jump, kept [GnssIntegrityMonitor.JUMP_KEEP_MS] after the return, or a day without one. */
     val recentJump: GnssJump? = null,
 )
 
-/** The position moved [distanceM] faster than the phone can have. [returned]: it came back, as after a bad reading. */
-data class GnssJump(val atMs: Long, val distanceM: Double, val returned: Boolean)
+/** The position moved [distanceM] faster than the phone can have. [returned]: it came back, at [returnedAtMs]. */
+data class GnssJump(val atMs: Long, val distanceM: Double, val returned: Boolean, val returnedAtMs: Long? = null)
 
 /**
  * Passive GNSS integrity monitor checking mock-location flags, implausible jumps between
@@ -68,12 +70,13 @@ class GnssIntegrityMonitor {
 
         // Ignore coarse cell/network jumps and sub-second bursts.
         lastJumpSpeedMps = null
-        if (isAccurateFix(fix)) {
+        // GPS only: a Wi-Fi position at the real place would pass for the GPS position coming back while GPS is still faked.
+        if (isAccurateFix(fix) && (fix.provider == null || fix.provider == GPS)) {
             val prev = lastAccurateFix
             val dtSec = if (prev != null) (fix.timestampMs - prev.timestampMs) / 1000.0 else 0.0
             if (prev != null && dtSec >= MIN_JUMP_DT_SEC) {
                 val distM = haversineM(prev.lat, prev.lon, fix.lat, fix.lon)
-                // Readings from GPS, Wi-Fi and cell come mixed, and each may be off by more than it says.
+                // Each reading may be off by more than it says.
                 val slackM = JUMP_ACCURACY_FACTOR * ((prev.accuracyM ?: 0f) + (fix.accuracyM ?: 0f))
                 val speed = distM / dtSec
                 // On a plane or fast train the receiver itself reports the speed.
@@ -84,7 +87,7 @@ class GnssIntegrityMonitor {
                     if (!isBack(fix)) { jump = GnssJump(fix.timestampMs, distM, returned = false); jumpFrom = prev }
                 }
             }
-            if (isBack(fix)) jump = jump?.copy(returned = true)
+            jump?.let { if (!it.returned && isBack(fix)) jump = it.copy(returned = true, returnedAtMs = fix.timestampMs) }
             if (prev == null || dtSec >= MIN_JUMP_DT_SEC || dtSec < 0.0) lastAccurateFix = fix
         }
 
@@ -96,7 +99,7 @@ class GnssIntegrityMonitor {
         val status = lastStatus?.takeIf { nowMs - it.timestampMs in -STALE_MS..STALE_MS }
         // An old position says nothing about now, however many satellites are being heard.
         val fix = lastFix?.takeIf { nowMs - it.timestampMs in -STALE_MS..STALE_MS }
-        val recentJump = jump?.takeIf { nowMs - it.atMs in -STALE_MS..JUMP_KEEP_MS }
+        val recentJump = jump?.takeIf { nowMs - (it.returnedAtMs ?: it.atMs) in -STALE_MS..(if (it.returned) JUMP_KEEP_MS else JUMP_OPEN_MS) }
 
         val totalSats = status?.totalSats ?: 0
         val usedSats = status?.usedSats ?: 0
@@ -192,7 +195,9 @@ class GnssIntegrityMonitor {
         if (b.ordinal > a.ordinal) b else a
 
     companion object {
+        const val GPS = "gps"
         const val JUMP_KEEP_MS = 10 * 60_000L
+        private const val JUMP_OPEN_MS = 24 * 60 * 60_000L
         private const val STALE_MS = 60_000L
         private const val JUMP_ACCURACY_FACTOR = 3f
         private const val REAL_SPEED_SHARE = 0.5

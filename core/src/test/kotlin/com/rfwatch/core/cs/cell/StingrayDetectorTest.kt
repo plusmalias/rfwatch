@@ -208,4 +208,101 @@ class FakeTowerRulesTest {
         assertTrue((0L..60L).none { flicker.onAssessment(if (it % 4 < 2) calm else high, it * 6_000) })
         assertTrue("again after an hour", g.onAssessment(high, 71 * 60_000L) || g.onAssessment(high, 72 * 60_000L) || g.onAssessment(high, 73 * 60_000L))
     }
+
+    /** The other SIM's tower. */
+    private fun other(radio: RadioType, cid: Long, dbm: Int = -80, mnc: Int = 20) = cell(radio, cid, dbm, false, mnc = mnc).copy(isRegistered = true)
+
+    @Test fun theOtherSimsTowerIsNeitherANeighbourNorATowerUsedBefore() {
+        val d = StingrayDetector(); d.feed(40, lte())
+        assertEquals("both SIMs captured", CellThreatLevel.HIGH, d.feed(10, gsm() + other(RadioType.GSM, 901)).level)
+        val e = StingrayDetector(); e.feed(40, lte() + other(RadioType.GSM, 900, mnc = 10))
+        val a = e.feed(10, gsm())
+        assertEquals("the other SIM was on it first", CellThreatLevel.HIGH, a.level); assertTrue(a.neighbors.isEmpty())
+        // It must not teach the check that neighbours are normal where there are none.
+        val f = StingrayDetector(); f.feed(40, lte().take(1) + other(RadioType.LTE, 500))
+        assertTrue(!f.feed(1, gsm()).has(CellFindingType.LONE_CELL))
+    }
+
+    @Test fun aTowerOnlyHeardAsANeighbourIsNotOneThePhoneUsed() {
+        val d = StingrayDetector(); d.feed(40, lte() + cell(RadioType.GSM, 900, -70, false))
+        val a = d.feed(10, gsm())
+        assertTrue("${a.findings}", a.has(CellFindingType.UNKNOWN_CELL) && a.has(CellFindingType.DOWNGRADE_2G))
+        assertEquals(CellThreatLevel.HIGH, a.level)
+        val e = StingrayDetector(); e.feed(40, lte()); e.feed(5, gsm(), call = true); e.feed(40, lte())
+        assertTrue("one it did use", e.feed(1, gsm()).findings.any { "used this 2G tower before" in it.detail || "phone call" in it.detail })
+    }
+
+    @Test fun readingsThatResumeElsewhereDoNotContinueTheOld2gStay() {
+        for (place in listOf(true, false)) for (gap in listOf(3 * 60_000L, 3 * 60 * 60_000L)) {
+            val d = StingrayDetector(); val g = CellAlertGate()
+            d.feed(120, lte(), 52.0.takeIf { place }); d.feed(1, gsm(), 52.0.takeIf { place })
+            t += gap
+            repeat(100) {
+                val a = d.feed(1, gsm(cid = 950), 52.3.takeIf { place })
+                assertTrue("place=$place gap=$gap ${a.findings}", a.level.ordinal < CellThreatLevel.HIGH.ordinal)
+                assertTrue(!g.onAssessment(a, t))
+            }
+        }
+    }
+
+    @Test fun rareReadingsStillFindAFakeTowerThatHoldsThePhone() {
+        for (place in listOf(true, false)) for (gap in listOf(4 * 60_000L, 15 * 60_000L)) {
+            val d = StingrayDetector(); val g = CellAlertGate()
+            d.feed(120, lte(), 52.0.takeIf { place })
+            var alerts = 0
+            repeat(6) { val a = d.feed(1, gsm(), 52.0.takeIf { place }); if (g.onAssessment(a, t)) alerts++; t += gap }
+            assertEquals("place=$place gap=$gap", 1, alerts)
+        }
+    }
+
+    @Test fun suspiciousReadingsFromBeforeABreakDoNotCountForAnotherTower() {
+        val d = StingrayDetector(); d.feed(40, lte())
+        val one = d.feed(1, gsm()); val two = one.copy(serving = gsm(cid = 901).first())
+        assertEquals(CellThreatLevel.HIGH, one.level)
+        val g = CellAlertGate()
+        g.onAssessment(one, 0); g.onAssessment(one, 6_000)
+        assertTrue("another tower three hours later", !g.onAssessment(two, 3 * 60 * 60_000L))
+        val same = CellAlertGate()
+        same.onAssessment(one, 0); same.onAssessment(one, 6_000)
+        assertTrue("the same tower minutes later", same.onAssessment(one, 5 * 60_000L))
+    }
+
+    @Test fun anAlertAboutTheSecondSimNamesItsTowerAndComesOncePerHour() {
+        val d = StingrayDetector(learningScans = 0); val g = CellAlertGate()
+        var alerts = 0
+        for (i in 0 until 300) { // 30 minutes, a new 4G tower every 2
+            val scan = listOf(cell(RadioType.LTE, 100L + i / 20, -85, true, 505, 1), cell(RadioType.GSM, 9, -80, false, 505, 2).copy(isRegistered = true))
+            val a = d.analyze(scan, i * 6_000L, -30.0, 145.0)
+            assertEquals(9L, a.suspect?.cellId); assertTrue(a.suspectSummary, a.suspectSummary.startsWith("GSM cell 9 "))
+            assertEquals(RadioType.LTE, a.serving?.radio)
+            if (g.onAssessment(a, i * 6_000L)) alerts++
+        }
+        assertEquals(1, alerts)
+        assertTrue(d.analyze(lte(), 2_000_000L).let { it.evidence == null && it.suspectSummary == it.servingSummary })
+    }
+
+    @Test fun aReadingWithoutASignalValueStillCounts() {
+        val d = StingrayDetector(); d.feed(40, lte())
+        assertEquals(CellThreatLevel.HIGH, d.feed(10, gsm(Int.MAX_VALUE)).level)
+        // A faint tower in a basement that now and then gives no value stays explained.
+        val e = StingrayDetector(); e.feed(40, lte()); e.feed(1, gsm(-101))
+        repeat(20) { i -> assertTrue(e.feed(1, gsm(if (i % 3 == 0) -101 else Int.MAX_VALUE)).findings.any { "little signal" in it.detail }) }
+    }
+
+    @Test fun settingTheClockBackDoesNotLookLikeTravel() {
+        val d = StingrayDetector()
+        repeat(4) { i -> d.feed(10, lte().map { c -> c.copy(cellId = c.cellId!! + 10 * i) }) }
+        t -= 60 * 60_000L
+        d.feed(60, lte())
+        val a = d.feed(10, gsm())
+        assertTrue("${a.findings}", a.has(CellFindingType.DOWNGRADE_2G)); assertEquals(CellThreatLevel.HIGH, a.level)
+    }
+
+    @Test fun aCallFromBeforeTheClockWasSetBackDoesNotExplain2g() {
+        val d = StingrayDetector(); d.feed(40, lte()); d.feed(1, lte(), call = true)
+        t -= 60 * 60_000L
+        d.feed(130, lte())
+        val a = d.feed(10, gsm())
+        assertTrue("${a.findings}", a.has(CellFindingType.DOWNGRADE_2G)); assertEquals(CellThreatLevel.HIGH, a.level)
+    }
 }
