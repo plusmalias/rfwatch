@@ -365,6 +365,28 @@ private fun StatTile(value: String, label: String, color: Color, modifier: Modif
     }
 }
 
+/** Heading of the nearby list. [shown] can be fewer than [nearby], the count in the header above it. */
+internal fun nearbyHeading(shown: Int, nearby: Int, categories: Int, waiting: Int): String =
+    (if (shown == nearby) "$shown nearby" else "$shown of $nearby nearby") +
+        " · $categories ${if (categories == 1) "category" else "categories"}" +
+        if (waiting == 0) "" else " · $waiting not on the radar yet"
+
+private const val WIFI_OLD_MS = 180_000L
+
+/** What the one-row header adds to [verdict]: warnings it leaves out, and scan problems only the full header would show. */
+internal fun radarStripNote(verdict: String, lawActive: Boolean, followers: Int, bleSilent: Boolean, lastWifiScanMs: Long, gpsFix: Boolean, nowMs: Long): String? =
+    listOfNotNull(
+        "Public-safety notice below".takeIf { lawActive && "public-safety notice" !in verdict },
+        "“Travelling with you” below".takeIf { followers > 0 && "Travelling with you" !in verdict },
+        "No Bluetooth signals heard".takeIf { bleSilent && "No Bluetooth signals" !in verdict },
+        when {
+            lastWifiScanMs == 0L -> "No Wi-Fi scan yet"
+            nowMs - lastWifiScanMs >= WIFI_OLD_MS -> "Last Wi-Fi scan ${(nowMs - lastWifiScanMs) / 60_000} min ago"
+            else -> null
+        },
+        "No GPS fix".takeIf { !gpsFix },
+    ).joinToString(" · ").ifEmpty { null }
+
 /**
  * Radar console header: single calm verdict sourced from the exact same live targets shown on the
  * scope, four stat tiles, and a live scanner-health line. [compact] is one row with the verdict and the count, for
@@ -399,8 +421,11 @@ internal fun RadarConsole(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("${verdict.status} · $nearby NEARBY", fontSize = 9.5.sp, letterSpacing = 1.sp, color = verdict.tone.color(), maxLines = 1)
-                Text(verdict.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                Text("${verdict.status} · $nearby NEARBY", fontSize = 9.5.sp, letterSpacing = 1.sp, color = verdict.tone.color())
+                Text(verdict.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                val bleSilent = bleState == com.rfwatch.app.scan.BleScanState.SCANNING && healthIsCurrent(health.updatedMs, nowMs) && health.blePerMin <= 0
+                radarStripNote(verdict.text, lawActive, followers, bleSilent, health.lastWifiScanMs, gpsAccuracyM != null, nowMs)
+                    ?.let { Text(it, fontSize = 10.5.sp, color = WarnAmber) }
             }
             RecPill(session, onRec)
             Text("▾", color = ConsoleMuted, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Show scan details" })
@@ -439,7 +464,7 @@ internal fun RadarConsole(
             val wifiAge = if (health.lastWifiScanMs == 0L) null else ((nowMs - health.lastWifiScanMs) / 1000).coerceAtLeast(0)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 HealthItem(bleOk, bleText)
-                HealthItem(wifiAge != null && wifiAge < 180, if (wifiAge == null) "Wi-Fi …" else "Wi-Fi ${wifiAge}s")
+                HealthItem(wifiAge != null && wifiAge < WIFI_OLD_MS / 1000, if (wifiAge == null) "Wi-Fi …" else "Wi-Fi ${wifiAge}s")
                 HealthItem(gpsAccuracyM != null && gpsAccuracyM <= 20, gpsAccuracyM?.let { "GPS ±${it.toInt()}m" } ?: "No GPS")
             }
         }

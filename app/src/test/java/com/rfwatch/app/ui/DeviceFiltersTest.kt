@@ -128,4 +128,57 @@ class DeviceFiltersTest {
         val list = listOf(dev("weak", kind = DeviceKind.PHONE, rssi = -90), dev("strong", kind = DeviceKind.PHONE, rssi = -40))
         assertEquals(listOf("strong", "weak"), applyDeviceFilter(list, DeviceFilter(sort = DeviceSort.STRONGEST), now).groups.single().devices.map { it.id })
     }
+
+    @Test fun theViewKnowsWhichFilterMadeIt() {
+        val f = DeviceFilter(category = Category.PHONES, sort = DeviceSort.NAME)
+        assertEquals(f, applyDeviceFilter(inventory, f, now).filter)
+    }
+
+    @Test fun lookingForSomethingOpensClosedGroups() {
+        for (f in listOf(
+            DeviceFilter(query = "ring"), DeviceFilter(category = Category.PHONES), DeviceFilter(kinds = setOf(DeviceKind.PHONE)),
+            DeviceFilter(band = BandFilter.WIFI), DeviceFilter(status = setOf(StatusFilter.THREATS)),
+        )) assertTrue("$f", f.opensGroups)
+        for (f in listOf(DeviceFilter(), DeviceFilter(query = " "), DeviceFilter(sort = DeviceSort.NAME), DeviceFilter(window = TimeWindow.LIVE))) assertTrue("$f", !f.opensGroups)
+    }
+
+    @Test fun aGroupSaysHowManyInItAreFlagged() {
+        val list = listOf(
+            dev("hidden1", band = "WIFI", kind = DeviceKind.NETWORK),
+            dev("hidden2", band = "WIFI", kind = DeviceKind.NETWORK, classification = "NOTABLE"),
+            dev("phone", kind = DeviceKind.PHONE),
+        )
+        val groups = applyDeviceFilter(list, DeviceFilter(), now).groups.associateBy { it.category }
+        assertEquals(2, groups.getValue(Category.HIDDEN_NETS).devices.size)
+        assertEquals(1, groups.getValue(Category.HIDDEN_NETS).flagged)
+        assertEquals(0, groups.getValue(Category.PHONES).flagged)
+    }
+
+    @Test fun pickerTotalsMatchWhatEachChoiceLists() {
+        for (f in listOf(
+            DeviceFilter(), DeviceFilter(status = setOf(StatusFilter.THREATS)), DeviceFilter(category = Category.PHONES),
+            DeviceFilter(band = BandFilter.WIFI), DeviceFilter(kinds = setOf(DeviceKind.TRACKER, DeviceKind.PHONE)),
+            DeviceFilter(status = setOf(StatusFilter.THREATS, StatusFilter.NAMED), window = TimeWindow.TODAY),
+        )) {
+            val v = applyDeviceFilter(inventory, f, now)
+            assertEquals("$f", ids(f.copy(category = null, status = f.status - StatusFilter.THREATS)).size, v.beforeCategory)
+            assertEquals("$f", ids(f.copy(category = null, status = f.status + StatusFilter.THREATS)).size, v.flaggedBeforeCategory)
+        }
+    }
+
+    @Test fun yoursOfTheChosenTypeAreReportedNotCounted() {
+        val list = inventory + dev("myTag", kind = DeviceKind.TRACKER, classification = "TRACKER", trusted = true)
+        val audio = applyDeviceFilter(list, DeviceFilter(query = "my buds", category = Category.AUDIO), now)
+        assertTrue(audio.visible.isEmpty())
+        assertEquals(listOf("buds"), audio.yoursLeftOut?.devices?.map { it.id })
+
+        val trackers = applyDeviceFilter(list, DeviceFilter(category = Category.TRACKERS), now)
+        assertEquals(listOf("tag"), trackers.visible.map { it.id })
+        assertEquals(1, trackers.categoryCounts[Category.TRACKERS])
+        assertEquals(listOf("myTag"), trackers.yoursLeftOut?.devices?.map { it.id })
+
+        assertEquals(null, applyDeviceFilter(list, DeviceFilter(category = Category.PHONES), now).yoursLeftOut)
+        assertEquals(null, applyDeviceFilter(list, DeviceFilter(category = Category.AUDIO, status = setOf(StatusFilter.HIDE_MINE)), now).yoursLeftOut)
+        assertEquals(null, applyDeviceFilter(list, DeviceFilter(), now).yoursLeftOut) // listed in its own group there
+    }
 }

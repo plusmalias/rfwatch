@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -46,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -221,6 +223,8 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val radarListState = rememberLazyListState()
     val scrollScope = rememberCoroutineScope()
     var resultsAt by remember { mutableIntStateOf(0) } // where the list's own rows start
+    var cardAt by remember { mutableIntStateOf(1) } // where the selected device's card goes
+    var returnTo by remember { mutableStateOf<Pair<Int, Int>?>(null) } // where the list was when a row's card was opened
 
     LaunchedEffect(nav) {
         val n = nav ?: return@LaunchedEffect
@@ -398,7 +402,22 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     fun toResults() { scrollScope.launch { radarListState.scrollToItem(resultsAt) } }
     // A device picked anywhere shows its card at the top of the list, so go there; the tap would look dead otherwise.
-    LaunchedEffect(selected, chartContactId) { if (selected != null || chartContactId != null) toResults() }
+    // Closing the card goes back to the row it was opened from.
+    LaunchedEffect(selected, chartContactId) {
+        if (selected != null || chartContactId != null) toResults()
+        else returnTo?.let { (row, offset) -> returnTo = null; radarListState.requestScrollToItem(row, offset) }
+    }
+    val selTarget = visible.firstOrNull { it.id == selected }
+    val chartContact = chartContactId?.let { id -> contacts[id] ?: devices.firstOrNull { it.id == id }?.let { vm.contactFor(id) } }
+    fun closeCard() { selected = null; chartContactId = null }
+    fun pickRow(id: String) {
+        // The row of the open card closes it, and the list stays where it is.
+        if (id == selected) { returnTo = null; closeCard(); return }
+        returnTo = placeWithoutCards(
+            radarListState.firstVisibleItemIndex, radarListState.firstVisibleItemScrollOffset, cardAt, listOfNotNull(selTarget, chartContact).size,
+        )
+        selected = id
+    }
 
     val liveFilter = DeviceFilter(window = TimeWindow.LIVE, status = setOf(StatusFilter.THREATS))
     val located = allTargets.count { positions[it.id]?.directional == true || it.contact.estimate?.status == EstimateStatus.LOCATED }
@@ -423,6 +442,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         HuntSeg(listOf(flaggedTab, "Named", "All"), filter) {
             filter = it
             catFilterName = null
+            returnTo = null
             selected = null
             toResults()
         }
@@ -439,77 +459,102 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
-    val results: LazyListScope.() -> Unit = {
-        // 2. Category Picker pill + BLE+Wi-Fi toggle + Compass mode chip
-        item(key = "controls") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                val catCol = catFilter?.let { categoryColor(it) } ?: RadarCyan
-                Row(
-                    Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
-                        .background(if (catFilter != null) catCol.copy(alpha = 0.16f) else ConsolePanel, RoundedCornerShape(10.dp))
-                        .border(1.dp, if (catFilter != null) catCol else ConsoleOutline, RoundedCornerShape(10.dp))
-                        .clickable { pickerOpen = true }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (catFilter != null) {
-                        Icon(categoryIcon(catFilter), contentDescription = null, tint = catCol, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
+    // Police notice and "Travelling with you". Always part of the first item of what they are in: as an item of their
+    // own they would be added above the rows on screen, out of view.
+    val warnings: @Composable () -> Unit = {
+        law?.let { encounter ->
+            if (encounter.active || nowMs - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) LawBanner(encounter)
+        }
+        if (followers.isNotEmpty()) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = WarnAmber.copy(alpha = 0.10f)),
+                border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.6f)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("TRAVELLING WITH YOU (${followers.size})", fontSize = 11.5.sp, color = WarnAmber, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    followers.values.sortedByDescending { it.score }.forEach { f ->
+                        val c = contacts[f.deviceId]
                         Text(
-                            "${catFilter.short} (${countsByCat[catFilter] ?: 0})",
-                            color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            Icons.Filled.Close, "Clear category", tint = catCol,
-                            modifier = Modifier.size(16.dp).clickable { catFilterName = null; selected = null },
-                        )
-                    } else {
-                        Icon(Icons.Filled.FilterList, "Category filter", tint = RadarCyan, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Category (${AllHuntCategories.size})",
-                            color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        )
-                        Text("▾", color = RadarCyan, fontSize = 12.sp)
-                    }
-                }
-
-                Row(
-                    Modifier.defaultMinSize(minHeight = 36.dp)
-                        .background(if (includeWifi) RadarCyan.copy(alpha = 0.14f) else ConsolePanel, RoundedCornerShape(10.dp))
-                        .border(1.dp, if (includeWifi) RadarCyan else ConsoleOutline, RoundedCornerShape(10.dp))
-                        .clickable { includeWifi = !includeWifi }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (includeWifi) "BLE+Wi-Fi" else "BLE only",
-                        color = if (includeWifi) RadarCyan else ConsoleMuted,
-                        fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                if (useCompassScope) {
-                    Row(
-                        Modifier.defaultMinSize(minHeight = 36.dp)
-                            .background(ConsolePanel, RoundedCornerShape(10.dp))
-                            .border(1.dp, ConsoleOutline, RoundedCornerShape(10.dp))
-                            .clickable { northUp = !northUp }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (northUp) "N-UP" else "HDG",
-                            color = OkGreen, fontSize = 11.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+                            "• ${c?.label ?: f.deviceId} — ${f.distinctLocations} places, ${"%.1f".format(f.maxSeparationM / 1000)} km apart",
+                            fontSize = 11.5.sp, color = ConsoleText,
+                            modifier = Modifier.clickable { selected = f.deviceId; chartContactId = f.deviceId },
                         )
                     }
                 }
             }
         }
+    }
+    val controls: @Composable () -> Unit = {
+        // 2. Category Picker pill + BLE+Wi-Fi toggle + Compass mode chip
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val catCol = catFilter?.let { categoryColor(it) } ?: RadarCyan
+            Row(
+                Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
+                    .background(if (catFilter != null) catCol.copy(alpha = 0.16f) else ConsolePanel, RoundedCornerShape(10.dp))
+                    .border(1.dp, if (catFilter != null) catCol else ConsoleOutline, RoundedCornerShape(10.dp))
+                    .clickable { pickerOpen = true }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (catFilter != null) {
+                    Icon(categoryIcon(catFilter), contentDescription = null, tint = catCol, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "${catFilter.short} (${countsByCat[catFilter] ?: 0})",
+                        color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        Icons.Filled.Close, "Clear category", tint = catCol,
+                        modifier = Modifier.size(16.dp).clickable { catFilterName = null; returnTo = null; selected = null },
+                    )
+                } else {
+                    Icon(Icons.Filled.FilterList, "Category filter", tint = RadarCyan, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Category (${AllHuntCategories.size})",
+                        color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    Text("▾", color = RadarCyan, fontSize = 12.sp)
+                }
+            }
+
+            Row(
+                Modifier.defaultMinSize(minHeight = 36.dp)
+                    .background(if (includeWifi) RadarCyan.copy(alpha = 0.14f) else ConsolePanel, RoundedCornerShape(10.dp))
+                    .border(1.dp, if (includeWifi) RadarCyan else ConsoleOutline, RoundedCornerShape(10.dp))
+                    .clickable { includeWifi = !includeWifi }
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (includeWifi) "BLE+Wi-Fi" else "BLE only",
+                    color = if (includeWifi) RadarCyan else ConsoleMuted,
+                    fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            if (useCompassScope) {
+                Row(
+                    Modifier.defaultMinSize(minHeight = 36.dp)
+                        .background(ConsolePanel, RoundedCornerShape(10.dp))
+                        .border(1.dp, ConsoleOutline, RoundedCornerShape(10.dp))
+                        .clickable { northUp = !northUp }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (northUp) "N-UP" else "HDG",
+                        color = OkGreen, fontSize = 11.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+    val results: LazyListScope.() -> Unit = {
         // 5. Focused Selected Target Card
-        val selTarget = visible.firstOrNull { it.id == selected }
         if (selTarget != null) {
             item(key = "selected-card") {
                 HuntCard(accent = selTarget.color) {
@@ -535,6 +580,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                                 color = if (selTarget.distQuality == DistQuality.EXACT) OkGreen else ConsoleMuted,
                                 fontFamily = HuntMono, fontSize = 10.5.sp,
                             )
+                        }
+                        IconButton(onClick = { closeCard() }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.Close, "Close", tint = ConsoleMuted, modifier = Modifier.size(18.dp))
                         }
                     }
 
@@ -584,36 +632,8 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        val chartContact = chartContactId?.let { id -> contacts[id] ?: devices.firstOrNull { it.id == id }?.let { vm.contactFor(id) } }
         chartContact?.let { c ->
             item(key = "locate-${c.id}") { DeviceLocateChart(vm, c, userLocation) { chartContactId = null } }
-        }
-        // Active Law / Followers alerts right above the scope when firing
-        law?.let { encounter ->
-            if (encounter.active || nowMs - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) {
-                item(key = "law-banner") { LawBanner(encounter) }
-            }
-        }
-        if (followers.isNotEmpty()) {
-            item(key = "followers") {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = WarnAmber.copy(alpha = 0.10f)),
-                    border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.6f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("TRAVELLING WITH YOU (${followers.size})", fontSize = 11.5.sp, color = WarnAmber, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        followers.values.sortedByDescending { it.score }.forEach { f ->
-                            val c = contacts[f.deviceId]
-                            Text(
-                                "• ${c?.label ?: f.deviceId} — ${f.distinctLocations} places, ${"%.1f".format(f.maxSeparationM / 1000)} km apart",
-                                fontSize = 11.5.sp, color = ConsoleText,
-                                modifier = Modifier.clickable { selected = f.deviceId; chartContactId = f.deviceId },
-                            )
-                        }
-                    }
-                }
-            }
         }
         if (useCompassScope && placed.isEmpty() && visible.isNotEmpty()) {
             item(key = "turn-hint") {
@@ -627,12 +647,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         if (visible.isNotEmpty()) {
             val groupedTargets = RadarTracker.groupByCategory(visible, { it.category }, { it.distM }, { it.rssi })
             item(key = "prox-hdr") {
-                val waiting = if (pendingCompass.isEmpty()) "" else " · ${pendingCompass.size} not on the radar yet"
-                val hdr = "${visible.size} nearby · ${groupedTargets.size} ${if (groupedTargets.size == 1) "category" else "categories"}$waiting"
-                HuntSectionTitle(hdr, Modifier.padding(top = 4.dp))
+                HuntSectionTitle(nearbyHeading(visible.size, allTargets.size, groupedTargets.size, pendingCompass.size), Modifier.padding(top = 4.dp))
             }
             for ((cat, targets) in groupedTargets) {
-                val isOpen = openCats[cat.name] ?: (catFilter == cat || cat !in RadarClosedByDefault)
+                val isOpen = openCats[cat.name] ?: (flaggedMode || catFilter == cat || cat !in RadarClosedByDefault)
                 val catCol = categoryColor(cat)
                 item(key = "rcat-hdr-${cat.name}") {
                     val catIsAlert = categoryTier(cat) == DeviceTier.ALERT
@@ -672,12 +690,12 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
                 if (isOpen) {
                     items(targets, key = { "bar-" + it.id }) { t ->
-                        TargetProximityRow(t, t.id == selected) { selected = if (selected == t.id) null else t.id }
+                        TargetProximityRow(t, t.id == selected) { pickRow(t.id) }
                     }
                 }
             }
             item(key = "swarm") {
-                DistanceSwarm(visible, selected) { selected = it }
+                DistanceSwarm(visible, selected) { if (it != selected) pickRow(it) }
             }
         } else {
             item(key = "empty") {
@@ -703,9 +721,17 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val layout = radarLayout(maxWidth.value, maxHeight.value)
-        SideEffect { resultsAt = if (layout == RadarLayout.SCROLL) SCROLL_RESULTS_AT else 0 }
+        SideEffect {
+            resultsAt = if (layout == RadarLayout.SCROLL) SCROLL_RESULTS_AT else 0
+            cardAt = if (layout == RadarLayout.SCROLL) SCROLL_RESULTS_AT + 2 else 1
+        }
+        // The panel isn't drawn in SCROLL, where Back would seem to do nothing.
+        BackHandler(enabled = consoleOpen && layout != RadarLayout.SCROLL) { consoleOpen = false }
         val list: @Composable (Modifier) -> Unit = { m ->
-            LazyColumn(m, state = radarListState, verticalArrangement = Arrangement.spacedBy(8.dp), content = results)
+            LazyColumn(m, state = radarListState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "controls") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { warnings(); controls() } }
+                results()
+            }
         }
         val strip: @Composable () -> Unit = { Box(Modifier.clickable { consoleOpen = true }) { console(true) } }
         when (layout) {
@@ -733,9 +759,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 Modifier.fillMaxSize(), state = radarListState, verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                item(key = "radar-header") { console(false) }
+                item(key = "radar-header") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { console(false); warnings() } }
                 item(key = "scope") { scopePane(Modifier.fillMaxWidth().height(minOf(maxWidth.value, 380f).dp)) }
                 item(key = "seg") { filterBar() }
+                item(key = "controls") { controls() }
                 results()
             }
         }
@@ -752,9 +779,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             flaggedOnly = filter == 0 && catFilter == null,
             totalAll = allTargets.size,
             totalFlagged = flaggedTotal,
-            onSelectAll = { catFilterName = null; filter = 2; selected = null; pickerOpen = false; toResults() },
-            onSelectFlagged = { catFilterName = null; filter = 0; selected = null; pickerOpen = false; toResults() },
-            onSelectCategory = { cat -> catFilterName = cat.name; selected = null; pickerOpen = false; toResults() },
+            onSelectAll = { catFilterName = null; filter = 2; returnTo = null; selected = null; pickerOpen = false; toResults() },
+            onSelectFlagged = { catFilterName = null; filter = 0; returnTo = null; selected = null; pickerOpen = false; toResults() },
+            onSelectCategory = { cat -> catFilterName = cat.name; returnTo = null; selected = null; pickerOpen = false; toResults() },
             onDismiss = { pickerOpen = false },
         )
     }
