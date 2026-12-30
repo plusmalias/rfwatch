@@ -90,7 +90,7 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         val r = vm.magReading.value
         result = r
         val foundSome = r != null && r.strongSpots + r.raisedSpots > 0
-        verdict = if (finished || foundSome) magVerdict(r) else Verdict("The sweep was cut short, so there is no result.", VerdictTone.WARN)
+        verdict = magVerdict(r, finished)
         if (r != null && (foundSome || finished && MagSweep.problem(r) == null)) vm.logCheck(CheckKinds.MAGNETIC, MagSweep.line(r, finished))
     }
 

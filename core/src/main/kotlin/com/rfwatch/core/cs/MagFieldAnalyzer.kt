@@ -31,6 +31,8 @@ data class MagReading(
      * readings it stays false for the whole sweep, because everything after is measured against it.
      */
     val sensorReliable: Boolean = true,
+    /** A baseline of this sweep, the first or a later one, was learned where the field wasn't normal for open space. */
+    val learnedNearMagnet: Boolean = false,
 )
 
 /**
@@ -76,6 +78,7 @@ class MagFieldAnalyzer(
     private var spotIsStrong = false
     private var startFieldUt = 0.0
     private var learnedUnreliably = false
+    private var learnedNearMagnet = false
     private var reliableNow = true
     private val low = DoubleArray(3) { Double.MAX_VALUE }
     private val high = DoubleArray(3) { -Double.MAX_VALUE }
@@ -91,6 +94,7 @@ class MagFieldAnalyzer(
         raisedSpots = 0
         startFieldUt = 0.0
         learnedUnreliably = false
+        learnedNearMagnet = false
         low.fill(Double.MAX_VALUE)
         high.fill(-Double.MAX_VALUE)
     }
@@ -138,6 +142,7 @@ class MagFieldAnalyzer(
             }
             calibrated = true
             if (!reliable) learnedUnreliably = true
+            if (!MagSweep.plausibleField(baselineUt)) learnedNearMagnet = true
             learnedUt = baselineUt
             if (startFieldUt == 0.0) startFieldUt = baselineUt
             lastSampleMs = nowMs
@@ -212,6 +217,7 @@ class MagFieldAnalyzer(
         startFieldUt = startFieldUt,
         calibratingMs = calibratingMs,
         sensorReliable = !learnedUnreliably && (calibrated || reliableNow),
+        learnedNearMagnet = learnedNearMagnet,
     )
 
     private fun appendBaselineSample(value: Double) {
@@ -252,13 +258,22 @@ object MagSweep {
     const val MIN_SWEEP_MS = 10_000L
     private const val MIN_TRAVEL_UT = 5.0
 
+    /** Parts of a saved line that are read back. Never reword one. */
+    const val PARTLY = "only partly checked"
+    const val BEGAN_NEAR = "began close to something magnetic"
+    const val SENSOR_OFF = "sensor needed calibrating"
+
     /** Earth's field is about 25 to 65 µT; outside this range something else is adding to it. */
     fun plausibleField(ut: Double): Boolean = ut in 20.0..70.0
 
-    /** Why a sweep with no spots says nothing, or null when it does. */
+    /** Whether the sweep was measured against a field that something magnetic was already adding to. */
+    fun beganNearMagnet(r: MagReading): Boolean = r.learnedNearMagnet || !plausibleField(r.startFieldUt)
+
+    /** Why a sweep doesn't say enough, or null when it does. */
     fun problem(r: MagReading?): String? = when {
         r == null -> "the sensor sent no readings"
         r.startFieldUt == 0.0 -> "the starting reading never settled. Hold the phone still, away from metal, until the sweep begins"
+        r.level == MagLevel.CALIBRATING -> "the new starting reading never settled, so nothing you passed after that was checked. Hold the phone still, away from metal, until it is learned"
         r.sweptMs < MIN_SWEEP_MS -> "the sweep was too short. Sweep for at least ${MIN_SWEEP_MS / 1000} seconds"
         r.travelUt < MIN_TRAVEL_UT -> "the phone hardly moved. Pass it slowly over the places you want to check"
         else -> null
@@ -268,7 +283,8 @@ object MagSweep {
         append("Magnetic sweep: ").append(if (finished) "finished" else "stopped early")
         append(", ${r.sweptMs / 1000} s, ${r.strongSpots} strong, ${r.raisedSpots} raised, ")
         append("largest change ${Math.round(r.peakDeltaUt)} µT, starting field ${Math.round(r.startFieldUt)} µT")
-        if (!plausibleField(r.startFieldUt)) append(" · began close to something magnetic")
-        if (!r.sensorReliable) append(" · sensor needed calibrating")
+        if (problem(r) != null) append(" · $PARTLY")
+        if (beganNearMagnet(r)) append(" · $BEGAN_NEAR")
+        if (!r.sensorReliable) append(" · $SENSOR_OFF")
     }
 }

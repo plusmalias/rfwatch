@@ -173,6 +173,36 @@ class MagFieldAnalyzerTest {
     }
 
     @Test
+    fun aNewStartingPointThatNeverSettlesIsNotAResult() {
+        val s = Sweep().push(48.0, n = 150).push(0.0, 48.0, n = 150)
+        assertEquals(null, MagSweep.problem(s.last))
+        s.analyzer.rezero()
+        repeat(100) { s.push(if (it % 2 == 0) 40.0 else 60.0) }
+        assertTrue(MagSweep.problem(s.last)!!.contains("new starting reading never settled"))
+        assertTrue(MagSweep.PARTLY in MagSweep.line(s.last, true))
+        s.push(48.0, n = 60)
+        assertEquals(null, MagSweep.problem(s.last))
+        assertTrue(MagSweep.PARTLY !in MagSweep.line(s.last, true))
+    }
+
+    @Test
+    fun aNewStartingPointTakenOnAMagnetIsRemembered() {
+        val s = Sweep().push(48.0, n = 60)
+        assertTrue(!MagSweep.beganNearMagnet(s.last))
+        s.analyzer.rezero()
+        s.push(180.0, n = 60)
+        assertEquals(48.0, s.last.startFieldUt, 0.01)
+        assertTrue(MagSweep.beganNearMagnet(s.last))
+        assertTrue(MagSweep.BEGAN_NEAR in MagSweep.line(s.last, true))
+        s.analyzer.rezero()
+        s.push(48.0, n = 60)
+        assertTrue("part of the sweep was still measured against it", MagSweep.beganNearMagnet(s.last))
+        s.analyzer.reset()
+        s.push(48.0, n = 60)
+        assertTrue(!MagSweep.beganNearMagnet(s.last))
+    }
+
+    @Test
     fun theBiasIsHeldOnceTheBaselineIsLearned() {
         val b = HeldBias()
         assertEquals(48.0, b.apply(floatArrayOf(148f, 0f, 0f, 100f, 0f, 0f), hold = false)[0], 0.01)

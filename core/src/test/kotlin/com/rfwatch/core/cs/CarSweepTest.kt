@@ -22,6 +22,9 @@ class CarSweepTest {
         assertEquals(CarConcern.GPS, CarSweep.concern(DeviceKind.FLEET, false, null, -95))
         assertEquals(CarConcern.UNKNOWN_STRONG, CarSweep.concern(DeviceKind.UNKNOWN, false, null, -70))
         assertNull(CarSweep.concern(DeviceKind.UNKNOWN, false, null, -71))
+        // A home-made tracker can use a chip that is also in cameras.
+        assertEquals(CarConcern.UNKNOWN_STRONG, CarSweep.concern(DeviceKind.CAMERA_IOT, false, null, -40))
+        assertNull(CarSweep.concern(DeviceKind.CAMERA_IOT, false, null, -71))
         assertNull(CarSweep.concern(DeviceKind.VEHICLE, false, null, -40)) // tyre sensors, the car itself
     }
 
@@ -51,6 +54,13 @@ class CarSweepTest {
     @Test fun aSignalStrongerAwayIsSaidToBe() {
         assertEquals(CarShape.StrongerAway, CarSweep.shape(at(CarStop.AWAY to -60, CarStop.FRONT to -75, CarStop.BACK to -80)))
         assertEquals(CarShape.StrongerAway, CarSweep.shape(at(CarStop.AWAY to -60, CarStop.FRONT to null)))
+    }
+
+    @Test fun fewReadingsBesideTheCarAreNotSilence() {
+        val away = CarStop.AWAY to List(3) { -92 }
+        assertEquals(CarShape.TooFew, CarSweep.shape(mapOf(away, CarStop.FRONT to listOf(-50, -50), CarStop.BACK to emptyList())))
+        assertEquals(CarShape.TooFew, CarSweep.shape(mapOf(away))) // no place on the car was done
+        assertEquals(CarShape.StrongerAway, CarSweep.shape(mapOf(away, CarStop.FRONT to emptyList(), CarStop.BACK to emptyList())))
     }
 
     @Test fun oneStopNeedsSilenceElsewhereToMeanAnything() {

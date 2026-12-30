@@ -75,6 +75,7 @@ class SignalVerdictsTest {
             none.copy(micRated = null) to VerdictTone.UNKNOWN,
             none.copy(micRated = false) to VerdictTone.WARN,
             none.copy(speechFloorDb = 0.0) to VerdictTone.WARN,
+            none.copy(shortTone = true) to VerdictTone.WARN,
             none.copy(sequencePitches = 5) to VerdictTone.DANGER,
             none.copy(tones = tone(com.rfwatch.core.cs.ToneKind.BEACON_LIKE)) to VerdictTone.WARN,
             none.copy(tones = tone(com.rfwatch.core.cs.ToneKind.STEADY)) to VerdictTone.WARN,
@@ -96,14 +97,45 @@ class SignalVerdictsTest {
             calm.copy(raisedSpots = 2) to VerdictTone.UNKNOWN,
             calm.copy(strongSpots = 1) to VerdictTone.WARN,
             calm.copy(startFieldUt = 180.0) to VerdictTone.WARN,
+            calm.copy(learnedNearMagnet = true) to VerdictTone.WARN,
+            calm.copy(sensorReliable = false) to VerdictTone.WARN,
         )
-        for ((r, tone) in cases) for (finished in listOf(true, false)) {
+        for ((r, whenFinished) in cases) for (finished in listOf(true, false)) {
+            val tone = if (finished) whenFinished else VerdictTone.WARN // cut short is never a calm result
             val line = com.rfwatch.core.cs.MagSweep.line(r, finished)
-            assertEquals(line, tone, magVerdict(r).tone)
+            assertEquals(line, tone, magVerdict(r, finished).tone)
             assertEquals(line, tone, magHub(line, "Mon")!!.tone)
         }
         assertEquals(VerdictTone.WARN, magVerdict(null).tone)
         assertEquals(VerdictTone.WARN, magVerdict(calm.copy(sweptMs = 2_000)).tone)
+    }
+
+    @Test fun aWeakSpotDoesNotHideAPartlyCheckedSweep() {
+        val weak = calm.copy(raisedSpots = 1)
+        val doubtful = listOf(
+            weak.copy(sweptMs = 2_000), weak.copy(travelUt = 1.0), weak.copy(level = com.rfwatch.core.cs.MagLevel.CALIBRATING),
+            weak.copy(startFieldUt = 180.0), weak.copy(learnedNearMagnet = true), weak.copy(sensorReliable = false),
+        )
+        for ((r, finished) in doubtful.map { it to true } + (weak to false)) {
+            val line = com.rfwatch.core.cs.MagSweep.line(r, finished)
+            val shown = magVerdict(r, finished)
+            val hub = magHub(line, "Mon")!!
+            assertEquals(line, VerdictTone.WARN, shown.tone)
+            assertEquals(line, VerdictTone.WARN, hub.tone)
+            assertEquals(line, true, shown.text.startsWith("1 place ") && "Nothing strong" !in shown.text)
+            assertEquals(line, true, "1 weak spot, but" in hub.text)
+        }
+        // Saved before the line said "only partly checked".
+        val early = "Magnetic sweep: stopped early, 45 s, 0 strong, 1 raised, largest change 20 µT, starting field 48 µT"
+        val short = "Magnetic sweep: finished, 2 s, 0 strong, 1 raised, largest change 20 µT, starting field 48 µT"
+        for (line in listOf(early, short)) assertEquals("Last sweep Mon: 1 weak spot, but only partly checked. Sweep again", magHub(line, "Mon")!!.text)
+        assertEquals("Last sweep Mon: 1 weak spot, nothing strong", magHub(short.replace(" 2 s", " 45 s"), "Mon")!!.text)
+    }
+
+    @Test fun aSkimmerCheckThatHardlyListenedIsNotComplete() {
+        assertEquals(false, com.rfwatch.app.scan.listenedEnough(2_000, 60_000))
+        assertEquals(false, com.rfwatch.app.scan.listenedEnough(29_750, 60_000))
+        assertEquals(true, com.rfwatch.app.scan.listenedEnough(55_000, 60_000))
     }
 
     @Test fun magneticLineSurvivesOtherLanguagesAndBadText() {
