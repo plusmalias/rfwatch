@@ -246,13 +246,23 @@ class FakeTowerRulesTest {
     }
 
     @Test fun rareReadingsStillFindAFakeTowerThatHoldsThePhone() {
-        for (place in listOf(true, false)) for (gap in listOf(4 * 60_000L, 15 * 60_000L)) {
+        for (place in listOf(true, false)) for (gap in listOf(4 * 60_000L, 9 * 60_000L)) {
             val d = StingrayDetector(); val g = CellAlertGate()
             d.feed(120, lte(), 52.0.takeIf { place })
             var alerts = 0
             repeat(6) { val a = d.feed(1, gsm(), 52.0.takeIf { place }); if (g.onAssessment(a, t)) alerts++; t += gap }
             assertEquals("place=$place gap=$gap", 1, alerts)
         }
+    }
+
+    @Test fun afterALongGapOnTheSameTowerTheAlertNeedsThreeMinutesAgain() {
+        val d = StingrayDetector(); val g = CellAlertGate()
+        d.feed(120, lte(), 52.0)
+        repeat(4) { assertTrue(!g.onAssessment(d.feed(1, gsm(), 52.0), t)); t += 15 * 60_000L }
+        val resumed = t
+        var alertedAt: Long? = null
+        repeat(60) { if (g.onAssessment(d.feed(1, gsm(), 52.0), t)) alertedAt = alertedAt ?: t }
+        assertTrue("$alertedAt", alertedAt!! - resumed in 3 * 60_000L..4 * 60_000L)
     }
 
     @Test fun suspiciousReadingsFromBeforeABreakDoNotCountForAnotherTower() {
@@ -265,6 +275,9 @@ class FakeTowerRulesTest {
         val same = CellAlertGate()
         same.onAssessment(one, 0); same.onAssessment(one, 6_000)
         assertTrue("the same tower minutes later", same.onAssessment(one, 5 * 60_000L))
+        val late = CellAlertGate()
+        late.onAssessment(one, 0); late.onAssessment(one, 6_000)
+        assertTrue("the same tower hours later", !late.onAssessment(one, 3 * 60 * 60_000L))
     }
 
     @Test fun anAlertAboutTheSecondSimNamesItsTowerAndComesOncePerHour() {

@@ -166,7 +166,9 @@ internal fun gnssResult(g: GnssAssessment?, live: Boolean): OutsideResult {
             "Normal indoors, underground and in tunnels. Nothing can be checked until the phone hears at least 4 satellites.",
             VerdictTone.UNKNOWN,
         )
-        else -> jumpNote(g) ?: OutsideResult(
+        else -> jumpNote(g) ?: if (!g.positionsCompared) OutsideResult(
+            "Not compared yet", "Satellites are heard, but the phone hasn't given two exact GPS positions to compare.", VerdictTone.UNKNOWN,
+        ) else OutsideResult(
             "Nothing odd seen", "The position moves the way a phone can move. A careful fake signal can still go unnoticed.", VerdictTone.UNKNOWN,
         )
     }
