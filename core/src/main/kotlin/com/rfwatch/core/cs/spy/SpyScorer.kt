@@ -156,8 +156,8 @@ object SpyScorer {
             if (a.family.name in settled) continue
             val why = when {
                 whyExempt != null -> "But $whyExempt, so this isn't counted."
-                a.veryOld && a.lastSeenYear == null -> "The list doesn't say when that address was last in use, so this isn't counted."
-                a.veryOld -> "The address was last seen in use in ${a.lastSeenYear}, and old ones get new owners, so this isn't counted."
+                a.veryOld && a.lastSeenYear == null -> "The list has no date for that address, so this isn't counted."
+                a.veryOld -> "The list dates that address to ${a.lastSeenYear}, and old ones get new owners, so this isn't counted."
                 a.strength == MatchStrength.WEAK -> "Honest apps can use that address too, so this isn't counted."
                 else -> null
             }

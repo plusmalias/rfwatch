@@ -127,7 +127,8 @@ object AppRules {
      */
     fun leftBehind(app: UnlistedApp, listed: Set<String>, own: String): LeftBehind? = when {
         app.packageName in listed || app.packageName == own || app.isSystem || app.archived -> null
-        app.installed -> LeftBehind.HIDDEN
+        // A hidden app keeps its file. Without one nothing can run, whatever Android says about it being installed.
+        app.installed && app.hasFile -> LeftBehind.HIDDEN
         app.hasFile -> null
         else -> LeftBehind.REMOVED
     }

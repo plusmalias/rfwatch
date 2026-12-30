@@ -27,7 +27,7 @@ class AppRulesSignsTest {
         val app = UnlistedApp("com.x", isSystem = false, installed = false, archived = false, hasFile = false)
         fun kind(a: UnlistedApp) = AppRules.leftBehind(a, setOf("com.listed"), "com.own")
         assertEquals(LeftBehind.REMOVED, kind(app))
-        assertEquals(LeftBehind.HIDDEN, kind(app.copy(installed = true)))
+        assertEquals("no file, so it can't be more than its data", LeftBehind.REMOVED, kind(app.copy(installed = true)))
         assertEquals(LeftBehind.HIDDEN, kind(app.copy(installed = true, hasFile = true)))
         assertEquals("another user's or the work profile's", null, kind(app.copy(hasFile = true)))
         for (installed in listOf(true, false)) for (a in listOf(app.copy(isSystem = true), app.copy(archived = true), app.copy(packageName = "com.listed"), app.copy(packageName = "com.own")))

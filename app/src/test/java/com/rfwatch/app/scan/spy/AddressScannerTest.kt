@@ -198,19 +198,17 @@ class AddressScannerTest {
     }
 
     @Test fun stoppingSavesWhatWasDone() = runBlocking {
-        val reached = CountDownLatch(1); val stopped = CountDownLatch(1)
+        val reached = CountDownLatch(1); val stopped = CountDownLatch(1); val firstDone = CountDownLatch(1)
         val s = scanner { if (it != "com.first") { reached.countDown(); stopped.await() }; true }
-        val job = async(Dispatchers.Default) { s.scanAll(listOf(app("first", bad)) + List(20) { app("a$it", bad) }) }
+        val job = async(Dispatchers.Default) { s.scanAll(listOf(app("first", bad)) + List(20) { app("a$it", bad) }) { _, _ -> firstDone.countDown() } }
         reached.await()
-        while ("com.first" !in s.finished()) Thread.sleep(5)
+        // Only the first app can finish: the others wait.
+        firstDone.await()
         job.cancel(); stopped.countDown(); job.cancelAndJoin()
         assertTrue(runCatching { job.await() }.exceptionOrNull() is CancellationException)
         assertTrue("com.first" in savedText())
         assertTrue("the rest weren't started", reads.get() <= 4)
     }
-
-    /** The first app is done once its question has been asked and its answer kept. */
-    private fun AddressScanner.finished(): String = if (reads.get() >= 2) { Thread.sleep(100); "com.first" } else ""
 
     @Test fun aSavedFileThatCantBeUsedIsReadAsNothing() {
         saved.writeBytes(ByteArray(300) { it.toByte() })
