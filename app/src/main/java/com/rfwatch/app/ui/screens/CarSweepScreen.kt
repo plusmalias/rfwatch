@@ -5,8 +5,10 @@ import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,177 +20,296 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.location.LocationManagerCompat
-import com.rfwatch.app.data.DeviceEntity
-import com.rfwatch.app.scan.BleScanState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.rfwatch.app.repo.CheckKinds
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.WarnAmber
-import com.rfwatch.core.id.DeviceKind
-import com.rfwatch.core.model.Band
+import com.rfwatch.core.cs.CarConcern
+import com.rfwatch.core.cs.CarStop
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private const val CAR_SWEEP_MS = 60_000L
-private const val STRONG_RSSI = -70
+/** A tag away from its owner sends about every 2 s, so this gives a handful of readings at each place. */
+private const val CAR_STOP_MS = 15_000L
 
-/** One device heard during the car sweep, with the strongest reading and hit count. */
-private data class CarHit(val id: String, val maxRssi: Int, val hits: Int, val lastSeenMs: Long, val band: Band)
-
-private enum class CarConcern(val label: String) { TRACKER("Item tracker"), GPS("GPS tracker / telematics"), UNKNOWN_STRONG("Unidentified, very close") }
+private enum class CarPhase { IDLE, WALKING, LISTENING }
 
 /**
- * Guided "check your car" sweep: walk around the vehicle for 60 s while RFWatch records the
- * strongest signal of every device, then ranks item trackers, GPS trackers and unidentified
- * strong signals that aren't marked as yours — each with full evidence and a Hunt shortcut.
+ * Guided "check your car" sweep: the person stops at set places round and in the car while RFWatch records how
+ * strong every device is at each. Item trackers, GPS units and strong unidentified signals that aren't marked as
+ * theirs are listed with where they were strongest, the evidence and a Hunt shortcut.
  */
 @Composable
 fun CarSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onHunt: (String) -> Unit) {
     val location = LocalContext.current.getSystemService(LocationManager::class.java)
-    val contacts by vm.contacts.collectAsState()
+    val haptics = LocalHapticFeedback.current
     val devices by vm.devices.collectAsState()
+    val events by vm.events.collectAsState()
     val followers by vm.followers.collectAsState()
-    val hits = remember { mutableStateMapOf<String, CarHit>() }
-    var running by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var done by remember { mutableStateOf(false) }
-    var scanOk by remember { mutableStateOf(true) }
+    val latestDevices by rememberUpdatedState(devices)
+    val latestEvents by rememberUpdatedState(events)
 
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
+    var phase by remember { mutableStateOf(CarPhase.IDLE) }
+    var stop by remember { mutableStateOf(CarStop.AWAY) }
+    var run by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var finish by remember { mutableStateOf(false) }
+    var leftDuringStop by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<CarSweepResult?>(null) }
+    // Coming back from Hunt: only while its saved line is still there, so "Wipe all data" removes it here too.
+    val kept = remember(events) { CarSweepKeeper.get(System.currentTimeMillis())?.takeIf { k -> events.any { it.detail == k.log } } }
+
+    val view = LocalView.current
+    DisposableEffect(phase != CarPhase.IDLE) {
+        val before = view.keepScreenOn
+        if (phase != CarPhase.IDLE) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = before }
+    }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP && phase == CarPhase.LISTENING) leftDuringStop = true }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+
+    fun next() {
+        val following = CarStop.entries.getOrNull(stop.ordinal + 1)
+        if (following == null) finish = true else { stop = following; phase = CarPhase.WALKING }
+        progress = 0f
+    }
+
+    LaunchedEffect(run) {
+        if (run == 0) return@LaunchedEffect
         val start = System.currentTimeMillis()
-        val startElapsed = SystemClock.elapsedRealtime() // changing the phone's clock must not stretch or cut the sweep
+        val startElapsed = SystemClock.elapsedRealtime() // changing the phone's clock must not stretch or cut a stop
+        val recorder = CarSweepRecorder(start)
+        var scanOk = true
         coroutineScope {
-            val job = launch {
-                // Only signals heard since the sweep started, and each reading once.
-                vm.contacts.collect { map ->
-                    map.values.forEach { c ->
-                        val prev = hits[c.id]
-                        if (c.lastSeenMs < start || c.lastSeenMs == prev?.lastSeenMs) return@forEach
-                        hits[c.id] = CarHit(c.id, maxOf(prev?.maxRssi ?: -127, c.lastRssi), (prev?.hits ?: 0) + 1, c.lastSeenMs, c.band)
+            val job = launch { vm.contacts.collect { recorder.add(it.values, stop.takeIf { phase == CarPhase.LISTENING }) } }
+            var listeningSince: Long? = null
+            while (!finish) {
+                val now = SystemClock.elapsedRealtime()
+                if (phase == CarPhase.LISTENING) {
+                    val since = listeningSince ?: now.also { listeningSince = it }
+                    if (!carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))) scanOk = false
+                    progress = ((now - since).toFloat() / CAR_STOP_MS).coerceAtMost(1f)
+                    if (now - since >= CAR_STOP_MS) {
+                        recorder.done += stop
+                        listeningSince = null
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        next()
                     }
+                } else {
+                    listeningSince = null
                 }
-            }
-            while (SystemClock.elapsedRealtime() - startElapsed < CAR_SWEEP_MS) {
-                if (!carSweepHearing(vm.bleScanState.value, LocationManagerCompat.isLocationEnabled(location))) scanOk = false
                 // Signals are matched to the sweep by clock time, so after a change some no longer count.
-                if (clockMoved(System.currentTimeMillis() - start, SystemClock.elapsedRealtime() - startElapsed)) scanOk = false
-                progress = (SystemClock.elapsedRealtime() - startElapsed).toFloat() / CAR_SWEEP_MS
-                delay(250)
+                if (clockMoved(System.currentTimeMillis() - start, now - startElapsed)) scanOk = false
+                delay(200)
             }
             job.cancel()
         }
-        progress = 1f; running = false; done = true
-    }
-
-    val byId = devices.associateBy { it.id }
-    val ranked = hits.values.mapNotNull { h ->
-        val d = byId[h.id]
-        val c = contacts[h.id]
-        val kind = d?.effectiveKind() ?: c?.kind ?: DeviceKind.UNKNOWN
-        if (d?.isOwnDevice == true || d?.isAllowlisted == true) return@mapNotNull null
-        val concern = when {
-            kind == DeviceKind.TRACKER || d?.trackerType != null || c?.trackerType != null -> CarConcern.TRACKER
-            kind == DeviceKind.FLEET -> CarConcern.GPS
-            h.maxRssi >= STRONG_RSSI && kind in setOf(DeviceKind.UNKNOWN, DeviceKind.HOTSPOT, DeviceKind.SMART_HOME) -> CarConcern.UNKNOWN_STRONG
-            else -> null
-        } ?: return@mapNotNull null
-        Triple(h, d, concern)
-    }.sortedWith(compareBy<Triple<CarHit, DeviceEntity?, CarConcern>> { it.third.ordinal }.thenByDescending { it.first.maxRssi })
-
-    val verdict = carSweepVerdict(hits.size, hits.values.count { it.band == Band.BLE }, ranked.size, ranked.count { it.third != CarConcern.UNKNOWN_STRONG }, scanOk)
-    LaunchedEffect(done) {
-        // A sweep that heard no Bluetooth or lost the scanner is not a completed check, so it isn't logged as one.
-        if (done && (ranked.isNotEmpty() || verdict.tone == VerdictTone.GOOD)) {
-            vm.logCarSweep(ranked.map { (h, d, c) -> "${c.label}: ${d?.displayName ?: h.id} (${d?.brand ?: "?"}) max ${h.maxRssi} dBm" }, hits.size)
+        phase = CarPhase.IDLE
+        if (recorder.done.any { it != CarStop.AWAY }) {
+            val r = recorder.result(latestDevices.associateBy { it.id }, latestEvents, scanOk && !leftDuringStop, System.currentTimeMillis())
+            result = r
+            CarSweepKeeper.put(r)
+            r.log?.let { vm.logCheck(CheckKinds.CAR, it) }
         }
     }
+
+    // Pressing Back or opening Hunt mid-sweep ends it without a result, so nothing half-done is shown or saved.
+    val shown = (result ?: kept)?.takeIf { phase == CarPhase.IDLE }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("VEHICLE CHECK", fontSize = 10.sp, color = WarnAmber, letterSpacing = 1.2.sp)
             Text("Check your car for trackers", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Start, then walk slowly around the car for a minute: along both sides, at the boot and bonnet, and lean in at the " +
-                    "seats, dash and wheel arches. Trackers are strongest when you're right next to them. Mark your own devices " +
-                    "(phone, key fob, car head unit) as Mine in Devices so they don't show here.",
+                "RF Watch takes you to ${CarStop.entries.size} places on and around the car and listens for 15 seconds at each. " +
+                    "Park away from other cars, homes and people if you can: their trackers and phones show up too. " +
+                    "Mark your own things as Mine in Devices so they don't show here.",
                 fontSize = 12.sp, color = ConsoleMuted,
             )
         }
         item {
-            Button(enabled = !running, onClick = { hits.clear(); done = false; scanOk = true; progress = 0f; running = true }) {
-                Text(if (running) "Walk around the car… ${((1 - progress) * CAR_SWEEP_MS / 1000).toInt()} s" else "Start 60-second car sweep")
+            if (phase == CarPhase.IDLE) {
+                Button(onClick = {
+                    result = null; CarSweepKeeper.put(null)
+                    finish = false; leftDuringStop = false; progress = 0f; stop = CarStop.AWAY; phase = CarPhase.WALKING; run++
+                }) { Text(if (shown == null) "Start car sweep · about 3 minutes" else "Sweep again") }
+            } else {
+                StopCard(
+                    stop, phase, progress,
+                    onHere = { phase = CarPhase.LISTENING }, onSkip = { next() },
+                    onStop = { finish = true },
+                )
             }
-            if (running || done) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         }
-        if (done) {
+        if (shown != null) {
             item {
-                Text(verdict.text, fontSize = 14.sp, color = verdict.tone.color())
-            }
-        }
-        items(ranked, key = { it.first.id }) { (h, d, concern) ->
-            val c = contacts[h.id]
-            val color = if (concern == CarConcern.UNKNOWN_STRONG) WarnAmber else DangerRed
-            val fmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-            Card(colors = CardDefaults.cardColors(containerColor = ConsolePanel), border = BorderStroke(1.dp, color.copy(alpha = 0.6f))) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(concern.label.uppercase(), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("max ${h.maxRssi} dBm · ${h.hits}×", fontSize = 12.sp, color = ConsoleMuted)
-                    }
-                    Text(d?.displayName ?: c?.label ?: h.id, fontSize = 15.sp)
-                    Text(listOfNotNull(d?.brand ?: c?.brand, d?.model, d?.category ?: c?.category, d?.trackerType).distinct().joinToString(" · "), fontSize = 12.sp)
-                    Text("${d?.band ?: c?.band} · ${h.id} · ~${formatRssiDistance(rssiDistanceEstimateMeters(h.maxRssi))} m at closest (RSSI guess)", fontSize = 11.sp, color = ConsoleMuted)
-                    d?.let {
-                        Text("First seen ${fmt.format(Date(it.firstSeenMs))} · heard ${it.seenCount}× in total · signal ${it.rssiMin}…${it.rssiMax} dBm", fontSize = 11.sp, color = ConsoleMuted)
-                        it.radioDetails?.let { r -> Text(r, fontSize = 10.sp, color = ConsoleMuted, maxLines = 4) }
-                    }
-                    followers[h.id]?.let { f ->
-                        Text("⚠ Also flagged as travelling with you: ${f.distinctLocations} places, ${"%.1f".format(f.maxSeparationM / 1000)} km apart", fontSize = 12.sp, color = DangerRed)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        Button(onClick = { onHunt(h.id) }) { Text("Hunt this one") }
-                        OutlinedButton(onClick = { vm.setDeviceFlags(h.id, own = true) }) { Text("It's mine") }
-                    }
+                Text(
+                    "Result · ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(shown.atMs))}",
+                    fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.semantics { heading() },
+                )
+                Text(shown.verdict.text, fontSize = 14.sp, color = shown.verdict.tone.color(), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                if (shown.leftOut.isNotEmpty()) {
+                    Text(
+                        "Left out because they are marked as yours or trusted: ${shown.leftOut.joinToString()}. If you didn't mark one of these yourself, check it in Devices.",
+                        fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = ConsolePanel), border = BorderStroke(1.dp, ConsoleOutline)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Where trackers are usually hidden", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    listOf(
-                        "OBD-II port under the dash (plug-in GPS trackers)",
-                        "Inside bumpers and behind number plates; wheel arches and behind mud flaps",
-                        "Magnetic boxes on the chassis rails, tow bar or behind the fuel tank",
-                        "Under seats, seat pockets, glovebox, centre console, sun visors",
-                        "Boot: spare-wheel well, side panels, under the boot liner",
-                        "Item trackers (AirTag etc.) sewn into or taped under seat fabric or inside bags/coats",
-                    ).forEach { Text("• $it", fontSize = 12.sp, color = ConsoleMuted) }
-                    Text("If you find one: photograph it in place before touching it, note the time, and consider contacting police before removing it.", fontSize = 12.sp, color = WarnAmber)
-                }
+            if (shown.items.isNotEmpty()) item { FoundCard() }
+            items(shown.items, key = { it.id }) { item ->
+                val marked = devices.any { it.id == item.id && it.isOwnDevice }
+                val f = followers[item.id]
+                ItemCard(
+                    item, marked,
+                    travelling = f?.let { "Also flagged as travelling with you: ${it.distinctLocations} places, ${"%.1f".format(it.maxSeparationM / 1000)} km apart" },
+                    onHunt = { onHunt(item.id) }, onMine = { vm.setDeviceFlags(item.id, own = true) },
+                )
             }
         }
+        item { LimitsCard() }
+        item { PlacesCard() }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StopCard(stop: CarStop, phase: CarPhase, progress: Float, onHere: () -> Unit, onSkip: () -> Unit, onStop: () -> Unit) {
+    InfoCard {
+        Text("Place ${stop.ordinal + 1} of ${CarStop.entries.size}", fontSize = 12.sp, color = ConsoleMuted)
+        Text(stop.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text(stop.hint, fontSize = 13.sp)
+        if (phase == CarPhase.LISTENING) {
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+            Text("Listening. Keep the phone here. It buzzes when this place is done.", fontSize = 12.sp, color = ConsoleMuted)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (phase == CarPhase.WALKING) Button(onClick = onHere) { Text("I'm there") }
+            OutlinedButton(onClick = onSkip) { Text("Skip this place") }
+            TextButton(onClick = onStop) { Text("Finish now") }
+        }
+    }
+}
+
+/** What to do with a find, before the person touches anything. */
+@Composable
+private fun FoundCard() {
+    InfoCard(WarnAmber) {
+        Text("Before you touch anything", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        listOf(
+            "A signal here isn't proof that someone is tracking you. It can come from a nearby car, your own things or the car itself.",
+            "Removing a tracker or taking out its battery can tell the person who put it there. If they could be dangerous, talk to a support service or the police first, from a phone they can't check.",
+            "If it's safe, photograph it where it is and note the time and place before you move it.",
+        ).forEach { Text("• $it", fontSize = 12.sp) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ItemCard(item: CarSweepItem, marked: Boolean, travelling: String?, onHunt: () -> Unit, onMine: () -> Unit) {
+    val color = if (item.concern.red) DangerRed else WarnAmber
+    val fmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+    InfoCard(color) {
+        Text(item.concern.label.uppercase(), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(item.name, fontSize = 15.sp)
+        if (item.about.isNotBlank()) Text(item.about, fontSize = 12.sp)
+        Text(
+            when (item.concern) {
+                CarConcern.TRACKER -> "A tag like an AirTag, SmartTag or Tile. If it isn't yours or a passenger's, look for it."
+                CarConcern.GPS -> "Looks like a vehicle GPS unit. An insurer, lender, dealer or employer may have fitted it. If you don't know about one, have it checked."
+                CarConcern.TRACKER_OWNER_NEAR ->
+                    "It says its owner's phone is close by. That is normal for your own or a passer-by's tag, phone or earphones. A tag hidden by someone " +
+                        "who is close by now looks the same, so sweep again somewhere else, at least 30 minutes after leaving them."
+                CarConcern.UNKNOWN_STRONG -> "It doesn't say what it is, and it was very close. Often a phone, a watch or part of the car."
+            },
+            fontSize = 12.sp,
+        )
+        item.shape?.let { Text(it.words(), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        item.earlierSweepMs?.let { Text("Also listed in your car sweep on ${fmt.format(Date(it))}.", fontSize = 12.sp, color = WarnAmber) }
+        travelling?.let { Text(it, fontSize = 12.sp, color = DangerRed) }
+        Text(
+            "${if (item.band == com.rfwatch.core.model.Band.BLE) "Bluetooth" else "Wi-Fi"} · ${item.id} · strongest ${item.maxRssi} dBm · ${item.hits} readings",
+            fontSize = 11.sp, color = ConsoleMuted,
+        )
+        item.firstSeenMs?.let { Text("First heard ${fmt.format(Date(it))} · heard ${item.timesHeard}× in total", fontSize = 11.sp, color = ConsoleMuted) }
+        item.radioDetails?.let { Text(it, fontSize = 10.sp, color = ConsoleMuted, maxLines = 4) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Button(onClick = onHunt) { Text("Hunt this one") }
+            if (marked) Text("Marked as yours. Later sweeps leave it out.", fontSize = 12.sp, color = ConsoleMuted)
+            else OutlinedButton(onClick = onMine) { Text("It's mine") }
+        }
+    }
+}
+
+@Composable
+private fun LimitsCard() {
+    InfoCard {
+        Text("What this can't tell you", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        listOf(
+            "Many GPS trackers use only the mobile network, or sleep until the car moves. This phone can't hear those. Look for them by hand, or ask a mechanic.",
+            "Tags change their address: about every 15 minutes near their owner and about once a day away from them. So a tag from an earlier sweep can look new.",
+            "It can't tell your car from one parked right beside it. If something is strong, move the car and sweep again.",
+            "The car maker's own app can show where a connected car is. Check who has access to that account.",
+        ).forEach { Text("• $it", fontSize = 12.sp, color = ConsoleMuted) }
+    }
+}
+
+@Composable
+private fun PlacesCard() {
+    InfoCard {
+        Text("Where trackers are usually hidden", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        listOf(
+            "OBD-II port under the dash (plug-in GPS trackers)",
+            "Inside bumpers and behind number plates; wheel arches and behind mud flaps",
+            "Magnetic boxes on the chassis rails, tow bar or behind the fuel tank",
+            "Under seats, seat pockets, glovebox, centre console, sun visors",
+            "Boot: spare-wheel well, side panels, under the boot liner",
+            "Item trackers (AirTag etc.) sewn into or taped under seat fabric or inside bags/coats",
+        ).forEach { Text("• $it", fontSize = 12.sp, color = ConsoleMuted) }
+    }
+}
+
+@Composable
+private fun InfoCard(accent: Color = ConsoleOutline, content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = ConsolePanel), border = BorderStroke(1.dp, if (accent == ConsoleOutline) accent else accent.copy(alpha = 0.6f))) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
     }
 }
