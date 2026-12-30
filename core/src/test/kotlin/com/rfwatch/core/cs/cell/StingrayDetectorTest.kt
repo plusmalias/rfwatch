@@ -198,12 +198,12 @@ class FakeTowerRulesTest {
         }
     }
 
-    @Test fun gateNeedsAMinuteForgivesOneMissAndReportsATowerOnce() {
+    @Test fun gateNeedsThreeMinutesForgivesOneMissAndReportsATowerOnce() {
         val d = StingrayDetector(); d.feed(40, lte())
         val high = d.feed(1, gsm()); val calm = d.feed(1, lte())
         val g = CellAlertGate()
         val alerts = (0L..60L).filter { g.onAssessment(if (it == 5L) calm else high, it * 6_000) }
-        assertEquals(listOf(10L), alerts)
+        assertEquals("after 3 minutes", listOf(30L), alerts)
         val flicker = CellAlertGate()
         assertTrue((0L..60L).none { flicker.onAssessment(if (it % 4 < 2) calm else high, it * 6_000) })
         assertTrue("again after an hour", g.onAssessment(high, 71 * 60_000L) || g.onAssessment(high, 72 * 60_000L) || g.onAssessment(high, 73 * 60_000L))

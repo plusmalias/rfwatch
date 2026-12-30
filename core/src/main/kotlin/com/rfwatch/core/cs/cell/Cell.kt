@@ -65,5 +65,4 @@ data class CellAssessment(
     val serving: CellObservation? = null,
     val neighbors: List<CellObservation> = emptyList(),
     val updatedAtMs: Long = 0L,
-    val placeKnown: Boolean = false,
 )

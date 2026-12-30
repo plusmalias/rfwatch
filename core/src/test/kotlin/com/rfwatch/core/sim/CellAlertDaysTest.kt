@@ -18,6 +18,7 @@ import kotlin.random.Random
 class CellAlertDaysTest {
     private class Step(val scan: List<CellObservation>, val lat: Double?, val inCall: Boolean = false)
     private val lon = -1.5
+    private val LAST_PLACE_KEPT_MS = 2 * 60_000L
 
     private fun cell(radio: RadioType, id: Long, dbm: Int, serving: Boolean, mnc: Int = 10) =
         CellObservation(radio, 234, mnc, (id / 50).toInt(), id, null, null, dbm, serving, serving, 0)
@@ -54,6 +55,10 @@ class CellAlertDaysTest {
                 if (left-- <= 0) { left = (r.nextInt(1_000, 2_000) / (mps * 6)).toInt(); tower += 7; gsm = r.nextDouble() < gap; lone = r.nextBoolean(); dbm = -75 - r.nextInt(25) }
                 add(if (gsm) gsmScan(90_000L + tower, dbm, lone) else lteScan(dbm - 5))
             }
+        }
+        fun freezePlaces() {
+            val every = (LAST_PLACE_KEPT_MS / 6_000L).toInt()
+            for (i in steps.indices) steps[i] = steps[i].let { Step(it.scan, steps[i - i % every].lat, it.inCall) }
         }
         fun village2g(n: Int) { val g = 90_000L + r.nextInt(900); val lone = r.nextBoolean(); val d = -70 - r.nextInt(20); repeat(n) { add(gsmScan(g, d, lone)) } }
     }
@@ -93,6 +98,18 @@ class CellAlertDaysTest {
         }
     }
 
+    /**
+     * The app keeps the last position for a while after the phone stops getting new ones, so underground or in a train
+     * carriage the phone seems to stand still. Here a new position gets through only every [LAST_PLACE_KEPT_MS].
+     */
+    @Test fun aPositionThatStopsUpdatingRaisesNothing() {
+        for (name in listOf("commuter day by train, 2G gaps", "country drive, stops in 2G villages")) {
+            val x = run(100, true) { ordinary.getValue(name)(); freezePlaces() }
+            println("SIM cell days: $name, position up to 2 min old: ${x.alerts} alerts on ${x.alertDays} of 100 days, ${x.high} HIGH readings")
+            assertEquals(name, 0, x.alerts)
+        }
+    }
+
     /** What this can't tell from a fake tower: 4G fails where the phone lies still and a 2G tower it never used takes over. */
     @Test fun a4gFaultLooksLikeAFakeTower() {
         val lone = run(100, true) { still(2_000); repeat(300) { add(gsmScan(77_000, -75, true)) }; still(500) }
@@ -111,10 +128,11 @@ class CellAlertDaysTest {
 
     @Test fun fakeTowersThisMisses() {
         val short = run(100, true) { still(1_000); repeat(8) { add(gsmScan(77_000, -60, true)) }; still(500) }
+        val twoMinutes = run(100, true) { still(1_000); repeat(20) { add(gsmScan(77_000, -60, true)) }; still(500) }
         val fourG = run(100, true) { still(1_000); repeat(200) { add(listOf(cell(RadioType.LTE, 77_000, -60, true))) }; still(500) }
         val neighbours = run(100, true) { still(1_000); repeat(200) { add(gsmScan(77_000, -60, false)) }; still(500) }
         val duringCall = run(100, true) { still(1_000); repeat(50) { add(gsmScan(77_000, -60, true), call = true) }; still(500) }
-        println("SIM cell days: missed: 48 s visit ${short.alertDays}, 4G fake tower ${fourG.alertDays}, 2G one with neighbours ${neighbours.alertDays}, only during a call ${duringCall.alertDays} of 100 found")
-        assertTrue(listOf(short, fourG, neighbours, duringCall).all { it.alerts == 0 })
+        println("SIM cell days: missed: 48 s visit ${short.alertDays}, 2 min visit ${twoMinutes.alertDays}, 4G fake tower ${fourG.alertDays}, 2G one with neighbours ${neighbours.alertDays}, only during a call ${duringCall.alertDays} of 100 found")
+        assertTrue(listOf(short, twoMinutes, fourG, neighbours, duringCall).all { it.alerts == 0 })
     }
 }

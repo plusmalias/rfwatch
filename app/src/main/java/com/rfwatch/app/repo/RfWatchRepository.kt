@@ -2380,7 +2380,8 @@ class RfWatchRepository(
         private const val RF_ENV_INTERVAL_MS = 9_000L
         private const val RF_ENV_WIFI_MAX_AGE_MS = 90_000L
         private const val STILL_RADIUS_M = 60.0
-        private const val STILL_FOR_MS = 2 * 60_000L
+        /** Longer than [LocationFixHolder] keeps a position after updates stop. */
+        private const val STILL_FOR_MS = 3 * 60_000L
         private const val GROWN_NETWORK_KEEP_MS = 24 * 60 * 60_000L
         private const val CELL_SAME_READING_MS = 50L
         /** A rougher position can't tell whether 4G worked in this very place. */

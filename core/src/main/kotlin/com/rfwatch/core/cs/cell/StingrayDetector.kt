@@ -206,7 +206,6 @@ class StingrayDetector(
             serving = serving,
             neighbors = neighbors,
             updatedAtMs = nowMs,
-            placeKnown = lat != null && lon != null,
         )
     }
 
@@ -238,8 +237,8 @@ class StingrayDetector(
             // A trip that ends where 4G is known to work no longer explains staying on 2G.
             movedM(nowMs) > TRAVEL_M || (travellingBefore2g && !goodSpotHere) -> "you were travelling"
             recentPlaces.isNotEmpty() && !settledBefore2g && !goodSpotHere -> "the app hasn't seen 4G or 5G hold steady here yet"
-            // No position: passing from one 2G tower to the next means travel as well.
-            recentPlaces.isEmpty() && recentChanges.any { it > since && nowMs - it <= SETTLED_MS } -> "you were travelling"
+            // Passing from one 2G tower to the next means travel too: the held position may be minutes old, or missing.
+            recentChanges.any { it > since && nowMs - it <= SETTLED_MS } -> "you were travelling"
             // A fake tower wins phones over by being strong; a faint one is what is left in a basement or a dead spot.
             serving.hasValidSignal() && serving.signalDbm < FAINT_2G_DBM -> "there is little signal here"
             serving.hasValidIdentity() && usedBefore(serving.key()) -> "your phone has used this 2G tower before"
@@ -274,11 +273,12 @@ class StingrayDetector(
         private const val CALL_TAIL_MS = 60_000L
         private const val TRAVEL_WINDOW_MS = 10 * 60_000L
         private const val TRAVEL_TOWERS = 3
-        private const val TRAVEL_PLACE_MS = 2 * 60_000L
+        private const val TRAVEL_PLACE_MS = 5 * 60_000L
         private const val SETTLED_MS = 2 * 60_000L
         /** About 10 minutes at a reading every 6 s. */
         private const val STEADY_4G_SCANS = 100
-        private const val STAY_MS = 100_000L
+        /** Longer than the app keeps a position after updates stop (2 min), or a tunnel would look like staying put. */
+        private const val STAY_MS = 3 * 60_000L
         private const val TRAVEL_M = 300.0
 
         private val SEPARATE_KINDS = setOf(
@@ -301,13 +301,13 @@ class StingrayDetector(
 
 /**
  * When a HIGH reading becomes an alert: it must hold for [minSpanMs] over [minScans] readings (one odd reading in
- * between is forgiven), or [noPlaceSpanMs] without a position, long enough to drive out of one tower's reach.
+ * between is forgiven), long enough to drive out of one tower's reach. Not shorter when the position is known,
+ * because a position that stopped updating is held for 2 minutes and makes a moving phone look still.
  * A tower that stays is reported once, not every minute.
  */
 class CellAlertGate(
     private val minScans: Int = 3,
-    private val minSpanMs: Long = 60_000L,
-    private val noPlaceSpanMs: Long = 3 * 60_000L,
+    private val minSpanMs: Long = 3 * 60_000L,
     private val sameTowerMs: Long = 60 * 60_000L,
     private val anyTowerMs: Long = 10 * 60_000L,
 ) {
@@ -326,7 +326,7 @@ class CellAlertGate(
         // A clock set back must neither hold alerts off nor speed them up.
         if (highs == 0 || nowMs < firstHighMs) { firstHighMs = nowMs; highs = 0 }
         highs++
-        if (highs < minScans || nowMs - firstHighMs < if (a.placeKnown) minSpanMs else noPlaceSpanMs) return false
+        if (highs < minScans || nowMs - firstHighMs < minSpanMs) return false
         fun cooling(since: Long?, ms: Long) = since != null && nowMs - since in 0 until ms
         val key = a.serving?.key().orEmpty()
         if (cooling(lastAlertMs, anyTowerMs) || cooling(alerted[key], sameTowerMs)) return false
