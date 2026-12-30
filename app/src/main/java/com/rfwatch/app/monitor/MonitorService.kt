@@ -18,6 +18,7 @@ import com.rfwatch.app.RfWatchApp
 import com.rfwatch.app.alerts.AlertManager
 import com.rfwatch.app.canMonitor
 import com.rfwatch.app.discreet.Discreet
+import com.rfwatch.app.scan.spy.watch.SpyWatch
 import kotlinx.coroutines.launch
 
 /**
@@ -49,6 +50,7 @@ class MonitorService : LifecycleService() {
         running.value = true // first: the police notification is only posted while this is set
         repo.startMonitoring(lifecycleScope)
         if (firstStart) lifecycleScope.launch { repo.scanProblem.collect { refreshNotification(this@MonitorService) } }
+        SpyWatch.of(this)?.start()
         repo.publishStatus()
         return START_STICKY
     }
@@ -72,6 +74,7 @@ class MonitorService : LifecycleService() {
 
     override fun onDestroy() {
         running.value = false
+        SpyWatch.of(this)?.stop()
         super.onDestroy() // cancels the collectors
         val container = (application as RfWatchApp).container
         // Nothing updates the live police notification any more; don't leave it up as if it were current.

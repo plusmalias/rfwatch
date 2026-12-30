@@ -77,3 +77,13 @@ internal fun deviceAlertType(
         else -> null
     }
 }
+
+internal const val NEUTRAL_TITLE = "Reminder"
+internal const val NEUTRAL_TEXT = "Open the app for details"
+
+/**
+ * Title and text of the notice that something changed on this phone. It names no app and doesn't say what kind of change
+ * it is, because someone else may see the lock screen.
+ */
+internal fun phoneChangedWords(discreet: Boolean): Pair<String, String> =
+    if (discreet) NEUTRAL_TITLE to NEUTRAL_TEXT else "Something changed on this phone" to "Open the app to see what changed"
