@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.AlertEntity
 import com.rfwatch.app.data.EventEntity
+import com.rfwatch.app.data.LOG_ALERTS
+import com.rfwatch.app.data.LOG_EVENTS
 import com.rfwatch.app.ui.RfWatchViewModel
 import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
 import com.rfwatch.app.ui.theme.ConsoleMuted
@@ -52,8 +56,9 @@ import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.RadarPink
 import com.rfwatch.app.ui.theme.SignalBlue
 import com.rfwatch.app.ui.theme.WarnAmber
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal enum class LogFilter(val label: String) {
@@ -76,7 +81,7 @@ private data class TimelineEntry(
 private fun humanizeCode(raw: String): String =
     raw.lowercase(Locale.ROOT).replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
 
-private fun alertTitle(type: String): String = when (type) {
+internal fun alertTitle(type: String): String = when (type) {
     "AXON_SIGNATURE" -> "Axon body-camera / equipment signature"
     "LAW_ENFORCEMENT_SIGNATURE" -> "Law-enforcement radio signature"
     "PRIORITY_NEARBY" -> "Priority device nearby"
@@ -144,13 +149,13 @@ internal fun eventCategory(kind: String): Pair<LogFilter, Color> = when (kind) {
 }
 
 /** Unified chronological event log merging alerts and events with calm tier filtering. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     KeepFromOtherApps() // spyware checks in the log name the apps they found
     val events by vm.events.collectAsState()
     val alerts by vm.alerts.collectAsState()
     val context = LocalContext.current
-    val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
     var activeFilter by remember { mutableStateOf(LogFilter.ALL) }
 
     val timeline = remember(alerts, events) {
@@ -198,16 +203,18 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("ACTIVITY / TIMELINE", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.2.sp)
                 Text("Event log", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { vm.exportEvidence(context, null) { context.startActivity(it) } }) { Text("Report") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { vm.requestReport(null) }) { Text("Make report") }
                 OutlinedButton(onClick = { exportJson(context, events, alerts) }) { Text("Copy JSON") }
             }
         }
+
+        logLimitNote(alerts.size, events.size)?.let { Text(it, fontSize = 12.sp, color = ConsoleMuted) }
 
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -245,7 +252,7 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                                 Text(item.badge.uppercase(), fontSize = 9.sp, color = ConsoleMuted, letterSpacing = 0.8.sp, modifier = Modifier.padding(start = 6.dp))
                             }
                             Text(item.detail, fontSize = 11.5.sp, color = Color(0xFFB7C6CD))
-                            Text(fmt.format(Date(item.timestampMs)), fontSize = 10.sp, color = ConsoleMuted)
+                            Text(logTime(item.timestampMs), fontSize = 10.sp, color = ConsoleMuted)
                         }
                     }
                 }
@@ -253,7 +260,7 @@ fun EventLogScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             if (visible.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        if (timeline.isEmpty()) "No alerts or checks recorded yet." else "No ${activeFilter.label.lowercase()} in the log.",
+                        if (timeline.isEmpty()) "No alerts or checks recorded yet." else "No ${activeFilter.label.lowercase()} in this list.",
                         fontSize = 12.5.sp,
                         color = ConsoleMuted,
                         modifier = Modifier.padding(top = 18.dp),
@@ -269,28 +276,37 @@ private fun exportJson(
     events: List<EventEntity>,
     alerts: List<AlertEntity>,
 ) {
-    val sb = StringBuilder("{\n  \"alerts\": [\n")
-    alerts.forEachIndexed { i, a ->
-        sb.append("    {\"type\":\"${a.type}\",\"ts\":${a.timestampMs},\"device\":${jsonStr(a.deviceId)},\"message\":${jsonStr(a.message)},\"bearing\":${a.bearingDeg},\"confidence\":${a.confidence}}")
-        sb.append(if (i < alerts.size - 1) ",\n" else "\n")
-    }
-    sb.append("  ],\n  \"events\": [\n")
-    events.forEachIndexed { i, e ->
-        sb.append("    {\"kind\":\"${e.kind}\",\"ts\":${e.timestampMs},\"device\":${jsonStr(e.deviceId)},\"detail\":${jsonStr(e.detail)},\"lat\":${e.lat},\"lon\":${e.lon}}")
-        sb.append(if (i < events.size - 1) ",\n" else "\n")
-    }
-    sb.append("  ]\n}")
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("RFWatch export", sb.toString())
+    val clip = ClipData.newPlainText("Copied list", logJson(events, alerts, System.currentTimeMillis()))
     // Keeps the text out of the system's clipboard preview; other apps' clipboard history may still hold it.
     clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     val copied = runCatching { cm.setPrimaryClip(clip) }.isSuccess // a very large log can exceed what the clipboard accepts
     Toast.makeText(
         context,
         if (copied) "Copied the newest ${alerts.size} alerts and ${events.size} events as plain text. “Wipe all data” doesn't clear the clipboard."
-        else "Too much to copy. Use Report instead.",
+        else "Too much to copy. Use Make report instead.",
         Toast.LENGTH_LONG,
     ).show()
+}
+
+/** Says that the list is cut, so something missing here doesn't pass for never recorded. */
+internal fun logLimitNote(alerts: Int, events: Int): String? =
+    listOfNotNull("$LOG_ALERTS alerts".takeIf { alerts >= LOG_ALERTS }, "$LOG_EVENTS checks and events".takeIf { events >= LOG_EVENTS })
+        .takeIf { it.isNotEmpty() }?.let { "Only the newest ${it.joinToString(" and ")} are listed. A report has everything that is still saved." }
+
+internal fun logJson(events: List<EventEntity>, alerts: List<AlertEntity>, nowMs: Long): String {
+    fun time(ms: Long) = jsonStr(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())))
+    val sb = StringBuilder("{\n  \"copiedAt\": ${time(nowMs)},\n  \"note\": ${jsonStr(logLimitNote(alerts.size, events.size) ?: "Everything saved when this was copied.")},\n  \"alerts\": [\n")
+    alerts.forEachIndexed { i, a ->
+        sb.append("    {\"type\":${jsonStr(a.type)},\"ts\":${a.timestampMs},\"time\":${time(a.timestampMs)},\"device\":${jsonStr(a.deviceId)},\"message\":${jsonStr(a.message)},\"bearing\":${a.bearingDeg},\"confidence\":${a.confidence}}")
+        sb.append(if (i < alerts.size - 1) ",\n" else "\n")
+    }
+    sb.append("  ],\n  \"events\": [\n")
+    events.forEachIndexed { i, e ->
+        sb.append("    {\"kind\":${jsonStr(e.kind)},\"ts\":${e.timestampMs},\"time\":${time(e.timestampMs)},\"device\":${jsonStr(e.deviceId)},\"detail\":${jsonStr(e.detail)},\"lat\":${e.lat},\"lon\":${e.lon}}")
+        sb.append(if (i < events.size - 1) ",\n" else "\n")
+    }
+    return sb.append("  ]\n}").toString()
 }
 
 internal fun jsonStr(s: String?): String = if (s == null) "null" else buildString(s.length + 2) {

@@ -7,6 +7,10 @@ import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** How many of the newest rows the event log lists and copies. */
+internal const val LOG_ALERTS = 200
+internal const val LOG_EVENTS = 500
+
 @Dao
 interface DeviceDao {
     @Upsert suspend fun upsert(device: DeviceEntity)
@@ -97,7 +101,7 @@ data class FollowerCandidateRow(val deviceId: String, val hits: Int, val firstMs
 @Dao
 interface AlertDao {
     @Insert suspend fun insert(alert: AlertEntity): Long
-    @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = 200): Flow<List<AlertEntity>>
+    @Query("SELECT * FROM alerts ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = LOG_ALERTS): Flow<List<AlertEntity>>
     @Query("UPDATE alerts SET acknowledged = 1 WHERE rowId = :id") suspend fun acknowledge(id: Long)
     /** Newest first, of one device or all, one page at a time: pass the last rowId seen (Long.MAX_VALUE to start). */
     @Query("SELECT * FROM alerts WHERE rowId < :beforeRowId AND (:deviceId IS NULL OR deviceId = :deviceId) ORDER BY rowId DESC LIMIT :limit")
@@ -108,14 +112,17 @@ interface AlertDao {
 @Dao
 interface EventDao {
     @Insert suspend fun insert(event: EventEntity): Long
-    @Query("SELECT * FROM events ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = 500): Flow<List<EventEntity>>
+    @Query("SELECT * FROM events ORDER BY timestampMs DESC LIMIT :limit") fun recent(limit: Int = LOG_EVENTS): Flow<List<EventEntity>>
     /** As [AlertDao.pageBefore]. */
     @Query("SELECT * FROM events WHERE rowId < :beforeRowId AND (:deviceId IS NULL OR deviceId = :deviceId) ORDER BY rowId DESC LIMIT :limit")
     suspend fun pageBefore(beforeRowId: Long, deviceId: String?, limit: Int): List<EventEntity>
-    /** The newest event of each of [kinds], however many other events came after it. */
+    /**
+     * The newest event of each of [kinds], however many other events came after it. One saved while the phone's clock
+     * was ahead is dated in the future; it counts only when there is no other, or it would hide every later check.
+     */
     @Query(
         "SELECT * FROM events WHERE rowId IN (SELECT (SELECT i.rowId FROM events i WHERE i.kind = k.kind " +
-            "ORDER BY i.timestampMs DESC, i.rowId DESC LIMIT 1) FROM (SELECT DISTINCT kind FROM events WHERE kind IN (:kinds)) k)",
+            "ORDER BY i.timestampMs > CAST(strftime('%s','now') AS INTEGER) * 1000 + 120000, i.timestampMs DESC, i.rowId DESC LIMIT 1) FROM (SELECT DISTINCT kind FROM events WHERE kind IN (:kinds)) k)",
     )
     fun latestOfEach(kinds: List<String>): Flow<List<EventEntity>>
     @Query("DELETE FROM events WHERE timestampMs < :cutoff") suspend fun purgeOlderThan(cutoff: Long): Int

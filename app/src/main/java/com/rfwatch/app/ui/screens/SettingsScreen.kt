@@ -67,7 +67,7 @@ import kotlinx.coroutines.withContext
  * and Google Play build guard.
  */
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(modifier: Modifier = Modifier, onExport: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("rfwatch_settings", Context.MODE_PRIVATE) }
 
@@ -209,19 +209,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
         SettingsCard("Data") {
             OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        try {
-                            context.startActivity(repo.evidenceIntent(context, null))
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            android.util.Log.e("RFWatchExport", "export failed", e)
-                            android.widget.Toast.makeText(context, "Export failed — nothing was shared", android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                },
-            ) { Text("Export all data (JSON / CSV / KML)") }
+                onClick = onExport,
+            ) { Text("Export all data (report, spreadsheet, map)") }
             OutlinedButton(
                 onClick = { confirmWipe = true },
                 enabled = !purging,
@@ -284,7 +273,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { confirmWipe = false },
             title = { Text("Wipe all data?") },
-            text = { Text("This permanently deletes every device, observation, alert and baseline. It cannot be undone.") },
+            text = { Text("This permanently deletes every device, sighting, alert, saved check and what was learned about your home. It can't be undone. " +
+                "If you may need these records as evidence, export a report first. Reports you already shared are not deleted.") },
             confirmButton = {
                 TextButton(
                     onClick = {
