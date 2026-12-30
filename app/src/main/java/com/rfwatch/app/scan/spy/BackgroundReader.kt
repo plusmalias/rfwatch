@@ -22,7 +22,9 @@ import com.rfwatch.core.cs.spy.DataBlock
 import com.rfwatch.core.cs.spy.DataUse
 import com.rfwatch.core.cs.spy.DataUseRules
 import com.rfwatch.core.cs.spy.Gap
+import com.rfwatch.core.cs.spy.PowerRules
 import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.RunningApps
 import com.rfwatch.core.cs.spy.ScreenTimes
 import com.rfwatch.core.cs.spy.ServiceDay
 import com.rfwatch.core.cs.spy.ServiceTimeline
@@ -90,7 +92,8 @@ class BackgroundReader(context: Context, private val log: DataUseLog? = null) {
             // From midnight, so that the first day is a whole one.
             val zone = ZoneId.systemDefault()
             val midnight = Instant.ofEpochMilli(ran.fromMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
-            val blocks = dataBlocks(midnight, nowMs, job)
+            // Android gives only blocks that lie wholly in the time asked for, so ask for the one that is still going too.
+            val blocks = dataBlocks(midnight, nowMs + 3 * 3600_000L, job)
             val screen = if (ran.clockChanged) null else ScreenTimes.of(records.kept, nowMs)
             val packages = packagesByUid()
             val inReport = blocks.orEmpty().filter { it.toMs > ran.fromMs }.groupBy { it.uid }
@@ -221,7 +224,7 @@ class BackgroundReader(context: Context, private val log: DataUseLog? = null) {
      * Apps that are on screen, have a service going, or are kept going by Android, for the "likely" app in the sensor diary.
      * Null when any part of that isn't known: then one app too few could be listed, and the wrong one blamed.
      */
-    internal fun activeNow(nowMs: Long): Set<String>? {
+    internal fun runningNow(nowMs: Long): RunningApps? {
         if (Build.VERSION.SDK_INT < 29 || !hasAccess()) return null
         val job = EmptyCoroutineContext
         val usage = context.getSystemService(UsageStatsManager::class.java)
@@ -232,7 +235,16 @@ class BackgroundReader(context: Context, private val log: DataUseLog? = null) {
         if (ran.clockChanged) return null
         val phone = AndroidWatchPhone(context)
         val kept = listOf(phone.accessibility(), phone.notificationAccess()).flatMap { r -> r.valueOrNull() ?: return null }
-        return ServiceTimeline.inFront(records.kept) + ran.apps.filter { a -> a.runs.any { it.endMs == null } }.map { it.packageName } + kept.map { WatchRules.packageOf(it) }
+        val apps = ServiceTimeline.inFront(records.kept) + ran.apps.filter { a -> a.runs.any { it.endMs == null } }.map { it.packageName } + kept.map { WatchRules.packageOf(it) }
+        return RunningApps(apps, speech())
+    }
+
+    private fun speech(): Set<String>? {
+        val keyboard = read { PowerRules.packageIn(Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty())!! }.valueOrNull() ?: return null
+        // Empty: none chosen. Never written: not known.
+        val assistant = read { Settings.Secure.getString(context.contentResolver, "assistant") ?: Settings.Secure.getString(context.contentResolver, "voice_interaction_service")!! }.valueOrNull() ?: return null
+        val listeners = read { pm.queryIntentServices(Intent("android.speech.RecognitionService"), 0).mapNotNull { it.serviceInfo?.packageName } }.valueOrNull() ?: return null
+        return (listeners + listOfNotNull(keyboard, PowerRules.packageIn(assistant))).toSet()
     }
 
     private fun packagesByUid(): Map<Int, List<String>> {

@@ -39,7 +39,7 @@ internal interface DiaryPhone {
     /** A screen of RF Watch is in front. */
     fun ownScreen(): Boolean
     /** Null when it can't be told. Slow. */
-    fun likelyApp(kind: SensorKind): String?
+    fun likelyApp(kind: SensorKind, screenOn: Boolean?): String?
 }
 
 /**
@@ -117,7 +117,7 @@ class SensorDiaryKeeper internal constructor(
         val due = savedAt.let { it == null || s.steadyMs - it >= SAVE_MS }
         val after = kept.update(ticket, save = { old, new -> (due || new.uses != old.uses).also { if (it) savedAt = s.steadyMs } }) { before = it; it.seen(s) } ?: return
         for ((kind, going) in after.going) if (before.going[kind]?.startMs != going.startMs) later(slow) {
-            phone.likelyApp(kind)?.let { app -> kept.update(ticket) { it.withLikely(kind, going.startMs, app) } }
+            phone.likelyApp(kind, s.screenOn)?.let { app -> kept.update(ticket) { it.withLikely(kind, going.startMs, app) } }
         }
     }
 
@@ -184,10 +184,10 @@ private class AndroidDiaryPhone(private val context: Context, private val backgr
         ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }.getOrDefault(true)
 
-    override fun likelyApp(kind: SensorKind): String? {
-        val active = background.activeNow(System.currentTimeMillis()) ?: return null
+    override fun likelyApp(kind: SensorKind, screenOn: Boolean?): String? {
+        val running = background.runningNow(System.currentTimeMillis()) ?: return null
         val pm = context.packageManager
-        return DiaryRules.likely(active, context.packageName) { pkg -> permissions(kind).any { pm.checkPermission(it, pkg) == PackageManager.PERMISSION_GRANTED } }
+        return DiaryRules.likely(kind, running, screenOn, context.packageName) { pkg -> permissions(kind).any { pm.checkPermission(it, pkg) == PackageManager.PERMISSION_GRANTED } }
     }
 
     private fun permissions(kind: SensorKind) = when (kind) {

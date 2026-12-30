@@ -28,6 +28,9 @@ data class DiarySighting(
     val watching: Boolean get() = microphone != DiaryUse.UNKNOWN && camera != DiaryUse.UNKNOWN
 }
 
+/** [apps]: on screen or going in the background. [speech]: the keyboard, the assistant and whatever turns speech into text. Null: not known. */
+class RunningApps(val apps: Set<String>, val speech: Set<String>?)
+
 object DiaryRules {
     val KINDS = listOf(SensorKind.MICROPHONE, SensorKind.CAMERA, SensorKind.LOCATION)
 
@@ -48,8 +51,16 @@ object DiaryRules {
         }
     }
 
-    /** The one app of [active] that may use the sensor. Null when none or several fit: then nobody is named. */
-    fun likely(active: Set<String>, own: String, mayUse: (String) -> Boolean): String? = active.filter { it != own && mayUse(it) }.singleOrNull()
+    /**
+     * The one running app that may use the sensor. Null when none or several fit: then nobody is named. With the screen on, someone
+     * may be talking to the keyboard or the assistant, and it mustn't be put on the app behind them, so one of those that may use
+     * the microphone counts as another that fits.
+     */
+    fun likely(kind: SensorKind, running: RunningApps, screenOn: Boolean?, own: String, mayUse: (String) -> Boolean): String? {
+        val fits = running.apps.filter { it != own && mayUse(it) }
+        val spokenTo = kind == SensorKind.MICROPHONE && screenOn != false && (running.speech == null || running.speech.any { it !in fits && mayUse(it) })
+        return if (spokenTo) null else fits.singleOrNull()
+    }
 }
 
 @Serializable

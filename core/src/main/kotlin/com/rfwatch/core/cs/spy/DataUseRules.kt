@@ -81,9 +81,9 @@ object DataUseRules {
             return when {
                 off > 0 -> minOf(off, all)
                 all == 0L -> 0L
-                // Some of it can't be placed, so this isn't "none".
-                during[ScreenTimes.During.MIXED].orEmpty().any { of(it) > 0 } || on == 0L -> null
-                else -> 0L
+                // "None" needs all of it to be seen with the screen on. What can't be placed, or is in no block, could be either.
+                on >= all && during[ScreenTimes.During.MIXED].orEmpty().none { of(it) > 0 } -> 0L
+                else -> null
             }
         }
         return total.copy(sentScreenOffBytes = part(total.sentBytes) { it.sentBytes }, receivedScreenOffBytes = part(total.receivedBytes) { it.receivedBytes })
@@ -117,8 +117,8 @@ data class DataUseFile(val days: List<DataDay> = emptyList()) {
             val old = all[key]
             all[key] = when {
                 old == null -> d
-                total(d) < total(old) -> old.copy(use = filled(old.use, d.use))
-                else -> d.copy(use = filled(d.use, old.use))
+                total(d) < total(old) -> old.copy(use = withMost(old.use, d.use))
+                else -> d.copy(use = withMost(d.use, old.use))
             }
         }
         // By days with a line and not by the date of today: a clock that was wrong for a moment mustn't erase everything.
@@ -128,11 +128,18 @@ data class DataUseFile(val days: List<DataDay> = emptyList()) {
 
     private fun total(d: DataDay) = d.use.sentBytes + d.use.receivedBytes
 
-    /** After the clock was moved the split can't be told any more, but it could before. */
-    private fun filled(use: DataUse, other: DataUse) = use.copy(
-        sentScreenOffBytes = use.sentScreenOffBytes ?: other.sentScreenOffBytes?.coerceAtMost(use.sentBytes)?.takeIf { it > 0 },
-        receivedScreenOffBytes = use.receivedScreenOffBytes ?: other.receivedScreenOffBytes?.coerceAtMost(use.receivedBytes)?.takeIf { it > 0 },
-    )
+    /**
+     * The most that was ever known of the part with the screen off. Android drops its screen records after some days, so a later
+     * look at the same day can tell less than an earlier one.
+     */
+    private fun withMost(use: DataUse, other: DataUse): DataUse {
+        // A "none" from the other reading was about a smaller amount, or is no better than this one's "not known".
+        fun part(mine: Long?, theirs: Long?, all: Long) = listOfNotNull(mine, theirs?.takeIf { it > 0 }).maxOrNull()?.coerceAtMost(all)
+        return use.copy(
+            sentScreenOffBytes = part(use.sentScreenOffBytes, other.sentScreenOffBytes, use.sentBytes),
+            receivedScreenOffBytes = part(use.receivedScreenOffBytes, other.receivedScreenOffBytes, use.receivedBytes),
+        )
+    }
 
     fun of(pkg: String): List<DataDay> = days.filter { it.packageName == pkg }
 

@@ -110,13 +110,25 @@ class SensorDiaryTest {
     }
 
     @Test fun `an app is named only when exactly one fits`() {
-        assertEquals("a", DiaryRules.likely(setOf("a", "b", "me"), "me") { it != "b" })
-        assertNull(DiaryRules.likely(setOf("a", "b"), "me") { true })
-        assertNull(DiaryRules.likely(setOf("me", "b"), "me") { it == "me" })
+        fun likely(vararg apps: String, mayUse: (String) -> Boolean) = DiaryRules.likely(SensorKind.CAMERA, RunningApps(apps.toSet(), null), true, "me", mayUse)
+        assertEquals("a", likely("a", "b", "me") { it != "b" })
+        assertNull(likely("a", "b") { true })
+        assertNull(likely("me", "b") { it == "me" })
         val f = diary(at(0), at(30, mic = ANOTHER)).withLikely(SensorKind.MICROPHONE, t0 + 30_000, "a")
         assertEquals("a", f.one().likelyApp)
         assertEquals("a", f.seen(at(60)).one().likelyApp)
         assertEquals(f, f.withLikely(SensorKind.CAMERA, t0 + 30_000, "b"))
+    }
+
+    @Test fun `talking to the keyboard isn't put on the app behind it`() {
+        fun likely(speech: Set<String>?, screenOn: Boolean?, mayUse: (String) -> Boolean = { true }) =
+            DiaryRules.likely(SensorKind.MICROPHONE, RunningApps(setOf("chat"), speech), screenOn, "me", mayUse)
+        assertNull(likely(setOf("keyboard"), true))
+        assertNull(likely(setOf("keyboard"), null))
+        assertNull(likely(null, true), "which keyboard isn't known")
+        assertEquals("chat", likely(setOf("keyboard"), false), "nobody types with the screen off")
+        assertEquals("chat", likely(setOf("keyboard"), true) { it != "keyboard" })
+        assertEquals("chat", likely(setOf("chat"), true))
     }
 
     @Test fun `the words say likely, explain a call and name no certainty`() {

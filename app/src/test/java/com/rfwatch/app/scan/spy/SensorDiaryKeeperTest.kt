@@ -35,7 +35,7 @@ class SensorDiaryKeeperTest {
         override fun screenOn() = false
         override fun inCall() = call
         override fun ownScreen(): Boolean { if (broken) throw NoClassDefFoundError("gone"); return false }
-        override fun likelyApp(kind: SensorKind) = app
+        override fun likelyApp(kind: SensorKind, screenOn: Boolean?) = app
     }
     private val atOnce = Executor { it.run() }
 

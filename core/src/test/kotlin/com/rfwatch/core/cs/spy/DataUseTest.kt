@@ -36,6 +36,7 @@ class DataUseTest {
         assertNull(DataUseRules.split(DataUse(700, 0), listOf(block(0, 700)), screen(ev(9.0, SCREEN_OFF))).sentScreenOffBytes, "before the records begin")
         assertEquals(0L, DataUseRules.split(DataUse(700, 0), listOf(block(22, 700)), ordinary).sentScreenOffBytes, "the screen was on throughout")
         assertEquals(0L, DataUseRules.split(DataUse(0, 5), listOf(block(6, 0, 5)), ordinary).sentScreenOffBytes, "nothing was sent")
+        assertNull(DataUseRules.split(DataUse(700, 0), listOf(block(22, 100)), ordinary).sentScreenOffBytes, "600 are in no block")
     }
 
     @Test fun `the part never exceeds the total`() {
@@ -85,6 +86,13 @@ class DataUseTest {
 
     @Test fun `a split that was known isn't lost when it can't be told later`() {
         assertEquals(DataUse(200, 0, 60, null), DataUseFile(listOf(line(0, 100, 60))).with(listOf(line(0, 200))).days.single().use)
+    }
+
+    @Test fun `a later look that can tell less takes nothing away`() {
+        val f = DataUseFile().with(listOf(line(0, 1000, 300)))
+        for (later in listOf(100L, 0L, null)) assertEquals(300L, f.with(listOf(line(0, 1000, later))).days.single().use.sentScreenOffBytes, "$later")
+        assertEquals(400L, f.with(listOf(line(0, 1000, 400))).days.single().use.sentScreenOffBytes)
+        assertNull(DataUseFile().with(listOf(line(0, 100, 0))).with(listOf(line(0, 200))).days.single().use.sentScreenOffBytes, "none of the first 100 says nothing about the rest")
     }
 
     @Test fun `ninety days are kept and removed apps with them`() {
