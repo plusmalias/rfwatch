@@ -251,6 +251,7 @@ object SpywareWords {
         WhyNot.FIRST_SCAN -> FIRST_SCAN
         WhyNot.FORMAT_NOT_RECOGNISED -> "Android gave an answer we couldn't read"
         WhyNot.TIMED_OUT -> "It took too long"
+        WhyNot.BLUETOOTH_OFF -> "Bluetooth is off"
         WhyNot.FAILED -> "It didn't work this time"
     }
 

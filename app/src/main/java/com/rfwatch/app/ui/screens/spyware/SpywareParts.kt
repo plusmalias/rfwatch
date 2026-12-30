@@ -13,13 +13,16 @@ import com.rfwatch.core.cs.spy.BackgroundReport
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.GuideStep
 import com.rfwatch.core.cs.spy.HealthCheck
+import com.rfwatch.core.cs.spy.PairedDevice
 import com.rfwatch.core.cs.spy.Power
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
+import com.rfwatch.core.cs.spy.SensorDiary
 import com.rfwatch.core.cs.spy.SensorKind
 import com.rfwatch.core.cs.spy.TrackerHit
 import com.rfwatch.core.cs.spy.VerdictLevel
+import com.rfwatch.core.cs.spy.WatchNote
 import kotlinx.coroutines.flow.Flow
 
 /*
@@ -145,6 +148,23 @@ interface DbPart {
     fun sources(): List<String> = emptyList()
 }
 
+/** What monitoring noticed between scans, and the switch for the short daily check. */
+interface WatchPart {
+    /** Newest first. */
+    fun notes(): Reading<List<WatchNote>>
+    /** On by default. It only runs while monitoring is on. */
+    var daily: Boolean
+}
+
+/** Bluetooth devices this phone is paired with. */
+interface PairedPart {
+    suspend fun read(): Reading<List<PairedDevice>>
+    fun setMine(id: String, on: Boolean)
+}
+
+/** When the microphone, camera and location were in use while monitoring ran. */
+interface DiaryPart { suspend fun read(): Reading<SensorDiary> }
+
 class SpywareParts(
     val scanner: SpywareScanner,
     val db: DbPart? = null,
@@ -156,6 +176,9 @@ class SpywareParts(
     val deep: DeepPart? = null,
     val live: LivePart? = null,
     val activity: ActivityPart = PlainActivity,
+    val watch: WatchPart? = null,
+    val paired: PairedPart? = null,
+    val diary: DiaryPart? = null,
     /** Null: [PlainSettings]. */
     val settings: SettingsPart? = null,
     /** False in the Play edition: the tab then says it can't look, and offers no scan. */

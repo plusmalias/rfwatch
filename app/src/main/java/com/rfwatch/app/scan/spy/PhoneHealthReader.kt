@@ -64,6 +64,11 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
     /** How the phone started can't change until it restarts, and asking the chip is slow. */
     @Volatile private var boot: Reading.Read<BootReport>? = null
 
+    /** How the phone started, for judging built-in apps. Asked of the chip once, whoever asks first. */
+    suspend fun startUpReport(): Reading<BootReport> = withContext(Dispatchers.IO) { bootReport() }
+
+    private suspend fun bootReport(): Reading<BootReport> = boot ?: bounded(CHIP_MS) { startUp() }.also { if (it is Reading.Read) boot = it }
+
     /** Goes up when everything is forgotten, so a scan that was already running can't write its notes back. */
     private val forgotten = AtomicInteger()
 
@@ -77,7 +82,7 @@ class PhoneHealthReader(private val context: Context, private val remember: () -
             Unit
         }
         val readings = coroutineScope {
-            val start = async { boot ?: bounded(CHIP_MS) { startUp() }.also { if (it is Reading.Read) boot = it } }
+            val start = async { bootReport() }
             val finger = async { if (keep) bounded(CHIP_MS) { tripwire.check(nowMs, save) } else Reading.NotRead(WhyNot.FIRST_SCAN) }
             val forwarding = async { forwarding() }
             PhoneReadings(

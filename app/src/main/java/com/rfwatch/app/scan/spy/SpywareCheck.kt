@@ -68,6 +68,7 @@ class SpywareCheck(private val context: Context, private val repository: () -> R
             list = { if (IndicatorDb.selfTest()) IndicatorDb.info() else null },
             match = IndicatorDb::match,
             identifier = { all -> identities.builtInCerts(all).let { certs -> { app -> identities.identify(app, certs) } } },
+            startUp = { health.startUpReport() },
             background = { background.read(it) },
             deep = { deep.read(it) },
             health = { health.read(it) },

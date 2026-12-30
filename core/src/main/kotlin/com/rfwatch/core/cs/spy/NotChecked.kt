@@ -10,6 +10,8 @@ object NotChecked {
     const val DEEP = "The deep scan"
     const val CHANGES = "What changed since the last scan"
     const val HEALTH = "Phone health"
+    const val ADDRESSES = "Internet addresses inside these apps"
+    const val PAIRED = "Paired Bluetooth devices"
     const val APP_FILES = "Files of these apps"
 
     /** Health checks that only repeat who holds a power. When the power wasn't read, the scan's own list has it already. */
@@ -27,6 +29,7 @@ object NotChecked {
         fun part(what: String, r: Reading<*>) { if (r is Reading.NotRead && !listed(what)) gaps += Gap(what, r.why) }
         part(BACKGROUND, report.background)
         part(DEEP, report.deep)
+        report.paired?.let { part(PAIRED, it) }
         // Remembering is the owner's choice, and a record that was replaced says so on its own page. A locked phone is neither.
         if ((report.changes as? Reading.NotRead)?.why == WhyNot.PHONE_LOCKED) part(CHANGES, report.changes)
 

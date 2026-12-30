@@ -497,6 +497,7 @@ object SpywareRecord {
         WhyNot.FIRST_SCAN -> "This was the first check, so there was nothing to compare with"
         WhyNot.FORMAT_NOT_RECOGNISED -> "The phone's answer was in a form RF Watch doesn't know"
         WhyNot.TIMED_OUT -> "It took too long and was stopped"
+        WhyNot.BLUETOOTH_OFF -> "Bluetooth is off, so Android gives no answer"
         WhyNot.FAILED -> "It was tried and didn't work"
     }
 

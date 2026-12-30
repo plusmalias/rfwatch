@@ -25,6 +25,7 @@ enum class WhyNot {
     FIRST_SCAN,
     FORMAT_NOT_RECOGNISED,
     TIMED_OUT,
+    BLUETOOTH_OFF,
     FAILED,
 }
 
@@ -72,6 +73,24 @@ data class IndicatorMatch(
     val strength: MatchStrength,
     val source: String = "",
     val seen: String = "",
+    /** Only an add-on file (a split) matched, not the app's main file. Always [MatchStrength.WEAK], so it can't turn an app red. */
+    val addOn: Boolean = false,
+)
+
+/**
+ * A listed internet address found in an app's code. Never an [IndicatorMatch]: honest apps can mention an address too, so this
+ * is at most "worth a look". See AppAddresses for how [veryOld] and [familiesInApp] are worked out.
+ */
+data class AddressMatch(
+    val host: String,
+    val family: FamilyInfo,
+    val strength: MatchStrength,
+    /** Year the address was last seen in use. Null: the list doesn't say. */
+    val lastSeenYear: Int?,
+    /** Long out of use, or undated. Old addresses get resold, so these are shown and not counted. */
+    val veryOld: Boolean,
+    /** How many different families the whole app matched. Ad blockers, antivirus and checkers carry lists and match many. */
+    val familiesInApp: Int,
 )
 
 data class DbInfo(
@@ -108,6 +127,9 @@ data class InstallInfo(
 )
 
 data class ApkHashes(val sha256: String, val sha1: String, val md5: String)
+
+/** An app Android leaves out of its ordinary list. HIDDEN: still installed. REMOVED: gone, with its data kept on the phone. */
+enum class LeftBehind { HIDDEN, REMOVED }
 
 /** What an app can do without being opened, from its manifest. */
 data class SelfStart(
@@ -146,6 +168,18 @@ data class AppProfile(
     val apkPaths: List<String> = emptyList(),
     /** What its launcher icons are called, where that differs from [label]. Disguised apps often use two names. */
     val iconLabels: List<String> = emptyList(),
+    /** Signed with the throwaway "Android Debug" key that developer tools make, not a maker's own. */
+    val debugSigned: Boolean = false,
+    /** Null for an ordinary installed app. */
+    val leftBehind: LeftBehind? = null,
+    /** Hashes of the add-on files (splits) beside the main file. */
+    val addOnHashes: Reading<List<ApkHashes>> = Reading.Read(emptyList()),
+    /** Listed internet addresses in its code. */
+    val addresses: Reading<List<AddressMatch>> = Reading.NotRead(WhyNot.FAILED),
+    /** Android 13 and later block Accessibility for an app from a file until someone allows it. It is on, so someone did. */
+    val accessibilityUnblocked: Boolean = false,
+    /** The security chip says this phone started verified and locked, so built-in apps are its maker's own. False also when that couldn't be read. */
+    val startVerified: Boolean = false,
 ) {
     fun has(p: Power): Boolean = powers[p] == PowerState.ON
 }
@@ -236,6 +270,17 @@ data class AppActivity(
     val dataSharedWith: Int = 0,
     /** Time any of [runs] was going with the screen off. Runs overlap, so this is not their sum. */
     val screenOffMs: Long = 0,
+    /** [dataBytes] in more detail. Null: not read. */
+    val data: DataUse? = null,
+)
+
+/** Mobile and Wi-Fi data together. Android counts in blocks of about two hours, so every split by screen is "about". */
+data class DataUse(
+    val sentBytes: Long,
+    val receivedBytes: Long,
+    /** The part of each while the screen was off. Null: couldn't be told, which isn't none. */
+    val sentScreenOffBytes: Long? = null,
+    val receivedScreenOffBytes: Long? = null,
 )
 
 data class BackgroundReport(
@@ -248,6 +293,50 @@ data class BackgroundReport(
     val clockChanged: Boolean = false,
     /** What this phone would not tell us, beside the records it did. */
     val gaps: List<Gap> = emptyList(),
+    /** Everything sent and received by apps removed since, which Android keeps as one total. */
+    val removedApps: Reading<DataUse> = Reading.NotRead(WhyNot.NEEDS_USAGE_ACCESS),
+)
+
+// ---- While monitoring runs -------------------------------------------------------------------
+
+/** One time the microphone, camera or location was in use. RF Watch's own use is left out. */
+data class SensorDiaryEntry(
+    val what: SensorKind,
+    val startMs: Long,
+    /** Null: still going, or monitoring stopped before it ended. */
+    val endMs: Long?,
+    /** Whether the screen was on when it started. Null: not known. */
+    val screenOn: Boolean?,
+    /** Package. Only when exactly one app with that access was active, and even then only "likely". */
+    val likelyApp: String? = null,
+    /** A phone or video call was going, which explains the microphone. */
+    val duringCall: Boolean = false,
+)
+
+/** Newest first. Times outside [watched] were not looked at, so an empty stretch there doesn't mean nothing happened. */
+data class SensorDiary(val entries: List<SensorDiaryEntry>, val watched: List<LongRange> = emptyList())
+
+enum class WatchKind { APP_ADDED, APP_REMOVED, NEW_SIGNER, ACCESSIBILITY_ON, NOTIFICATIONS_ON, POWER_ON, ICON_GONE, ON_THE_LIST }
+
+/**
+ * Something that changed between scans. [packageName] and [label] are for RF Watch's own locked screens. They must never reach
+ * a notification: someone else may see the lock screen.
+ */
+data class WatchNote(val kind: WatchKind, val atMs: Long, val packageName: String?, val label: String?)
+
+/** What a paired Bluetooth device says it is. */
+enum class PairedKind { PHONE, COMPUTER, HEADPHONES, SPEAKER, CAR, WATCH, KEYBOARD_OR_MOUSE, TRACKER, OTHER }
+
+data class PairedDevice(
+    /** Stable for this phone. Not the address itself, so a screenshot or record gives nothing away. */
+    val id: String,
+    val name: String?,
+    val kind: PairedKind,
+    /** When RF Watch first saw it paired, which can be later than when it was paired. */
+    val firstSeenMs: Long,
+    /** Not there at an earlier check. False at the first check, when there is nothing to compare with. */
+    val isNew: Boolean,
+    val mine: Boolean = false,
 )
 
 // ---- Deep scan -------------------------------------------------------------------------------
@@ -337,6 +426,8 @@ data class ScanReport(
     val deep: Reading<DeepReport>,
     val changes: Reading<ChangeReport>,
     val gaps: List<Gap>,
+    /** Null: not part of this check. Empty: none are paired. Bluetooth off is [Reading.NotRead], because Android then gives an empty list. */
+    val paired: Reading<List<PairedDevice>>? = null,
 ) {
     val known: List<AppReport> get() = apps.filter { it.verdict.level == VerdictLevel.KNOWN_SPYWARE }
     val toLookAt: List<AppReport> get() = apps.filter { it.verdict.level == VerdictLevel.KNOWN_DUAL_USE || it.verdict.level == VerdictLevel.LOOK }

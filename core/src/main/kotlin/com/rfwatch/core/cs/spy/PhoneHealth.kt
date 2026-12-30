@@ -116,6 +116,7 @@ object PhoneHealth {
         WhyNot.NOT_ON_THIS_PHONE -> "Not on this phone"
         WhyNot.FIRST_SCAN -> "First scan, nothing to compare with"
         WhyNot.TIMED_OUT -> "The phone took too long to answer"
+        WhyNot.BLUETOOTH_OFF -> "Bluetooth is off, so Android gives no answer"
         WhyNot.FORMAT_NOT_RECOGNISED -> "The answer was in a form we don't know"
         else -> "Couldn't read this"
     }

@@ -1,10 +1,13 @@
 package com.rfwatch.app.scan.spy
 
 import com.rfwatch.app.ui.screens.spyware.SpywareScanner
+import com.rfwatch.core.cs.spy.AddressMatch
 import com.rfwatch.core.cs.spy.AppIdentity
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
 import com.rfwatch.core.cs.spy.BackgroundReport
+import com.rfwatch.core.cs.spy.BootReport
+import com.rfwatch.core.cs.spy.BootState
 import com.rfwatch.core.cs.spy.ChangeReport
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.DeepReport
@@ -16,6 +19,7 @@ import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.IndicatorMatch
 import com.rfwatch.core.cs.spy.MatchStrength
 import com.rfwatch.core.cs.spy.NotChecked
+import com.rfwatch.core.cs.spy.PairedDevice
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
@@ -49,6 +53,12 @@ class SpywareScanParts(
     /** Given the whole list first, because what came with the phone helps to tell who made the rest. */
     val identifier: (List<AppProfile>) -> (AppProfile) -> AppIdentity,
     val judge: (AppProfile, List<IndicatorMatch>, AppIdentity, Long) -> SpyVerdict = SpyScorer::assess,
+    /** Listed internet addresses in the code of each app, by package name. Apps it had no time for are NotRead. */
+    val addresses: suspend (List<AppProfile>, onProgress: (Int, Int) -> Unit) -> Map<String, Reading<List<AddressMatch>>> = { _, _ -> emptyMap() },
+    /** How the phone started, asked before judging because it decides how far built-in apps are trusted. */
+    val startUp: suspend () -> Reading<BootReport> = { Reading.NotRead(WhyNot.NOT_ON_THIS_PHONE) },
+    /** Null: this edition or phone has no such part. */
+    val paired: (suspend () -> Reading<List<PairedDevice>>)? = null,
     val background: suspend (nowMs: Long) -> Reading<BackgroundReport>,
     val deep: suspend (nowMs: Long) -> Reading<DeepReport>,
     val health: suspend (List<AppProfile>) -> List<HealthCheck>,
@@ -95,16 +105,25 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         val at = parts.now()
         val before = _wipes.value
         onProgress(ScanStep.APP_LIST, 0, 0)
-        val apps = when (val r = attempt { parts.apps(onProgress) }) {
+        val found = when (val r = attempt { parts.apps(onProgress) }) {
             is Reading.NotRead -> return@withContext r
             is Reading.Read -> r.value
         }
-        if (apps.isEmpty()) return@withContext Reading.NotRead(WhyNot.FAILED, "Android returned an empty app list.")
+        if (found.isEmpty()) return@withContext Reading.NotRead(WhyNot.FAILED, "Android returned an empty app list.")
         val gaps = ArrayList(parts.appGaps())
 
-        onProgress(ScanStep.KNOWN_SPYWARE, 0, apps.size)
+        onProgress(ScanStep.KNOWN_SPYWARE, 0, found.size)
         val list = orNull { parts.list() }
         if (list == null) gaps += Gap("The list of known spyware", WhyNot.FAILED)
+        val verified = within(20) { parts.startUp() }.valueOrNull()?.let { it.state == BootState.VERIFIED && it.locked } == true
+        // Without a list there is nothing to look the addresses up in.
+        val addresses = if (list == null) null else orNull { parts.addresses(found) { done, total -> onProgress(ScanStep.KNOWN_SPYWARE, done, total) } }
+        if (list != null && addresses == null) gaps += Gap(NotChecked.ADDRESSES, WhyNot.FAILED)
+        addresses.orEmpty().entries.mapNotNull { (pkg, r) -> (r as? Reading.NotRead)?.let { it.why to pkg } }.groupBy({ it.first }, { it.second })
+            .forEach { (why, packages) -> gaps += Gap(NotChecked.ADDRESSES, why, packages) }
+        val apps = found.map { a -> a.copy(startVerified = verified && a.isSystem, addresses = addresses?.get(a.packageName) ?: a.addresses) }
+        /** Hidden and removed apps are judged, but the other parts compare and count what is really installed. */
+        val installed = apps.filter { it.leftBehind == null }
         val unmatched = ArrayList<String>()
         val unknown = ArrayList<String>()
         val unjudged = ArrayList<String>()
@@ -127,7 +146,7 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
             val b = async { within(60) { parts.background(at) } }
             // Not [at]: reading the apps can take a minute, and Android's "4 minutes ago" counts from now.
             val d = async { within(DEEP_S) { parts.deep(parts.now()) } }
-            val h = async { within(60) { Reading.Read(parts.health(apps)) } }
+            val h = async { within(60) { Reading.Read(parts.health(installed)) } }
             val ran = b.await() to d.await()
             onProgress(ScanStep.PHONE_HEALTH, 0, 0)
             Triple(ran.first, ran.second, h.await())
@@ -139,6 +158,9 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
         gaps.addFailure(NotChecked.HEALTH, healthRead)
         val health = healthRead.valueOrNull().orEmpty()
 
+        val paired = parts.paired?.let { within(20) { it() } }
+        if (paired != null) gaps.addFailure(NotChecked.PAIRED, paired)
+
         val activity = background.valueOrNull()?.apps.orEmpty().associateBy { it.packageName }
         val used = deep.valueOrNull()?.sensorUse?.valueOrNull().orEmpty().groupBy { it.packageName }
         val linked = orNull { SpyScorer.withInstallers(judged) }
@@ -147,11 +169,11 @@ class SpywareScan(private val parts: SpywareScanParts) : SpywareScanner {
 
         onProgress(ScanStep.CHANGES, 0, 0)
         var changes: Reading<ChangeReport> = Reading.NotRead(WhyNot.FAILED)
-        onlyIfNotWiped(before) { changes = within(30) { parts.changes(apps, health, at) } }
+        onlyIfNotWiped(before) { changes = within(30) { parts.changes(installed, health, at) } }
         // A saved scan that can't be read is replaced by this one and says so on its own row; nothing in this check was missed.
         if ((changes as? Reading.NotRead)?.why != WhyNot.FORMAT_NOT_RECOGNISED) gaps.addFailure(NotChecked.CHANGES, changes)
 
-        val report = ScanReport(at, list ?: NO_LIST, reports, health, background, deep, changes, gaps)
+        val report = ScanReport(at, list ?: NO_LIST, reports, health, background, deep, changes, gaps, paired)
         onlyIfNotWiped(before) { orNull { parts.log(report) }; coroutineContext.ensureActive(); last.set(report) }
         Reading.Read(report)
     }
