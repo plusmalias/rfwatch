@@ -74,11 +74,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.text.style.TextOverflow
-import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.Locale
 
@@ -97,8 +96,16 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
     var showTypeFilters by remember { mutableStateOf(false) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val openGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Boolean>() }
-    val scope = rememberCoroutineScope()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // A new filter starts at the top, and a list at its top stays there when a group is added above; it would
+    // otherwise hold on to the group it was showing. Done here because the new list comes later than the tap.
+    val firstGroup = view.groups.firstOrNull()?.category
+    val shown = remember { arrayOf<Any?>(view.filter, firstGroup) }
+    SideEffect {
+        if (shown[0] != view.filter || (shown[1] != firstGroup && listState.firstVisibleItemIndex == 0)) listState.requestScrollToItem(0)
+        shown[0] = view.filter
+        shown[1] = firstGroup
+    }
     val nav by vm.deviceNav.collectAsState()
     val devicesRequest by vm.devicesRequest.collectAsState()
     LaunchedEffect(devicesRequest) { if (devicesRequest != 0L) vm.consumeDevicesRequest() }
@@ -128,12 +135,11 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
     if (pickerOpen) {
         fun pick(change: (DeviceFilter) -> DeviceFilter) {
             vm.updateDeviceFilter(change); pickerOpen = false
-            scope.launch { listState.scrollToItem(0) }
         }
         val flaggedOnly = StatusFilter.THREATS in filter.status && filter.category == null
         HuntCategoryPickerSheet(
             counts = view.categoryCounts, selected = filter.category, flaggedOnly = flaggedOnly,
-            totalAll = view.beforeCategory, totalFlagged = view.statusCounts[StatusFilter.THREATS] ?: 0,
+            totalAll = view.beforeCategory, totalFlagged = view.flaggedBeforeCategory,
             onSelectAll = { pick { it.copy(category = null, status = it.status - StatusFilter.THREATS) } },
             onSelectFlagged = { pick { it.copy(category = null, status = it.status + StatusFilter.THREATS) } },
             onSelectCategory = { c -> pick { it.copy(category = c) } },
@@ -221,8 +227,7 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             val now = System.currentTimeMillis()
             for (group in view.groups) {
                 val key = group.category?.name ?: YOURS
-                // A search or a chosen category must show what it found, even in a group that starts closed.
-                val forced = filter.query.isNotBlank() || filter.category != null
+                val forced = view.filter.opensGroups
                 val open = forced || (openGroups[key] ?: (group.category != null && group.category !in ClosedByDefault))
                 stickyHeader(key = "group-$key") { GroupHeader(group, open, if (forced) null else { { openGroups[key] = !open } }) }
                 if (open) items(group.devices, key = { it.id }) { d ->
@@ -232,12 +237,25 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             if (view.visible.isEmpty()) {
                 item(key = "empty") {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (view.total == 0) "No devices heard yet. Start scanning on Radar." else "No devices match these filters.",
+                        Text(
+                            when {
+                                view.total == 0 -> "No devices heard yet. Start scanning on Radar."
+                                view.yoursLeftOut != null -> "Only yours or trusted devices match these filters."
+                                else -> "No devices match these filters."
+                            },
                             fontSize = 13.sp, color = ConsoleMuted)
                         if (view.total > 0 && !filter.isDefault) {
                             TextButton(onClick = { vm.updateDeviceFilter { DeviceFilter(sort = it.sort) } }) { Text("Clear filters") }
                         }
                     }
+                }
+            }
+            // Yours don't count towards a category, but the ones of that type are said to be there.
+            view.yoursLeftOut?.let { group ->
+                val open = openGroups[YOURS] ?: view.filter.query.isNotBlank()
+                stickyHeader(key = "group-$YOURS") { GroupHeader(group, open) { openGroups[YOURS] = !open } }
+                if (open) items(group.devices, key = { it.id }) { d ->
+                    com.rfwatch.app.ui.DeviceRowCompact(d.toRowInfo(now)) { selectedId = d.id }
                 }
             }
         }
@@ -292,6 +310,7 @@ private fun GroupHeader(group: DeviceGroup, open: Boolean, onToggle: (() -> Unit
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
         Text("${group.devices.size}", color = color, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        if (!open && group.flagged > 0) Text("· ${group.flagged} flagged", color = com.rfwatch.app.ui.theme.WarnAmber, fontSize = 12.sp, maxLines = 1)
     }
 }
 

@@ -69,10 +69,12 @@ data class DeviceFilter(
     val sort: DeviceSort = DeviceSort.DISCOVERY,
 ) {
     val isDefault: Boolean get() = this == DeviceFilter(sort = sort)
+    /** Looking for something in particular: what was found must show, even in a group that starts closed. */
+    val opensGroups: Boolean get() = query.isNotBlank() || category != null || kinds.isNotEmpty() || band != null || status.isNotEmpty()
 }
 
 /** Devices of one [category], in the chosen sort order. Null = marked as yours or trusted, which are kept apart. */
-data class DeviceGroup(val category: Category?, val devices: List<DeviceEntity>)
+data class DeviceGroup(val category: Category?, val devices: List<DeviceEntity>, val flagged: Int = 0)
 
 /** One filtered page of the inventory plus the counts the chips show. */
 data class DeviceListView(
@@ -86,8 +88,14 @@ data class DeviceListView(
     val groups: List<DeviceGroup> = emptyList(),
     /** Counts within every other filter, before the category filter. */
     val categoryCounts: Map<Category, Int> = emptyMap(),
-    /** Everything the other filters let through, yours included. */
+    /** Everything the filters other than category and Flagged let through, yours included. */
     val beforeCategory: Int = 0,
+    /** The flagged part of [beforeCategory]. */
+    val flaggedBeforeCategory: Int = 0,
+    /** With a category chosen: devices of that type left out of [visible] because they are yours or trusted. */
+    val yoursLeftOut: DeviceGroup? = null,
+    /** The filter this was made with; the screen's own can be a moment ahead. */
+    val filter: DeviceFilter = DeviceFilter(),
 )
 
 /** Kinds that warrant [DeviceTier.ALERT] or [DeviceTier.CHECK] even without a rule hit. */
@@ -183,7 +191,10 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
     val visible = ArrayList<DeviceEntity>()
     val categories = HashMap<String, Category?>()
     val categoryCounts = HashMap<Category, Int>()
+    val flaggedIn = HashMap<Category?, Int>()
+    val yoursLeftOut = ArrayList<DeviceEntity>()
     var beforeCategory = 0
+    var flaggedBeforeCategory = 0
     for (d in devices) {
         if (windowStart != null && d.lastSeenMs < windowStart) continue
         val kind = d.effectiveKind()
@@ -197,35 +208,48 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         if (isNew) statusCounts.merge(StatusFilter.NEW, 1, Int::plus)
         if (mineOrTrusted) statusCounts.merge(StatusFilter.HIDE_MINE, 1, Int::plus)
         if (named) statusCounts.merge(StatusFilter.NAMED, 1, Int::plus)
-        val passesStatus = filter.status.all {
+        val passesOtherStatus = filter.status.all {
             when (it) {
-                StatusFilter.THREATS -> flagged
+                StatusFilter.THREATS -> true // checked below
                 StatusFilter.NEW -> isNew
                 StatusFilter.HIDE_MINE -> !mineOrTrusted
                 StatusFilter.NAMED -> named
             }
         }
-        if (!passesStatus) continue
+        if (!passesOtherStatus) continue
         val band = when (d.band) { "WIFI" -> BandFilter.WIFI; "BLE" -> BandFilter.BLE; else -> null }
+        if ((filter.band == null || band == filter.band) && (filter.kinds.isEmpty() || kind in filter.kinds)) {
+            beforeCategory++
+            if (flagged) flaggedBeforeCategory++
+        }
+        if (StatusFilter.THREATS in filter.status && !flagged) continue
         band?.let { bandCounts.merge(it, 1, Int::plus) }
         if (filter.band != null && band != filter.band) continue
         kindCounts.merge(kind, 1, Int::plus)
         if (filter.kinds.isNotEmpty() && kind !in filter.kinds) continue
-        beforeCategory++
         val category = if (mineOrTrusted) null else categoryOf(d, kind)
         category?.let { categoryCounts.merge(it, 1, Int::plus) }
-        if (filter.category != null && category != filter.category) continue
+        if (filter.category != null && category != filter.category) {
+            // Without the marks: they calm a tracker down to a beacon.
+            if (mineOrTrusted && categoryOf(d.copy(isOwnDevice = false, isAllowlisted = false), kind) == filter.category) yoursLeftOut += d
+            continue
+        }
+        if (flagged) flaggedIn.merge(category, 1, Int::plus)
         categories[d.id] = category
         visible += d
     }
-    val sorted = when (filter.sort) {
-        DeviceSort.DISCOVERY -> visible
-        DeviceSort.STRONGEST -> visible.sortedByDescending { it.lastRssi }
-        DeviceSort.LAST_HEARD -> visible.sortedByDescending { it.lastSeenMs }
-        DeviceSort.MOST_HEARD -> visible.sortedByDescending { it.seenCount }
-        DeviceSort.NAME -> visible.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nickname?.ifBlank { null } ?: it.displayName ?: "\uFFFF" + it.id })
+    fun sort(list: List<DeviceEntity>) = when (filter.sort) {
+        DeviceSort.DISCOVERY -> list
+        DeviceSort.STRONGEST -> list.sortedByDescending { it.lastRssi }
+        DeviceSort.LAST_HEARD -> list.sortedByDescending { it.lastSeenMs }
+        DeviceSort.MOST_HEARD -> list.sortedByDescending { it.seenCount }
+        DeviceSort.NAME -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nickname?.ifBlank { null } ?: it.displayName ?: "\uFFFF" + it.id })
     }
+    val sorted = sort(visible)
     val byCategory = sorted.groupBy { categories[it.id] }
-    val groups = (Category.entries + null).mapNotNull { c -> byCategory[c]?.let { DeviceGroup(c, it) } }
-    return DeviceListView(sorted, devices.size, kindCounts, bandCounts, statusCounts, groups, categoryCounts, beforeCategory)
+    val groups = (Category.entries + null).mapNotNull { c -> byCategory[c]?.let { DeviceGroup(c, it, flaggedIn[c] ?: 0) } }
+    return DeviceListView(
+        sorted, devices.size, kindCounts, bandCounts, statusCounts, groups, categoryCounts, beforeCategory, flaggedBeforeCategory,
+        yoursLeftOut = if (yoursLeftOut.isEmpty()) null else DeviceGroup(null, sort(yoursLeftOut)), filter = filter,
+    )
 }
