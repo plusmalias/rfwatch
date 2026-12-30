@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens
 
+import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.repo.HomeStatus
 import com.rfwatch.app.scan.BleScanState
 import com.rfwatch.core.cs.Baseline
@@ -108,12 +109,20 @@ internal fun CarShape.saved(): String? = when (this) {
     CarShape.NoClearPlace, CarShape.TooFew -> null
 }
 
-/** Home watch line. */
-internal fun homeHub(home: HomeStatus): Verdict {
-    val here = if (home.inside) " · you're home" else ""
+/** Without a location for this long, being home or not is a guess. */
+internal const val HOME_FIX_STALE_MS = 15 * 60_000L
+
+/** Protect page line. Green only while it can really alert: scanning runs, it has learned enough, and the phone has a location. */
+internal fun homeHub(home: HomeStatus, monitoring: Boolean = MonitorService.running.value, nowMs: Long = System.currentTimeMillis()): Verdict {
+    val fixKnown = home.lastFixMs > 0L && nowMs - home.lastFixMs in -60_000L..HOME_FIX_STALE_MS
+    val here = if (home.inside && fixKnown) " · you're home" else ""
     return when {
+        !home.loaded && !home.isSet -> Verdict("Tap to see Home watch", VerdictTone.UNKNOWN)
         !home.isSet -> Verdict("Not set — tap to set Home", VerdictTone.WARN)
-        !home.mature -> Verdict("Learning ${home.visitsLearned}/${Baseline.MIN_SESSIONS} visits$here", VerdictTone.UNKNOWN)
+        !monitoring -> Verdict("Off: scanning is stopped", VerdictTone.WARN)
+        !home.mature -> Verdict("Learning ${home.visitsLearned}/${Baseline.MIN_SESSIONS} visits$here. No alerts yet", VerdictTone.UNKNOWN)
+        !home.ready(nowMs) -> Verdict("Learning$here. Alerts start after a full day", VerdictTone.UNKNOWN)
+        !fixKnown -> Verdict("No location now, so it can't tell if you're home", VerdictTone.WARN)
         else -> Verdict("Watching$here", VerdictTone.GOOD)
     }
 }
