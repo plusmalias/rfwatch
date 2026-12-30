@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -438,10 +439,17 @@ class RfWatchRepository(
     private val _gnssIntegrity = MutableStateFlow<GnssAssessment?>(null)
     val gnssIntegrity: StateFlow<GnssAssessment?> = _gnssIntegrity.asStateFlow()
 
-    private var rfEnvScorer = RfEnvironmentScorer()
+    private var rfEnvScorer = newRfEnvScorer()
+    private fun newRfEnvScorer() = RfEnvironmentScorer(learningSamples = 12, historySize = 60)
     private val _rfEnv = MutableStateFlow<RfEnvSnapshot?>(null)
     val rfEnv: StateFlow<RfEnvSnapshot?> = _rfEnv.asStateFlow()
     @Volatile private var latestWifiApCount = 0
+    /** Boot clock; 0 until a scan gave something. */
+    @Volatile private var latestWifiScanMs = 0L
+    private var lastRfEnvMs = 0L
+    private var stillAt: GpsFix? = null
+    private var stillSinceMs = 0L
+    private val grownNetworks = HashMap<String, Long>()
     @Volatile private var latestCellDbm: Int? = null
 
     private val _wifiPosture = MutableStateFlow<WifiPostureSummary?>(null)
@@ -453,13 +461,34 @@ class RfWatchRepository(
     fun stopMagSweep() = magFieldScanner.stop()
     fun resetMagBaseline() = magFieldScanner.resetBaseline()
 
+    /** Whether the phone has stayed within [STILL_RADIUS_M] for [STILL_FOR_MS]. No position means no. */
+    private fun isStill(elapsedMs: Long): Boolean {
+        val here = fixHolder.current?.takeIf { it.accuracyM <= CELL_PLACE_MAX_ACC_M }
+        val from = stillAt
+        if (here == null || from == null || (here.speedMps ?: 0.0) > 1.0 ||
+            com.rfwatch.core.geo.haversineM(from.lat, from.lon, here.lat, here.lon) > STILL_RADIUS_M
+        ) {
+            stillAt = here
+            stillSinceMs = elapsedMs
+        }
+        return stillAt != null && elapsedMs - stillSinceMs >= STILL_FOR_MS
+    }
+
+    /** Called after Wi-Fi scans and tower readings; counts at most every [RF_ENV_INTERVAL_MS], so learning takes 2 minutes. */
+    @Synchronized
     private fun updateRfEnv(nowMs: Long) {
-        val bleCount = liveContacts.values.count { it.band == Band.BLE && nowMs - it.lastSeenMs <= RF_ENV_BLE_WINDOW_MS }
+        val elapsedMs = android.os.SystemClock.elapsedRealtime()
+        if (lastRfEnvMs != 0L && elapsedMs - lastRfEnvMs < RF_ENV_INTERVAL_MS) return
+        lastRfEnvMs = elapsedMs
+        val canScan = locationProvider.isLocationOn()
+        val bleOn = canScan && bleScanner.state.value == com.rfwatch.app.scan.BleScanState.SCANNING
+        val wifiFresh = canScan && latestWifiScanMs != 0L && elapsedMs - latestWifiScanMs <= RF_ENV_WIFI_MAX_AGE_MS
         _rfEnv.value = rfEnvScorer.update(
-            bleCount = bleCount,
-            wifiCount = latestWifiApCount,
+            bleCount = if (bleOn) liveContacts.values.count { it.band == Band.BLE && nowMs - it.lastSeenMs <= RF_ENV_BLE_WINDOW_MS } else null,
+            wifiCount = if (wifiFresh) latestWifiApCount else null,
             cellSignalDbm = latestCellDbm,
             nowMs = nowMs,
+            still = isStill(elapsedMs),
         )
     }
 
@@ -1120,8 +1149,17 @@ class RfWatchRepository(
                 !it.displayName.isNullOrBlank() &&
                 !it.wifiSecurity.isNullOrBlank() &&
                 it.wifiSecurity != "Unknown"
-        }.sortedBy { it.lastSeenMs }.forEach {
-            evilTwin.learn(it.displayName!!, it.id, it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon)
+        }.sortedBy { it.lastSeenMs }.also { known ->
+            // What was reported as a fake must not come back as one of the network's own access points.
+            val reported = runCatching { database.alertDao().recent(1_000).first() }.getOrDefault(emptyList())
+                .filter { it.type == AlertType.EVIL_TWIN.name && it.deviceId != null }.associate { it.deviceId!! to it.message }
+            known.forEach {
+                val before = reported[it.id]?.let(com.rfwatch.core.cs.EvilTwinDetection::securityBefore)
+                evilTwin.learn(
+                    it.displayName!!, it.id, before ?: it.wifiSecurity!!, it.firstSeenMs, it.observedLat, it.observedLon,
+                    band = it.wifiBand, flagged = it.id in reported && before == null,
+                )
+            }
         }
         // Taken before this run adds rows stamped with a clock that may be wrong.
         newestAtStartMs = deviceCache.values.maxOfOrNull { it.lastSeenMs } ?: 0L
@@ -1295,7 +1333,6 @@ class RfWatchRepository(
         scope.launch {
             wifiScanner.scans().collectGated { list ->
                 val nowMs = System.currentTimeMillis()
-                latestWifiApCount = list.size
                 val apSamples = list.map { s ->
                     WifiApSample(
                         bssid = s.bssid,
@@ -1305,8 +1342,26 @@ class RfWatchRepository(
                         rssiDbm = s.facts.rssi,
                     )
                 }
-                _wifiPosture.value = WifiPostureAnalyzer.analyze(apSamples, nowMs)
+                // An empty list usually means Android refused the scan, so it is not taken for "no Wi-Fi here".
                 if (list.isNotEmpty()) {
+                    latestWifiApCount = list.size
+                    latestWifiScanMs = android.os.SystemClock.elapsedRealtime()
+                    val here = fixHolder.current?.takeIf { it.accuracyM <= CELL_PLACE_MAX_ACC_M }
+                    val twins = evilTwin.observeScan(
+                        list.map { s ->
+                            com.rfwatch.core.cs.ScannedAp(
+                                s.facts.ssid, s.bssid, com.rfwatch.core.id.WifiFingerprinter.security(s.capabilities).label,
+                                com.rfwatch.core.id.WifiFingerprinter.band(s.frequencyMhz),
+                            )
+                        },
+                        nowMs, here?.lat, here?.lon,
+                    )
+                    twins.newButOrdinary.forEach { grownNetworks[it] = nowMs }
+                    grownNetworks.values.removeAll { nowMs - it !in 0..GROWN_NETWORK_KEEP_MS }
+                    _wifiPosture.value = WifiPostureAnalyzer.analyze(apSamples, nowMs).copy(grownNetworks = grownNetworks.keys.sorted())
+                    twins.alerts.forEach { d ->
+                        onEvilTwin(d, d.suspect.bssid, list.firstOrNull { it.bssid.equals(d.suspect.bssid, ignoreCase = true) }?.facts?.rssi ?: 0, nowMs)
+                    }
                     _scanHealth.value = _scanHealth.value.copy(lastWifiScanMs = nowMs)
                     val anchor = HashMap<String, Int>()
                     list.forEach { s ->
@@ -1317,12 +1372,6 @@ class RfWatchRepository(
                 updateRfEnv(nowMs)
                 list.forEach { s ->
                     _heading.value.deg?.let { deg -> radarTracker.observe(s.bssid, s.facts.rssi, deg, s.timestampMs) }
-                    val secLabel = com.rfwatch.core.id.WifiFingerprinter.security(s.capabilities).label
-                    if (secLabel.isNotBlank() && secLabel != "Unknown") {
-                        val fix = fixHolder.current
-                        evilTwin.observe(s.facts.ssid, s.bssid, secLabel, s.timestampMs, fix?.lat, fix?.lon)
-                            ?.let { onEvilTwin(it, s.bssid, s.facts.rssi, s.timestampMs) }
-                    }
                     s.pwnagotchi?.let { onAttackTool(s.bssid, "Pwnagotchi \"$it\" (beacon element 222)", "Wi-Fi beacon announces a Pwnagotchi peer", s.facts.rssi, s.timestampMs) }
                     val mergedRid = s.remoteId?.let { parsed ->
                         val next = liveRemoteIds[s.bssid]?.merge(parsed) ?: parsed
@@ -1746,11 +1795,12 @@ class RfWatchRepository(
     private suspend fun onEvilTwin(d: com.rfwatch.core.cs.EvilTwinDetection, bssid: String, rssi: Int, ts: Long) {
         val ssidKey = d.ssid.lowercase()
         if (!cooledDown(ts, lastEvilTwinAlertMs[ssidKey], EVIL_TWIN_COOLDOWN_MS)) return
-        if (!cooledDown(ts, lastEvilTwinAlertMs["__evil_twin__"], ALERT_DEBOUNCE_MS)) return
         lastEvilTwinAlertMs[ssidKey] = ts
-        lastEvilTwinAlertMs["__evil_twin__"] = ts
+        // Another network's alert moments ago keeps this one silent, but it is still saved: it is only reported once.
+        val loud = cooledDown(ts, lastEvilTwinAlertMs["__evil_twin__"], ALERT_DEBOUNCE_MS)
+        if (loud) lastEvilTwinAlertMs["__evil_twin__"] = ts
         val detail = d.describe() + " Signal $rssi dBm."
-        alertManager.raise(AlertType.EVIL_TWIN, titleFor(AlertType.EVIL_TWIN), detail, null, 0.0)
+        if (loud) alertManager.raise(AlertType.EVIL_TWIN, titleFor(AlertType.EVIL_TWIN), detail, null, 0.0)
         saveRecord { database.alertDao().insert(com.rfwatch.app.data.AlertEntity(type = AlertType.EVIL_TWIN.name, timestampMs = ts, deviceId = bssid, message = detail)) }
         val fix = fixHolder.current
         saveRecord { database.eventDao().insert(com.rfwatch.app.data.EventEntity(kind = "EVIL_TWIN", timestampMs = ts, deviceId = bssid, detail = detail, lat = fix?.lat, lon = fix?.lon)) }
@@ -2106,7 +2156,7 @@ class RfWatchRepository(
                 locateTracker = com.rfwatch.core.df.LocateTracker()
                 radarTracker = com.rfwatch.core.df.RadarTracker()
                 evilTwin = com.rfwatch.core.cs.EvilTwinDetector()
-                stingray = StingrayDetector(); rfEnvScorer = RfEnvironmentScorer(); gnssMonitor = GnssIntegrityMonitor()
+                stingray = StingrayDetector(); rfEnvScorer = newRfEnvScorer(); gnssMonitor = GnssIntegrityMonitor()
                 liveRemoteIds.clear(); kitCorrelator.clear(); cadenceAnalyzer.clear()
                 try {
                     saveHealth.track { database.clearAllTables() }
@@ -2125,7 +2175,7 @@ class RfWatchRepository(
             _home.value = HomeStatus(); _followers.value = emptyMap(); _drones.value = emptyMap()
             _cellHistory.value = emptyList(); _cellHandovers.value = emptyList(); lastServingEntry = null
             _wifiPosture.value = null; _rfEnv.value = null; _gnssIntegrity.value = null
-            latestWifiApCount = 0; latestCellDbm = null
+            latestWifiApCount = 0; latestWifiScanMs = 0L; lastRfEnvMs = 0L; stillAt = null; grownNetworks.clear(); latestCellDbm = null
             publishStatus() // the widget and tile still show the old summary
         } }
     }
@@ -2327,6 +2377,11 @@ class RfWatchRepository(
         private const val CELL_HISTORY_CAP = 60
         private const val CELL_HANDOVER_CAP = 20
         private const val RF_ENV_BLE_WINDOW_MS = 30_000L
+        private const val RF_ENV_INTERVAL_MS = 9_000L
+        private const val RF_ENV_WIFI_MAX_AGE_MS = 90_000L
+        private const val STILL_RADIUS_M = 60.0
+        private const val STILL_FOR_MS = 2 * 60_000L
+        private const val GROWN_NETWORK_KEEP_MS = 24 * 60 * 60_000L
         private const val CELL_SAME_READING_MS = 50L
         /** A rougher position can't tell whether 4G worked in this very place. */
         private const val CELL_PLACE_MAX_ACC_M = 200.0
