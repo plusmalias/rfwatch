@@ -91,11 +91,14 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
     private fun judge(id: String, h: Heard, named: Map<String, Heard>): RoomSignal? {
         fun signal(grade: RoomGrade, why: String, match: String? = null) = RoomSignal(id, h.name, h.band, h.peak, grade, why, match)
         val camera = h.findings[SweepReason.CAMERA_IOT_SIGNATURE]
+        // A bare "Camera / IoT candidate" says no more than the rule that matched.
+        val hint = h.cameraHint?.takeIf { camera == null || it !in BARE_HINTS }
         val hidden = SweepReason.HIDDEN_SSID in h.findings || SweepReason.STRONG_SOURCELESS in h.findings
         return when {
             camera != null && camera.threat > Threat.INFO ->
                 signal(if (camera.ruleId in RoomSweep.NOT_ONLY_CAMERAS) RoomGrade.CHECK else RoomGrade.CAMERA, plain(camera), camera.matchedOn)
-            h.cameraHint != null && camera == null -> h.cameraHint!!.replace("Camera / IoT candidate · ", "Camera · ").let { signal(gradeOfHint(it), "Identified as: $it") }
+            hint != null -> hint.replace("Camera / IoT candidate · ", "Camera · ").let { signal(gradeOfHint(it), "Identified as: $it") }
+            camera != null -> signal(RoomGrade.CHECK, plain(camera), camera.matchedOn) // a dashcam or action camera
             hidden -> {
                 val box = named.entries.firstOrNull { (other, o) -> other != id && sameBox(id, other) && kotlin.math.abs(o.peak - h.peak) <= SAME_BOX_DB }
                 when {
@@ -104,7 +107,6 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
                     else -> signal(RoomGrade.LOW, "A faint Wi-Fi network that hides its name. Often a neighbour's router")
                 }
             }
-            camera != null -> signal(RoomGrade.LOW, plain(camera), camera.matchedOn)
             else -> null
         }
     }
@@ -120,7 +122,6 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
             val by = f.matchedOn ?: return f.detail
             val label = f.detail.removeSuffix(" ($by)")
             return label + when {
-                f.threat == Threat.INFO && f.detail == label -> ""
                 by.startsWith("OUI") -> ". Its hardware address belongs to this kind of maker"
                 by.startsWith("SSID") -> ". Its network name looks like the ones these use"
                 by.startsWith("name") -> ". The name it gives itself matches"
@@ -128,6 +129,7 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
             }
         }
 
+        private val BARE_HINTS = setOf("Camera / IoT candidate", "Camera / IoT")
         private val CAMERA_WORDS = Regex("camera|cctv|doorbell|glasses|webcam|video", RegexOption.IGNORE_CASE)
         private val USUALLY_NOT_HIDDEN = Regex("iot|dash|action|thermal|gopro|insta360|traffic", RegexOption.IGNORE_CASE)
 

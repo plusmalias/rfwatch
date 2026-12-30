@@ -50,13 +50,7 @@ object RoomSweep {
         val key = d.mac ?: d.ssid ?: d.name ?: return emptyList()
         val out = ArrayList<SweepFinding>(2)
         hits.filter { it.category == com.rfwatch.core.rules.RuleCategory.CAMERA_IOT }.forEach {
-            out.add(
-                if (onlyInsideAnotherWord(it.matchedOn, d.name)) {
-                    SweepFinding(key, SweepReason.CAMERA_IOT_SIGNATURE, Threat.INFO, "Its name only happens to contain a camera brand (${it.matchedOn})", d.rssi, ruleId = it.ruleId, matchedOn = it.matchedOn)
-                } else {
-                    SweepFinding(key, SweepReason.CAMERA_IOT_SIGNATURE, it.threat, "${it.label} (${it.matchedOn})", d.rssi, ruleId = it.ruleId, matchedOn = it.matchedOn)
-                },
-            )
+            out.add(SweepFinding(key, SweepReason.CAMERA_IOT_SIGNATURE, it.threat, "${it.label} (${it.matchedOn})", d.rssi, ruleId = it.ruleId, matchedOn = it.matchedOn))
         }
         if (d.hiddenSsid) {
             out.add(SweepFinding(key, SweepReason.HIDDEN_SSID, Threat.NOTABLE, "Access point hiding its SSID", d.rssi))
@@ -82,27 +76,6 @@ object RoomSweep {
 
     private fun weight(f: SweepFinding) = f.threat.ordinal * 2 + if (f.ruleId in NOT_ONLY_CAMERAS) 0 else 1
 
-    /** Rules for chips and gear that are mostly in things other than cameras. */
-    internal val NOT_ONLY_CAMERAS = setOf("espressif", "tuya_smartlife", "camera_soc", "surveillance_trailer")
-
-    /** Any of these in the name means the rule's first match, inside another word, wasn't the only sign. */
-    private val CLEAR_SIGNS = Regex("camera|cctv|doorbell|\\bcam\\b|ipcam|hikvision|dahua|reolink|tapo|ezviz|uniview|hanwha|wisenet|lorex|swann|verkada|avigilon|vivint|simplisafe", RegexOption.IGNORE_CASE)
-
-    /** Brand names short enough to sit inside ordinary words: "arlo" in "Carlos's phone", "axis" in "Praxis". */
-    private val SHORT_BRANDS = listOf("arlo", "axis", "blink", "ring-", "eufy", "wyze")
-
-    private fun onlyInsideAnotherWord(matchedOn: String, name: String?): Boolean {
-        val term = Regex("^name contains \"(.+)\"$").find(matchedOn)?.groupValues?.get(1) ?: return false
-        return term in SHORT_BRANDS && name != null && !CLEAR_SIGNS.containsMatchIn(name) && SHORT_BRANDS.none { startsAWord(name, it) }
-    }
-
-    private fun startsAWord(name: String, term: String): Boolean {
-        var at = name.indexOf(term, ignoreCase = true)
-        while (at >= 0) {
-            val before = name.getOrNull(at - 1)
-            if (before == null || !before.isLetter() || (before.isLowerCase() && name[at].isUpperCase())) return true
-            at = name.indexOf(term, at + 1, ignoreCase = true)
-        }
-        return false
-    }
+    /** Rules for chips, brands and names that are often something other than a camera. */
+    internal val NOT_ONLY_CAMERAS = setOf("espressif", "tuya_smartlife", "camera_soc", "surveillance_trailer", "camera_brand_other_gear", "possible_camera_ssid")
 }
