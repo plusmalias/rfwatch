@@ -2,7 +2,7 @@ package com.rfwatch.core.cs
 
 import com.rfwatch.core.math.median
 
-enum class RfEnvState { LEARNING, QUIET, NORMAL, BUSY, CROWDED, SUDDEN_DROP }
+enum class RfEnvState { LEARNING, QUIET, NORMAL, BUSY, CROWDED, SUDDEN_DROP, NOT_MEASURED }
 
 data class RfEnvSnapshot(
     val state: RfEnvState,
@@ -15,12 +15,17 @@ data class RfEnvSnapshot(
     val sampleCount: Int,
     val summary: String,
     val updatedAtMs: Long,
+    val bleMeasured: Boolean = true,
+    val wifiMeasured: Boolean = true,
+    /** The drop has lasted [RfEnvironmentScorer.DROP_LASTING_MS] with the phone in one place all along. */
+    val dropLasting: Boolean = false,
 )
 
 /**
  * Tracks a rolling median baseline of nearby BLE and Wi-Fi counts to classify the current
  * RF environment and highlight sudden drops in ambient signal count without false alarms
- * from single outliers.
+ * from single outliers. A count of null means the scan didn't run or gave nothing usable: that is never read as
+ * "zero devices", because a scan Android refused looks just like silence.
  */
 class RfEnvironmentScorer(
     val learningSamples: Int = 6,
@@ -32,11 +37,28 @@ class RfEnvironmentScorer(
     private val wifiHistory = ArrayDeque<Double>(maxHistory)
     private var sampleCount = 0
 
-    fun update(bleCount: Int, wifiCount: Int, cellSignalDbm: Int?, nowMs: Long): RfEnvSnapshot {
-        val ble = bleCount.coerceAtLeast(0)
-        val wifi = wifiCount.coerceAtLeast(0)
+    private var dropSinceMs: Long? = null
+
+    /** [still]: whether the phone has stayed in one place; false when moving or unknown. */
+    fun update(bleCount: Int?, wifiCount: Int?, cellSignalDbm: Int?, nowMs: Long, still: Boolean = false): RfEnvSnapshot {
+        val ble = (bleCount ?: 0).coerceAtLeast(0)
+        val wifi = (wifiCount ?: 0).coerceAtLeast(0)
         val validCellDbm = cellSignalDbm?.takeIf { it in -140..-25 }
         val combined = ble + wifi
+
+        if (bleCount == null || wifiCount == null) {
+            dropSinceMs = null
+            return RfEnvSnapshot(
+                state = RfEnvState.NOT_MEASURED, bleCount = ble, wifiCount = wifi, cellSignalDbm = validCellDbm,
+                bleBaseline = null, wifiBaseline = null, dropRatio = null, sampleCount = sampleCount,
+                summary = when {
+                    bleCount != null -> "No fresh Wi-Fi scan"
+                    wifiCount != null -> "Bluetooth isn't being scanned"
+                    else -> "Bluetooth and Wi-Fi aren't being scanned"
+                },
+                updatedAtMs = nowMs, bleMeasured = bleCount != null, wifiMeasured = wifiCount != null,
+            )
+        }
 
         sampleCount++
         val learning = sampleCount <= requiredLearning
@@ -68,7 +90,11 @@ class RfEnvironmentScorer(
 
         val suddenDrop = combinedBase != null &&
             combinedBase >= SUDDEN_DROP_MIN_BASELINE &&
-            combined <= SUDDEN_DROP_RATIO_THRESHOLD * combinedBase
+            combined <= SUDDEN_DROP_RATIO_THRESHOLD * combinedBase &&
+            // One crowd of Bluetooth gadgets leaving is not both kinds of signal going.
+            ble <= BAND_DROP_RATIO * bleBase!! && wifi <= BAND_DROP_RATIO * wifiBase!!
+        if (!suddenDrop || !still) dropSinceMs = null
+        if (suddenDrop && still && dropSinceMs == null) dropSinceMs = nowMs
 
         val state = when {
             suddenDrop -> RfEnvState.SUDDEN_DROP
@@ -89,7 +115,7 @@ class RfEnvironmentScorer(
                 "Busy RF environment ($ble BLE, $wifi Wi-Fi)"
             RfEnvState.CROWDED ->
                 "Crowded RF environment ($ble BLE, $wifi Wi-Fi)"
-            RfEnvState.LEARNING ->
+            RfEnvState.LEARNING, RfEnvState.NOT_MEASURED ->
                 "Learning normal RF baseline ($sampleCount/$requiredLearning samples)"
         }
 
@@ -106,6 +132,7 @@ class RfEnvironmentScorer(
             sampleCount = sampleCount,
             summary = summary,
             updatedAtMs = nowMs,
+            dropLasting = dropSinceMs?.let { nowMs - it >= DROP_LASTING_MS } == true,
         )
     }
 
@@ -117,6 +144,8 @@ class RfEnvironmentScorer(
     }
 
     companion object {
+        const val DROP_LASTING_MS = 30_000L
+        private const val BAND_DROP_RATIO = 0.5
         private const val SUDDEN_DROP_MIN_BASELINE = 5.0
         private const val SUDDEN_DROP_RATIO_THRESHOLD = 0.35
         private const val QUIET_MAX = 5

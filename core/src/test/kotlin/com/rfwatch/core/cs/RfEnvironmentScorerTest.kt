@@ -98,4 +98,38 @@ class RfEnvironmentScorerTest {
         assertEquals(0, snap.wifiCount)
         assertEquals(500L, snap.updatedAtMs)
     }
+
+    private fun learned(ble: Int = 20, wifi: Int = 12) = RfEnvironmentScorer(learningSamples = 6, historySize = 60).also { d ->
+        repeat(6) { d.update(ble, wifi, -90, it * 10_000L, still = true) }
+    }
+
+    @Test
+    fun walkingAwayIsNeverALastingDrop() {
+        val d = learned()
+        assertTrue((6..60).none { d.update(2, 1, -90, it * 10_000L, still = false).dropLasting })
+    }
+
+    @Test
+    fun dropWhileThePhoneStaysPutLastsAfterHalfAMinute() {
+        val d = learned()
+        val lasting = (6..12).map { d.update(2, 1, -90, it * 10_000L, still = true).dropLasting }
+        assertEquals(listOf(false, false, false, true, true, true, true), lasting)
+        assertEquals("moving off ends it", false, d.update(2, 1, -90, 130_000L, still = false).dropLasting)
+    }
+
+    @Test
+    fun aRefusedScanIsNotSilenceAndIsNotLearned() {
+        val d = learned()
+        val a = d.update(20, null, -90, 70_000L, still = true)
+        assertEquals(RfEnvState.NOT_MEASURED, a.state)
+        repeat(100) { d.update(null, null, null, 80_000L + it * 10_000L, still = true) }
+        assertEquals(RfEnvState.BUSY, d.update(20, 12, -90, 2_000_000L, still = true).state)
+        assertEquals(20.0, d.update(20, 12, -90, 2_010_000L, still = true).bleBaseline!!, 0.001)
+    }
+
+    @Test
+    fun aCrowdLeavingWhileWifiStaysIsNotADrop() {
+        val d = learned(ble = 60, wifi = 6)
+        assertTrue(d.update(5, 6, -90, 70_000L, still = true).state != RfEnvState.SUDDEN_DROP)
+    }
 }

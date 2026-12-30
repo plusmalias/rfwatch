@@ -23,6 +23,8 @@ data class WifiPostureSummary(
     val hotspotClusterCount: Int,
     val notes: List<String>,
     val updatedAtMs: Long,
+    /** Known networks that lately gained access points the way a mesh or extender does. */
+    val grownNetworks: List<String> = emptyList(),
 )
 
 /**
