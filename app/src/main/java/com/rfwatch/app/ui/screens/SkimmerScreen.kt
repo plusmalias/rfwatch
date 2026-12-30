@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -190,16 +189,6 @@ private fun assess(f: ClassicFound): SkimmerAssessment = SkimmerScorer.score(
     f.address, f.name, f.deviceClass, f.rssi,
     classicOnly = f.type == BluetoothDevice.DEVICE_TYPE_CLASSIC, bleOnly = f.type == BluetoothDevice.DEVICE_TYPE_LE, paired = f.paired,
 )
-
-/** The screen timing out would end a check that is running. */
-@Composable
-internal fun KeepScreenOn(on: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(view, on) {
-        view.keepScreenOn = on
-        onDispose { view.keepScreenOn = false }
-    }
-}
 
 @Composable
 internal fun StepCard(title: String, steps: List<String>) {

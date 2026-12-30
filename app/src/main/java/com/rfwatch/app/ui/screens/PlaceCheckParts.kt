@@ -51,7 +51,7 @@ internal fun FoundCameraAdvice() {
     }
 }
 
-/** A dark or locked screen would stop the camera and slow the scans half-way. */
+/** The screen going dark would end or slow a check that is running. */
 @Composable
 internal fun KeepScreenOn(on: Boolean) {
     val view = LocalView.current
