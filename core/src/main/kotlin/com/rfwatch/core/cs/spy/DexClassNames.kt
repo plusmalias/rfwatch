@@ -62,6 +62,13 @@ object DexClassNames {
         onClass: (String) -> Unit,
     ): DexRead = Parser(StreamWindow(input, cheapSkip, checkpoint), limits, onClass).run()
 
+    /** For [DexStrings]: every string instead of the class names. */
+    internal fun text(input: InputStream, cheapSkip: Boolean, limits: Limits, checkpoint: () -> Unit, into: DexText): DexRead =
+        Parser(StreamWindow(input, cheapSkip, checkpoint), limits, {}, into).run()
+
+    internal fun text(dex: ByteBuffer, limits: Limits, checkpoint: () -> Unit, into: DexText): DexRead =
+        Parser(BufferWindow(dex.duplicate(), checkpoint), limits, {}, into).run()
+
     /** Reads from memory or a mapped file, in any order. [dex] starts at its position 0; its position isn't moved. */
     fun read(
         dex: ByteBuffer,
@@ -153,9 +160,11 @@ object DexClassNames {
     /** A table that may be shared by several dex files in a container, so it is read once. */
     private class Table { var ints: IntArray? = null; val waiting = ArrayList<(IntArray) -> Unit>() }
 
-    private class Parser(val file: Window, val limits: Limits, val onClass: (String) -> Unit) {
+    /** [text]: when given, all strings go there and the classes aren't looked at. */
+    private class Parser(val file: Window, val limits: Limits, val onClass: (String) -> Unit, val text: DexText? = null) {
         private val queue = PriorityQueue<Task>(compareBy { it.at })
         private val tables = HashMap<Triple<Long, Int, Int>, Table>()
+        private val scanned = HashSet<Pair<Long, Int>>()
         private val name = CharArray(MAX_NAME)
         private var end = 0L
         private var tableBytes = 0L
@@ -200,6 +209,13 @@ object DexClassNames {
             val next = base + size
             if (container && next < end) queue += Task(next) { header(next) }
 
+            if (text != null) {
+                val at = offset(60)
+                val strings = count(56)
+                // The dex files in a container share one table, which needs reading only once.
+                if (strings > 0 && scanned.add(at to strings)) table(at, strings, 4) { sortStrings(it, text) }
+                return
+            }
             val types = count(64)
             val defined = count(96)
             // A class is a type and is defined once, and the format allows 65,535 types.
@@ -272,6 +288,59 @@ object DexClassNames {
             }
             offsets.sort(0, n)
             if (n > 0) queue += Task(offsets[0].toLong()) { names(offsets, n, 0) }
+        }
+
+        /** Sorts a copy, because the class names look strings up by their place in the table. */
+        private fun sortStrings(table: IntArray, into: DexText) {
+            charge(table.size * 4L)
+            val offsets = IntArray(table.size)
+            var n = 0
+            for (offset in table) if (offset in 0 until end) offsets[n++] = offset else bad = true
+            offsets.sort(0, n)
+            if (n > 0) queue += Task(offsets[0].toLong()) { strings(offsets, n, 0, into) }
+        }
+
+        /** Hands over strings until something else in the file comes first. */
+        private fun strings(offsets: IntArray, count: Int, from: Int, into: DexText) {
+            var done = -1L
+            for (i in from until count) {
+                val at = offsets[i].toLong()
+                // Strings never overlap in a real file. Going over the same bytes again and again could take for ever.
+                if (at < done) continue
+                if (i > from && (queue.peek()?.at ?: Long.MAX_VALUE) < at) {
+                    queue += Task(at) { strings(offsets, count, i, into) }
+                    return
+                }
+                done = string(at, into)
+            }
+        }
+
+        /** Passes on the string at [at] piece by piece, so a long one takes no memory. Returns where it ends. */
+        private fun string(at: Long, into: DexText): Long {
+            val have = file.reach(at, 5)
+            var pos = at
+            // The length in characters: a ULEB128 of up to five bytes, which could pass for letters of the text.
+            val first = (at - file.start).toInt()
+            while (true) {
+                val n = (pos - at).toInt()
+                if (n >= have) throw Stop(DexProblem.TRUNCATED)
+                pos++
+                if (file.buf[first + n] >= 0 || n == 4) break
+            }
+            into.begin()
+            while (true) {
+                if (file.reach(pos, 1) == 0) throw Stop(DexProblem.TRUNCATED)
+                val start = (pos - file.start).toInt()
+                var p = start
+                while (p < file.len && file.buf[p] != 0.toByte()) p++
+                if (p > start) into.bytes(file.buf, start, p)
+                nameBytes += p - start + 1
+                if (nameBytes > limits.nameBytes) throw Stop(DexProblem.TOO_BIG)
+                pos += p - start
+                if (p < file.len) break
+            }
+            into.end()
+            return pos + 1
         }
 
         /** Hands over names until something else in the file comes first. */

@@ -13,6 +13,17 @@ internal object TinyDex {
 
     fun of(vararg names: String, version: String = "035") = build(names.map(::descriptor), version).bytes
 
+    /** A dex with these strings and no classes at all. */
+    fun text(vararg strings: String): ByteArray {
+        val data = stringData(strings.map { it.toByteArray() })
+        val at = 0x70 + 4 * strings.size
+        val b = ByteBuffer.allocate(at + data.bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+        header(b, 0, "035", b.capacity(), 0x70, strings.size, 0x70, 0, 0, 0, 0, 0)
+        data.offsets.forEachIndexed { i, o -> b.putInt(0x70 + 4 * i, at + o) }
+        b.position(at); b.put(data.bytes)
+        return b.array()
+    }
+
     /** [dataFirst]: string data ahead of the class table, which a stream can't follow. */
     fun build(descriptors: List<ByteArray>, version: String = "035", dataFirst: Boolean = false): Built {
         val n = descriptors.size
