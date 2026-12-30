@@ -36,12 +36,13 @@ internal fun roomHub(detail: String?, at: String): Verdict? {
         s.cameras > 0 -> Verdict("$at: ${s.cameras} camera-like signal${plural(s.cameras)}$partly", if (s.close > 0) VerdictTone.DANGER else VerdictTone.WARN)
         s.toCheck > 0 -> Verdict("$at: ${s.toCheck} signal${plural(s.toCheck)} to check$partly", VerdictTone.WARN)
         !s.complete -> Verdict("$at: only partly checked. Sweep again", VerdictTone.WARN)
+        s.mine > 0 -> Verdict("$at: nothing camera-like apart from ${s.mine} you marked as yours", VerdictTone.UNKNOWN)
         else -> Verdict("$at: no camera signals heard. Many cameras can't be heard", VerdictTone.UNKNOWN)
     }
 }
 
-/** What a finished sweep may say. [shown] are its signals without the person's own devices. */
-internal fun roomVerdict(r: RoomSweepResult, shown: List<RoomSignal>): Verdict {
+/** What a finished sweep may say. [shown] are its signals without the [mine] ones marked as the person's own or trusted. */
+internal fun roomVerdict(r: RoomSweepResult, shown: List<RoomSignal>, mine: Int = 0): Verdict {
     val cameras = shown.filter { it.grade == RoomGrade.CAMERA }
     val close = cameras.count { it.close }
     val check = shown.count { it.grade == RoomGrade.CHECK }
@@ -51,6 +52,7 @@ internal fun roomVerdict(r: RoomSweepResult, shown: List<RoomSignal>): Verdict {
         cameras.isNotEmpty() -> Verdict("${cameras.size} faint camera-like signal${plural(cameras.size)}. It may be next door or outside, so check with Hunt.$gap", VerdictTone.WARN)
         check > 0 -> Verdict("$check signal${plural(check)} to check. Most turn out to be routers or smart-home devices.$gap", VerdictTone.WARN)
         !r.complete -> Verdict("Not checked. ${roomGap(r)}", VerdictTone.WARN)
+        mine > 0 -> Verdict("Nothing camera-like apart from $mine marked as yours or trusted, listed below. If you didn't mark ${if (mine == 1) "it" else "them"}, someone else did: check ${if (mine == 1) "it" else "them"}. Many cameras can't be heard by a phone.", VerdictTone.UNKNOWN)
         else -> Verdict("No camera signals heard. That doesn't mean there is no camera: many can't be heard by a phone. Look around with the hidden camera finder too.", VerdictTone.UNKNOWN)
     }
 }
@@ -82,8 +84,24 @@ internal enum class CameraState { STARTING, RUNNING, FAILED, NOT_ON_PHONE }
 internal const val IR_MAX_BRIGHTNESS = 90
 
 /** Whether this picture could have shown a hidden camera. Only such time counts as looking. */
-internal fun pictureUsable(state: CameraState, blank: Boolean, mode: FinderMode, mean: Int): Boolean =
-    state == CameraState.RUNNING && !blank && (mode == FinderMode.LENS || mean <= IR_MAX_BRIGHTNESS)
+internal fun pictureUsable(state: CameraState, blank: Boolean, mode: FinderMode, mean: Int, busy: Boolean = false, hasTorch: Boolean = true): Boolean =
+    state == CameraState.RUNNING && !blank && !busy && (if (mode == FinderMode.LENS) hasTorch else mean <= IR_MAX_BRIGHTNESS)
+
+/**
+ * Infrared looking time and test result for the record. Time with a camera that failed the remote test is left out,
+ * also when it was tested after looking.
+ */
+internal fun infraredLook(frontMs: Long, front: InfraredTest, backMs: Long, back: InfraredTest): Pair<Int, InfraredTest> {
+    val f = if (front == InfraredTest.NOT_SEEN) 0L else frontMs
+    val b = if (back == InfraredTest.NOT_SEEN) 0L else backMs
+    val used = listOfNotNull(front.takeIf { f > 0 }, back.takeIf { b > 0 })
+    val test = when {
+        used.isEmpty() -> listOf(front, back).firstOrNull { it != InfraredTest.NOT_TRIED } ?: InfraredTest.NOT_TRIED
+        InfraredTest.NOT_TRIED in used -> InfraredTest.NOT_TRIED // part of the time was with an untested camera
+        else -> InfraredTest.SEEN
+    }
+    return ((f + b) / 1000).toInt() to test
+}
 
 /** A light that stays at one place on the screen for this long while the phone moves is a mark on the camera. */
 internal const val STILL_ON_SCREEN_MS = 4_000L
@@ -102,7 +120,7 @@ internal fun finderStatus(state: CameraState, blank: Boolean, mode: FinderMode, 
         steady.any { it.blob.shape == SpotShape.CLUSTER } -> Verdict("A group of small steady lights, circled red. Night-vision cameras have a ring like this. Go and look at what's there.", VerdictTone.DANGER)
         steady.any { it.blob.shape == SpotShape.GLOW } -> Verdict("A steady round light, circled red. It may be a lamp, or infrared lights up close. Step back and look at what's there.", VerdictTone.WARN)
         steady.isNotEmpty() -> Verdict("${steady.size} small steady light${plural(steady.size)}, circled red. Go and look at what's there.", VerdictTone.DANGER)
-        spots.any { it.state == SpotState.FLASHING } -> Verdict("A flashing light. Often a TV remote, router or alarm sensor. Look at what it is.", VerdictTone.WARN)
+        spots.any { it.state == SpotState.FLASHING } -> Verdict("A flashing or flickering light. Often a TV remote, router or alarm sensor, but a faint infrared light can flicker here too. Go and look at what it is.", VerdictTone.WARN)
         spots.isNotEmpty() -> Verdict("A light just appeared. Hold the phone steady for a second.", VerdictTone.UNKNOWN)
         mode == FinderMode.IR && infrared == InfraredTest.NOT_SEEN -> Verdict("Nothing in view, but this camera didn't show the remote's infrared. It may not show a night-vision camera either.", VerdictTone.WARN)
         frame.bigLights > 0 -> Verdict("Only large bright areas in view. A camera next to a lamp, window or screen can't be seen. Switch it off or cover it.", VerdictTone.UNKNOWN)

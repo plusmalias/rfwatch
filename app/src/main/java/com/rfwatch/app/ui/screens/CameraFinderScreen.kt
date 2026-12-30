@@ -160,6 +160,16 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
             }
             return@Column
         }
+        // The Protect line for these says to tap for what to do.
+        val last = vm.latestChecks.collectAsState().value[CheckKinds.CAMERA]
+        val lastFind = last?.let { CameraCheckLog.read(it.detail)?.found }
+        if (last != null && (lastFind == CameraFind.CAMERA || lastFind == CameraFind.UNSURE)) {
+            PlacePanel("Last check, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last.timestampMs))}", WarnAmber.copy(alpha = 0.6f)) {
+                Text(if (lastFind == CameraFind.CAMERA) "You found a camera." else "You saw something you weren't sure about.", fontSize = 14.sp, color = if (lastFind == CameraFind.CAMERA) DangerRed else WarnAmber)
+                Text(last.detail, fontSize = 12.sp, color = ConsoleMuted)
+            }
+            FoundCameraAdvice()
+        }
 
         Text(
             when (mode) {
@@ -197,7 +207,7 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
                     ) { p ->
                         val now = SystemClock.elapsedRealtime()
                         // Only time in which this view could have shown something counts as looking.
-                        if (lastPictureMs > 0 && p.frame != null && pictureUsable(CameraState.RUNNING, p.blank, mode, p.frame.mean)) {
+                        if (lastPictureMs > 0 && p.frame != null && pictureUsable(CameraState.RUNNING, p.blank, mode, p.frame.mean, p.frame.busy, hasTorch)) {
                             val step = (now - lastPictureMs).coerceIn(0, 300)
                             when { mode == FinderMode.LENS -> lensMs += step; irFront -> frontMs += step; else -> backMs += step }
                         }
@@ -280,14 +290,15 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
 
         PlacePanel("Finish and save") {
             val check = { found: CameraFind ->
-                CameraCheck(found, looked.toSet(), ((frontMs + backMs) / 1000).toInt(), (lensMs / 1000).toInt(), if (frontMs >= backMs) frontTest else backTest, note)
+                val (irSeconds, test) = infraredLook(frontMs, frontTest, backMs, backTest)
+                CameraCheck(found, looked.toSet(), irSeconds, (lensMs / 1000).toInt(), test, note)
             }
             fun save(found: CameraFind) {
                 savedAtMs = System.currentTimeMillis(); saved = found
                 vm.logCheck(CheckKinds.CAMERA, CameraCheckLog.line(check(found)))
             }
             val c = check(CameraFind.NOTHING)
-            Text("Looked for ${c.irSeconds} s in the dark and ${c.lensSeconds} s with the torch.", fontSize = 12.sp, color = ConsoleMuted)
+            Text("Looked for ${c.irSeconds} s in the dark and ${c.lensSeconds} s with the torch. Only time when the picture could show something counts.", fontSize = 12.sp, color = ConsoleMuted)
             OutlinedTextField(note, { note = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Which room, and what you saw (optional)") })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { save(CameraFind.NOTHING) }, enabled = c.canSave) { Text("I saw nothing") }
@@ -303,7 +314,7 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
                 fontSize = 12.sp, color = ConsoleMuted,
             )
         }
-        FoundCameraAdvice()
+        if (lastFind != CameraFind.CAMERA && lastFind != CameraFind.UNSURE) FoundCameraAdvice()
     }
 }
 

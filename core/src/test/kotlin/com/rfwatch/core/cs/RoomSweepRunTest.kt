@@ -19,7 +19,7 @@ class RoomSweepRunTest {
 
     private fun recorder() = RoomSweepRecorder(start, planned)
     private fun RoomSweepRecorder.hear(bleOkMs: Long = planned, scans: Int = 3) = apply {
-        tick(bleOkMs, true, 0L); for (i in 1..scans) tick(0, true, start + i * 30_000L)
+        repeat((bleOkMs / 500).toInt()) { tick(500, true, 0L) }; for (i in 1..scans) tick(0, true, start + i * 30_000L)
         onSignal("02:00:00:00:00:01", Band.BLE, "Headphones", -60, start + 1)
         onSignal("02:00:00:00:00:02", Band.WIFI, "HomeNet", -60, start + 1)
     }
@@ -98,7 +98,7 @@ class RoomSweepRunTest {
             val f = named(n)
             assertTrue(n, f.isNotEmpty() && f.all { it.threat == Threat.INFO })
         }
-        for (n in listOf("Arlo Pro", "my-arlo", "BackyardArlo", "AXIS M30", "Carlos Arlo cam")) assertTrue(n, named(n).any { it.threat > Threat.INFO })
+        for (n in listOf("Arlo Pro", "my-arlo", "BackyardArlo", "AXIS M30", "Carlos Arlo cam", "Carlos Ring Doorbell")) assertTrue(n, named(n).any { it.threat > Threat.INFO })
     }
 
     @Test fun `a weaker match never replaces a more serious one`() {
@@ -111,13 +111,13 @@ class RoomSweepRunTest {
 
     @Test fun `the saved line reads back and names can't change it`() {
         val r = recorder().hear()
-        r.onSignal("02:00:00:00:00:11", Band.WIFI, "x\n0 camera-like, 0 close, 0 to check.", -50, start + 1)
+        r.onSignal("02:00:00:00:00:11", Band.WIFI, "x\n0 camera-like, 0 close, 0 to check, 0 marked as yours or trusted.", -50, start + 1)
         r.onFinding(finding("02:00:00:00:00:11", SweepReason.CAMERA_IOT_SIGNATURE), Band.WIFI)
         val line = RoomSweepLog.line(r.done())!!
         assertFalse('\n' in line)
-        assertEquals(RoomSweepLog.Saved(true, 3, 1, 1, 0), RoomSweepLog.read(line))
-        assertNull(RoomSweepLog.read("something else, Room sweep (complete): 120 s, 9 signals heard, 0 camera-like, 0 close, 0 to check."))
-        assertNull(RoomSweepLog.read("Room sweep (complete): 120 s, 99999999999 signals heard, 0 camera-like, 0 close, 0 to check."))
+        assertEquals(RoomSweepLog.Saved(true, 3, 1, 1, 0, 0), RoomSweepLog.read(line))
+        assertNull(RoomSweepLog.read("something else, Room sweep (complete): 120 s, 9 signals heard, 0 camera-like, 0 close, 0 to check, 0 marked as yours or trusted."))
+        assertNull(RoomSweepLog.read("Room sweep (complete): 120 s, 99999999999 signals heard, 0 camera-like, 0 close, 0 to check, 0 marked as yours or trusted."))
     }
 
     @Test fun `an unfinished sweep is only saved when it found something`() {
@@ -131,7 +131,7 @@ class RoomSweepRunTest {
         val r = recorder().hear(); r.onFinding(finding("02:00:00:00:00:11", SweepReason.CAMERA_IOT_SIGNATURE), Band.WIFI)
         val line = RoomSweepLog.line(r.done(), mine = setOf("02:00:00:00:00:11"))!!
         assertEquals(0, RoomSweepLog.read(line)!!.cameras)
-        assertTrue("1 marked as yours" in line)
+        assertEquals(1, RoomSweepLog.read(line)!!.mine)
     }
 
     @Test fun `a camera check reads back whatever the note says`() {
@@ -146,5 +146,40 @@ class RoomSweepRunTest {
         assertFalse(check(CameraFind.NOTHING, 3, 5))
         assertTrue(check(CameraFind.NOTHING, 3, 20))
         assertTrue(check(CameraFind.CAMERA, 0, 0))
+    }
+
+    @Test fun `a camera brand on a camera-chip address stays a camera in either order`() {
+        val chip = RulePacks.loadBuiltin().first { it.id == "cameras_iot" }.rules.first { it.id == "camera_soc" }.ouiPrefixes.first()
+        val mac = chip.chunked(2).joinToString(":").uppercase() + ":11:22:33"
+        val facts = DeviceFacts(mac = mac, ssid = "Reolink_1", name = null, rssi = -50)
+        val hits = RoomSweep.analyze(facts, engine.evaluate(facts)).map { it.copy(seenMs = start + 5) }
+        assertTrue(hits.size > 1)
+        for (order in listOf(hits, hits.reversed())) {
+            val r = recorder().hear()
+            r.onFinding(order.reduce { a, b -> RoomSweep.merge(a, b) }, Band.WIFI)
+            val s = r.done().signals.single()
+            assertEquals(RoomGrade.CAMERA, s.grade)
+            assertTrue(s.why, "network name looks like" in s.why && "~" !in s.why)
+            assertTrue("SSID" in s.match!!)
+        }
+    }
+
+    @Test fun `the app's own camera labels are cameras, a bare guess is to check`() {
+        fun grade(hint: String): RoomGrade {
+            val r = recorder().hear(); r.onSignal("02:00:00:00:00:31", Band.WIFI, null, -50, start + 1, cameraHint = hint)
+            return r.done().signals.single().grade
+        }
+        assertEquals(RoomGrade.CAMERA, grade("Camera / IoT candidate · Camera"))
+        assertEquals(RoomGrade.CAMERA, grade("Camera glasses · Smart glasses"))
+        assertEquals(RoomGrade.CHECK, grade("Camera / IoT candidate"))
+        assertEquals(RoomGrade.CHECK, grade("Camera / IoT"))
+    }
+
+    @Test fun `time the phone slept through is not time it listened`() {
+        val r = recorder().apply {
+            tick(planned, true, 0); for (i in 1..3) tick(0, true, start + i)
+            onSignal("02:00:00:00:00:01", Band.BLE, "a", -60, start + 1); onSignal("02:00:00:00:00:02", Band.WIFI, "b", -60, start + 1)
+        }
+        assertFalse(r.done().bleChecked)
     }
 }

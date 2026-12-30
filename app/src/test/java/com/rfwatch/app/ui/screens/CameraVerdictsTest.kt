@@ -103,4 +103,23 @@ class CameraVerdictsTest {
         assertTrue("light of its own" in torchTestText(TorchTestResult(0, 1)))
         assertTrue("Couldn't tell" in torchTestText(null))
     }
+
+    @Test fun `a camera marked as yours is still mentioned`() {
+        val r = result(signal(RoomGrade.CAMERA))
+        val line = RoomSweepLog.line(r, mine = setOf("02:00:00:00:00:01"))
+        assertTrue("apart from 1" in roomHub(line, "Tue")!!.text)
+        assertTrue("apart from 1" in roomVerdict(r, emptyList(), mine = 1).text)
+        assertEquals(VerdictTone.UNKNOWN, roomHub(line, "Tue")!!.tone)
+    }
+
+    @Test fun `looking that couldn't show a camera is not counted`() {
+        assertEquals(false, pictureUsable(CameraState.RUNNING, false, FinderMode.LENS, 50, busy = true))
+        assertEquals(false, pictureUsable(CameraState.RUNNING, false, FinderMode.LENS, 50, hasTorch = false))
+        assertEquals(true, pictureUsable(CameraState.RUNNING, false, FinderMode.IR, 20, hasTorch = false))
+        val no = InfraredTest.NOT_SEEN; val yes = InfraredTest.SEEN; val untried = InfraredTest.NOT_TRIED
+        assertEquals(0 to no, infraredLook(60_000, no, 0, untried))
+        assertEquals(20 to yes, infraredLook(60_000, no, 20_000, yes))
+        assertEquals(80 to untried, infraredLook(60_000, untried, 20_000, yes))
+        assertEquals(0 to untried, infraredLook(0, untried, 0, untried))
+    }
 }

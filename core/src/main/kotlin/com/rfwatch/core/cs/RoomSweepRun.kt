@@ -12,6 +12,8 @@ enum class RoomGrade {
 /** One device heard during a sweep that is worth listing. [id] opens it in Hunt. */
 data class RoomSignal(
     val id: String, val name: String?, val band: Band, val peakRssi: Int, val grade: RoomGrade, val why: String,
+    /** The technical match behind [why], for the record. */
+    val match: String? = null,
 ) {
     /** Strong enough to be in this room. Weaker can still be: walls, furniture and tiny transmitters all cost signal. */
     val close: Boolean get() = peakRssi >= CLOSE_RSSI
@@ -68,7 +70,7 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
 
     /** Call regularly. [bleOk]: Bluetooth is really being heard now. [lastWifiScanAtMs]: when the last fresh Wi-Fi list came. */
     fun tick(stepMs: Long, bleOk: Boolean, lastWifiScanAtMs: Long) {
-        if (bleOk) bleOkMs += stepMs
+        if (bleOk) bleOkMs += stepMs.coerceIn(0, MAX_STEP_MS) // a phone that slept in between heard nothing
         if (lastWifiScanAtMs >= startedAtMs && lastWifiScanAtMs != lastWifiScanMs) { lastWifiScanMs = lastWifiScanAtMs; wifiScans++ }
     }
 
@@ -87,13 +89,13 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
     }
 
     private fun judge(id: String, h: Heard, named: Map<String, Heard>): RoomSignal? {
-        fun signal(grade: RoomGrade, why: String) = RoomSignal(id, h.name, h.band, h.peak, grade, why)
+        fun signal(grade: RoomGrade, why: String, match: String? = null) = RoomSignal(id, h.name, h.band, h.peak, grade, why, match)
         val camera = h.findings[SweepReason.CAMERA_IOT_SIGNATURE]
         val hidden = SweepReason.HIDDEN_SSID in h.findings || SweepReason.STRONG_SOURCELESS in h.findings
         return when {
             camera != null && camera.threat > Threat.INFO ->
-                signal(if (camera.ruleId in NOT_ONLY_CAMERAS) RoomGrade.CHECK else RoomGrade.CAMERA, camera.detail)
-            h.cameraHint != null && camera == null -> signal(gradeOfHint(h.cameraHint!!), "Identified as: ${h.cameraHint}")
+                signal(if (camera.ruleId in RoomSweep.NOT_ONLY_CAMERAS) RoomGrade.CHECK else RoomGrade.CAMERA, plain(camera), camera.matchedOn)
+            h.cameraHint != null && camera == null -> h.cameraHint!!.replace("Camera / IoT candidate · ", "Camera · ").let { signal(gradeOfHint(it), "Identified as: $it") }
             hidden -> {
                 val box = named.entries.firstOrNull { (other, o) -> other != id && sameBox(id, other) && kotlin.math.abs(o.peak - h.peak) <= SAME_BOX_DB }
                 when {
@@ -102,7 +104,7 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
                     else -> signal(RoomGrade.LOW, "A faint Wi-Fi network that hides its name. Often a neighbour's router")
                 }
             }
-            camera != null -> signal(RoomGrade.LOW, camera.detail)
+            camera != null -> signal(RoomGrade.LOW, plain(camera), camera.matchedOn)
             else -> null
         }
     }
@@ -112,8 +114,19 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
         /** Android allows an app 4 Wi-Fi scans in 2 minutes; the first can miss a camera that is slow to announce itself. */
         const val MIN_WIFI_SCANS = 2
         private const val SAME_BOX_DB = 15
-        /** Rules for chips and gear that are mostly in things other than cameras. */
-        private val NOT_ONLY_CAMERAS = setOf("espressif", "tuya_smartlife", "camera_soc", "surveillance_trailer")
+        private const val MAX_STEP_MS = 2_000L
+
+        private fun plain(f: SweepFinding): String {
+            val by = f.matchedOn ?: return f.detail
+            val label = f.detail.removeSuffix(" ($by)")
+            return label + when {
+                f.threat == Threat.INFO && f.detail == label -> ""
+                by.startsWith("OUI") -> ". Its hardware address belongs to this kind of maker"
+                by.startsWith("SSID") -> ". Its network name looks like the ones these use"
+                by.startsWith("name") -> ". The name it gives itself matches"
+                else -> ". Its Bluetooth maker code matches"
+            }
+        }
 
         private val CAMERA_WORDS = Regex("camera|cctv|doorbell|glasses|webcam|video", RegexOption.IGNORE_CASE)
         private val USUALLY_NOT_HIDDEN = Regex("iot|dash|action|thermal|gopro|insta360|traffic", RegexOption.IGNORE_CASE)
@@ -138,7 +151,7 @@ class RoomSweepRecorder(private val startedAtMs: Long, private val plannedMs: Lo
 
 /** The saved line of a room sweep and its reader. Network names are other people's text, so only the fixed start is read back. */
 object RoomSweepLog {
-    data class Saved(val complete: Boolean, val heard: Int, val cameras: Int, val close: Int, val toCheck: Int)
+    data class Saved(val complete: Boolean, val heard: Int, val cameras: Int, val close: Int, val toCheck: Int, val mine: Int)
 
     /** Null when there is nothing worth saving: an unfinished sweep that found nothing is not a check. */
     fun line(r: RoomSweepResult, mine: Set<String> = emptySet()): String? {
@@ -148,11 +161,11 @@ object RoomSweepLog {
         if (!r.complete && cameras.isEmpty() && check.isEmpty()) return null
         return buildString {
             append("Room sweep (${if (r.complete) "complete" else "partial"}): ${r.ranMs / 1000} s, ${r.heard} signals heard, ")
-            append("${cameras.size} camera-like, ${cameras.count { it.close }} close, ${check.size} to check.")
+            append("${cameras.size} camera-like, ${cameras.count { it.close }} close, ${check.size} to check, ${own.size} marked as yours or trusted.")
             if (!r.bleChecked) append(" Bluetooth not fully checked.")
             if (!r.wifiChecked) append(" Wi-Fi not fully checked.")
             list("Camera-like", cameras); list("To check", check)
-            if (own.isNotEmpty()) append(" ${own.size} marked as yours or trusted, not counted.")
+            list("Marked as yours or trusted, not counted", own)
         }
     }
 
@@ -160,16 +173,16 @@ object RoomSweepLog {
         if (signals.isEmpty()) return
         append(" $title: ")
         append(signals.take(MAX_LISTED).joinToString(" | ") { s ->
-            "${(s.name ?: "no name").replace(Regex("\\p{Cntrl}"), " ").take(40)} [${s.id}] ${s.peakRssi} dBm, ${s.why}"
+            "${(s.name ?: "no name").replace(Regex("\\p{Cntrl}"), " ").take(40)} [${s.id}] ${s.peakRssi} dBm, ${s.why}${s.match?.let { m -> " ($m)" }.orEmpty()}"
         })
         if (signals.size > MAX_LISTED) append(" | and ${signals.size - MAX_LISTED} more")
         append('.')
     }
 
-    fun read(detail: String): Saved? = START.find(detail)?.destructured?.let { (state, heard, cameras, close, check) ->
-        Saved(state == "complete", heard.toIntOrNull() ?: return null, cameras.toIntOrNull() ?: return null, close.toIntOrNull() ?: return null, check.toIntOrNull() ?: return null)
+    fun read(detail: String): Saved? = START.find(detail)?.destructured?.let { (state, heard, cameras, close, check, mine) ->
+        Saved(state == "complete", heard.toIntOrNull() ?: return null, cameras.toIntOrNull() ?: return null, close.toIntOrNull() ?: return null, check.toIntOrNull() ?: return null, mine.toIntOrNull() ?: return null)
     }
 
-    private val START = Regex("^Room sweep \\((complete|partial)\\): \\d+ s, (\\d+) signals heard, (\\d+) camera-like, (\\d+) close, (\\d+) to check\\.")
+    private val START = Regex("^Room sweep \\((complete|partial)\\): \\d+ s, (\\d+) signals heard, (\\d+) camera-like, (\\d+) close, (\\d+) to check, (\\d+) marked as yours or trusted\\.")
     private const val MAX_LISTED = 20
 }

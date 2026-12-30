@@ -95,7 +95,7 @@ fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
         if (done != null) {
             val r = done.result
-            val verdict = roomVerdict(r, shown)
+            val verdict = roomVerdict(r, shown, own.size)
             item(key = "result") {
                 PlacePanel("Result, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(r.finishedAtMs))}", verdict.tone.color().copy(alpha = 0.6f)) {
                     Text(verdict.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 15.sp, color = verdict.tone.color())
@@ -109,12 +109,12 @@ fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         },
                         fontSize = 12.sp, color = if (done.save == RoomSave.FAILED) WarnAmber else ConsoleMuted,
                     )
-                    if (own.isNotEmpty()) Text("${own.size} camera-like or hidden signal${if (own.size == 1) " is" else "s are"} left out because you marked ${if (own.size == 1) "it" else "them"} as yours or trusted: ${own.joinToString { it.name ?: it.id }}", fontSize = 12.sp, color = ConsoleMuted)
                 }
             }
             section("Looks like a camera", shown.filter { it.grade == RoomGrade.CAMERA }, vm)
             section("Worth checking", shown.filter { it.grade == RoomGrade.CHECK }, vm)
             section("Probably something else", shown.filter { it.grade == RoomGrade.LOW }, vm)
+            section("Marked as yours or trusted, not counted", own, vm, mine = true)
             if (shown.any { it.grade != RoomGrade.LOW }) item(key = "advice") { FoundCameraAdvice() }
         } else if (running == null) {
             checks[CheckKinds.ROOM]?.let { e ->
@@ -146,15 +146,15 @@ fun RoomSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String, signals: List<RoomSignal>, vm: RfWatchViewModel) {
+private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String, signals: List<RoomSignal>, vm: RfWatchViewModel, mine: Boolean = false) {
     if (signals.isEmpty()) return
     item(key = "h-$title") { Text("$title (${signals.size})", Modifier.padding(top = 6.dp).semantics { heading() }, fontSize = 13.sp, color = ConsoleMuted) }
-    items(signals, key = { it.id }) { SignalCard(it, vm) }
+    items(signals, key = { it.id }) { SignalCard(it, vm, mine) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SignalCard(s: RoomSignal, vm: RfWatchViewModel) {
+private fun SignalCard(s: RoomSignal, vm: RfWatchViewModel, mine: Boolean) {
     val color = when {
         s.grade == RoomGrade.CAMERA && s.close -> DangerRed
         s.grade == RoomGrade.LOW -> ConsoleOutline
@@ -165,11 +165,12 @@ private fun SignalCard(s: RoomSignal, vm: RfWatchViewModel) {
             Text(s.name ?: "No name", fontSize = 15.sp)
             Text(s.why, fontSize = 12.sp, color = ConsoleMuted)
             Text(if (s.close) "Strong enough to be in this room" else "Faint: maybe another room or next door", fontSize = 12.sp, color = if (s.close) WarnAmber else ConsoleMuted)
-            Text("${if (s.band == Band.WIFI) "Wi-Fi" else "Bluetooth"} · ${s.id} · strongest ${s.peakRssi} dBm", fontSize = 11.sp, color = ConsoleMuted)
+            Text("${if (s.band == Band.WIFI) "Wi-Fi" else "Bluetooth"} · ${s.id} · strongest ${s.peakRssi} dBm${s.match?.let { " · $it" }.orEmpty()}", fontSize = 11.sp, color = ConsoleMuted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Hotter / colder is what works inside one room; a position on the map needs 100 m or more of walking.
                 Button(onClick = { vm.openDevice(s.id, DeviceDest.HUNT) }) { Text("Hunt") }
-                OutlinedButton(onClick = { vm.setDeviceFlags(s.id, own = true) }) { Text("It's mine") }
+                if (mine) OutlinedButton(onClick = { vm.setDeviceFlags(s.id, own = false, trusted = false) }) { Text("Not mine") }
+                else OutlinedButton(onClick = { vm.setDeviceFlags(s.id, own = true) }) { Text("It's mine") }
             }
         }
     }
