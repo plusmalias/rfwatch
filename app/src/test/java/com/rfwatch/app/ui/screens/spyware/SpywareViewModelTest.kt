@@ -229,4 +229,96 @@ class SpywareViewModelTest {
         assertEquals(false, vm.selfTest.value)
         assertIs<Reading.NotRead>(vm.db.value)
     }
+
+    // ---- Paired devices, the diary, what monitoring noticed, and what was looked at
+
+    private class Paired(var answer: suspend () -> Reading<List<PairedDevice>>) : PairedPart {
+        val mine = HashSet<String>()
+        var keeps = true
+        override suspend fun read() = answer().let { r -> if (r is Reading.Read) Reading.Read(r.value.map { it.copy(mine = it.id in mine) }) else r }
+        override fun setMine(id: String, on: Boolean) { if (keeps) if (on) mine += id else mine -= id }
+    }
+    private class Watch : WatchPart {
+        var broken = false
+        var keeps = true
+        private var on = false
+        override fun notes(): Reading<List<WatchNote>> = if (broken) error("broken") else Reading.Read(emptyList())
+        override var daily: Boolean
+            get() = on
+            set(v) { if (keeps) on = v }
+        override fun lastDaily(): Reading<Long>? = Reading.Read(NOW)
+    }
+    private class Looks : LooksPart {
+        val dates = HashMap<String, Long>()
+        override var ticket = 0
+        override fun looked(): Reading<Map<String, Long>> = Reading.Read(dates.toMap())
+        override fun markLooked(id: String, ticket: Int) = (ticket == this.ticket).also { if (it) dates[id] = NOW }
+        override fun wipe() = true.also { ticket++; dates.clear() }
+    }
+    private val headphones = PairedDevice("x", "Headphones", PairedKind.HEADPHONES, NOW, isNew = true)
+    private fun TestScope.more(paired: PairedPart? = null, diary: DiaryPart? = null, watch: WatchPart? = null, looks: LooksPart? = null, wipes: MutableStateFlow<Int> = MutableStateFlow(0)) =
+        SpywareViewModel(SpywareParts(Scanner { Reading.Read(good) }, paired = paired, diary = diary, watch = watch, wipes = wipes), { NOW }, dispatcher, looks).also { runCurrent() }
+
+    @Test fun `a part that breaks says so, and never looks empty`() = runTest(dispatcher) {
+        val vm = more(Paired { error("broken") }, object : DiaryPart { override suspend fun read(): Reading<SensorDiary> = error("broken") }, Watch().apply { broken = true })
+        assertNull(vm.paired.value)
+        vm.loadPaired(); vm.loadDiary(); vm.loadNoticed(); runCurrent()
+        assertIs<Reading.NotRead>(vm.paired.value)
+        assertIs<Reading.NotRead>(vm.diary.value)
+        assertIs<Reading.NotRead>(vm.noticed.value!!.notes)
+        // Trouble with the notes doesn't hide when it last compared.
+        assertEquals(Reading.Read(NOW), vm.noticed.value!!.last)
+    }
+
+    @Test fun `mine is read back, so what wasn't kept isn't shown as kept`() = runTest(dispatcher) {
+        val part = Paired { Reading.Read(listOf(headphones)) }
+        val vm = more(part)
+        val said = ArrayList<Boolean>()
+        vm.setPairedMine("x", true) { said += it }; runCurrent()
+        assertTrue(vm.paired.value!!.valueOrNull()!!.single().mine)
+        part.keeps = false
+        vm.setPairedMine("x", false) { said += it }; runCurrent()
+        assertTrue(vm.paired.value!!.valueOrNull()!!.single().mine)
+        assertEquals(listOf(true, false), said)
+    }
+
+    @Test fun `an older reading that ends later doesn't undo a newer one`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        var reads = 0
+        val vm = more(Paired { if (reads++ == 0) { gate.await(); Reading.Read(emptyList()) } else Reading.Read(listOf(headphones)) })
+        vm.loadPaired(); runCurrent()
+        vm.loadPaired(); runCurrent()
+        gate.complete(Unit); runCurrent()
+        assertEquals(1, vm.paired.value!!.valueOrNull()!!.size)
+    }
+
+    @Test fun `the daily switch shows what was really kept`() = runTest(dispatcher) {
+        val part = Watch()
+        val vm = more(watch = part)
+        val said = ArrayList<Boolean>()
+        vm.setDaily(true) { said += it }; runCurrent()
+        assertEquals(true, vm.noticed.value!!.daily)
+        part.keeps = false
+        vm.setDaily(false) { said += it }; runCurrent()
+        assertEquals(true, vm.noticed.value!!.daily)
+        assertEquals(listOf(true, false), said)
+    }
+
+    @Test fun `a wipe clears these too, and a reading begun before it doesn't come back`() = runTest(dispatcher) {
+        val wipes = MutableStateFlow(0)
+        val gate = CompletableDeferred<Unit>()
+        val looks = Looks()
+        val vm = more(Paired { Reading.Read(listOf(headphones)) }, object : DiaryPart { override suspend fun read(): Reading<SensorDiary> { gate.await(); return Reading.Read(SensorDiary(emptyList(), emptyList())) } }, Watch(), looks, wipes)
+        vm.loadPaired(); vm.loadNoticed(); vm.markLooked("chats"); vm.loadDiary(); runCurrent()
+        assertEquals(setOf("chats"), vm.looked.value!!.valueOrNull()!!.keys)
+        looks.wipe(); wipes.value = 1; runCurrent()
+        gate.complete(Unit); runCurrent()
+        listOf(vm.paired.value, vm.diary.value, vm.noticed.value, vm.looked.value).forEach(::assertNull)
+    }
+
+    @Test fun `without these parts nothing is asked or shown`() = runTest(dispatcher) {
+        val vm = more()
+        vm.loadPaired(); vm.loadDiary(); vm.loadNoticed(); vm.loadLooked(); vm.markLooked("x"); vm.setDaily(true); vm.setPairedMine("x", true); runCurrent()
+        listOf(vm.paired.value, vm.diary.value, vm.noticed.value, vm.looked.value).forEach(::assertNull)
+    }
 }

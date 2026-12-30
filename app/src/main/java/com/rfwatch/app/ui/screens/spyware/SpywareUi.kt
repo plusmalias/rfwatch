@@ -57,6 +57,11 @@ sealed class SpywarePage(val key: String) {
     data object Safety : SpywarePage("safety")
     data object Gaps : SpywarePage("gaps")
     data object More : SpywarePage("more")
+    data object Paired : SpywarePage("paired")
+    data object Data : SpywarePage("data")
+    data object Diary : SpywarePage("diary")
+    data object Noticed : SpywarePage("noticed")
+    data object Look : SpywarePage("yourself")
 }
 
 data class StepDone(val step: ScanStep, val count: Int)
@@ -239,7 +244,8 @@ enum class GapKind { FAILED, OPTIONAL, LATER, NEVER }
 
 fun gapKind(g: Gap): GapKind = when {
     g.isFailure || g.why == WhyNot.PHONE_LOCKED -> GapKind.FAILED
-    g.why == WhyNot.NEEDS_USAGE_ACCESS || g.why == WhyNot.NEEDS_DEEP_SCAN || g.why == WhyNot.NEEDS_PERMISSION -> GapKind.OPTIONAL
+    g.why == WhyNot.NEEDS_USAGE_ACCESS || g.why == WhyNot.NEEDS_DEEP_SCAN || g.why == WhyNot.NEEDS_PERMISSION ||
+        g.why == WhyNot.BLUETOOTH_OFF -> GapKind.OPTIONAL
     g.why == WhyNot.FIRST_SCAN -> GapKind.LATER
     else -> GapKind.NEVER
 }

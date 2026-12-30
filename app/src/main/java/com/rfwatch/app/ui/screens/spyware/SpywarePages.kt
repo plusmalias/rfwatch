@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.core.cs.spy.AppChange
@@ -58,9 +59,9 @@ internal fun HealthPage(vm: SpywareViewModel) {
     PageList(vm, SpywarePage.Health) {
         val all = v?.report?.health.orEmpty()
         if (v == null || all.isEmpty()) { block("none") { Note(if (v == null) SpywareWords.SCAN_FIRST else SpywareWords.HEALTH_NONE) }; return@PageList }
+        block("opening") { OpeningCard(healthOpening(v), vm::go) }
         // Its buttons open the settings where a spyware app's access is switched off, which its owner can notice.
         safety(vm, v)
-        block("sum") { Note(SpywareWords.healthSummary(v)) }
         val look = all.filter { it.state == HealthState.RISK } + all.filter { it.state == HealthState.LOOK }
         if (look.isNotEmpty()) {
             heading("look-title", SpywareWords.HEALTH_LOOK)
@@ -103,16 +104,11 @@ internal fun ChangesPage(vm: SpywareViewModel) {
     PageList(vm, SpywarePage.Changes) {
         when (val r = v?.report?.changes) {
             null -> block("none") { Note(SpywareWords.SCAN_FIRST) }
-            is Reading.NotRead -> block("not-read") { Note(SpywareWords.changesNotRead(r)) }
+            is Reading.NotRead -> block("not-read") { OpeningCard(changesOpening(v, times), vm::go) }
             is Reading.Read -> {
-                val since = r.value.sinceMs
-                if (since == null) block("first") { Note(SpywareWords.FIRST_SCAN_LONG) }
-                else {
-                    block("since") { Note(SpywareWords.since(since, times)) }
-                    if (r.value.changes.isEmpty()) block("nothing") { Note(SpywareWords.NOTHING_CHANGED, color = Color.Unspecified) }
-                    // Worth a look first within each kind.
-                    changes(vm, v, "now", changeGroups(r.value.changes), times)
-                }
+                block("opening") { OpeningCard(changesOpening(v, times), vm::go) }
+                // Worth a look first within each kind.
+                if (r.value.sinceMs != null) changes(vm, v, "now", changeGroups(r.value.changes), times)
             }
         }
         val now = (v?.report?.changes as? Reading.Read)?.value?.changes.orEmpty().toSet()
@@ -172,7 +168,7 @@ internal fun InfoRow(title: String, note: String?, tone: Tone = Tone.PLAIN, lead
 }
 
 @Composable
-private fun SwitchRow(title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+internal fun SwitchRow(title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -201,7 +197,6 @@ internal fun SincePage(vm: SpywareViewModel) {
     val rows = remember(v, from, times.zone) { v?.installedSince(from.atStartOfDay(times.zone).toInstant().toEpochMilli()).orEmpty() }
 
     PageList(vm, SpywarePage.Since) {
-        block("line") { Note(SpywareWords.SINCE_LINE) }
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
         block("days") {
             Choices {
@@ -209,15 +204,14 @@ internal fun SincePage(vm: SpywareViewModel) {
                 Choice(if (days == null) times.day(from) else SpywareWords.PICK_DATE, days == null) { picking = true }
             }
         }
-        block("count") { Note(SpywareWords.sinceCount(rows.size, from, times), Modifier.announced(), Color.Unspecified) }
+        block("count") { OpeningCard(sinceOpening(SpywareWords.sinceCount(rows.size, from, times), rows.size, v.withoutDate()), vm::go) }
         group("app", rows, { it.packageName }) { row ->
             val source = v.app(row.packageName)?.app?.install?.source ?: InstallSource.UNKNOWN
             NavRow(row.label, listOfNotNull(SpywareWords.installed(row.installedMs, source, times), row.note).joinToString("\n"), tone = row.tone, lead = { AppTile(row.packageName, row.label, row.tone) }) {
                 vm.open(SpywarePage.App(row.packageName))
             }
         }
-        if (v.withoutDate() > 0) block("undated") { Note(SpywareWords.withoutDate(v.withoutDate())) }
-        block("limit") { Note(SpywareWords.SINCE_LIMIT) }
+        block("limit") { HowThisWorks { Lines(listOf(SpywareWords.SINCE_LINE, SpywareWords.SINCE_LIMIT)) } }
     }
 
     // A window of its own, but it holds only dates.
@@ -243,19 +237,23 @@ internal fun SincePage(vm: SpywareViewModel) {
 
 // ---- What couldn't be checked ----------------------------------------------------------------
 
+/** Two lists: what the person can switch on, and what only they can look at. What failed comes first, because another scan can fix it. */
 @Composable
 internal fun GapsPage(vm: SpywareViewModel) {
     val view by vm.view.collectAsStateWithLifecycle()
+    val looked by vm.looked.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(vm) { vm.loadLooked(); onPauseOrDispose { } }
     val v = view
     PageList(vm, SpywarePage.Gaps) {
-        if (v == null) block("none") { Note(SpywareWords.SCAN_FIRST) } else {
-            val kinds = v.gaps.groupBy(::gapKind)
-            if (v.gaps.isEmpty()) block("all") { Note(SpywareWords.GAPS_NONE) }
-            GapKind.entries.forEach { k -> gaps(v, k, kinds[k].orEmpty(), if (vm.parts.deep == null) null else ({ vm.open(SpywarePage.Deep) })) }
-        }
-        // True of every scan by any app, so it isn't counted with the rest.
-        heading("no-app-title", SpywareWords.NO_APP_CAN)
-        block("no-app") { RowCard(SpywareWords.NO_APP_CAN_LINES.map { (what, why) -> { Fold(what) { Lines(listOf(why)) } } }) }
+        if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
+        val kinds = v.gaps.groupBy(::gapKind)
+        block("opening") { OpeningCard(gapsOpening(v, vm.parts.deep != null), vm::go) }
+        listOf(GapKind.FAILED, GapKind.OPTIONAL, GapKind.LATER).forEach { k -> gaps(v, k, kinds[k].orEmpty(), if (vm.parts.deep == null) null else ({ vm.open(SpywarePage.Deep) })) }
+        heading("yourself-title", SpywareWords.gapKind(GapKind.NEVER))
+        lookWarnings()
+        // The last ones are true of every scan by any app, so they aren't in the count above.
+        block("no-app") { Note(SpywareWords.NO_APP_CAN_LINE) }
+        lookItems(vm, "yourself", lookYourself(v), looked)
     }
 }
 
@@ -265,7 +263,7 @@ private fun LazyListScope.gaps(v: ReportView, kind: GapKind, gaps: List<Gap>, op
     group("$kind", gaps.withIndex().toList(), { "${it.index}" }) { (_, g) ->
         val why = SpywareWords.why(g.why)
         when {
-            openDeep != null && (g.why == WhyNot.NEEDS_USAGE_ACCESS || g.why == WhyNot.NEEDS_DEEP_SCAN) -> NavRow(g.what, why, onClick = openDeep)
+            openDeep != null && needsDeepPage(g) -> NavRow(g.what, why, onClick = openDeep)
             g.packages.isEmpty() -> InfoRow(g.what, why)
             else -> Fold(g.what, why) { Lines(listOf(SpywareWords.names(g.packages.distinct().map(v::labelOf)))) }
         }
@@ -297,8 +295,7 @@ internal fun MorePage(vm: SpywareViewModel, saveRecord: ((ScanReport) -> Unit)?)
                     page(SpywarePage.AllApps, v.rows.size.toString()) { vm.openApps(null) }
                     page(SpywarePage.Since)
                 }
-                if (vm.parts.links != null) page(SpywarePage.Links)
-                if (vm.parts.deep != null) page(SpywarePage.Deep)
+                if (vm.parts.deep != null && vm.parts.canListApps) page(SpywarePage.Deep)
                 if (v != null && saveRecord != null) add { NavRow(SpywareWords.SAVE_RECORD) { saveRecord(v.report) } }
                 if (vm.parts.db != null) page(SpywarePage.Facts)
             })

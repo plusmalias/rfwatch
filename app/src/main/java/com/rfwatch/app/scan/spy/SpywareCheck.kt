@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import com.rfwatch.app.repo.RfWatchRepository
 import com.rfwatch.app.ui.historyOrNull
 import com.rfwatch.app.ui.screens.rememberRecordSaver
+import com.rfwatch.app.ui.screens.spyware.LookStore
+import com.rfwatch.app.ui.screens.spyware.LooksPart
 import com.rfwatch.app.ui.screens.spyware.ActivityPart
 import com.rfwatch.app.ui.screens.spyware.AdvicePart
 import com.rfwatch.app.ui.screens.spyware.DbPart
@@ -87,6 +89,9 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
     /** Null in the Play edition, which shows no diary. */
     private val diary: SensorDiaryKeeper? by lazy { if (BuildConfig.ALLOW_STALKERWARE_SCAN) SensorDiaryKeeper(context, background) { memory.remember } else null }
 
+    /** When the owner last looked at each thing under "Look for yourself". */
+    val looks: LooksPart by lazy { LookStore(context) { memory.remember } }
+
     private val scan = SpywareScan(
         SpywareScanParts(
             apps = { apps.read(onProgress = it) },
@@ -131,7 +136,7 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
     /** For "delete everything": what the last scans saved, and whatever is still in memory. */
     fun wipe() {
         scan.forget()
-        listOf({ memory.wipe() }, { watch?.wipe() }, { paired.wipe() }, { diary?.wipe() }, { dataDays.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
+        listOf({ memory.wipe() }, { watch?.wipe() }, { paired.wipe() }, { diary?.wipe() }, { dataDays.wipe() }, { looks.wipe() }, { trackers.wipe() }, { addresses.wipe() }, { health.forget() }, { apps.wipe() }, { files.wipe() }).forEach { runCatching { it() } }
     }
 
     /** The result still shows. Only the event log entry is missing, so it isn't a gap in the check. */
@@ -185,13 +190,13 @@ class SpywareCheck(private val context: Context, private val alerts: () -> Alert
         override fun lastScanMs() = memory.lastScanMs()
         override var remember: Boolean
             get() = memory.remember
-            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe(); paired.wipe(); diary?.wipe(); dataDays.wipe() } }
+            set(on) { memory.remember = on; if (!on) { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe(); paired.wipe(); diary?.wipe(); dataDays.wipe(); looks.wipe() } }
         override fun recentChanges() = memory.recentChanges()
         override fun trusted(apps: List<AppReport>) = memory.trusted(apps)
         override fun setTrusted(pkg: String, certSha256: String, on: Boolean) = memory.setTrusted(pkg, certSha256, on)
         override fun thatWasMe(checkId: String) { health.thatWasMe(checkId); scan.wasMe(checkId) }
         /** The saved tracker and address results and the noticed changes go too: they name the apps that were on this phone. */
-        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe(); paired.wipe(); diary?.wipe(); dataDays.wipe() }
+        override fun wipe() = memory.wipe().also { health.forget(); trackers.wipe(); addresses.wipe(); watch?.wipe(); paired.wipe(); diary?.wipe(); dataDays.wipe(); looks.wipe() }
     }
 
     private object Record : RecordPart {

@@ -8,10 +8,13 @@ import com.rfwatch.core.cs.spy.AppChange
 import com.rfwatch.core.cs.spy.DbInfo
 import com.rfwatch.core.cs.spy.HealthMemory
 import com.rfwatch.core.cs.spy.LeftBehind
+import com.rfwatch.core.cs.spy.PairedDevice
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.ScanStep
+import com.rfwatch.core.cs.spy.SensorDiary
 import com.rfwatch.core.cs.spy.WhyNot
+import com.rfwatch.core.cs.spy.valueOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +41,8 @@ class SpywareViewModel(
     val parts: SpywareParts,
     private val clock: () -> Long = System::currentTimeMillis,
     private val work: CoroutineDispatcher = Dispatchers.Default,
+    /** When each thing was last looked at by hand. Null: no dates, and no button to keep one. */
+    val looks: LooksPart? = null,
 ) : ViewModel() {
 
     private val _scan = MutableStateFlow<ScanState>(ScanState.Idle(null))
@@ -75,6 +80,19 @@ class SpywareViewModel(
     private val _memory = MutableStateFlow<Memory?>(null)
     val memory: StateFlow<Memory?> = _memory
 
+    /** The four below are null until asked for. What couldn't be read says so, and is never an empty list. */
+    private val _paired = MutableStateFlow<Reading<List<PairedDevice>>?>(null)
+    val paired: StateFlow<Reading<List<PairedDevice>>?> = _paired
+
+    private val _diary = MutableStateFlow<Reading<SensorDiary>?>(null)
+    val diary: StateFlow<Reading<SensorDiary>?> = _diary
+
+    private val _noticed = MutableStateFlow<Noticed?>(null)
+    val noticed: StateFlow<Noticed?> = _noticed
+
+    private val _looked = MutableStateFlow<Reading<Map<String, Long>>?>(null)
+    val looked: StateFlow<Reading<Map<String, Long>>?> = _looked
+
     private val spots = HashMap<String, ScrollSpot>()
     private var scanJob: Job? = null
     @Volatile private var scanNumber = 0
@@ -109,6 +127,10 @@ class SpywareViewModel(
         _view.value = null
         _memory.value = null
         _notSaved.value = false
+        _paired.value = null
+        _diary.value = null
+        _noticed.value = null
+        _looked.value = null
         spots.clear()
         _trackers.value = TrackerState.NotRun
         _check.value = CheckState.Empty
@@ -220,6 +242,66 @@ class SpywareViewModel(
         }
     }
 
+    // ---- Paired devices, the diary, what monitoring noticed, and what was looked at by hand
+
+    /** Only the newest reading counts: an older one that ends later must not put back what was there before a change. */
+    private val newest = HashMap<String, Int>()
+    private suspend fun <T> readInto(name: String, into: MutableStateFlow<T?>, read: suspend () -> T, failed: T): T {
+        val number = newest.merge(name, 1, Int::plus)
+        val answer = attempt { withContext(work) { read() } } ?: failed
+        if (newest[name] == number) into.value = answer
+        return answer
+    }
+
+    private suspend fun readPaired(part: PairedPart) = readInto("paired", _paired, { part.read() }, Reading.NotRead(WhyNot.FAILED))
+    fun loadPaired() { parts.paired?.let { launchHeld { readPaired(it) } } }
+
+    /** [said] gets false when it can't be seen to have been kept. */
+    fun setPairedMine(id: String, on: Boolean, said: (Boolean) -> Unit = {}) {
+        val part = parts.paired ?: return
+        launchHeld {
+            val tried = attempt { withContext(work) { part.setMine(id, on) } } != null
+            val now = readPaired(part)
+            said(tried && now.valueOrNull()?.firstOrNull { it.id == id }?.mine == on)
+        }
+    }
+
+    fun loadDiary() { parts.diary?.let { launchHeld { readInto("diary", _diary, { it.read() }, Reading.NotRead(WhyNot.FAILED)) } } }
+
+    private suspend fun readNoticed(part: WatchPart) = readInto(
+        "noticed", _noticed,
+        {
+            // Each on its own, so that trouble with one never hides what the other found.
+            Noticed(
+                attempt { part.notes() } ?: Reading.NotRead(WhyNot.FAILED), attempt { part.daily },
+                try { part.lastDaily() } catch (e: CancellationException) { throw e } catch (e: Exception) { Reading.NotRead(WhyNot.FAILED) },
+            )
+        },
+        Noticed(Reading.NotRead(WhyNot.FAILED), null, Reading.NotRead(WhyNot.FAILED)),
+    )
+    fun loadNoticed() { parts.watch?.let { launchHeld { readNoticed(it) } } }
+
+    fun setDaily(on: Boolean, said: (Boolean) -> Unit = {}) {
+        val part = parts.watch ?: return
+        launchHeld {
+            attempt { withContext(work) { part.daily = on } }
+            said(readNoticed(part).daily == on)
+        }
+    }
+
+    private suspend fun readLooked(part: LooksPart) = readInto("looked", _looked, { part.looked() }, Reading.NotRead(WhyNot.FAILED))
+    fun loadLooked() { looks?.let { launchHeld { readLooked(it) } } }
+
+    fun markLooked(id: String, said: (Boolean) -> Unit = {}) {
+        val part = looks ?: return
+        val ticket = part.ticket
+        launchHeld {
+            val saved = attempt { withContext(work) { part.markLooked(id, ticket) } } == true
+            readLooked(part)
+            said(saved)
+        }
+    }
+
     // ---- Trackers
 
     /** Slow the first time, so it runs only when asked for, and not while a scan is reading the same files. */
@@ -321,8 +403,8 @@ class SpywareViewModel(
         null
     }
 
-    class Factory(private val parts: () -> SpywareParts) : ViewModelProvider.Factory {
+    class Factory(private val looks: () -> LooksPart? = { null }, private val parts: () -> SpywareParts) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = SpywareViewModel(parts()) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = SpywareViewModel(parts(), looks = looks()) as T
     }
 }

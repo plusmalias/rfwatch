@@ -22,4 +22,11 @@ class SampleScanTest {
         assertTrue(items.size > 40)
         assertEquals(items.size, items.map { it.key }.toSet().size)
     }
+
+    @Test fun `every page of the tab can be opened in the samples`() {
+        val all = listOf(SpywarePage.LookAt, SpywarePage.AllApps, SpywarePage.Running, SpywarePage.Trackers, SpywarePage.Health, SpywarePage.Changes, SpywarePage.Since, SpywarePage.Deep, SpywarePage.Links,
+            SpywarePage.Facts, SpywarePage.Safety, SpywarePage.Gaps, SpywarePage.More, SpywarePage.Paired, SpywarePage.Data, SpywarePage.Diary, SpywarePage.Noticed, SpywarePage.Look)
+        assertEquals(all.toSet(), samplePages.toSet())
+        assertEquals(samplePages.size, samplePages.map { it.key }.toSet().size)
+    }
 }

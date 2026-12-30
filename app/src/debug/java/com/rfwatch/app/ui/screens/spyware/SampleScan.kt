@@ -75,7 +75,8 @@ object SampleScan {
             run("com.example.music", 5 * HOUR, 4 * HOUR, 40 * MIN), run("com.example.maps", 28 * HOUR, 27 * HOUR, 10 * MIN, setOf("location")), run("com.example.fitness", 30 * HOUR, 29 * HOUR, 55 * MIN, setOf("location")),
             run("com.example.weather", 7 * HOUR, 7 * HOUR - 20_000), run("com.example.finder", null, 80 * HOUR, 3 * HOUR, setOf("location")), run("com.example.chat", 52 * HOUR, 51 * HOUR, known = false),
         ) + (1..40).map { i -> run("com.android.part$i", i * 3 * HOUR, i * 3 * HOUR - 5 * MIN) }
-        return BackgroundReport(now - 9 * DAY, now, runs.groupBy { it.packageName }.map { (p, r) -> AppActivity(p, r, if (p == "com.example.helper") null else now - 6 * HOUR, 4, 48_000_000) } + AppActivity("com.example.bank", emptyList(), now - 2 * DAY, 3, 900_000), 40 * HOUR)
+        return BackgroundReport(now - 9 * DAY, now, runs.groupBy { it.packageName }.map { (p, r) -> AppActivity(p, r, if (p == "com.example.helper") null else now - 6 * HOUR, 4, 48_000_000, data = DataUse(31_000_000, 17_000_000, 24_000_000, 2_000_000)) } + AppActivity("com.example.bank", emptyList(), now - 2 * DAY, 3, 900_000), 40 * HOUR,
+            removedApps = Reading.Read(DataUse(5_200_000, 61_000_000, 1_100_000, 3_000_000)))
     }
 
     private fun deep(now: Long) = DeepReport(

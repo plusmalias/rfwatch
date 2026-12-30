@@ -203,7 +203,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 } else {
                 val vm: RfWatchViewModel = viewModel(factory = RfWatchViewModel.Factory(repo, applicationContext))
                 val spyware: com.rfwatch.app.ui.screens.spyware.SpywareViewModel =
-                    viewModel(factory = com.rfwatch.app.ui.screens.spyware.SpywareViewModel.Factory { (application as RfWatchApp).container.spyware.parts })
+                    viewModel(factory = com.rfwatch.app.ui.screens.spyware.SpywareViewModel.Factory({ (application as RfWatchApp).container.spyware.looks }) { (application as RfWatchApp).container.spyware.parts })
 
                 var mayMonitor by remember { mutableStateOf(mayMonitorNow()) }
                 var mayScanBluetooth by remember { mutableStateOf(mayScanBluetoothNow()) }

@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
  *
  * adb shell am start -S -n com.rfwatch.app/.ui.screens.spyware.SpywareSampleActivity --es show known --es page running --ef font 2.0 --ei width 320
  * - show: known, look, none, partly, failed, scanning, first
- * - page: look, all, running, trackers, health, changes, since, deep, links, facts, safety, gaps, more, app:com.example.helper, app:com.example.remote
+ * - page: look, all, running, trackers, health, changes, since, deep, links, facts, safety, gaps, more, paired, data, diary, noticed, yourself, app:com.example.helper, app:com.example.remote
  */
 class SpywareSampleActivity : ComponentActivity() {
     private val vm: SpywareViewModel by viewModels {
@@ -73,3 +73,10 @@ private fun Shown(show: String, page: String? = null) = Sample(remember { sample
 @Preview(name = "What's running, no access", widthDp = 390, heightDp = 900) @Composable private fun NoAccessPreview() = Shown("look", "running")
 @Preview(name = "Phone health", widthDp = 390, heightDp = 900) @Composable private fun HealthPreview() = Shown("known", "health")
 @Preview(name = "What changed", widthDp = 390, heightDp = 1000) @Composable private fun ChangesPreview() = Shown("known", "changes")
+@Preview(name = "Paired devices", widthDp = 390, heightDp = 900) @Composable private fun PairedPreview() = Shown("known", "paired")
+@Preview(name = "Paired devices, not read, largest font", widthDp = 320, heightDp = 900, fontScale = 2f) @Composable private fun PairedNotReadPreview() = Shown("partly", "paired")
+@Preview(name = "Data", widthDp = 390, heightDp = 1000) @Composable private fun DataPreview() = Shown("known", "data")
+@Preview(name = "Diary, largest font", widthDp = 320, heightDp = 1600, fontScale = 2f) @Composable private fun DiaryPreview() = Shown("known", "diary")
+@Preview(name = "Noticed", widthDp = 390, heightDp = 1000) @Composable private fun NoticedPreview() = Shown("known", "noticed")
+@Preview(name = "Look for yourself, largest font", widthDp = 320, heightDp = 1600, fontScale = 2f) @Composable private fun YourselfPreview() = Shown("known", "yourself")
+@Preview(name = "Couldn't check", widthDp = 390, heightDp = 1300) @Composable private fun GapsPreview() = Shown("look", "gaps")
