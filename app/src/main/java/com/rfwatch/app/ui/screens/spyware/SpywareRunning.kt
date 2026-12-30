@@ -62,6 +62,7 @@ internal fun RunningPage(vm: SpywareViewModel) {
     val open = { p: String -> vm.open(SpywarePage.App(p)) }
 
     PageList(vm, SpywarePage.Running) {
+        if (v != null) block("opening") { OpeningCard(runningOpening(v, vm.parts.deep != null), vm::go) }
         vm.parts.live?.let { part -> block("live") { LiveCard(part) } }
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
         val captured = v.report.deep.valueOrNull()?.screenCapture?.valueOrNull().orEmpty().distinct()
@@ -74,20 +75,12 @@ internal fun RunningPage(vm: SpywareViewModel) {
 
         val background = v.report.background
         if (background is Reading.NotRead) {
-            block("no-access") {
-                Panel {
-                    val access = background.why == WhyNot.NEEDS_USAGE_ACCESS
-                    Text(if (access) SpywareWords.HIDDEN_BY_ANDROID else SpywareWords.title(SpywarePage.Gaps), Modifier.semantics { heading() }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Lines(listOf(if (access) SpywareWords.TURN_ON_USAGE else SpywareWords.activityNotRead(background.why)))
-                    if (access && vm.parts.deep != null) MainButton(SpywareWords.SHOW_ME_HOW) { vm.open(SpywarePage.Deep) }
-                }
-            }
+            if (background.why == WhyNot.NEEDS_USAGE_ACCESS) block("no-access") { Note("${SpywareWords.HIDDEN_BY_ANDROID}. ${SpywareWords.TURN_ON_USAGE}") }
             val able = canStartThemselves(v)
             heading("able-title", SpywareWords.canStart(able.size))
             block("able-line") { Note(SpywareWords.CAN_START_LINE) }
             group("able", able, { it.packageName }) { AppRowItem(it, onOpen = open) }
         } else if (background is Reading.Read) {
-            block("period") { Note(SpywareWords.period(background.value.fromMs, times)) }
             if (background.value.clockChanged) block("clock") { Note("${BackgroundWords.CLOCK_CHANGED}.", color = WarnAmber) }
             if (!v.runsRecorded) block("no-runs") { Note(SpywareWords.RUNS_NOT_RECORDED, color = WarnAmber) }
         }
@@ -158,7 +151,12 @@ internal fun RunningPage(vm: SpywareViewModel) {
                 }
             }
         }
-        block("limits") { RowCard(listOf({ Fold(SpywareWords.CANT_SHOW) { Lines(SpywareWords.CANT_SHOW_LINES) } })) }
+        block("limits") {
+            HowThisWorks {
+                if (background is Reading.Read) Lines(listOf(SpywareWords.period(background.value.fromMs, times)))
+                Facts(listOf(SpywareWords.CANT_SHOW to SpywareWords.CANT_SHOW_LINES.joinToString("\n")), plain = true)
+            }
+        }
     }
 }
 
@@ -205,8 +203,7 @@ internal fun TrackersPage(vm: SpywareViewModel) {
                 }
             }
             is TrackerState.Done -> {
-                block("sum") { Note(SpywareWords.trackersDone(s), Modifier.announced(), Color.Unspecified) }
-                block("limits") { Note(TrackerSummary.LIMITS) }
+                block("sum") { OpeningCard(trackersOpening(s), vm::go) }
                 TrackerTier.entries.forEach { tier ->
                     val apps = s.apps.filter { it.tier == tier }
                     if (apps.isEmpty()) return@forEach
@@ -221,6 +218,7 @@ internal fun TrackersPage(vm: SpywareViewModel) {
                 if (s.notRead.isNotEmpty()) block("not-read") {
                     RowCard(listOf({ Fold(SpywareWords.trackersNotRead(s.notRead.size)) { Lines(s.notRead.map { view?.labelOf(it) ?: it }.sorted()) } }))
                 }
+                block("limits") { HowThisWorks { Lines(listOf(TrackerSummary.LIMITS)) } }
                 // In the open: the lists' licences ask for it wherever results are shown.
                 vm.parts.trackers?.credit?.ifBlank { null }?.let { c -> block("credit") { Note(c) } }
             }

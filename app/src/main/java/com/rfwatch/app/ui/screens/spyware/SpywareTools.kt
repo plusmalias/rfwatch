@@ -1,7 +1,5 @@
 package com.rfwatch.app.ui.screens.spyware
 
-import com.rfwatch.core.cs.spy.GuideStep
-import com.rfwatch.core.cs.spy.LinkCheck
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +39,8 @@ import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanelRaised
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.GuideStep
+import com.rfwatch.core.cs.spy.LinkCheck
 import com.rfwatch.core.cs.spy.Reading
 import com.rfwatch.core.cs.spy.VerdictLevel
 import java.time.LocalDate
@@ -63,14 +63,19 @@ internal fun DeepPage(vm: SpywareViewModel) {
 
     PageList(vm, SpywarePage.Deep) {
         if (deep == null) return@PageList
-        block("intro") { Note(SpywareWords.DEEP_LINE) }
-        block("careful") { Note(SpywareWords.DEEP_CAREFUL, color = WarnAmber) }
+        asked?.let { block("opening") { OpeningCard(deepOpening(it.usage, it.ready), vm::go) } }
+        block("careful") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Note(SpywareWords.DEEP_CAREFUL, color = WarnAmber)
+                Note(SpywareWords.USAGE_CAREFUL, color = WarnAmber)
+            }
+        }
         val (usage, ready, makerNote) = asked ?: return@PageList
         block("ways") {
             RowCard(listOf(
                 {
                     Fold(SpywareWords.USAGE, if (usage) SpywareWords.ON else SpywareWords.USAGE_NOTE, open = !usage) {
-                        Lines(SpywareWords.USAGE_LINES)
+                        Lines(listOf(SpywareWords.USAGE_LINE))
                         LineButton(SpywareWords.OPEN_SETTINGS) { if (!context.tryStart(deep.usageAccessIntent())) say(SpywareWords.SETTINGS_FAILED) }
                     }
                 },
@@ -92,7 +97,6 @@ internal fun DeepPage(vm: SpywareViewModel) {
             ))
         }
         if (usage || ready) {
-            block("scan") { MainButton(SpywareWords.SCAN_AGAIN) { while (vm.back()) Unit; vm.startScan() } }
             block("undo") {
                 RowCard(listOf({
                     Fold(SpywareWords.UNDO) {
@@ -138,7 +142,7 @@ internal fun LinksPage(vm: SpywareViewModel) {
     }
     val say = LocalSay.current
     PageList(vm, SpywarePage.Links) {
-        block("line") { Note(SpywareWords.LINKS_LINE) }
+        if (state == CheckState.Empty) block("opening") { OpeningCard(Opening(SpywareWords.LINKS_OPENING, SpywareWords.NEXT_LINK), vm::go) }
         block("text") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -163,6 +167,7 @@ internal fun LinksPage(vm: SpywareViewModel) {
                 }
             }
         }
+        block("how") { HowThisWorks { Lines(listOf(SpywareWords.LINKS_LINE)) } }
     }
 }
 

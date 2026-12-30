@@ -68,10 +68,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -237,27 +240,67 @@ internal fun NavRow(
 internal fun AppRowItem(row: AppRow, note: String? = row.note, onOpen: (String) -> Unit) =
     NavRow(row.label, note, tone = row.tone, lead = { AppTile(row.packageName, row.label, row.tone) }) { onOpen(row.packageName) }
 
-/** Opens in place. Closed to begin with unless it holds what the person came for. */
+/** What a screen reader says of something that opens in place: a button, a heading to jump to, and whether it is open. */
+internal fun SemanticsPropertyReceiver.foldState(open: Boolean) {
+    role = Role.Button
+    heading()
+    stateDescription = if (open) SpywareWords.OPEN_FOR_READER else SpywareWords.CLOSED_FOR_READER
+}
+
+/** Opens in place. Closed to begin with unless it holds what the person came for. Never put a warning about someone's safety in one. */
 @Composable
 internal fun Fold(title: String, note: String? = null, tone: Tone = Tone.PLAIN, open: Boolean = false, side: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) {
     var shown by rememberSaveable(title) { mutableStateOf(open) }
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clickable(onClickLabel = if (shown) SpywareWords.CLOSE_ACTION else SpywareWords.SHOW_ACTION, role = Role.Button) { shown = !shown }
-                .heightIn(min = 52.dp).padding(horizontal = side, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (!note.isNullOrBlank()) Text(note, fontSize = 13.sp, lineHeight = 18.sp, color = tone.color())
-            }
-            Icon(if (shown) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = ConsoleMuted)
-        }
+        FoldBar(title, shown, note, tone, side) { shown = !shown }
         AnimatedVisibility(shown) {
             Column(Modifier.fillMaxWidth().padding(start = side, end = side, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
+}
+
+/** The part of a fold that is tapped, for a page whose folded part is many list items. */
+@Composable
+internal fun FoldBar(title: String, shown: Boolean, note: String? = null, tone: Tone = Tone.PLAIN, side: Dp = 12.dp, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth()
+        .clickable(onClickLabel = foldAction(shown), role = Role.Button, onClick = onClick)
+        .semantics(mergeDescendants = true) { foldState(shown) }
+        .heightIn(min = 52.dp).padding(horizontal = side, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (!note.isNullOrBlank()) Text(note, fontSize = 13.sp, lineHeight = 18.sp, color = tone.color())
+    }
+    Icon(if (shown) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = ConsoleMuted)
+}
+
+/** What a screen reader says a double tap will do. */
+internal fun foldAction(open: Boolean) = if (open) SpywareWords.CLOSE_ACTION else SpywareWords.SHOW_ACTION
+
+/** The one fold at the end of a page, for its limits and readings. */
+@Composable
+internal fun HowThisWorks(content: @Composable ColumnScope.() -> Unit) = RowCard(listOf({ Fold(SpywareWords.HOW, content = content) }))
+
+/** The first thing on a page: one result and one next step. */
+@Composable
+internal fun OpeningCard(o: Opening, onGo: (Go) -> Unit) = Panel(if (o.tone == Tone.PLAIN) ConsoleOutline else o.tone.color().copy(alpha = 0.6f)) {
+    Column(Modifier.announced(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            o.line, Modifier.semantics { heading() }, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+            color = if (o.tone == Tone.KNOWN) DangerRed else Color.Unspecified,
+        )
+        o.also?.let { Lines(listOf(it)) }
+        if (o.go == null) Lines(listOf(SpywareWords.next(o.next)), Color.Unspecified)
+    }
+    o.go?.let { go -> LineButton(o.next, Modifier.padding(top = 8.dp)) { onGo(go) } }
+}
+
+/** What the next step does on every page. [again] reads that page's part again. */
+internal fun SpywareViewModel.go(go: Go, again: () -> Unit = {}) = when (go) {
+    is Go.Page -> if (go.page == SpywarePage.AllApps) openApps(null) else open(go.page)
+    Go.Scan -> { while (back()) Unit; startScan() }
+    Go.Again -> again()
 }
 
 @Composable

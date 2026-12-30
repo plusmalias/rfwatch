@@ -18,8 +18,8 @@ import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -49,7 +49,9 @@ import com.rfwatch.app.discreet.Discreet
 import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.repo.CheckKinds
 import com.rfwatch.app.ui.RfWatchViewModel
+import com.rfwatch.app.ui.screens.spyware.HowThisWorks
 import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
+import com.rfwatch.app.ui.screens.spyware.Lines
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
@@ -157,7 +159,6 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
         item {
             Text("PROTECT", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.4.sp)
             Text("Checks & tools", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-            Text("Each line shows the latest saved result. Saved results are deleted after the time set in Settings.", fontSize = 12.sp, color = ConsoleMuted)
         }
         if (summary != null) item(key = "summary") { SummaryCard(summary, open) }
         groups.forEach { (title, list) ->
@@ -166,6 +167,7 @@ fun ProtectHub(vm: RfWatchViewModel, modifier: Modifier = Modifier, open: (HubDe
             }
             list.forEach { t -> item(key = "t-$title-${t.title}") { HubCard(t) { open(t.dest) } } }
         }
+        item(key = "how") { HowThisWorks { Lines(listOf("Each line shows the latest saved result. Saved results are deleted after the time set in Settings.")) } }
     }
 }
 

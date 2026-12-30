@@ -113,6 +113,11 @@ private fun SpywarePageContent(vm: SpywareViewModel, page: SpywarePage, saveReco
     SpywarePage.Facts -> FactsPage(vm)
     SpywarePage.Safety -> SafetyPage(vm)
     SpywarePage.Gaps -> GapsPage(vm)
+    SpywarePage.Paired -> PairedPage(vm)
+    SpywarePage.Data -> DataPage(vm)
+    SpywarePage.Diary -> DiaryPage(vm)
+    SpywarePage.Noticed -> NoticedPage(vm)
+    SpywarePage.Look -> LookPage(vm)
     SpywarePage.More -> MorePage(vm, saveRecord)
 }
 

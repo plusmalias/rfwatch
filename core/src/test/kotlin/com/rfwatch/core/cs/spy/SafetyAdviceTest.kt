@@ -19,7 +19,7 @@ class SafetyAdviceTest {
         Reading.NotRead(WhyNot.NEEDS_USAGE_ACCESS), Reading.NotRead(WhyNot.NEEDS_DEEP_SCAN), Reading.NotRead(WhyNot.FIRST_SCAN), emptyList(),
     )
 
-    private fun Advice.words() = (listOf(heading, text) + (steps + removal).flatMap { listOf(it.title, it.text) } + contacts.flatMap { listOf(it.name, it.reach, it.about) }).joinToString("\n")
+    private fun Advice.words() = (listOfNotNull(heading, text, warning) + (steps + removal).flatMap { listOf(it.title, it.text) } + contacts.flatMap { listOf(it.name, it.reach, it.about) }).joinToString("\n")
 
     @Test fun ordinaryAppsGetNoAdvice() {
         assertNull(SafetyAdvice.forApp(app(VerdictLevel.ORDINARY)))
@@ -89,6 +89,15 @@ class SafetyAdviceTest {
 
         assertTrue("Turn the app off" in titles(AppProfile("a.b", "App", isSystem = true)))
         assertEquals("This phone or profile is managed by the app", titles(AppProfile("a.b", "App", powers = none + (Power.DEVICE_OWNER to PowerState.ON))).first())
+    }
+
+    /** The steps wait behind a tap. That someone may notice must be read without one. */
+    @Test fun everyCardThatSaysHowToRemoveWarnsInViewThatItCanBeNoticed() {
+        for (l in VerdictLevel.entries) for (c in ThreatCategory.entries + null) for (s in MatchStrength.entries) {
+            val a = SafetyAdvice.forApp(app(l, c, s)) ?: continue
+            assertTrue("$l $c", a.removal.isNotEmpty())
+            assertTrue("$l $c: ${a.text}", "may notice" in a.text + a.warning.orEmpty())
+        }
     }
 
     @Test fun wordsStayWithinTheHouseStyle() {

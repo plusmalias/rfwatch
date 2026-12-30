@@ -89,15 +89,63 @@ private object SampleLive : LivePart {
     override val now = flowOf(listOf(LiveSensor(SensorKind.CAMERA, "Camera: not in use", false), LiveSensor(SensorKind.MICROPHONE, "Mic: in use", true), LiveSensor(SensorKind.LOCATION, "GPS: not in use", false)))
 }
 
+private const val DAY = 86_400_000L
+private const val HOUR = 3_600_000L
+
+/** Known and look: something found. Partly: couldn't be read. Every other state: nothing found. */
+private fun <T> sampled(show: String, found: T, nothing: T, why: WhyNot = WhyNot.FAILED): Reading<T> =
+    when (show) { "known", "look" -> Reading.Read(found); "partly" -> Reading.NotRead(why); else -> Reading.Read(nothing) }
+
+private class SamplePaired(private val show: String, now: Long) : PairedPart {
+    private var devices = listOf(
+        PairedDevice("a", "Old headphones", PairedKind.HEADPHONES, now - 60 * DAY, isNew = false, mine = true),
+        PairedDevice("b", "KITCHEN-PC", PairedKind.COMPUTER, now - 2 * DAY, isNew = true),
+        PairedDevice("c", null, PairedKind.OTHER, now - 60 * DAY, isNew = false),
+    )
+    override suspend fun read() = sampled(show, devices, emptyList(), WhyNot.BLUETOOTH_OFF)
+    override fun setMine(id: String, on: Boolean) { devices = devices.map { if (it.id == id) it.copy(mine = on) else it } }
+}
+
+private class SampleDiary(private val show: String, private val now: Long) : DiaryPart {
+    private val watched = List(7) { i -> (now - i * DAY - 8 * HOUR)..(now - i * DAY - HOUR) }
+    override suspend fun read() = sampled(show, SensorDiary(listOf(
+        SensorDiaryEntry(SensorKind.MICROPHONE, now - 5 * HOUR, now - 5 * HOUR + 1_320_000, screenOn = false, likelyApp = "com.example.helper"),
+        SensorDiaryEntry(SensorKind.CAMERA, now - 4 * HOUR, now - 4 * HOUR + 20_000, screenOn = true),
+        SensorDiaryEntry(SensorKind.MICROPHONE, now - 3 * HOUR, null, screenOn = null, duringCall = true),
+    ), watched), SensorDiary(emptyList(), if (show == "first") emptyList() else watched))
+}
+
+private class SampleWatch(private val show: String, private val now: Long) : WatchPart {
+    override var daily = show != "first"
+    override fun notes() = sampled(show, listOfNotNull(
+        WatchNote(WatchKind.ON_THE_LIST, now - 30 * HOUR, "com.example.helper", "System Helper").takeIf { show == "known" },
+        WatchNote(WatchKind.ACCESSIBILITY_ON, now - 29 * HOUR, "com.example.remote", "Remote"),
+        WatchNote(WatchKind.APP_REMOVED, now - 50 * HOUR, "com.example.old", "Old game"),
+    ), emptyList())
+    override fun lastDaily(): Reading<Long>? = when (show) { "first" -> null; "partly" -> Reading.NotRead(WhyNot.FIRST_SCAN); else -> Reading.Read(now - 7 * HOUR) }
+}
+
+private class SampleLooks(private val show: String, private val now: Long) : LooksPart {
+    private val dates = hashMapOf("accounts" to now - 20 * DAY, "system" to now - 3 * DAY)
+    override val ticket = 0
+    override fun looked() = sampled(show, dates.toMap(), emptyMap())
+    override fun markLooked(id: String, ticket: Int) = true.also { dates[id] = now }
+    override fun wipe() = true.also { dates.clear() }
+}
+
+/** Every page that opens by its key. One that is missing here opens the first page instead. */
+val samplePages: List<SpywarePage> = listOf(SpywarePage.LookAt, SpywarePage.AllApps, SpywarePage.Running, SpywarePage.Trackers, SpywarePage.Health, SpywarePage.Changes, SpywarePage.Since, SpywarePage.Deep, SpywarePage.Links, SpywarePage.Facts, SpywarePage.Safety, SpywarePage.Gaps, SpywarePage.More,
+    SpywarePage.Paired, SpywarePage.Data, SpywarePage.Diary, SpywarePage.Noticed, SpywarePage.Look)
+
 /** The states a page can be opened in: known, look, none, partly, failed, scanning, first. */
 fun sampleViewModel(show: String, page: String?, work: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default): SpywareViewModel {
     val now = System.currentTimeMillis()
     val report = when (show) { "known" -> SampleScan.known(now); "look" -> SampleScan.look(now); "none" -> SampleScan.nothing(now); "partly" -> SampleScan.partly(now); else -> null }
     val scanner = SampleScanner(report, { if (show == "failed") Reading.NotRead(WhyNot.FAILED) else Reading.Read(report ?: SampleScan.known(System.currentTimeMillis())) }, stuck = show == "scanning")
-    val parts = SpywareParts(scanner, SampleDb, SampleTrackers, SampleLinks, SampleMemory(), SampleRecord, deep = SampleDeep(show == "known"), live = SampleLive)
-    return SpywareViewModel(parts, work = work).apply {
+    val parts = SpywareParts(scanner, SampleDb, SampleTrackers, SampleLinks, SampleMemory(), SampleRecord, deep = SampleDeep(show == "known"), live = SampleLive,
+        watch = SampleWatch(show, now), paired = SamplePaired(show, now), diary = SampleDiary(show, now))
+    return SpywareViewModel(parts, work = work, looks = SampleLooks(show, now)).apply {
         if (show == "scanning" || show == "failed") startScan()
-        val all = listOf(SpywarePage.LookAt, SpywarePage.AllApps, SpywarePage.Running, SpywarePage.Trackers, SpywarePage.Health, SpywarePage.Changes, SpywarePage.Since, SpywarePage.Deep, SpywarePage.Links, SpywarePage.Facts, SpywarePage.Safety, SpywarePage.Gaps, SpywarePage.More)
-        if (page != null) open(if (page.startsWith("app:")) SpywarePage.App(page.removePrefix("app:")) else all.firstOrNull { it.key == page } ?: SpywarePage.Home)
+        if (page != null) open(if (page.startsWith("app:")) SpywarePage.App(page.removePrefix("app:")) else samplePages.firstOrNull { it.key == page } ?: SpywarePage.Home)
     }
 }

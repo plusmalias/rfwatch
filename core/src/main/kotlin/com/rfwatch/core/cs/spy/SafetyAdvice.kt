@@ -14,6 +14,8 @@ data class Advice(
     val contacts: List<HelpContact> = emptyList(),
     /** Shown only after a tap, so nobody starts there. */
     val removal: List<AdviceStep> = emptyList(),
+    /** Always in view, outside anything that opens and closes: removing an app can alert whoever put it there. */
+    val warning: String? = null,
 )
 
 /**
@@ -38,6 +40,9 @@ object SafetyAdvice {
     val EXPERTS = HelpContact("Access Now's Digital Security Helpline", "accessnow.org/help", "Help for journalists, activists and community groups who may be targeted.")
 
     private val abuseContacts = listOf(EMERGENCY, RESPECT, ESAFETY, ELSEWHERE)
+
+    /** For every plan that says how to remove an app and doesn't already open with this. */
+    const val CAN_ALERT = "If someone else put it there, they may notice when it's removed or switched off."
 
     private enum class Plan { KEEP_AS_IS, WAIT, REMOVE, ASK, HACKING_TOOL, UNWANTED, LOOK }
 
@@ -99,7 +104,7 @@ object SafetyAdvice {
                 saveRecord,
                 AdviceStep("Get expert help", "Contact them from a different phone. They may ask to look at this one."),
             ),
-            listOf(EXPERTS, EMERGENCY, ELSEWHERE), removal(app),
+            listOf(EXPERTS, EMERGENCY, ELSEWHERE), removal(app), CAN_ALERT,
         )
         Plan.REMOVE -> Advice(
             "Remove this app",
@@ -110,7 +115,7 @@ object SafetyAdvice {
                 AdviceStep("Remove the app", "Follow the steps under \"How to remove it\"."),
                 AdviceStep("Change your passwords on a different phone", "Start with email and your bank. If you use banking on this phone, call your bank."),
             ),
-            abuseContacts, removal(app),
+            abuseContacts, removal(app), CAN_ALERT,
         )
         Plan.ASK -> Advice(
             "Did you set it up?",
@@ -120,7 +125,7 @@ object SafetyAdvice {
                 AdviceStep("If you didn't, or felt you had to say yes", "Don't remove it straight away. Whoever set it up may notice."),
                 otherPhone, saveRecord, makePlan,
             ),
-            abuseContacts, removal(app),
+            abuseContacts, removal(app), CAN_ALERT,
         )
         Plan.HACKING_TOOL -> Advice(
             "Work out who put it here",
@@ -130,7 +135,7 @@ object SafetyAdvice {
                 AdviceStep("If you didn't", "Don't remove it straight away. It may show who has had this phone, and whoever put it there may notice if it goes."),
                 otherPhone, saveRecord, makePlan,
             ),
-            abuseContacts, removal(app),
+            abuseContacts, removal(app), CAN_ALERT,
         )
         Plan.UNWANTED -> Advice(
             "You probably don't need this app",
@@ -140,7 +145,7 @@ object SafetyAdvice {
                 AdviceStep("If someone close to you could have put it there", "Leave it where it is for now and get advice first. Whoever put it there may notice if it goes."),
                 saveRecord,
             ),
-            abuseContacts, removal(app),
+            abuseContacts, removal(app), CAN_ALERT,
         )
         Plan.LOOK -> Advice(
             "Work out what it is first",
@@ -150,7 +155,7 @@ object SafetyAdvice {
                 AdviceStep("If you don't, and someone could be watching you", "Leave it where it is for now. Whoever put it there may notice if it goes."),
                 otherPhone, saveRecord, makePlan,
             ),
-            abuseContacts, removal(app),
+            abuseContacts, removal(app), CAN_ALERT,
         )
     }
 

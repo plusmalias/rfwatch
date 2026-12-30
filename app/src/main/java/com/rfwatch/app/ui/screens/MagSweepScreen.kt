@@ -39,6 +39,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.rfwatch.app.repo.CheckKinds
 import com.rfwatch.app.ui.RfWatchViewModel
+import com.rfwatch.app.ui.screens.spyware.HowThisWorks
+import com.rfwatch.app.ui.screens.spyware.Lines
 import com.rfwatch.app.ui.theme.ConsoleBackground
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
@@ -104,10 +108,9 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     ) {
         item {
             Text("MAGNETIC CHECK", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.3.sp)
-            Text("Magnetic field sweep", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ConsoleText)
+            Text("Magnetic field sweep", Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ConsoleText)
             Text(
-                "Uses the phone's compass sensor to find magnets, speakers and steel hidden behind things. It only works very " +
-                    "close up. It is not a way to find hidden cameras: tests of phone apps that tried this found it didn't work.",
+                "It is not a way to find hidden cameras: tests of phone apps that tried this found it didn't work.",
                 fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -120,6 +123,7 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
 
         if (!sweeping) {
+            if (verdict == null) item { Text("No sweep yet.", Modifier.semantics { heading() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ConsoleText) }
             verdict?.let { v ->
                 item {
                     Card(
@@ -128,11 +132,8 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         border = BorderStroke(1.dp, v.tone.color().copy(alpha = 0.55f)),
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(v.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (v.tone == VerdictTone.UNKNOWN) ConsoleText else v.tone.color())
-                            result?.let {
-                                Text("Swept for ${it.sweptMs / 1000} s · largest change ${it.peakDeltaUt.roundToInt()} µT", fontSize = 12.sp, color = ConsoleMuted)
-                                if (!it.sensorReliable) Text(SENSOR_HINT, fontSize = 12.sp, color = WarnAmber)
-                            }
+                            Text(v.text, Modifier.semantics { heading() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (v.tone == VerdictTone.UNKNOWN) ConsoleText else v.tone.color())
+                            if (result?.sensorReliable == false) Text(SENSOR_HINT, fontSize = 12.sp, color = WarnAmber)
                         }
                     }
                 }
@@ -152,17 +153,8 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     Text(if (verdict == null) "Start sweep" else "Sweep again")
                 }
             }
-            item {
-                StepCard(
-                    "How to sweep",
-                    listOf(
-                        "Take off a magnetic case, ring or car mount, and unplug the charger.",
-                        "Hold the phone still, away from metal, until the starting reading is learned (about 2 seconds).",
-                        "Pass the phone slowly over bags, seats, furniture and soft things, almost touching them.",
-                        "Press Finish when you're done.",
-                    ),
-                )
-            }
+            // The steps belong to the button above until the first sweep is done. After that they wait in the fold.
+            if (verdict == null) item { StepCard("How to sweep", HOW_TO_SWEEP) }
         } else {
             val r = reading
             val level = r?.level ?: MagLevel.CALIBRATING
@@ -188,8 +180,6 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             if (r != null) item {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ConsolePanel), border = BorderStroke(1.dp, ConsoleOutline)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MagMetricCell("START", "${r.baselineUt.roundToInt()}", "µT", ConsoleText, Modifier.weight(1f))
-                        MagMetricCell("NOW", "${r.magnitudeUt.roundToInt()}", "µT", RadarCyan, Modifier.weight(1f))
                         MagMetricCell("STRONG", "${r.strongSpots}", "found", if (r.strongSpots > 0) WarnAmber else ConsoleText, Modifier.weight(1f))
                     }
                 }
@@ -197,17 +187,32 @@ fun MagSweepScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
 
         item {
-            StepCard(
-                "Good to know",
-                listOf(
+            HowThisWorks {
+                Lines(listOf("Uses the phone's compass sensor to find magnets, speakers and steel hidden behind things. It only works very close up."))
+                if (!sweeping) result?.let { Lines(listOf("Swept for ${it.sweptMs / 1000} s · largest change ${it.peakDeltaUt.roundToInt()} µT")) }
+                if (sweeping) reading?.let { r ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        MagMetricCell("START", "${r.baselineUt.roundToInt()}", "µT", ConsoleText, Modifier.weight(1f))
+                        MagMetricCell("NOW", "${r.magnitudeUt.roundToInt()}", "µT", RadarCyan, Modifier.weight(1f))
+                    }
+                }
+                if (sweeping || verdict != null) StepCard("How to sweep", HOW_TO_SWEEP)
+                StepCard("Good to know", listOf(
                     "Speakers, laptops, fridges, zips, screws, taps and steel furniture all raise the reading. A strong spot is a place to look, not proof of a device.",
                     "On a car this hardly helps: the steel body sets it off everywhere. Check wheel arches and under the bumpers by eye and hand.",
                     "A device with no magnet or steel, or one that isn't very close to the phone, won't show. A calm sweep never means a place is clear.",
-                ),
-            )
+                ))
+            }
         }
     }
 }
+
+private val HOW_TO_SWEEP = listOf(
+    "Take off a magnetic case, ring or car mount, and unplug the charger.",
+    "Hold the phone still, away from metal, until the starting reading is learned (about 2 seconds).",
+    "Pass the phone slowly over bags, seats, furniture and soft things, almost touching them.",
+    "Press Finish when you're done.",
+)
 
 private const val SENSOR_HINT = "The phone says its compass needs calibrating. Move the phone in a figure of eight a few times, then sweep again."
 

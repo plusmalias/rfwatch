@@ -20,7 +20,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,12 +39,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rfwatch.app.monitor.MonitorService
 import com.rfwatch.app.ui.RfWatchViewModel
+import com.rfwatch.app.ui.screens.spyware.FoldBar
+import com.rfwatch.app.ui.screens.spyware.RowCard
+import com.rfwatch.app.ui.screens.spyware.SpywareWords
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.ConsoleOutline
 import com.rfwatch.app.ui.theme.ConsolePanel
@@ -71,7 +74,7 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
     val monitoring by MonitorService.running.collectAsState()
     val nowMs = rememberTickingNow()
-    var details by rememberSaveable { mutableStateOf(false) }
+    var how by rememberSaveable { mutableStateOf(false) }
     val a = assessment
     val live = a != null && readingIsLive(a.updatedAtMs, nowMs, monitoring)
     val result = cellResult(a, live)
@@ -82,16 +85,12 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     ) {
         item {
             Text("OUT & ABOUT", fontSize = 10.sp, color = RadarCyan, letterSpacing = 1.3.sp)
-            Text("Fake phone tower check", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Watches which phone towers your phone uses and points out changes that don't fit. It can't confirm a fake tower.",
-                fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
-            )
+            Text("Fake phone tower check", Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
 
         item {
             OutsideCard {
-                Text(result.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = result.tone.color())
+                Text(result.title, Modifier.semantics { heading() }, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = result.tone.color())
                 Text(result.meaning, fontSize = 13.sp, color = ConsoleText)
                 if (live && a != null && a.learning) {
                     LinearProgressIndicator(
@@ -120,7 +119,7 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         if (result.tone == VerdictTone.WARN) {
             item {
                 OutsideCard {
-                    Text("What to do", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("What to do", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Bullet("Turn off 2G (see below). That stops the kind of fake tower this check looks for.")
                     Bullet("Until this clears, don't use normal calls or texts for anything private. Use an app with end-to-end encryption, such as Signal.")
                     Bullet("Move a few streets away. If the phone goes back to 4G or 5G, the cause is something local.")
@@ -133,8 +132,20 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         item { TwoGCard() }
 
         item {
+            RowCard(listOf({ FoldBar(SpywareWords.HOW, how, "What this can't check, and the tower readings.") { how = !how } }))
+        }
+        if (!how) return@LazyColumn
+
+        item {
+            Text(
+                "Watches which phone towers your phone uses and points out changes that don't fit. It can't confirm a fake tower.",
+                fontSize = 12.sp, color = ConsoleMuted, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        item {
             OutsideCard {
-                Text("What this can't check", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("What this can't check", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Bullet("Fake towers on 4G or 5G. To an app they look like real ones.")
                 Bullet("Whether calls and texts are encrypted, hidden texts, or anyone asking for your SIM's identity. Android doesn't show apps that.")
                 Bullet("Fake towers that hold your phone for less than about 3 minutes, or only while you are on a call or travelling.")
@@ -149,10 +160,7 @@ fun CellScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
 
         if (a == null) return@LazyColumn
-        item {
-            TextButton(onClick = { details = !details }) { Text(if (details) "Hide tower details" else "Show tower details") }
-        }
-        if (!details) return@LazyColumn
+        item { Text("Tower details", Modifier.padding(top = 4.dp).semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 
         a.serving?.let { s ->
             item {
@@ -206,7 +214,7 @@ internal fun Bullet(text: String) = Text("• $text", fontSize = 12.5.sp, color 
 private fun TwoGCard() {
     val context = LocalContext.current
     OutsideCard {
-        Text("Turn off 2G", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Turn off 2G", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text(
             "2G is old and weakly protected, and many fake towers push phones onto it. Without 2G you may lose signal where nothing newer " +
                 "exists, some of it abroad. Android can still use 2G for emergency calls.",

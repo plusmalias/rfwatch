@@ -1,6 +1,5 @@
 package com.rfwatch.app.ui.screens.spyware
 
-import com.rfwatch.core.cs.spy.Advice
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,12 +40,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.RadarCyan
 import com.rfwatch.app.ui.theme.WarnAmber
+import com.rfwatch.core.cs.spy.Advice
 import com.rfwatch.core.cs.spy.AppProfile
 import com.rfwatch.core.cs.spy.AppReport
 import com.rfwatch.core.cs.spy.CertCheck
 import com.rfwatch.core.cs.spy.EvidenceGroup
 import com.rfwatch.core.cs.spy.Power
 import com.rfwatch.core.cs.spy.Reading
+import com.rfwatch.core.cs.spy.SafetyAdvice
 import com.rfwatch.core.cs.spy.ScanReport
 import com.rfwatch.core.cs.spy.TrackerSummary
 import com.rfwatch.core.cs.spy.VerdictLevel
@@ -60,9 +61,9 @@ internal fun LookAtPage(vm: SpywareViewModel) {
     val open = { p: String -> vm.open(SpywarePage.App(p)) }
     PageList(vm, SpywarePage.LookAt) {
         if (v == null) { block("none") { Note(SpywareWords.SCAN_FIRST) }; return@PageList }
+        block("opening") { OpeningCard(lookAtOpening(v), vm::go) }
         safety(vm, v)
-        if (v.known.isEmpty()) block("known-none") { Note(SpywareWords.knownNone(v)) }
-        else {
+        if (v.known.isNotEmpty()) {
             heading("known-title", SpywareWords.KNOWN_HEADING)
             group("known", v.known, { it.packageName }) { AppRowItem(it, onOpen = open) }
         }
@@ -245,7 +246,7 @@ private fun Yours(vm: SpywareViewModel, advice: Advice?, ask: Boolean, mine: Boo
         Text(SpywareWords.MINE_HEADING, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Lines(listOf(SpywareWords.MARKED_LINE))
         LineButton(SpywareWords.UNMARK, Modifier.padding(top = 8.dp)) { vm.setMine(packageName, false) }
-    } else AdviceCard(advice ?: Advice(if (ask) SpywareWords.DID_YOU else SpywareWords.DO_YOU_KNOW, SpywareWords.QUESTION_LINE)) {
+    } else AdviceCard(advice ?: Advice(if (ask) SpywareWords.DID_YOU else SpywareWords.DO_YOU_KNOW, SpywareWords.QUESTION_LINE, warning = SafetyAdvice.CAN_ALERT)) {
         if (unsure) Text(SpywareWords.NOT_SURE_LINE, Modifier.announced(), fontSize = 14.sp, lineHeight = 20.sp)
         if (notSaved) Text(SpywareWords.NOT_SAVED, Modifier.announced(), fontSize = 14.sp, color = WarnAmber)
         Column(Modifier.padding(top = 8.dp)) {

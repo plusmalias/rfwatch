@@ -73,7 +73,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rfwatch.app.repo.CheckKinds
+import com.rfwatch.app.ui.screens.spyware.Fold
+import com.rfwatch.app.ui.screens.spyware.HowThisWorks
 import com.rfwatch.app.ui.screens.spyware.KeepFromOtherApps
+import com.rfwatch.app.ui.screens.spyware.RowCard
 import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.app.ui.theme.DangerRed
 import com.rfwatch.app.ui.theme.OkGreen
@@ -169,16 +172,15 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
                 Text(last.detail, fontSize = 12.sp, color = ConsoleMuted)
             }
             FoundCameraAdvice()
-        }
+        } else if (last == null) Text("No check saved yet.", Modifier.semantics { heading() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        else Text("Last check, ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last.timestampMs))}: ${last.detail}", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 
         Text(
             when (mode) {
-                FinderMode.IR -> "Turn the lights off. Point this camera slowly at each place below, from 1 to 2 metres. Night-vision cameras light the room with " +
-                    "infrared, which can show here as small white or purple lights. The phone buzzes when it sees a steady one."
-                FinderMode.LENS -> "Dim the room. Hold the phone at eye level and point it slowly at each place below, from 1 to 3 metres. A lens sends the torch " +
-                    "straight back as a tiny sharp glint. Go over each thing from more than one angle."
+                FinderMode.IR -> "Next: turn the lights off. Point this camera slowly at each place below, from 1 to 2 metres."
+                FinderMode.LENS -> "Next: dim the room. Hold the phone at eye level and point it slowly at each place below, from 1 to 3 metres."
             },
-            fontSize = 13.sp, color = ConsoleMuted,
+            fontSize = 13.sp,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FinderMode.entries.forEach { m -> FilterChip(selected = mode == m, onClick = { if (mode != m) { mode = m; restart() } }, label = { Text(m.label, fontSize = 12.sp) }) }
@@ -253,7 +255,7 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
                 }
             }
 
-            PlacePanel("Is that light a camera?") {
+            RowCard(listOf({ Fold("Is that light a camera?") {
                 if (mode == FinderMode.IR) {
                     Text("Look at the same spot with your own eyes.", fontSize = 13.sp)
                     Text("• You see the light too: it's an ordinary lamp or status light. Check what it belongs to.", fontSize = 12.sp, color = ConsoleMuted)
@@ -272,7 +274,7 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
                         torchResult?.let { Text(it, fontSize = 13.sp, color = WarnAmber) }
                     }
                 }
-            }
+            } }))
         }
 
         PlacePanel("Places to look (${looked.size} of ${CameraCheck.PLACES.size})") {
@@ -307,14 +309,23 @@ fun CameraFinderScreen(vm: com.rfwatch.app.ui.RfWatchViewModel, modifier: Modifi
             }
             if (!c.canSave) Text("\u201cI saw nothing\u201d needs at least ${CameraCheck.MIN_SECONDS} seconds of looking and one place ticked.", fontSize = 12.sp, color = ConsoleMuted)
         }
-        PlacePanel("What this can't find") {
+        Text("If you still feel watched, trust that and cover or avoid the spot, or ask for a professional search.", fontSize = 13.sp)
+        if (lastFind != CameraFind.CAMERA && lastFind != CameraFind.UNSURE) FoundCameraAdvice()
+        HowThisWorks {
+            Text(
+                when (mode) {
+                    FinderMode.IR -> "Night-vision cameras light the room with infrared, which can show here as small white or purple lights. The phone buzzes when it sees a steady one."
+                    FinderMode.LENS -> "A lens sends the torch straight back as a tiny sharp glint. Go over each thing from more than one angle."
+                },
+                fontSize = 13.sp, color = ConsoleMuted,
+            )
+            Text("What this can't find", Modifier.semantics { heading() }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "A camera behind dark glass or a mirror, one with its lens turned away, or one with no infrared or infrared your phone blocks. " +
-                    "Tests of apps like this one found that they miss cameras. If you still feel watched, trust that and cover or avoid the spot, or ask for a professional search.",
+                    "Tests of apps like this one found that they miss cameras.",
                 fontSize = 12.sp, color = ConsoleMuted,
             )
         }
-        if (lastFind != CameraFind.CAMERA && lastFind != CameraFind.UNSURE) FoundCameraAdvice()
     }
 }
 
