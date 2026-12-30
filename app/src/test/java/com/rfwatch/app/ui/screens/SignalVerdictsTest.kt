@@ -19,6 +19,9 @@ class SignalVerdictsTest {
         assertNotNull(recordingProblem(0, 0, 960_000))
         assertNotNull(recordingProblem(960_000, 0, 960_000))
         assertNull(recordingProblem(940_000, 800_000, 960_000))
+        assertNotNull(recordingProblem(600_000, 500_000, 960_000)) // much of the audio never came
+        assertNotNull(recordingProblem(960_000, 500_000, 960_000, longestSilence = 48_000)) // muted part-way
+        assertNull(recordingProblem(960_000, 300_000, 960_000, longestSilence = 200)) // a quiet room has some zeros
     }
 
     @Test fun hubReadsTheLoggedSummaries() {
@@ -57,5 +60,23 @@ class SignalVerdictsTest {
         assertEquals(VerdictTone.UNKNOWN, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon", atMs = 5 * day, nowMs = 7 * day)!!.tone)
         assertEquals(VerdictTone.UNKNOWN, ultrasonicHub("Ultrasonic check: No ultrasonic tones", "Mon", atMs = 5 * day, nowMs = 4 * day)!!.tone)
         assertEquals(VerdictTone.DANGER, ultrasonicHub("Ultrasonic check: Beacon-like ultrasonic signal found · x", "Mon", atMs = day, nowMs = 9 * day)!!.tone)
+    }
+
+    @Test fun ultrasonicResultMatchesItsSavedLine() {
+        val none = com.rfwatch.core.cs.UltrasonicResult(emptyList(), 400, 48_000, 17_000.0, 22_000.0, -60.0, -50.0, false, micRated = true)
+        fun tone(kind: com.rfwatch.core.cs.ToneKind) = listOf(com.rfwatch.core.cs.UltrasonicTone(19_000.0, 20.0, 0.5, 5, kind))
+        val cases = mapOf(
+            none to VerdictTone.GOOD,
+            none.copy(micRated = false) to VerdictTone.WARN,
+            none.copy(speechFloorDb = 0.0) to VerdictTone.WARN,
+            none.copy(sequencePitches = 5) to VerdictTone.DANGER,
+            none.copy(tones = tone(com.rfwatch.core.cs.ToneKind.BEACON_LIKE)) to VerdictTone.WARN,
+            none.copy(tones = tone(com.rfwatch.core.cs.ToneKind.STEADY)) to VerdictTone.WARN,
+            none.copy(tones = tone(com.rfwatch.core.cs.ToneKind.BRIEF)) to VerdictTone.WARN,
+        )
+        for ((r, tone) in cases) {
+            assertEquals(r.summary(), tone, ultrasonicVerdict(r).tone)
+            assertEquals(r.summary(), tone, ultrasonicHub("Ultrasonic check: " + r.summary(), "Mon")!!.tone)
+        }
     }
 }

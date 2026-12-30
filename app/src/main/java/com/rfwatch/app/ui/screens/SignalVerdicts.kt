@@ -20,10 +20,22 @@ internal fun skimmerVerdict(heard: Int, high: Int, medium: Int, completed: Boole
  * Why a recording can't be used, or null when it can. A muted mic (privacy switch, another app
  * holding it) delivers pure zeros, which would otherwise read as "no ultrasonic tones".
  */
-internal fun recordingProblem(samplesRead: Long, nonZeroSamples: Long, expectedSamples: Long): String? = when {
-    samplesRead < expectedSamples / 2 -> "the microphone stopped delivering audio"
-    nonZeroSamples == 0L -> "the microphone is muted or in use by another app"
+internal fun recordingProblem(samplesRead: Long, nonZeroSamples: Long, expectedSamples: Long, longestSilence: Long = 0): String? = when {
+    nonZeroSamples == 0L && samplesRead > 0 -> "the microphone is muted or in use by another app"
+    samplesRead < expectedSamples * 9 / 10 -> "the microphone stopped delivering audio"
+    longestSilence > expectedSamples / 40 -> "the microphone was muted for part of the check"
     else -> null
+}
+
+/** Ultrasonic result card. Only a mic its maker rates for this band can give a green result. */
+internal fun ultrasonicVerdict(r: com.rfwatch.core.cs.UltrasonicResult): Verdict = when {
+    r.dataLike -> Verdict("Beacon-like tones found", VerdictTone.DANGER)
+    r.beaconLike -> Verdict("A pulsing tone found. It could be a beacon", VerdictTone.WARN)
+    r.tones.any { it.kind == com.rfwatch.core.cs.ToneKind.STEADY } -> Verdict("Steady tone only. Probably electronics", VerdictTone.WARN)
+    r.tones.isNotEmpty() -> Verdict("Brief blips only. Can't tell what they are", VerdictTone.WARN)
+    r.micMayMiss -> Verdict("Nothing heard, but this mic may not hear these tones", VerdictTone.WARN)
+    r.micRated == null -> Verdict("Nothing heard", VerdictTone.UNKNOWN)
+    else -> Verdict("No ultrasonic tones in these 20 seconds", VerdictTone.GOOD)
 }
 
 /** The counts at the start of a saved skimmer line. Anchored: device names, which anyone can choose, come later in it. */
