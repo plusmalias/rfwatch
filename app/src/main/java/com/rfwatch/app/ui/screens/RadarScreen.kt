@@ -20,7 +20,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +50,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,6 +110,7 @@ import com.rfwatch.core.map.Layer
 import com.rfwatch.core.map.MapAgg
 import com.rfwatch.core.map.PlaceMethod
 import com.rfwatch.core.model.Band
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -165,8 +170,14 @@ private data class HuntRadarTarget(
     val flagged: Boolean get() = tier != DeviceTier.HINT
 }
 
+/** Room kept around the radar's ring for its compass letters or sector names. */
+private val RADAR_MARGIN = 24.dp
+/** In [RadarLayout.SCROLL] the list's rows come after the header and the radar, starting at the filter bar. */
+private const val SCROLL_RESULTS_AT = 2
+
 /**
- * Calm Tactical Radar HUD for RFWatch:
+ * Calm Tactical Radar HUD for RFWatch. The radar takes one half and the Flagged / Named / All bar with its list the
+ * other, so both stay in view ([radarLayout]):
  *  - Scan-health console sourced from the same live targets as the scope (no status contradiction).
  *  - High-contrast dark phosphor scope with pulsing markers reserved strictly for ALERT tier.
  *  - Compass phones: Heading-Up / North-Up bearings with 30°-arc turn-coverage bezel.
@@ -208,6 +219,8 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     val trendTracker = remember { TrendTracker() }
     val radarListState = rememberLazyListState()
+    val scrollScope = rememberCoroutineScope()
+    var resultsAt by remember { mutableIntStateOf(0) } // where the list's own rows start
 
     LaunchedEffect(nav) {
         val n = nav ?: return@LaunchedEffect
@@ -383,81 +396,50 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
     val coveredBins = Integer.bitCount(coverageMask)
 
-    val anim = rememberInfiniteTransition(label = "rfwatch-radar")
-    val sweep by anim.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
-        label = "sweep",
-    )
-    val pulse by anim.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
-        label = "pulse",
-    )
+    fun toResults() { scrollScope.launch { radarListState.scrollToItem(resultsAt) } }
+    // A device picked anywhere shows its card at the top of the list, so go there; the tap would look dead otherwise.
+    LaunchedEffect(selected, chartContactId) { if (selected != null || chartContactId != null) toResults() }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        state = radarListState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        // 0. Compact RFWatch Console Health + REC header (unified with live scope targets)
-        item(key = "radar-header") {
-            val liveFilter = DeviceFilter(window = TimeWindow.LIVE, status = setOf(StatusFilter.THREATS))
-            val located = allTargets.count { positions[it.id]?.directional == true || it.contact.estimate?.status == EstimateStatus.LOCATED }
-            RadarConsole(
-                alerts = alertTotal,
-                checks = checkTotal,
-                nearby = allTargets.size,
-                located = located,
-                followers = followers.size,
-                hiddenAlerts = hiddenWifiTiers.count { it == DeviceTier.ALERT },
-                hiddenChecks = hiddenWifiTiers.count { it == DeviceTier.CHECK },
-                lawActive = law?.active == true,
-                health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
-                session = session, onRec = { sessionDialog = true },
-                onFlagged = { vm.openDevicesWith(liveFilter) },
+    val liveFilter = DeviceFilter(window = TimeWindow.LIVE, status = setOf(StatusFilter.THREATS))
+    val located = allTargets.count { positions[it.id]?.directional == true || it.contact.estimate?.status == EstimateStatus.LOCATED }
+    val console: @Composable (Boolean) -> Unit = { compact -> RadarConsole(
+        compact = compact,
+        alerts = alertTotal,
+        checks = checkTotal,
+        nearby = allTargets.size,
+        located = located,
+        followers = followers.size,
+        hiddenAlerts = hiddenWifiTiers.count { it == DeviceTier.ALERT },
+        hiddenChecks = hiddenWifiTiers.count { it == DeviceTier.CHECK },
+        lawActive = law?.active == true,
+        health = health, bleState = bleState, gpsAccuracyM = userLocation?.accuracyM, nowMs = maxOf(nowMs, health.updatedMs),
+        session = session, onRec = { sessionDialog = true },
+        onFlagged = { vm.openDevicesWith(liveFilter) },
+    ) }
+    var consoleOpen by rememberSaveable { mutableStateOf(false) }
+
+    val filterBar: @Composable () -> Unit = {
+        val flaggedTab = if (flaggedTotal > 0) "Flagged ($flaggedTotal)" else "Flagged"
+        HuntSeg(listOf(flaggedTab, "Named", "All"), filter) {
+            filter = it
+            catFilterName = null
+            selected = null
+            toResults()
+        }
+    }
+    val scopePane: @Composable (Modifier) -> Unit = { m ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            RadarScope(
+                visible, placed, rangeM, flaggedMode, useCompassScope, northUp, heading, coverageMask, selected,
+                onSelect = { selected = it }, modifier = Modifier.fillMaxWidth().weight(1f),
             )
-        }
-
-        // Active Law / Followers alerts right above the scope when firing
-        law?.let { encounter ->
-            if (encounter.active || nowMs - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) {
-                item(key = "law-banner") { LawBanner(encounter) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                RadarRangeChip(if (zoom == null) "Auto ${rangeM.toInt()}m" else "Auto", zoom == null, Modifier.weight(1.45f)) { zoom = null }
+                for (r in RadarRangesM) RadarRangeChip("${r.toInt()}m", zoom == r, Modifier.weight(1f)) { zoom = r }
             }
         }
-        if (followers.isNotEmpty()) {
-            item(key = "followers") {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = WarnAmber.copy(alpha = 0.10f)),
-                    border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.6f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("TRAVELLING WITH YOU (${followers.size})", fontSize = 11.5.sp, color = WarnAmber, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        followers.values.sortedByDescending { it.score }.forEach { f ->
-                            val c = contacts[f.deviceId]
-                            Text(
-                                "• ${c?.label ?: f.deviceId} — ${f.distinctLocations} places, ${"%.1f".format(f.maxSeparationM / 1000)} km apart",
-                                fontSize = 11.5.sp, color = ConsoleText,
-                                modifier = Modifier.clickable { selected = f.deviceId; chartContactId = f.deviceId },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 1. Clean 3-way filter bar (Flagged / Named / All)
-        item(key = "seg") {
-            val flaggedTab = if (flaggedTotal > 0) "Flagged ($flaggedTotal)" else "Flagged"
-            HuntSeg(listOf(flaggedTab, "Named", "All"), filter) {
-                filter = it
-                catFilterName = null
-                selected = null
-            }
-        }
-
+    }
+    val results: LazyListScope.() -> Unit = {
         // 2. Category Picker pill + BLE+Wi-Fi toggle + Compass mode chip
         item(key = "controls") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -526,302 +508,6 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-
-        // 3. Clean Tactical Radar Scope
-        item(key = "scope") {
-            val scopeShape = RoundedCornerShape(16.dp)
-            val alertsInView = visible.count { it.alert }
-            val checksInView = visible.count { it.tier == DeviceTier.CHECK }
-            val scopeBorder = when {
-                alertsInView > 0 -> DangerRed.copy(alpha = 0.50f)
-                checksInView > 0 -> WarnAmber.copy(alpha = 0.35f)
-                else -> Color(0xFF16323C)
-            }
-            val sectorDefs = if (flaggedMode) RadarTracker.THREAT_SECTORS else RadarTracker.ALL_SECTORS
-            val hotSectors = remember(visible, flaggedMode) {
-                visible.filter { it.alert }.mapTo(HashSet()) { RadarTracker.sectorCenterDeg(it.category, threatsOnly = flaggedMode) }
-            }
-            val autoTaggedIds = remember(placed, selected) {
-                placed.filter { (t, _) -> t.alert && t.id != selected }
-                    .sortedBy { (t, _) -> t.distM }
-                    .take(2)
-                    .mapTo(HashSet()) { it.first.id }
-            }
-
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .background(Color(0xFF050B0F), scopeShape)
-                    .border(1.dp, scopeBorder, scopeShape),
-            ) {
-                Canvas(
-                    Modifier.fillMaxSize().pointerInput(placed, rangeM) {
-                        detectTapGestures { tap ->
-                            val c = Offset(size.width / 2f, size.height / 2f)
-                            val r = minOf(size.width, size.height) / 2f * 0.84f
-                            val hit = placed.minByOrNull { (t, deg) ->
-                                val a = Math.toRadians(deg - 90.0)
-                                val rr = r * radarRadiusOf(t.distM, rangeM)
-                                hypot(c.x + rr * cos(a).toFloat() - tap.x, c.y + rr * sin(a).toFloat() - tap.y)
-                            }
-                            selected = hit?.let { (t, deg) ->
-                                val a = Math.toRadians(deg - 90.0)
-                                val rr = r * radarRadiusOf(t.distM, rangeM)
-                                if (hypot(c.x + rr * cos(a).toFloat() - tap.x, c.y + rr * sin(a).toFloat() - tap.y) < 30.dp.toPx()) t.id else null
-                            }
-                        }
-                    },
-                ) {
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    val r = minOf(size.width, size.height) / 2f * 0.84f
-
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFF0A2026), Color(0xFF061217), Color(0xFF040A0E)),
-                            center = c,
-                            radius = r * 1.06f,
-                        ),
-                        radius = r,
-                        center = c,
-                    )
-
-                    val sweepArcStart = sweep - 90f - 42f
-                    val sweepSteps = 7
-                    for (k in 0 until sweepSteps) {
-                        val frac = (k + 1).toFloat() / sweepSteps
-                        val segSweep = 42f / sweepSteps
-                        drawArc(
-                            color = OkGreen.copy(alpha = 0.015f + 0.09f * frac * frac),
-                            startAngle = sweepArcStart + k * segSweep,
-                            sweepAngle = segSweep + 0.4f,
-                            useCenter = true,
-                            topLeft = Offset(c.x - r, c.y - r),
-                            size = Size(r * 2f, r * 2f),
-                        )
-                    }
-                    val leadRad = Math.toRadians(sweep - 90.0)
-                    drawLine(
-                        color = OkGreen.copy(alpha = 0.48f),
-                        start = c,
-                        end = Offset(c.x + r * cos(leadRad).toFloat(), c.y + r * sin(leadRad).toFloat()),
-                        strokeWidth = 2.2f,
-                        cap = StrokeCap.Round,
-                    )
-
-                    val gridCol = Color(0xFF173840)
-                    val ringPaint = android.graphics.Paint().apply {
-                        color = Color(0xFF5D8591).toArgb()
-                        textSize = 9.5.sp.toPx()
-                        isAntiAlias = true
-                        typeface = android.graphics.Typeface.MONOSPACE
-                    }
-                    for (m in RadarRingsM.filter { it < rangeM }) {
-                        val rr = r * radarRadiusOf(m, rangeM)
-                        drawCircle(gridCol, rr, c, style = Stroke(1.2f))
-                        val ang = Math.toRadians(210.0 - 90.0)
-                        drawContext.canvas.nativeCanvas.drawText(
-                            "${m.toInt()}m",
-                            c.x + rr * cos(ang).toFloat() + 3f,
-                            c.y + rr * sin(ang).toFloat() + 3f,
-                            ringPaint,
-                        )
-                    }
-                    drawCircle(Color(0xFF214E59), r, c, style = Stroke(1.8f))
-
-                    if (useCompassScope) {
-                        val refRot = if (northUp) 0.0 else -heading!!
-                        for (bin in 0 until 12) {
-                            if ((coverageMask and (1 shl bin)) != 0) {
-                                val startDeg = (bin * 30.0 + refRot - 90.0).toFloat()
-                                drawArc(
-                                    color = RadarCyan.copy(alpha = 0.65f),
-                                    startAngle = startDeg,
-                                    sweepAngle = 28f,
-                                    useCenter = false,
-                                    topLeft = Offset(c.x - r - 4f, c.y - r - 4f),
-                                    size = Size((r + 4f) * 2f, (r + 4f) * 2f),
-                                    style = Stroke(3.5f, cap = StrokeCap.Round),
-                                )
-                            }
-                        }
-                        for (deg in 0 until 360 step 30) {
-                            val rad = Math.toRadians(deg + refRot - 90.0)
-                            val major = deg % 90 == 0
-                            val inner = if (major) 0f else r * 0.94f
-                            drawLine(
-                                if (major) gridCol else Color(0xFF1E444D),
-                                Offset(c.x + inner * cos(rad).toFloat(), c.y + inner * sin(rad).toFloat()),
-                                Offset(c.x + r * cos(rad).toFloat(), c.y + r * sin(rad).toFloat()),
-                                if (major) 1.2f else 1.5f,
-                            )
-                        }
-                        val cardPaint = android.graphics.Paint().apply {
-                            textSize = 10.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
-                            textAlign = android.graphics.Paint.Align.CENTER
-                        }
-                        for ((deg, lbl) in listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")) {
-                            val rad = Math.toRadians(deg + refRot - 90.0)
-                            val pt = Offset(c.x + (r + 13.dp.toPx()) * cos(rad).toFloat(), c.y + (r + 13.dp.toPx()) * sin(rad).toFloat())
-                            if (lbl == "N") {
-                                drawCircle(DangerRed, 9.dp.toPx(), pt)
-                                cardPaint.color = android.graphics.Color.WHITE
-                            } else {
-                                cardPaint.color = Color(0xFF7CA5B2).toArgb()
-                            }
-                            drawContext.canvas.nativeCanvas.drawText(lbl, pt.x, pt.y + 3.5.dp.toPx(), cardPaint)
-                        }
-                    } else {
-                        for (i in 0 until 8) {
-                            val divRad = Math.toRadians(i * 45.0 + 22.5 - 90.0)
-                            drawLine(Color(0xFF143139), c, Offset(c.x + r * cos(divRad).toFloat(), c.y + r * sin(divRad).toFloat()), 1.2f)
-                        }
-                        for (hotCenter in hotSectors) {
-                            drawArc(
-                                color = DangerRed.copy(alpha = 0.55f),
-                                startAngle = (hotCenter - 22.5 - 90.0).toFloat(),
-                                sweepAngle = 45f,
-                                useCenter = false,
-                                topLeft = Offset(c.x - r - 2f, c.y - r - 2f),
-                                size = Size((r + 2f) * 2f, (r + 2f) * 2f),
-                                style = Stroke(3f),
-                            )
-                        }
-                        val secPaint = android.graphics.Paint().apply {
-                            textSize = 9.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
-                            textAlign = android.graphics.Paint.Align.CENTER
-                        }
-                        for ((deg, text) in sectorDefs) {
-                            val isHot = deg in hotSectors
-                            secPaint.color = if (isHot) DangerRed.toArgb() else Color(0xFF7CA5B2).toArgb()
-                            val rad = Math.toRadians(deg - 90.0)
-                            val labelR = r + 13.dp.toPx()
-                            val lx = (c.x + labelR * cos(rad).toFloat()).coerceIn(34.dp.toPx(), size.width - 34.dp.toPx())
-                            val ly = (c.y + labelR * sin(rad).toFloat() + 3.dp.toPx()).coerceIn(14.dp.toPx(), size.height - 6.dp.toPx())
-                            drawContext.canvas.nativeCanvas.drawText(text, lx, ly, secPaint)
-                        }
-                    }
-
-                    drawCircle(RadarCyan.copy(alpha = 0.25f), 11f, c)
-                    drawCircle(Color.White, 5.5f, c)
-
-                    placed.firstOrNull { (t, _) -> t.id == selected }?.let { (t, deg) ->
-                        val rad = Math.toRadians(deg - 90.0)
-                        val rr = r * radarRadiusOf(t.distM, rangeM)
-                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
-                        drawLine(t.color.copy(alpha = 0.55f), c, pt, 1.8f)
-                    }
-
-                    val dimEveryday = alertsInView > 0 && selected == null
-                    for ((t, deg) in placed) {
-                        if (t.alert) continue
-                        val rad = Math.toRadians(deg - 90.0)
-                        val rr = r * radarRadiusOf(t.distM, rangeM)
-                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
-                        val sel = t.id == selected
-                        val alpha = if (sel) 1f else if (dimEveryday) 0.45f else 0.90f
-                        if (t.tier == DeviceTier.CHECK) {
-                            val sz = if (sel) 9.5f else 7f
-                            val diamond = Path().apply {
-                                moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
-                            }
-                            drawPath(diamond, WarnAmber.copy(alpha = alpha))
-                            drawPath(diamond, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.2f))
-                        } else {
-                            drawCircle(t.color.copy(alpha = 0.20f * alpha), if (sel) 18f else 11f, pt)
-                            drawCircle(t.color.copy(alpha = alpha), if (sel) 8.5f else 5.5f, pt)
-                        }
-                        if (sel) drawTargetReticle(pt, t.color)
-                    }
-
-                    for ((t, deg) in placed) {
-                        if (!t.alert) continue
-                        val rad = Math.toRadians(deg - 90.0)
-                        val rr = r * radarRadiusOf(t.distM, rangeM)
-                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
-                        val sel = t.id == selected
-                        val ringR = (10f + pulse * 18f)
-                        drawCircle(t.color.copy(alpha = (1f - pulse) * 0.55f), ringR, pt, style = Stroke(2f))
-                        val sz = if (sel) 11f else 8.5f
-                        val diamond = Path().apply {
-                            moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
-                        }
-                        drawPath(diamond, t.color)
-                        drawPath(diamond, Color.White.copy(alpha = 0.92f), style = Stroke(1.8f))
-                        if (sel) drawTargetReticle(pt, Color.White)
-                    }
-
-                    for ((t, deg) in placed) {
-                        if (t.id !in autoTaggedIds) continue
-                        val rad = Math.toRadians(deg - 90.0)
-                        val rr = r * radarRadiusOf(t.distM, rangeM)
-                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
-                        drawFloatingTag(pt, "${t.label.take(18)} · ${fmtM(t.distM)}", t.color, compact = true)
-                    }
-
-                    placed.firstOrNull { (t, _) -> t.id == selected }?.let { (t, deg) ->
-                        val rad = Math.toRadians(deg - 90.0)
-                        val rr = r * radarRadiusOf(t.distM, rangeM)
-                        val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
-                        val text = "${if (t.label.length > 22) t.label.take(21) + "…" else t.label} · ${fmtM(t.distM)}"
-                        drawFloatingTag(pt, text, t.color, compact = false)
-                    }
-                }
-
-                Text(
-                    when {
-                        useCompassScope -> "${if (northUp) "N-UP" else "HDG"} %03d° %s".format(heading!!.toInt(), compassOf(heading))
-                        flaggedMode -> "FLAGGED SECTORS"
-                        else -> "8-SECTOR SCOPE"
-                    },
-                    color = Color(0xFF7CA5B2), fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                )
-                Text(
-                    when {
-                        alertsInView > 0 -> "$alertsInView ALERT${if (alertsInView == 1) "" else "S"}"
-                        checksInView > 0 -> "$checksInView CHECK"
-                        else -> "${visible.size} LIVE"
-                    },
-                    color = when {
-                        alertsInView > 0 -> DangerRed
-                        checksInView > 0 -> WarnAmber
-                        else -> RadarCyan
-                    },
-                    fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                )
-                Text(
-                    "RNG ${rangeM.toInt()}m",
-                    color = Color(0xFF6B8E9B), fontSize = 9.5.sp, fontFamily = HuntMono,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                )
-                Text(
-                    if (useCompassScope) "ARC $coveredBins/12 · ${placed.size}/${visible.size}" else "${placed.size} PLOTTED",
-                    color = if (useCompassScope && coveredBins >= 8) OkGreen else Color(0xFF6B8E9B),
-                    fontSize = 9.5.sp, fontFamily = HuntMono,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                )
-            }
-        }
-
-        if (useCompassScope && placed.isEmpty() && visible.isNotEmpty()) {
-            item(key = "turn-hint") {
-                Text(
-                    "Turn slowly in a circle ($coveredBins/12 arcs swept) to lock compass bearings on ${visible.size} live devices.",
-                    color = RadarCyan, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 2.dp),
-                )
-            }
-        }
-
-        // 4. Clean Range Selector Row directly under scope
-        item(key = "ranges") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                RadarRangeChip(if (zoom == null) "Auto ${rangeM.toInt()}m" else "Auto", zoom == null, Modifier.weight(1.45f)) { zoom = null }
-                for (r in RadarRangesM) RadarRangeChip("${r.toInt()}m", zoom == r, Modifier.weight(1f)) { zoom = r }
-            }
-        }
-
         // 5. Focused Selected Target Card
         val selTarget = visible.firstOrNull { it.id == selected }
         if (selTarget != null) {
@@ -902,21 +588,48 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         chartContact?.let { c ->
             item(key = "locate-${c.id}") { DeviceLocateChart(vm, c, userLocation) { chartContactId = null } }
         }
-
-        // 6. Dark-Glass Proximity Strip + Category-Grouped Target List (threats first, closest-first within each category)
-        val listTargets = if (useCompassScope && pendingCompass.isNotEmpty()) pendingCompass else visible
-        if (listTargets.isNotEmpty()) {
-            val groupedTargets = RadarTracker.groupByCategory(listTargets, { it.category }, { it.distM }, { it.rssi })
-            item(key = "prox-hdr") {
-                val hdr = if (useCompassScope && pendingCompass.isNotEmpty()) {
-                    "Awaiting bearing (${pendingCompass.size} · ${groupedTargets.size} cat)"
-                } else {
-                    "By category (${listTargets.size} · ${groupedTargets.size} cat)"
-                }
-                HuntSectionTitle(hdr, Modifier.padding(top = 4.dp))
+        // Active Law / Followers alerts right above the scope when firing
+        law?.let { encounter ->
+            if (encounter.active || nowMs - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) {
+                item(key = "law-banner") { LawBanner(encounter) }
             }
-            item(key = "swarm") {
-                DistanceSwarm(listTargets, selected) { selected = it }
+        }
+        if (followers.isNotEmpty()) {
+            item(key = "followers") {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = WarnAmber.copy(alpha = 0.10f)),
+                    border = BorderStroke(1.dp, WarnAmber.copy(alpha = 0.6f)),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("TRAVELLING WITH YOU (${followers.size})", fontSize = 11.5.sp, color = WarnAmber, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        followers.values.sortedByDescending { it.score }.forEach { f ->
+                            val c = contacts[f.deviceId]
+                            Text(
+                                "• ${c?.label ?: f.deviceId} — ${f.distinctLocations} places, ${"%.1f".format(f.maxSeparationM / 1000)} km apart",
+                                fontSize = 11.5.sp, color = ConsoleText,
+                                modifier = Modifier.clickable { selected = f.deviceId; chartContactId = f.deviceId },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (useCompassScope && placed.isEmpty() && visible.isNotEmpty()) {
+            item(key = "turn-hint") {
+                Text(
+                    "Turn slowly in a circle ($coveredBins/12 arcs swept) to lock compass bearings on ${visible.size} live devices.",
+                    color = RadarCyan, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
+        }
+        // Every device the bar above selects, by category (alerts first, closest first), then the distance strip.
+        if (visible.isNotEmpty()) {
+            val groupedTargets = RadarTracker.groupByCategory(visible, { it.category }, { it.distM }, { it.rssi })
+            item(key = "prox-hdr") {
+                val waiting = if (pendingCompass.isEmpty()) "" else " · ${pendingCompass.size} not on the radar yet"
+                val hdr = "${visible.size} nearby · ${groupedTargets.size} ${if (groupedTargets.size == 1) "category" else "categories"}$waiting"
+                HuntSectionTitle(hdr, Modifier.padding(top = 4.dp))
             }
             for ((cat, targets) in groupedTargets) {
                 val isOpen = openCats[cat.name] ?: (catFilter == cat || cat !in RadarClosedByDefault)
@@ -963,6 +676,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
+            item(key = "swarm") {
+                DistanceSwarm(visible, selected) { selected = it }
+            }
         } else {
             item(key = "empty") {
                 val scanGap = bleScanGap(bleState, health.updatedMs, health.blePerMin, maxOf(nowMs, health.updatedMs))
@@ -977,13 +693,56 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
-
         item(key = "inventory-link") {
             TextButton(onClick = { vm.openDevicesWith(DeviceFilter()) }, modifier = Modifier.fillMaxWidth()) {
                 Text("All ${devices.size} saved devices → Devices", fontSize = 12.5.sp, color = RadarCyan)
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val layout = radarLayout(maxWidth.value, maxHeight.value)
+        SideEffect { resultsAt = if (layout == RadarLayout.SCROLL) SCROLL_RESULTS_AT else 0 }
+        val list: @Composable (Modifier) -> Unit = { m ->
+            LazyColumn(m, state = radarListState, verticalArrangement = Arrangement.spacedBy(8.dp), content = results)
+        }
+        val strip: @Composable () -> Unit = { Box(Modifier.clickable { consoleOpen = true }) { console(true) } }
+        when (layout) {
+            RadarLayout.SPLIT -> Column(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                strip()
+                scopePane(Modifier.fillMaxWidth().weight(1f))
+                Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    filterBar()
+                    list(Modifier.fillMaxWidth().weight(1f))
+                }
+            }
+            RadarLayout.SIDE_BY_SIDE -> Row(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                scopePane(Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp))
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    strip()
+                    filterBar()
+                    list(Modifier.fillMaxWidth().weight(1f))
+                }
+            }
+            RadarLayout.SCROLL -> LazyColumn(
+                Modifier.fillMaxSize(), state = radarListState, verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                item(key = "radar-header") { console(false) }
+                item(key = "scope") { scopePane(Modifier.fillMaxWidth().height(minOf(maxWidth.value, 380f).dp)) }
+                item(key = "seg") { filterBar() }
+                results()
+            }
+        }
+        // The full header lies over the radar while open, so the two halves don't move.
+        if (consoleOpen && layout != RadarLayout.SCROLL) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { consoleOpen = false }) { console(false) }
+        }
     }
 
     if (pickerOpen) {
@@ -993,9 +752,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             flaggedOnly = filter == 0 && catFilter == null,
             totalAll = allTargets.size,
             totalFlagged = flaggedTotal,
-            onSelectAll = { catFilterName = null; filter = 2; selected = null; pickerOpen = false },
-            onSelectFlagged = { catFilterName = null; filter = 0; selected = null; pickerOpen = false },
-            onSelectCategory = { cat -> catFilterName = cat.name; selected = null; pickerOpen = false },
+            onSelectAll = { catFilterName = null; filter = 2; selected = null; pickerOpen = false; toResults() },
+            onSelectFlagged = { catFilterName = null; filter = 0; selected = null; pickerOpen = false; toResults() },
+            onSelectCategory = { cat -> catFilterName = cat.name; selected = null; pickerOpen = false; toResults() },
             onDismiss = { pickerOpen = false },
         )
     }
@@ -1037,6 +796,310 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             text = { Text("This deletes observations tagged to the current session. Your device inventory and observations from other sessions stay saved.") },
             confirmButton = { TextButton(onClick = { vm.clearScanSession(); confirmClearSession = false }) { Text("Clear session") } },
             dismissButton = { TextButton(onClick = { confirmClearSession = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** The round radar itself, centred in whatever space it gets. */
+@Composable
+private fun RadarScope(
+    visible: List<HuntRadarTarget>,
+    placed: List<Pair<HuntRadarTarget, Double>>,
+    rangeM: Double,
+    flaggedMode: Boolean,
+    useCompassScope: Boolean,
+    northUp: Boolean,
+    heading: Double?,
+    coverageMask: Int,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val coveredBins = Integer.bitCount(coverageMask)
+    val anim = rememberInfiniteTransition(label = "rfwatch-radar")
+    val sweep by anim.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep",
+    )
+    val pulse by anim.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        label = "pulse",
+    )
+
+    val scopeShape = RoundedCornerShape(16.dp)
+    val alertsInView = visible.count { it.alert }
+    val checksInView = visible.count { it.tier == DeviceTier.CHECK }
+    val scopeBorder = when {
+        alertsInView > 0 -> DangerRed.copy(alpha = 0.50f)
+        checksInView > 0 -> WarnAmber.copy(alpha = 0.35f)
+        else -> Color(0xFF16323C)
+    }
+    val sectorDefs = if (flaggedMode) RadarTracker.THREAT_SECTORS else RadarTracker.ALL_SECTORS
+    val hotSectors = remember(visible, flaggedMode) {
+        visible.filter { it.alert }.mapTo(HashSet()) { RadarTracker.sectorCenterDeg(it.category, threatsOnly = flaggedMode) }
+    }
+    val autoTaggedIds = remember(placed, selected) {
+        placed.filter { (t, _) -> t.alert && t.id != selected }
+            .sortedBy { (t, _) -> t.distM }
+            .take(2)
+            .mapTo(HashSet()) { it.first.id }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .background(Color(0xFF050B0F), scopeShape)
+            .border(1.dp, scopeBorder, scopeShape),
+    ) {
+        Canvas(
+            Modifier.fillMaxSize().pointerInput(placed, rangeM) {
+                detectTapGestures { tap ->
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val r = radarRadius(size.width.toFloat(), size.height.toFloat(), RADAR_MARGIN.toPx())
+                    val hit = placed.minByOrNull { (t, deg) ->
+                        val a = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        hypot(c.x + rr * cos(a).toFloat() - tap.x, c.y + rr * sin(a).toFloat() - tap.y)
+                    }
+                    onSelect(hit?.let { (t, deg) ->
+                        val a = Math.toRadians(deg - 90.0)
+                        val rr = r * radarRadiusOf(t.distM, rangeM)
+                        if (hypot(c.x + rr * cos(a).toFloat() - tap.x, c.y + rr * sin(a).toFloat() - tap.y) < 30.dp.toPx()) t.id else null
+                    })
+                }
+            },
+        ) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r = radarRadius(size.width.toFloat(), size.height.toFloat(), RADAR_MARGIN.toPx())
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF0A2026), Color(0xFF061217), Color(0xFF040A0E)),
+                    center = c,
+                    radius = r * 1.06f,
+                ),
+                radius = r,
+                center = c,
+            )
+
+            val sweepArcStart = sweep - 90f - 42f
+            val sweepSteps = 7
+            for (k in 0 until sweepSteps) {
+                val frac = (k + 1).toFloat() / sweepSteps
+                val segSweep = 42f / sweepSteps
+                drawArc(
+                    color = OkGreen.copy(alpha = 0.015f + 0.09f * frac * frac),
+                    startAngle = sweepArcStart + k * segSweep,
+                    sweepAngle = segSweep + 0.4f,
+                    useCenter = true,
+                    topLeft = Offset(c.x - r, c.y - r),
+                    size = Size(r * 2f, r * 2f),
+                )
+            }
+            val leadRad = Math.toRadians(sweep - 90.0)
+            drawLine(
+                color = OkGreen.copy(alpha = 0.48f),
+                start = c,
+                end = Offset(c.x + r * cos(leadRad).toFloat(), c.y + r * sin(leadRad).toFloat()),
+                strokeWidth = 2.2f,
+                cap = StrokeCap.Round,
+            )
+
+            val gridCol = Color(0xFF173840)
+            val ringPaint = android.graphics.Paint().apply {
+                color = Color(0xFF5D8591).toArgb()
+                textSize = 9.5.sp.toPx()
+                isAntiAlias = true
+                typeface = android.graphics.Typeface.MONOSPACE
+            }
+            for (m in RadarRingsM.filter { it < rangeM }) {
+                val rr = r * radarRadiusOf(m, rangeM)
+                drawCircle(gridCol, rr, c, style = Stroke(1.2f))
+                val ang = Math.toRadians(210.0 - 90.0)
+                drawContext.canvas.nativeCanvas.drawText(
+                    "${m.toInt()}m",
+                    c.x + rr * cos(ang).toFloat() + 3f,
+                    c.y + rr * sin(ang).toFloat() + 3f,
+                    ringPaint,
+                )
+            }
+            drawCircle(Color(0xFF214E59), r, c, style = Stroke(1.8f))
+
+            if (useCompassScope) {
+                val refRot = if (northUp) 0.0 else -heading!!
+                for (bin in 0 until 12) {
+                    if ((coverageMask and (1 shl bin)) != 0) {
+                        val startDeg = (bin * 30.0 + refRot - 90.0).toFloat()
+                        drawArc(
+                            color = RadarCyan.copy(alpha = 0.65f),
+                            startAngle = startDeg,
+                            sweepAngle = 28f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - r - 4f, c.y - r - 4f),
+                            size = Size((r + 4f) * 2f, (r + 4f) * 2f),
+                            style = Stroke(3.5f, cap = StrokeCap.Round),
+                        )
+                    }
+                }
+                for (deg in 0 until 360 step 30) {
+                    val rad = Math.toRadians(deg + refRot - 90.0)
+                    val major = deg % 90 == 0
+                    val inner = if (major) 0f else r * 0.94f
+                    drawLine(
+                        if (major) gridCol else Color(0xFF1E444D),
+                        Offset(c.x + inner * cos(rad).toFloat(), c.y + inner * sin(rad).toFloat()),
+                        Offset(c.x + r * cos(rad).toFloat(), c.y + r * sin(rad).toFloat()),
+                        if (major) 1.2f else 1.5f,
+                    )
+                }
+                val cardPaint = android.graphics.Paint().apply {
+                    textSize = 10.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
+                    textAlign = android.graphics.Paint.Align.CENTER
+                }
+                for ((deg, lbl) in listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")) {
+                    val rad = Math.toRadians(deg + refRot - 90.0)
+                    val pt = Offset(c.x + (r + 13.dp.toPx()) * cos(rad).toFloat(), c.y + (r + 13.dp.toPx()) * sin(rad).toFloat())
+                    if (lbl == "N") {
+                        drawCircle(DangerRed, 9.dp.toPx(), pt)
+                        cardPaint.color = android.graphics.Color.WHITE
+                    } else {
+                        cardPaint.color = Color(0xFF7CA5B2).toArgb()
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(lbl, pt.x, pt.y + 3.5.dp.toPx(), cardPaint)
+                }
+            } else {
+                for (i in 0 until 8) {
+                    val divRad = Math.toRadians(i * 45.0 + 22.5 - 90.0)
+                    drawLine(Color(0xFF143139), c, Offset(c.x + r * cos(divRad).toFloat(), c.y + r * sin(divRad).toFloat()), 1.2f)
+                }
+                for (hotCenter in hotSectors) {
+                    drawArc(
+                        color = DangerRed.copy(alpha = 0.55f),
+                        startAngle = (hotCenter - 22.5 - 90.0).toFloat(),
+                        sweepAngle = 45f,
+                        useCenter = false,
+                        topLeft = Offset(c.x - r - 2f, c.y - r - 2f),
+                        size = Size((r + 2f) * 2f, (r + 2f) * 2f),
+                        style = Stroke(3f),
+                    )
+                }
+                val secPaint = android.graphics.Paint().apply {
+                    textSize = 9.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
+                    textAlign = android.graphics.Paint.Align.CENTER
+                }
+                for ((deg, text) in sectorDefs) {
+                    val isHot = deg in hotSectors
+                    secPaint.color = if (isHot) DangerRed.toArgb() else Color(0xFF7CA5B2).toArgb()
+                    val rad = Math.toRadians(deg - 90.0)
+                    val labelR = r + 13.dp.toPx()
+                    val lx = (c.x + labelR * cos(rad).toFloat()).coerceIn(34.dp.toPx(), size.width - 34.dp.toPx())
+                    val ly = (c.y + labelR * sin(rad).toFloat() + 3.dp.toPx()).coerceIn(14.dp.toPx(), size.height - 6.dp.toPx())
+                    drawContext.canvas.nativeCanvas.drawText(text, lx, ly, secPaint)
+                }
+            }
+
+            drawCircle(RadarCyan.copy(alpha = 0.25f), 11f, c)
+            drawCircle(Color.White, 5.5f, c)
+
+            placed.firstOrNull { (t, _) -> t.id == selected }?.let { (t, deg) ->
+                val rad = Math.toRadians(deg - 90.0)
+                val rr = r * radarRadiusOf(t.distM, rangeM)
+                val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                drawLine(t.color.copy(alpha = 0.55f), c, pt, 1.8f)
+            }
+
+            val dimEveryday = alertsInView > 0 && selected == null
+            for ((t, deg) in placed) {
+                if (t.alert) continue
+                val rad = Math.toRadians(deg - 90.0)
+                val rr = r * radarRadiusOf(t.distM, rangeM)
+                val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                val sel = t.id == selected
+                val alpha = if (sel) 1f else if (dimEveryday) 0.45f else 0.90f
+                if (t.tier == DeviceTier.CHECK) {
+                    val sz = if (sel) 9.5f else 7f
+                    val diamond = Path().apply {
+                        moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
+                    }
+                    drawPath(diamond, WarnAmber.copy(alpha = alpha))
+                    drawPath(diamond, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.2f))
+                } else {
+                    drawCircle(t.color.copy(alpha = 0.20f * alpha), if (sel) 18f else 11f, pt)
+                    drawCircle(t.color.copy(alpha = alpha), if (sel) 8.5f else 5.5f, pt)
+                }
+                if (sel) drawTargetReticle(pt, t.color)
+            }
+
+            for ((t, deg) in placed) {
+                if (!t.alert) continue
+                val rad = Math.toRadians(deg - 90.0)
+                val rr = r * radarRadiusOf(t.distM, rangeM)
+                val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                val sel = t.id == selected
+                val ringR = (10f + pulse * 18f)
+                drawCircle(t.color.copy(alpha = (1f - pulse) * 0.55f), ringR, pt, style = Stroke(2f))
+                val sz = if (sel) 11f else 8.5f
+                val diamond = Path().apply {
+                    moveTo(pt.x, pt.y - sz); lineTo(pt.x + sz, pt.y); lineTo(pt.x, pt.y + sz); lineTo(pt.x - sz, pt.y); close()
+                }
+                drawPath(diamond, t.color)
+                drawPath(diamond, Color.White.copy(alpha = 0.92f), style = Stroke(1.8f))
+                if (sel) drawTargetReticle(pt, Color.White)
+            }
+
+            for ((t, deg) in placed) {
+                if (t.id !in autoTaggedIds) continue
+                val rad = Math.toRadians(deg - 90.0)
+                val rr = r * radarRadiusOf(t.distM, rangeM)
+                val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                drawFloatingTag(pt, "${t.label.take(18)} · ${fmtM(t.distM)}", t.color, compact = true)
+            }
+
+            placed.firstOrNull { (t, _) -> t.id == selected }?.let { (t, deg) ->
+                val rad = Math.toRadians(deg - 90.0)
+                val rr = r * radarRadiusOf(t.distM, rangeM)
+                val pt = Offset(c.x + rr * cos(rad).toFloat(), c.y + rr * sin(rad).toFloat())
+                val text = "${if (t.label.length > 22) t.label.take(21) + "…" else t.label} · ${fmtM(t.distM)}"
+                drawFloatingTag(pt, text, t.color, compact = false)
+            }
+        }
+
+        Text(
+            when {
+                useCompassScope -> "${if (northUp) "N-UP" else "HDG"} %03d° %s".format(heading!!.toInt(), compassOf(heading))
+                flaggedMode -> "FLAGGED SECTORS"
+                else -> "8-SECTOR SCOPE"
+            },
+            color = Color(0xFF7CA5B2), fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+        )
+        Text(
+            when {
+                alertsInView > 0 -> "$alertsInView ALERT${if (alertsInView == 1) "" else "S"}"
+                checksInView > 0 -> "$checksInView CHECK"
+                else -> "${visible.size} LIVE"
+            },
+            color = when {
+                alertsInView > 0 -> DangerRed
+                checksInView > 0 -> WarnAmber
+                else -> RadarCyan
+            },
+            fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+        )
+        Text(
+            "RNG ${rangeM.toInt()}m",
+            color = Color(0xFF6B8E9B), fontSize = 9.5.sp, fontFamily = HuntMono,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+        )
+        Text(
+            if (useCompassScope) "ARC $coveredBins/12 · ${placed.size}/${visible.size}" else "${placed.size} PLOTTED",
+            color = if (useCompassScope && coveredBins >= 8) OkGreen else Color(0xFF6B8E9B),
+            fontSize = 9.5.sp, fontFamily = HuntMono,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
         )
     }
 }

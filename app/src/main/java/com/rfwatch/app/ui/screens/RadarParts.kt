@@ -2,6 +2,9 @@ package com.rfwatch.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -364,7 +367,8 @@ private fun StatTile(value: String, label: String, color: Color, modifier: Modif
 
 /**
  * Radar console header: single calm verdict sourced from the exact same live targets shown on the
- * scope, four stat tiles, and a live scanner-health line.
+ * scope, four stat tiles, and a live scanner-health line. [compact] is one row with the verdict and the count, for
+ * when the radar and the list need the height; tapping it opens the rest.
  */
 @Composable
 internal fun RadarConsole(
@@ -383,9 +387,26 @@ internal fun RadarConsole(
     session: ScanSessionStatus,
     onRec: () -> Unit,
     onFlagged: () -> Unit,
+    compact: Boolean = false,
 ) {
     val verdict = radarVerdict(alerts, checks, followers, lawActive, hiddenAlerts, hiddenChecks, bleState == com.rfwatch.app.scan.BleScanState.SCANNING, bleScanGap(bleState, health.updatedMs, health.blePerMin, nowMs))
     val borderColor = if (verdict.tone == VerdictTone.GOOD) RadarCyan else verdict.tone.color()
+    if (compact) {
+        Row(
+            Modifier.fillMaxWidth().background(ConsolePanelRaised, RoundedCornerShape(12.dp))
+                .border(1.dp, borderColor.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("${verdict.status} · $nearby NEARBY", fontSize = 9.5.sp, letterSpacing = 1.sp, color = verdict.tone.color(), maxLines = 1)
+                Text(verdict.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            }
+            RecPill(session, onRec)
+            Text("▾", color = ConsoleMuted, fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "Show scan details" })
+        }
+        return
+    }
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),

@@ -1,6 +1,7 @@
 package com.rfwatch.app.ui
 
 import com.rfwatch.app.data.DeviceEntity
+import com.rfwatch.core.detect.Category
 import com.rfwatch.core.id.DeviceKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,5 +104,28 @@ class DeviceFiltersTest {
     @Test fun clearKeepsSortOnly() {
         assertTrue(DeviceFilter(sort = DeviceSort.NAME).isDefault)
         assertTrue(!DeviceFilter(window = TimeWindow.LIVE).isDefault)
+    }
+
+    @Test fun splitsIntoCategoriesWithAlertsFirstAndYoursLast() {
+        val v = applyDeviceFilter(inventory + dev("nameless"), DeviceFilter(), now)
+        assertEquals(
+            listOf(Category.TRACKERS, Category.POLICE, Category.PHONES, Category.ROUTERS, Category.UNNAMED, null), v.groups.map { it.category },
+        )
+        assertEquals(listOf("buds"), v.groups.last().devices.map { it.id })
+        assertEquals(v.visible.map { it.id }.toSet(), v.groups.flatMap { g -> g.devices.map { it.id } }.toSet())
+        assertEquals(v.visible.size, v.groups.sumOf { it.devices.size })
+    }
+
+    @Test fun aCategoryShowsOnlyItsOwnAndLeavesTheOtherCounts() {
+        val v = applyDeviceFilter(inventory, DeviceFilter(category = Category.POLICE), now)
+        assertEquals(listOf("axon"), v.visible.map { it.id })
+        assertEquals(1, v.categoryCounts[Category.TRACKERS])
+        assertEquals(null, v.categoryCounts[Category.AUDIO]) // yours, so not counted as a find
+        assertEquals(5, v.beforeCategory)
+    }
+
+    @Test fun groupsKeepTheChosenOrder() {
+        val list = listOf(dev("weak", kind = DeviceKind.PHONE, rssi = -90), dev("strong", kind = DeviceKind.PHONE, rssi = -40))
+        assertEquals(listOf("strong", "weak"), applyDeviceFilter(list, DeviceFilter(sort = DeviceSort.STRONGEST), now).groups.single().devices.map { it.id })
     }
 }

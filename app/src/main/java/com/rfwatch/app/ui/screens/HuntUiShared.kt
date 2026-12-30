@@ -240,10 +240,29 @@ internal fun radarTier(c: LiveContact, stored: DeviceEntity?): DeviceTier =
 /** Maps a live RFWatch contact (+ optional stored row) cleanly onto its [Category]. */
 internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category {
     if (c.remoteId != null) return Category.DRONES
-    val kind = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN
-    val cat = (c.category ?: stored?.category).orEmpty().lowercase()
-    val name = (stored?.nickname ?: stored?.displayName ?: c.label).takeIf { it != c.id && it.isNotBlank() }
-    val tier = deviceTier(c, stored)
+    return categoryOf(
+        kind = if (c.kind != DeviceKind.UNKNOWN) c.kind else stored?.effectiveKind() ?: DeviceKind.UNKNOWN,
+        cat = (c.category ?: stored?.category).orEmpty().lowercase(),
+        hasName = (stored?.nickname ?: stored?.displayName ?: c.label).let { it != c.id && it.isNotBlank() },
+        hasModel = !c.model.isNullOrBlank() || !stored?.model.isNullOrBlank(),
+        isTracker = c.trackerType != null,
+        tier = deviceTier(c, stored),
+        wifi = c.band == Band.WIFI,
+    )
+}
+
+/** The same for a saved device that may not be in range now, so the Devices tab and the Radar list agree. */
+internal fun categoryOf(d: DeviceEntity, kind: DeviceKind = d.effectiveKind()): Category = categoryOf(
+    kind = kind,
+    cat = d.category.orEmpty().lowercase(),
+    hasName = (d.nickname ?: d.displayName).let { !it.isNullOrBlank() && it != d.id },
+    hasModel = !d.model.isNullOrBlank(),
+    isTracker = d.trackerType != null,
+    tier = com.rfwatch.app.ui.deviceTier(d, kind),
+    wifi = d.band == "WIFI",
+)
+
+private fun categoryOf(kind: DeviceKind, cat: String, hasName: Boolean, hasModel: Boolean, isTracker: Boolean, tier: DeviceTier, wifi: Boolean): Category {
     return when {
         kind == DeviceKind.DRONE -> Category.DRONES
         kind == DeviceKind.LAW_ENFORCEMENT || "axon" in cat || "taser" in cat || "law-enforcement" in cat -> Category.POLICE
@@ -257,9 +276,9 @@ internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category 
         "camera glasses" in cat -> Category.GLASSES
         kind == DeviceKind.CAMERA_IOT -> Category.CAMERAS
         kind == DeviceKind.FLEET -> Category.FLEET
-        (kind == DeviceKind.TRACKER || c.trackerType != null) && "owner nearby" !in cat && tier == DeviceTier.ALERT -> Category.TRACKERS
+        (kind == DeviceKind.TRACKER || isTracker) && "owner nearby" !in cat && tier == DeviceTier.ALERT -> Category.TRACKERS
         kind == DeviceKind.HOTSPOT -> Category.HOTSPOTS
-        c.band == Band.WIFI -> when {
+        wifi -> when {
             kind == DeviceKind.VEHICLE -> Category.VEHICLES
             kind == DeviceKind.SMART_HOME -> Category.SMART_HOME
             kind == DeviceKind.TV_MEDIA -> Category.TV
@@ -271,7 +290,7 @@ internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category 
             kind == DeviceKind.INFRASTRUCTURE -> Category.INFRASTRUCTURE
             kind == DeviceKind.RETAIL_POS -> Category.RETAIL
             kind == DeviceKind.TOOL -> Category.TOOLS
-            name == null -> Category.HIDDEN_NETS
+            !hasName -> Category.HIDDEN_NETS
             else -> Category.ROUTERS
         }
         else -> when (kind) {
@@ -295,7 +314,7 @@ internal fun categoryOf(c: LiveContact, stored: DeviceEntity? = null): Category 
             DeviceKind.BEACON -> Category.BEACONS
             DeviceKind.TRACKER -> Category.BEACONS // owner-nearby Find My
             DeviceKind.NETWORK -> Category.ROUTERS
-            else -> if (name != null || !c.model.isNullOrBlank() || !stored?.model.isNullOrBlank()) Category.NAMED else Category.UNNAMED
+            else -> if (hasName || hasModel) Category.NAMED else Category.UNNAMED
         }
     }
 }

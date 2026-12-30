@@ -61,13 +61,32 @@ import com.rfwatch.app.ui.theme.ConsoleMuted
 import com.rfwatch.core.id.DeviceKind
 import com.rfwatch.core.cs.FollowerExclusion
 import com.rfwatch.core.cs.FollowerScore
+import com.rfwatch.core.detect.Category
+import com.rfwatch.app.ui.DeviceGroup
+import com.rfwatch.app.ui.DeviceListView
+import com.rfwatch.app.ui.categoryTier
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.Locale
 
 /**
- * Full device inventory. Filtering/sorting runs in the ViewModel off the main thread; the
+ * Full device inventory, split up by [Category] like the Radar list. Filtering/sorting runs in the ViewModel off the main thread; the
  * selected device stays pinned above the live rows even when filters would hide it.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: () -> Unit = {}) {
     val devices by vm.devices.collectAsState()
@@ -76,6 +95,9 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
     var selectedId by remember { mutableStateOf<String?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
     var showTypeFilters by remember { mutableStateOf(false) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val openGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Boolean>() }
+    val scope = rememberCoroutineScope()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val nav by vm.deviceNav.collectAsState()
     val devicesRequest by vm.devicesRequest.collectAsState()
@@ -102,6 +124,21 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
                 DeviceCard(selected, selected = true, vm = vm) { selectedId = null }
             }
         }
+    }
+    if (pickerOpen) {
+        fun pick(change: (DeviceFilter) -> DeviceFilter) {
+            vm.updateDeviceFilter(change); pickerOpen = false
+            scope.launch { listState.scrollToItem(0) }
+        }
+        val flaggedOnly = StatusFilter.THREATS in filter.status && filter.category == null
+        HuntCategoryPickerSheet(
+            counts = view.categoryCounts, selected = filter.category, flaggedOnly = flaggedOnly,
+            totalAll = view.beforeCategory, totalFlagged = view.statusCounts[StatusFilter.THREATS] ?: 0,
+            onSelectAll = { pick { it.copy(category = null, status = it.status - StatusFilter.THREATS) } },
+            onSelectFlagged = { pick { it.copy(category = null, status = it.status + StatusFilter.THREATS) } },
+            onSelectCategory = { c -> pick { it.copy(category = c) } },
+            onDismiss = { pickerOpen = false },
+        )
     }
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -151,11 +188,14 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
             }
         }
         val extraFilterCount = filter.kinds.size + if (filter.band != null) 1 else 0
-        TextButton(
-            onClick = { showTypeFilters = !showTypeFilters },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp),
-        ) {
-            Text("${if (showTypeFilters) "⌄" else "›"} Device type & band${if (extraFilterCount > 0) " · $extraFilterCount active" else ""}", fontSize = 11.sp, color = ConsoleMuted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CategoryBar(filter.category, view, Modifier.weight(1f), onOpen = { pickerOpen = true }) { vm.updateDeviceFilter { it.copy(category = null) } }
+            TextButton(
+                onClick = { showTypeFilters = !showTypeFilters },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            ) {
+                Text("${if (showTypeFilters) "⌄" else "›"} Type & band${if (extraFilterCount > 0) " · $extraFilterCount active" else ""}", fontSize = 11.sp, color = ConsoleMuted)
+            }
         }
         // Device kinds and radio band are available on demand, leaving more room for results.
         if (showTypeFilters || extraFilterCount > 0) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -179,8 +219,15 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp), state = listState, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val now = System.currentTimeMillis()
-            items(view.visible, key = { it.id }) { d ->
-                com.rfwatch.app.ui.DeviceRowCompact(d.toRowInfo(now)) { selectedId = d.id }
+            for (group in view.groups) {
+                val key = group.category?.name ?: YOURS
+                // A search or a chosen category must show what it found, even in a group that starts closed.
+                val forced = filter.query.isNotBlank() || filter.category != null
+                val open = forced || (openGroups[key] ?: (group.category != null && group.category !in ClosedByDefault))
+                stickyHeader(key = "group-$key") { GroupHeader(group, open, if (forced) null else { { openGroups[key] = !open } }) }
+                if (open) items(group.devices, key = { it.id }) { d ->
+                    com.rfwatch.app.ui.DeviceRowCompact(d.toRowInfo(now)) { selectedId = d.id }
+                }
             }
             if (view.visible.isEmpty()) {
                 item(key = "empty") {
@@ -194,6 +241,57 @@ fun DevicesScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier, onRoom: (
                 }
             }
         }
+    }
+}
+
+private const val YOURS = "yours"
+/** Usually the longest groups and the ones with least to say; the same two start closed on Radar. */
+private val ClosedByDefault = setOf(Category.UNNAMED, Category.HIDDEN_NETS)
+private val OpenGroupsSaver = androidx.compose.runtime.saveable.listSaver<SnapshotStateMap<String, Boolean>, String>(
+    save = { m -> m.map { "${it.key}=${it.value}" } },
+    restore = { l -> mutableStateMapOf<String, Boolean>().apply { l.forEach { put(it.substringBefore('='), it.endsWith("=true")) } } },
+)
+
+/** Which category is shown; tapping it opens the same picker as on Radar. */
+@Composable
+private fun CategoryBar(chosen: Category?, view: DeviceListView, modifier: Modifier, onOpen: () -> Unit, onClear: () -> Unit) {
+    val color = chosen?.let { categoryColor(it) } ?: com.rfwatch.app.ui.theme.RadarCyan
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    Row(
+        modifier.heightIn(min = 40.dp).background(if (chosen != null) color.copy(alpha = 0.16f) else ConsolePanel, shape)
+            .border(1.dp, if (chosen != null) color else ConsoleOutline, shape).clickable(onClick = onOpen).padding(start = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(if (chosen != null) categoryIcon(chosen) else Icons.Filled.FilterList, null, tint = color, modifier = Modifier.size(16.dp))
+        Text(
+            if (chosen != null) "${chosen.title} (${view.categoryCounts[chosen] ?: 0})" else "All categories (${view.categoryCounts.size})",
+            fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        if (chosen != null) IconButton(onClick = onClear) { Icon(Icons.Filled.Close, "Show all categories", tint = color, modifier = Modifier.size(16.dp)) }
+        else Text("▾", color = color, fontSize = 12.sp, modifier = Modifier.padding(end = 10.dp))
+    }
+}
+
+/** Heading of one group; it stays at the top while its devices scroll. [onToggle] is null while the group can't be closed. */
+@Composable
+private fun GroupHeader(group: DeviceGroup, open: Boolean, onToggle: (() -> Unit)?) {
+    val color = group.category?.let { categoryColor(it) } ?: com.rfwatch.app.ui.theme.OkGreen
+    val alert = group.category?.let { categoryTier(it) } == DeviceTier.ALERT
+    Row(
+        Modifier.fillMaxWidth().background(com.rfwatch.app.ui.theme.ConsoleBackground)
+            .background(if (alert) color.copy(alpha = 0.08f) else Color.Transparent)
+            .let { if (onToggle != null) it.clickable(onClickLabel = if (open) "Close" else "Open", onClick = onToggle) else it }
+            .heightIn(min = 40.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Text(if (open) "▾" else "▸", color = ConsoleMuted, fontSize = 13.sp)
+        Icon(group.category?.let { categoryIcon(it) } ?: Icons.Filled.Star, null, tint = color, modifier = Modifier.size(16.dp))
+        Text(
+            (group.category?.title ?: "Yours & trusted").uppercase(), fontSize = 11.5.sp, letterSpacing = 1.sp,
+            color = if (alert) color else Color.Unspecified, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        Text("${group.devices.size}", color = color, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
     }
 }
 

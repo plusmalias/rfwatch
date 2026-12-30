@@ -2,6 +2,7 @@ package com.rfwatch.app.ui
 
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
+import com.rfwatch.app.ui.screens.categoryOf
 import com.rfwatch.app.ui.screens.effectiveKind
 import com.rfwatch.core.detect.Category
 import com.rfwatch.core.detect.SignalTier
@@ -61,12 +62,17 @@ data class DeviceFilter(
     /** Empty = every kind. */
     val kinds: Set<DeviceKind> = emptySet(),
     val band: BandFilter? = null,
+    /** Null = every category, and your own devices as well. */
+    val category: Category? = null,
     val window: TimeWindow = TimeWindow.ALL,
     val status: Set<StatusFilter> = emptySet(),
     val sort: DeviceSort = DeviceSort.DISCOVERY,
 ) {
     val isDefault: Boolean get() = this == DeviceFilter(sort = sort)
 }
+
+/** Devices of one [category], in the chosen sort order. Null = marked as yours or trusted, which are kept apart. */
+data class DeviceGroup(val category: Category?, val devices: List<DeviceEntity>)
 
 /** One filtered page of the inventory plus the counts the chips show. */
 data class DeviceListView(
@@ -76,6 +82,12 @@ data class DeviceListView(
     val kindCounts: Map<DeviceKind, Int> = emptyMap(),
     val bandCounts: Map<BandFilter, Int> = emptyMap(),
     val statusCounts: Map<StatusFilter, Int> = emptyMap(),
+    /** [visible] split up: alert categories first, then everyday ones, yours last. */
+    val groups: List<DeviceGroup> = emptyList(),
+    /** Counts within every other filter, before the category filter. */
+    val categoryCounts: Map<Category, Int> = emptyMap(),
+    /** Everything the other filters let through, yours included. */
+    val beforeCategory: Int = 0,
 )
 
 /** Kinds that warrant [DeviceTier.ALERT] or [DeviceTier.CHECK] even without a rule hit. */
@@ -169,6 +181,9 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
     val bandCounts = HashMap<BandFilter, Int>()
     val statusCounts = HashMap<StatusFilter, Int>()
     val visible = ArrayList<DeviceEntity>()
+    val categories = HashMap<String, Category?>()
+    val categoryCounts = HashMap<Category, Int>()
+    var beforeCategory = 0
     for (d in devices) {
         if (windowStart != null && d.lastSeenMs < windowStart) continue
         val kind = d.effectiveKind()
@@ -196,6 +211,11 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         if (filter.band != null && band != filter.band) continue
         kindCounts.merge(kind, 1, Int::plus)
         if (filter.kinds.isNotEmpty() && kind !in filter.kinds) continue
+        beforeCategory++
+        val category = if (mineOrTrusted) null else categoryOf(d, kind)
+        category?.let { categoryCounts.merge(it, 1, Int::plus) }
+        if (filter.category != null && category != filter.category) continue
+        categories[d.id] = category
         visible += d
     }
     val sorted = when (filter.sort) {
@@ -205,5 +225,7 @@ fun applyDeviceFilter(devices: List<DeviceEntity>, filter: DeviceFilter, nowMs: 
         DeviceSort.MOST_HEARD -> visible.sortedByDescending { it.seenCount }
         DeviceSort.NAME -> visible.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nickname?.ifBlank { null } ?: it.displayName ?: "\uFFFF" + it.id })
     }
-    return DeviceListView(sorted, devices.size, kindCounts, bandCounts, statusCounts)
+    val byCategory = sorted.groupBy { categories[it.id] }
+    val groups = (Category.entries + null).mapNotNull { c -> byCategory[c]?.let { DeviceGroup(c, it) } }
+    return DeviceListView(sorted, devices.size, kindCounts, bandCounts, statusCounts, groups, categoryCounts, beforeCategory)
 }
