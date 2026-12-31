@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rfwatch.app.data.DeviceEntity
 import com.rfwatch.app.repo.LiveContact
-import com.rfwatch.app.ui.screens.deviceCategoryColor
+import com.rfwatch.app.ui.screens.categoryColor
+import com.rfwatch.app.ui.screens.categoryOf
 import com.rfwatch.app.ui.screens.effectiveKind
 import com.rfwatch.app.ui.screens.formatRssiDistance
 import com.rfwatch.app.ui.screens.rssiDistanceEstimateMeters
@@ -128,7 +129,7 @@ fun DeviceEntity.toRowInfo(nowMs: Long): DeviceRowInfo {
         id = id,
         title = friendlyName(nickname, displayName, brand, kind, id, model),
         subtitle = rowSubtitle(friendlyName(nickname, displayName, brand, kind, id, model), brand, model, kind, band, seenCount),
-        color = deviceCategoryColor(category, classification),
+        color = categoryColor(categoryOf(this, kind)),
         rssi = lastRssi,
         meta = agoText(nowMs, lastSeenMs),
         badge = badge?.first, badgeColor = badge?.second ?: ConsoleMuted,
@@ -156,7 +157,7 @@ fun LiveContact.toRowInfo(stored: DeviceEntity?): DeviceRowInfo {
             friendlyName(stored?.nickname, label.takeIf { it != id }, brand ?: stored?.brand, kindNow, id, stored?.model),
             brand ?: stored?.brand, stored?.model, kindNow, band.name, stored?.seenCount ?: 0,
         ),
-        color = deviceCategoryColor(category, classification),
+        color = categoryColor(categoryOf(this, stored)),
         rssi = lastRssi,
         meta = "~${formatRssiDistance(rssiDistanceEstimateMeters(lastRssi))} m",
         badge = badge?.first, badgeColor = badge?.second ?: ConsoleMuted,

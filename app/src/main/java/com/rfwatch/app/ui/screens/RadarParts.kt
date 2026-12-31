@@ -245,7 +245,7 @@ internal fun SelectedDeviceCard(
     val accent = when (tier) {
         DeviceTier.ALERT -> DangerRed
         DeviceTier.CHECK -> WarnAmber
-        DeviceTier.HINT -> deviceCategoryColor(contact.category, contact.classification)
+        DeviceTier.HINT -> categoryColor(categoryOf(contact, stored))
     }
     Card(
         Modifier.fillMaxWidth(),

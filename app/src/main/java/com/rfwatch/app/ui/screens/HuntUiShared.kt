@@ -135,7 +135,7 @@ internal val AllHuntCategories: List<Category> = Category.entries.filter {
     it != Category.OTHER && it !in HiddenPickerCategories
 }
 
-/** Shared calm colour of a category: matches [deviceCategoryColor] across Radar, Map, and Devices. */
+/** The one colour of a category, for its heading and for every capture in it, on Radar, Map, Find and Devices. */
 internal fun categoryColor(c: Category): Color = when (c) {
     Category.DRONES, Category.DRONE_LINKS -> CatColors.DroneCoral
     Category.TRACKERS, Category.FOLLOWERS -> CatColors.Tracker

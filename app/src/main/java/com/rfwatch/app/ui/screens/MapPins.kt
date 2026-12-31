@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens
 
+import androidx.compose.ui.graphics.Color
 import com.rfwatch.app.ui.DeviceTier
 import com.rfwatch.app.ui.categoryTier
 import com.rfwatch.core.detect.Category
@@ -36,3 +37,6 @@ internal fun mapGroups(items: List<MapItem>): List<Pair<Category, List<MapItem>>
 /** What was last chosen, else the same start as on Devices. The [only] group starts open, or a tapped cluster would show no captures. */
 internal fun mapGroupOpen(category: Category, only: Boolean, chosen: Map<String, Boolean>): Boolean =
     chosen[category.name] ?: (only || groupOpen(category.name, category, chosen, searching = false))
+
+/** The colour of a capture on the Map, its text included: the same as its category's heading. */
+internal fun mapRowColor(item: MapItem): Color = categoryColor(item.category)

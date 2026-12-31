@@ -141,11 +141,12 @@ private enum class MapMode(val label: String) {
 private val mapTimeFmt = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
 private fun fmtTs(sec: Double): String = mapTimeFmt.format(Date((sec * 1000.0).toLong()))
 
-private fun placeBadgeOf(p: Place): Pair<String, Color> = when (p.method) {
-    PlaceMethod.EXACT_GPS -> "EXACT GPS" to OkGreen
-    PlaceMethod.TRILATERATED -> "TRILATERATED ±${p.radiusM.toInt()}m" to if (p.radiusM <= 14.0) OkGreen else RadarCyan
-    PlaceMethod.ALONG_WALK -> "ALONG WALK ±${p.radiusM.toInt()}m" to RadarCyan
-    PlaceMethod.SINGLE_AREA -> "NEAR ±${p.radiusM.toInt()}m" to WarnAmber
+/** How exact a place is, in words only: a capture's colour always means its category. */
+private fun placeBadgeOf(p: Place): String = when (p.method) {
+    PlaceMethod.EXACT_GPS -> "EXACT GPS"
+    PlaceMethod.TRILATERATED -> "TRILATERATED ±${p.radiusM.toInt()}m"
+    PlaceMethod.ALONG_WALK -> "ALONG WALK ±${p.radiusM.toInt()}m"
+    PlaceMethod.SINGLE_AREA -> "NEAR ±${p.radiusM.toInt()}m"
 }
 
 private fun placeLine(p: Place): String = when (p.method) {
@@ -984,7 +985,7 @@ private fun MapClusterPickerCard(items: List<MapItem>, openGroups: MutableMap<St
                 }
                 if (open) items(list, key = { MapAgg.key(it.layer, it.id) }) { m ->
                     val col = categoryColor(cat)
-                    val (badge, badgeCol) = placeBadgeOf(m.place)
+                    val badge = placeBadgeOf(m.place)
                     Row(
                         Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 7.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -995,7 +996,7 @@ private fun MapClusterPickerCard(items: List<MapItem>, openGroups: MutableMap<St
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1f)) {
                             Text(m.label, color = ConsoleText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${m.bestRssi} dBm · $badge", color = badgeCol.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1)
+                            Text("${m.bestRssi} dBm · $badge", color = mapRowColor(m).copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1)
                         }
                         Text("›", color = ConsoleMuted, fontSize = 18.sp)
                     }
@@ -1020,8 +1021,8 @@ private fun MapInspectorCard(
     onClose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val accent = categoryColor(item.category)
-    val (badge, badgeCol) = placeBadgeOf(item.place)
+    val accent = mapRowColor(item)
+    val badge = placeBadgeOf(item.place)
     Column(
         Modifier.fillMaxWidth()
             .background(SheetBg, shape)
@@ -1041,8 +1042,8 @@ private fun MapInspectorCard(
             Column(Modifier.weight(1f)) {
                 Text(item.label, color = ConsoleText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(badge, color = badgeCol, fontSize = 10.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold)
-                    if (distFromYou != null) Text("· $distFromYou", color = RadarCyan, fontSize = 10.5.sp, fontFamily = HuntMono)
+                    Text(badge, color = accent, fontSize = 10.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold)
+                    if (distFromYou != null) Text("· $distFromYou", color = accent, fontSize = 10.5.sp, fontFamily = HuntMono)
                 }
             }
             Box(Modifier.size(32.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
@@ -1204,7 +1205,7 @@ private fun MapCapturesDrawer(
                         }
                     }
                     items(list.take(25), key = { "mrow-" + MapAgg.key(it.layer, it.id) }) { m ->
-                        val (badge, badgeCol) = placeBadgeOf(m.place)
+                        val badge = placeBadgeOf(m.place)
                         val addrCount = MapAgg.groupedAddressCount(m)
                         val addrText = if (addrCount > 1) " · $addrCount MACs" else ""
                         Row(
@@ -1216,7 +1217,7 @@ private fun MapCapturesDrawer(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(m.label, color = ConsoleText, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("$badge$addrText · seen ${m.n}×", color = badgeCol.copy(alpha = 0.85f), fontSize = 10.sp)
+                                Text("$badge$addrText · seen ${m.n}×", color = mapRowColor(m).copy(alpha = 0.85f), fontSize = 10.sp)
                             }
                             Text("${m.bestRssi} dBm", color = ConsoleMuted, fontSize = 11.sp, fontFamily = HuntMono)
                         }

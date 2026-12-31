@@ -191,7 +191,7 @@ internal fun LocationScopePanel(
             ) {
                 // Devices without a direction are drawn as dashed range rings: "about this far, direction unknown".
                 val rings = unplaced.sortedByDescending { it.lastRssi }.take(MAX_RANGE_RINGS).map {
-                    rssiDistanceEstimateMeters(it.lastRssi) to deviceCategoryColor(it.category, it.classification)
+                    rssiDistanceEstimateMeters(it.lastRssi) to categoryColor(categoryOf(it))
                 }
                 drawLocationScope(placed, rangeM, selectedId, droneMarks, rings, PlotStyle(icons, wifiIcon, trends, threats, pulse, user?.accuracyM))
             }
@@ -253,7 +253,7 @@ private fun DistanceBar(c: LiveContact, selected: Boolean, onClick: () -> Unit) 
         Text(c.shortName().take(20), fontSize = 11.sp, color = if (selected) RadarCyan else Color.Unspecified, modifier = Modifier.weight(0.42f), maxLines = 1)
         Canvas(Modifier.weight(0.38f).height(8.dp)) {
             drawRect(Color(0xFF123240))
-            drawRect(deviceCategoryColor(c.category, c.classification), size = size.copy(width = size.width * fraction))
+            drawRect(categoryColor(categoryOf(c)), size = size.copy(width = size.width * fraction))
         }
         Text("~${formatRssiDistance(meters)} m", fontSize = 11.sp, color = ConsoleMuted, modifier = Modifier.weight(0.2f))
     }
@@ -318,7 +318,7 @@ private fun DistanceSwarm(contacts: List<LiveContact>, selectedId: String?, onSe
         }
         layout.value = placedDots
         placedDots.forEach { (c, o) ->
-            val color = deviceCategoryColor(c.category, c.classification)
+            val color = categoryColor(categoryOf(c))
             drawCircle(color, step * 0.45f, o)
             if (c.id == selectedId) drawCircle(RadarCyan, step * 0.45f + 4f, o, style = Stroke(2.5f))
         }
@@ -416,7 +416,7 @@ private fun DrawScope.drawLocationScope(
     placed.sortedBy { it.contact.id == selectedId }.forEach { p ->
         val o = plotOffset(p, cx, cy, scale, maxR)
         val pinned = hypot(p.east, p.north) * scale > maxR - 8f
-        val color = deviceCategoryColor(p.contact.category, p.contact.classification)
+        val color = categoryColor(categoryOf(p.contact))
         val selected = p.contact.id == selectedId
         // Uncertainty only for the selected device — twenty overlapping circles hide every dot.
         if (selected && !pinned) {

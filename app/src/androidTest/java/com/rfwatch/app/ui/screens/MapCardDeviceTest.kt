@@ -1,5 +1,6 @@
 package com.rfwatch.app.ui.screens
 
+import android.graphics.Bitmap
 import android.graphics.Point
 import android.os.Build
 import android.os.SystemClock
@@ -11,8 +12,13 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,9 +29,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.rfwatch.app.MainActivity
 import com.rfwatch.app.RfWatchApp
 import com.rfwatch.app.data.DeviceEntity
+import com.rfwatch.app.repo.LiveContact
 import com.rfwatch.core.detect.Category
+import com.rfwatch.core.id.DeviceKind
+import com.rfwatch.core.model.Band
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -46,20 +58,31 @@ class MapCardDeviceTest {
     private val empty = GeoPoint(-27.0, 156.9994)
     private val mixed = GeoPoint(-26.9991, 157.0)
     private val oneKind = GeoPoint(-26.9991, 157.0006)
+    private val nearby = GeoPoint(-27.0009, 157.0)
+
+    private class Near(val n: Int, val name: String, val kind: DeviceKind, val category: Category, val classification: String = "UNKNOWN")
+    private val near = listOf(
+        Near(11, "Pocket phone", DeviceKind.PHONE, Category.PHONES),
+        Near(12, "Odd phone", DeviceKind.PHONE, Category.PHONES, "NOTABLE"),
+        Near(13, "Body camera", DeviceKind.LAW_ENFORCEMENT, Category.POLICE),
+        Near(14, "Porch switch", DeviceKind.SMART_HOME, Category.SMART_HOME),
+    )
 
     @Before fun saveCaptures() {
         assumeTrue("Skipped: this is not an emulator", Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
         val now = System.currentTimeMillis()
-        fun heard(n: Int, name: String?, at: GeoPoint, classification: String = "UNKNOWN") = DeviceEntity(
+        fun heard(n: Int, name: String?, at: GeoPoint, classification: String = "UNKNOWN", kind: DeviceKind? = null) = DeviceEntity(
             id = "map-card-test-$n", band = "BLE", displayName = name, lastMac = null, firstSeenMs = now - 60_000, lastSeenMs = now,
             lastRssi = -50 - n, observedLat = at.latitude, observedLon = at.longitude, observedAccuracyM = 8.0, observedAtMs = now, classification = classification,
+            kind = kind?.name,
         )
         val app = instrumentation.targetContext.applicationContext as RfWatchApp
         runBlocking {
             app.container.database.deviceDao().upsertAll(
                 listOf(heard(1, "Kitchen speaker", group), heard(2, "Hall lamp", group), heard(3, "Desk fan", group), heard(4, "Garden light", alone),
                     heard(5, "Blue tag", mixed, "TRACKER"), heard(6, "Travel headphones", mixed), heard(7, "Porch lamp", mixed), heard(8, null, mixed),
-                    heard(9, "Red box", oneKind), heard(10, "Green box", oneKind)),
+                    heard(9, "Red box", oneKind), heard(10, "Green box", oneKind)) +
+                    near.map { heard(it.n, it.name, nearby, it.classification, it.kind) },
             )
         }
     }
@@ -209,6 +232,79 @@ class MapCardDeviceTest {
     }
     private fun assertGroup(category: Category, open: Boolean) {
         heading(category).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, if (open) "Open" else "Closed"))
+    }
+
+    /** The colour a text is really drawn in. */
+    private fun colorOf(text: String) = mutableListOf<TextLayoutResult>().also {
+        rule.onNodeWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it)
+    }.single().layoutInput.style.color.copy(alpha = 1f)
+
+    @Test fun textHasItsCategorysColour() = onMap {
+        tap(mixed)
+        for ((row, category) in listOf("-55 dBm" to Category.TRACKERS, "-56 dBm" to Category.AUDIO, "-57 dBm" to Category.NAMED)) {
+            heading(category)
+            assertEquals(categoryColor(category).toArgb(), colorOf("$row · NEAR").toArgb())
+        }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Travel headphones"))
+        rule.onNodeWithText("Travel headphones").performClick()
+        assertEquals(categoryColor(Category.AUDIO).toArgb(), colorOf("NEAR ±").toArgb())
+    }
+
+    /** Radar and Find only list what is in range, and an emulator hears nothing, so these are put in by hand. Only while the Map is up, which doesn't list them. They stay for a minute. */
+    private fun hearNearby() {
+        val repo = (instrumentation.targetContext.applicationContext as RfWatchApp).container.repository
+        fun part(name: String) = repo.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(repo)
+        @Suppress("UNCHECKED_CAST") val contacts = part("_contacts") as MutableStateFlow<Map<String, LiveContact>>
+        // The list the scanner publishes from; without this, the next Wi-Fi scan would drop them again.
+        @Suppress("UNCHECKED_CAST") val scanned = part("liveContacts") as MutableMap<String, LiveContact>
+        val now = System.currentTimeMillis()
+        val heard = near.associate {
+            "map-card-test-${it.n}" to LiveContact(
+                id = "map-card-test-${it.n}", band = Band.BLE, label = it.name, classification = it.classification,
+                lastRssi = -50 - it.n, lastSeenMs = now, kind = it.kind,
+            )
+        }
+        scanned.putAll(heard)
+        instrumentation.runOnMainSync { contacts.value = heard }
+        SystemClock.sleep(1_000)
+    }
+
+    /** Looks for the exact colour in the row as drawn, which its solid dot or bar must have. */
+    private fun assertDrawnIn(row: String, category: Category, tab: String) {
+        rule.waitForIdle()
+        SystemClock.sleep(500)
+        val screen = keepPicture(tab).copy(Bitmap.Config.ARGB_8888, false)
+        val at = rule.onAllNodesWithText(row, substring = true).onFirst().fetchSemanticsNode().let { it.boundsInWindow }
+        val ys = (at.top.toInt() - 10).coerceAtLeast(0)..(at.bottom.toInt() + 10).coerceAtMost(screen.height - 1)
+        val same = ys.sumOf { y -> (0 until screen.width / 4).count { x -> screen.getPixel(x, y) == categoryColor(category).toArgb() } }
+        assertTrue("$tab: $row at $at is not in the colour of $category ($same)", same > 50)
+    }
+
+    private fun keepPicture(tab: String): Bitmap = instrumentation.uiAutomation.takeScreenshot().also { picture ->
+        File(instrumentation.targetContext.getExternalFilesDir(null), "tab-$tab.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun everyTabShowsADeviceInTheSameColour() = onMap {
+        tap(nearby)
+        assertEquals("list of 4", card())
+        for (d in near) { heading(d.category); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(d.name)); assertDrawnIn(d.name, d.category, "Map") }
+        pressClose()
+        for (tab in listOf("Find", "Devices", "Radar")) for (two in near.chunked(2)) {
+            rule.onAllNodesWithText("Map").onLast().performClick()
+            hearNearby()
+            rule.onAllNodesWithText(tab).onLast().performClick()
+            SystemClock.sleep(1_500)
+            for (d in two) {
+                rule.waitUntil(10_000) { rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
+                // Radar takes a few seconds to draw and list everything on an emulator.
+                runCatching {
+                    rule.waitUntil(20_000) {
+                        runCatching { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(d.name, substring = true)) }.isSuccess
+                    }
+                }.onFailure { keepPicture(tab); throw AssertionError("$tab doesn't list ${d.name}", it) }
+                assertDrawnIn(d.name, d.category, tab)
+            }
+        }
     }
 
     @Test fun aMixedClusterIsDividedIntoCategories() = onMap {

@@ -9,7 +9,7 @@ import com.rfwatch.app.ui.theme.SignalBlue
 import com.rfwatch.app.ui.theme.WarnAmber
 import kotlin.math.roundToInt
 
-/** Shared calm palette constants so [deviceCategoryColor] and [categoryColor] always agree. */
+/** The calm palette behind [categoryColor]. */
 internal object CatColors {
     val Tracker = RadarPink
     val AlertRed = DangerRed
@@ -45,30 +45,6 @@ internal object CatColors {
     val NamedSilver = Color(0xFFB8C7D1)
     val RadioSlate = Color(0xFF78A1BB)
     val TowerSlate = Color(0xFF7A8F9E)
-}
-
-/** Shared category palette for radar contacts, inventory rows, and map markers. */
-internal fun deviceCategoryColor(category: String?, classification: String = "UNKNOWN"): Color {
-    val label = category.orEmpty().lowercase()
-    return when {
-        "drone" in label -> CatColors.DroneCoral
-        "tracker" in label || "follower" in label -> CatColors.Tracker
-        "axon" in label || "law-enforcement" in label || "police" in label -> CatColors.AlertRed
-        "military" in label -> CatColors.MilitaryOlive
-        "surveillance hub" in label -> CatColors.SurveillanceViolet
-        "hacking tool" in label || "skimmer" in label -> CatColors.HackingCyan
-        "licence-plate" in label || "alpr" in label || "camera glasses" in label -> CatColors.CheckAmber
-        "fire & rescue" in label || "fire" in label -> CatColors.FireSlate
-        com.rfwatch.app.ui.isAmbulanceText(label) -> CatColors.AmbulanceBlue
-        "emergency services" in label -> CatColors.EmergencyBlue
-        "camera" in label || "iot" in label -> if (classification == "NOTABLE") CatColors.CheckAmber else CatColors.CameraSlate
-        "fleet" in label || "vehicle" in label -> CatColors.FleetIndigo
-        "wi-fi" in label || "wifi" in label || "router" in label || "hotspot" in label -> CatColors.WifiSky
-        "bluetooth" in label || "ble" in label -> CatColors.CalmSlate
-        classification == "PRIORITY" -> CatColors.AlertRed
-        classification == "NOTABLE" -> CatColors.CheckAmber
-        else -> CatColors.CalmSlate
-    }
 }
 
 /** Uncalibrated path-loss proxy for relative proximity only; never a measured range. */

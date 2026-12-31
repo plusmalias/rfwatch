@@ -710,7 +710,7 @@ fun RadarScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "${targets.size}",
-                            color = if (catIsAlert) catCol else RadarCyan,
+                            color = catCol,
                             fontSize = 11.5.sp,
                             fontFamily = HuntMono,
                             fontWeight = FontWeight.Bold,

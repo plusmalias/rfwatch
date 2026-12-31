@@ -347,7 +347,7 @@ private fun DeviceCard(d: com.rfwatch.app.data.DeviceEntity, selected: Boolean, 
                                 d.model,
                                 d.category ?: d.effectiveKind().label,
                             ).distinct().joinToString(" · "),
-                            fontSize = 12.sp, color = deviceCategoryColor(d.category, d.classification),
+                            fontSize = 12.sp, color = categoryColor(categoryOf(d)),
                         )
                         Text(
                             "${d.band} · ${d.classification}" +
@@ -405,7 +405,7 @@ private fun DeviceCard(d: com.rfwatch.app.data.DeviceEntity, selected: Boolean, 
                                 val minRssi = rssiHistory.minOrNull() ?: d.lastRssi
                                 val maxRssi = rssiHistory.maxOrNull() ?: d.lastRssi
                                 Text("Recent signal: $minRssi to $maxRssi dBm · ${rssiHistory.size} samples (last 60)", fontSize = 10.sp, color = Color(0xFF9CA3AF))
-                                RssiSparkline(rssiHistory, deviceCategoryColor(d.category, d.classification))
+                                RssiSparkline(rssiHistory, categoryColor(categoryOf(d)))
                             }
                             if (isTrackerCandidate(d)) {
                                 Button(onClick = { vm.analyzeFollower(d.id) { followerScore = it } }) {
