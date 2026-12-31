@@ -12,7 +12,7 @@ run on a phone. See section 3.
   (AGP 8.5.2, build-tools 34, platform `android-36`). AGP warns that it was not tested with compileSdk 36.
   Always pass the flag: without it the bundle targets API 34, and Play has required API 36 for new apps and updates
   since 31 August 2026.
-- [x] **Version** 0.6.0 (versionCode 6).
+- [x] **Version** 0.7.0 (versionCode 7).
 - [x] **Release signing hook.** Reads `keystore.properties` or environment variables; unsigned when neither is set
   (see [BUILD.md](../BUILD.md#release-signing)). Keystores and `keystore.properties` are git-ignored.
 - [x] **Edge-to-edge** (forced on Android 15+): the main screens and the lock screen pad for the system bars and cutout.

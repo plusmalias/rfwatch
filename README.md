@@ -12,7 +12,7 @@ stalkerware and surveillance gear**, and warns you when something seems to be
 
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.3.0-blue)
+![Version](https://img.shields.io/badge/version-0.7.0-blue)
 ![Offline](https://img.shields.io/badge/default%20build-no%20internet%20permission-success)
 ![Encrypted](https://img.shields.io/badge/data-SQLCipher%20encrypted-informational)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
@@ -58,13 +58,25 @@ says so rather than guessing.
 | Check | What it does |
 |---|---|
 | **Room sweep** | Guided sweep of a room for cameras, IoT gear and unknown transmitters |
-| **Car sweep** | Checks a vehicle for hidden trackers |
-| **Camera finder** | Two modes: an **IR finder** (front camera sees night-vision LEDs) and a **lens finder** (torch + back camera catch the glint of a hidden lens) |
-| **Spyware check** | Compares every installed app with a bundled list of about 76,500 signs of known spyware and malware, and points out unknown apps that hide, read your screen or messages, or follow you. Also shows what has been running in the background, phone settings that let spies in, trackers inside apps, what changed since the last scan, and whether a link or app file is on the list. Everything happens on the phone. Says what it could not check |
+| **Car tracker sweep** | Takes you to 7 spots, one away from the car and six on it, and listens at each |
+| **Hidden camera finder** | Two views: one for the **infrared** lights of night-vision cameras, tested first with a TV remote, and one that uses the **torch** to catch the glint of a hidden lens |
+| **Stalkerware & spyware check** | Compares every installed app, and the internet addresses in its code, with a bundled list of about 76,500 signs of known spyware and malware. Points out unknown apps that hide, read your screen or messages, or follow you. More below |
 | **Skimmer check** | Looks for Bluetooth signatures common to card skimmers |
 | **Ultrasonic beacon check** | Listens briefly (17–22 kHz) for inaudible tracking beacons |
-| **Cell / IMSI-catcher check** | Heuristic "stingray" detection from cell identity and behaviour |
-| **Location scope** | North-up plot of where nearby devices most likely are. Only devices with a real position estimate are drawn, never invented angles |
+| **Magnetic field sweep** | Finds magnets and steel very close to the phone. It isn't a way to find hidden cameras |
+| **Cellular / fake tower checks** | Heuristic "stingray" detection from cell identity and behaviour |
+| **Radio environment & GPS** | Looks for fake Wi-Fi networks, a sudden loss of signals, and a GPS position that makes no sense |
+
+### 🕵️ Inside the spyware check
+Everything happens on your phone, and it never removes or changes anything.
+- **Your apps**: apps to look at and why, trackers inside apps, and what changed since the last scan.
+- **What they did**: what ran in the background, data sent and received (both need usage access, which is optional), and when the mic, camera and location were in use while RFWatch was monitoring.
+- **Your connections**: paired Bluetooth devices, with new ones marked.
+- **Your phone**: settings that can let a spy in.
+- **Check a link or file** against the list. The link isn't opened and the file isn't installed.
+- **Deep scan** (optional, needs a computer and cable) shows more about what runs.
+- **Look for yourself**: steps for things no app can check. It also says what it couldn't check.
+- **Quiet notices**: while monitoring is on, one notice when apps or their access change. It never names an app or says "spyware".
 
 ### 🚓 Awareness alerts
 - **Police, ambulance and fire** recognition, including Axon body-cam / TASER signatures and fleet Wi-Fi. These are the alerts that come through loud and clear.
@@ -72,10 +84,11 @@ says so rather than guessing.
 - **Hidden cameras and IoT** devices by vendor and broadcast fingerprint.
 
 ### 🧭 Find it
-- **Radar**: live, heading-up radar with scan-health readout, distance rings, device icons, trend arrows and a "nearby now" list.
+- **Radar**: live, heading-up radar with distance rings, device icons, trend arrows and a list of what's nearby. One tap makes it fill the screen. If the compass can't tell the direction, it says so and what to do.
+- **Find**: nearby devices under the same headings as Devices, flagged ones on top and strongest first.
 - **Hunt mode**: a hotter/colder tone guides you to a device.
 - **Heading sweep**: turn slowly on the spot and RFWatch estimates the direction.
-- **Drive-by locate**: GPS-tagged readings estimate a fixed transmitter's position, with an error ellipse.
+- **Drive-by locate**: GPS-tagged readings estimate a fixed transmitter's position, and how uncertain it is.
 - **Map and history**: where each signal was heard over time (MapLibre + OpenStreetMap in the maps build).
 
 ### 🗂️ Organised and easy to use
@@ -95,13 +108,14 @@ says so rather than guessing.
 ## 📲 Install
 
 1. Go to [**Releases**](../../releases/latest) and download an APK:
-   - **`RFWatch-0.3.0-maps.apk`**: recommended. Live street maps; uses the internet **only** for map tiles.
-   - **`RFWatch-0.3.0-offline.apk`**: maximum privacy. The app has **no internet permission at all**.
+   - **`RFWatch-0.7.0-maps.apk`**: recommended. Live street maps; uses the internet **only** for map tiles.
+   - **`RFWatch-0.7.0-offline.apk`**: maximum privacy. The app has **no internet permission at all**.
 2. Open the downloaded file on your phone. If Android says it can't install unknown apps, tap **Settings**, allow **"Install from this source"**, then go back and tap **Install**.
+   Updating? **Don't uninstall the old version**, because that deletes your history. Android should offer to update it.
 3. Open RFWatch and grant **Location**, **Nearby devices / Bluetooth** and **Notifications**. It can't hear anything without them.
 4. Keep **Bluetooth and Location switched on** while scanning.
 
-**Requirements:** Android 8.0 (API 26) or newer. Tested on Android 14.
+**Requirements:** Android 8.0 (API 26) or newer. 0.7.0 was tried on a Pixel 9 Pro and an Android 14 emulator.
 
 > These are early **test builds** (debug-signed), not Play Store releases. Expect rough edges, and please report what you find.
 
@@ -109,7 +123,7 @@ says so rather than guessing.
 
 ## 🔒 Privacy & security
 
-- **Your data never leaves your phone.** RFWatch has no accounts, no analytics and no cloud.
+- **Your data stays on your phone** unless you share it. RFWatch has no accounts, no analytics and no cloud.
 - **The offline build has no `INTERNET` permission**, so it physically cannot send data anywhere.
 - The maps build only requests the OpenStreetMap tiles for the area on screen. Scan records stay on the device.
 - **Encrypted at rest** with SQLCipher. The key is wrapped by the Android Keystore (hardware-backed where available).
@@ -152,10 +166,10 @@ Classified by advertisement payload and checked against the Bluetooth SIG UUID r
 Undocumented fields are treated as best effort, and the code says so.
 
 ### Architecture
-- **`:core`**: pure Kotlin/JVM with no Android dependencies. All the RF maths, parsers, scoring and detection rules live here and are covered by **130+ unit tests** that run on a bare JDK.
+- **`:core`**: pure Kotlin/JVM with no Android dependencies. All the RF maths, parsers, scoring and detection rules live here and are covered by **over 1,000 unit tests** that run on a bare JDK.
 - **`:app`**: Android (Kotlin + Jetpack Compose). Scanning, sensors, the encrypted database, alerts and UI. It wraps `:core` and never re-implements the maths.
 
-Detection rules ship as JSON rule packs (`trackers`, `law_enforcement`, `emergency_services`, `fleet`, `cameras_iot`, `attack_tools`), alongside vendor and spyware indicator databases. Where the spyware list comes from, and how to rebuild it, is in [tools/spyware](tools/spyware).
+Detection rules ship as JSON rule packs (`trackers`, `law_enforcement`, `emergency_services`, `fleet`, `cameras_iot`, `drones`, `attack_tools`), alongside vendor and spyware indicator databases. Where the spyware list comes from, and how to rebuild it, is in [tools/spyware](tools/spyware).
 
 ### Standing on the shoulders of
 **AirGuard** (TU Darmstadt) for tracker and follower detection; **SnoopSnitch, AIMSICD, CellGuard and Crocodile Hunter** for IMSI-catcher research; **WiGLE** for wardrive mapping; and the **Echap** / **MVT** stalkerware indicator projects. The full list of sources for the spyware check is in the app, under "About the list", and in [NOTICES.txt](core/src/main/resources/spyware/NOTICES.txt).
