@@ -177,11 +177,13 @@ class AddressScannerTest {
         val old = app("removed", bad).copy(leftBehind = LeftBehind.REMOVED)
         val system = (1..6).map { app("system$it", fine).copy(isSystem = true) }
         val progress = java.util.Collections.synchronizedList(ArrayList<Int>())
-        val r = runBlocking { scanner { seen += it; true }.scanAll(system + app("updated", fine).copy(isSystem = true, isUpdatedSystem = true) + old + app("mine", bad)) { d, t -> assertEquals(8, t); progress += d } }
+        // Two are read at a time, and either may be done first. So both wait here until the other has been started too.
+        val firstTwo = CountDownLatch(2)
+        val r = runBlocking { scanner { seen += it; firstTwo.countDown(); firstTwo.await(); true }.scanAll(system + app("updated", fine).copy(isSystem = true, isUpdatedSystem = true) + old + app("mine", bad)) { d, t -> assertEquals(8, t); progress += d } }
         assertFalse("com.removed" in r)
         assertEquals(8, r.size)
         assertEquals((1..8).toList(), progress.sorted())
-        assertEquals(setOf("com.mine", "com.updated"), seen.take(3).toSet() - system.map { it.packageName }.toSet())
+        assertEquals(setOf("com.mine", "com.updated"), seen.take(2).toSet())
     }
 
     @Test fun appsItHasNoTimeForSaySo() {
