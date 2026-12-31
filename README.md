@@ -60,7 +60,7 @@ says so rather than guessing.
 | **Room sweep** | Guided sweep of a room for cameras, IoT gear and unknown transmitters |
 | **Car tracker sweep** | Takes you to 7 spots, one away from the car and six on it, and listens at each |
 | **Hidden camera finder** | Two views: one for the **infrared** lights of night-vision cameras, tested first with a TV remote, and one that uses the **torch** to catch the glint of a hidden lens |
-| **Stalkerware & spyware check** | Compares every installed app, and the internet addresses in its code, with a bundled list of about 76,500 signs of known spyware and malware. Points out unknown apps that hide, read your screen or messages, or follow you. More below |
+| **Stalkerware & spyware check** | Compares every installed app, and the internet addresses it can read in its code, with a bundled list of about 76,500 signs of known spyware and malware. Points out unknown apps that hide, read your screen or messages, or follow you. More below |
 | **Skimmer check** | Looks for Bluetooth signatures common to card skimmers |
 | **Ultrasonic beacon check** | Listens briefly (17–22 kHz) for inaudible tracking beacons |
 | **Magnetic field sweep** | Finds magnets and steel very close to the phone. It isn't a way to find hidden cameras |
@@ -98,7 +98,7 @@ Everything happens on your phone, and it never removes or changes anything.
 
 ### 🤫 Discreet mode: built for personal safety
 - **Disguise**: the app can appear as a working **Calculator**. Type your PIN into the calculator to open RFWatch.
-- **Neutral notifications** that don't say what the app is.
+- **Neutral notifications** with neutral wording. Android still prints the app's name above them.
 - **Shake to hide**.
 - **App lock** with a PIN or biometrics.
 - **Evidence export**: an HTML report plus CSV/JSON, with sightings, alerts, a timeline and map links, ready to hand to police, a lawyer or a support worker.
