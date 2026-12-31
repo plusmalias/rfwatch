@@ -3,6 +3,7 @@ package com.rfwatch.app.ui.screens
 import com.rfwatch.app.ui.DeviceTier
 import com.rfwatch.app.ui.categoryTier
 import com.rfwatch.core.detect.Category
+import com.rfwatch.core.df.RadarTracker
 import com.rfwatch.core.map.MapAgg
 import com.rfwatch.core.map.MapItem
 
@@ -27,3 +28,11 @@ internal fun mapPins(items: List<MapItem>, query: String, hidden: Set<Category>,
         all = group(visible),
     )
 }
+
+/** The same headings in the same order as Radar and Devices; strongest first under each. */
+internal fun mapGroups(items: List<MapItem>): List<Pair<Category, List<MapItem>>> =
+    RadarTracker.groupByCategory(items, { it.category }, { -it.bestRssi.toDouble() }, { it.bestRssi })
+
+/** What was last chosen, else the same start as on Devices. The [only] group starts open, or a tapped cluster would show no captures. */
+internal fun mapGroupOpen(category: Category, only: Boolean, chosen: Map<String, Boolean>): Boolean =
+    chosen[category.name] ?: (only || groupOpen(category.name, category, chosen, searching = false))

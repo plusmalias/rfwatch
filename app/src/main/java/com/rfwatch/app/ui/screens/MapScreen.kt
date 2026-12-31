@@ -10,6 +10,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.view.MotionEvent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -454,6 +456,8 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     var selectedItem by remember { mutableStateOf<MapItem?>(null) }
     /** "Captures here". Kept while a capture picked from it is open, so that closing the capture goes back to the list. */
     var clusterItems by remember { mutableStateOf<List<MapItem>?>(null) }
+    /** Its groups opened or closed by hand. Kept as long as that list is; another cluster starts afresh. */
+    val clusterGroups = remember(clusterItems) { mutableStateMapOf<String, Boolean>() }
     var layersOpen by remember { mutableStateOf(false) }
     var drawerExpanded by remember { mutableStateOf(false) }
     var inspectedId by remember { mutableStateOf<String?>(null) }
@@ -844,6 +848,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
                 clusterItems != null -> MapClusterPickerCard(
                     items = clusterItems!!,
+                    openGroups = clusterGroups,
                     onPick = { m -> selectedItem = m },
                     onClose = { clusterItems = null },
                 )
@@ -942,9 +947,11 @@ private fun MapCircleBtn(active: Boolean, onClick: () -> Unit, content: @Composa
     ) { content() }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit, onClose: () -> Unit) {
+private fun MapClusterPickerCard(items: List<MapItem>, openGroups: MutableMap<String, Boolean>, onPick: (MapItem) -> Unit, onClose: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
+    val groups = remember(items) { mapGroups(items) }
     val alertCount = remember(items) { items.count { categoryTier(it.category) == DeviceTier.ALERT } }
     val checkCount = remember(items) { items.count { categoryTier(it.category) == DeviceTier.CHECK } }
     Column(
@@ -958,7 +965,7 @@ private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit
             Column(Modifier.weight(1f)) {
                 Text("${items.size} captures here", color = ConsoleText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 if (alertCount > 0) {
-                    Text("$alertCount alert${if (alertCount == 1) "" else "s"} listed first · tap any to inspect", color = DangerRed, fontSize = 11.sp)
+                    Text("$alertCount alert${if (alertCount == 1) "" else "s"} · tap any to inspect", color = DangerRed, fontSize = 11.sp)
                 } else if (checkCount > 0) {
                     Text("$checkCount to check · tap any to inspect", color = WarnAmber, fontSize = 11.sp)
                 }
@@ -969,22 +976,29 @@ private fun MapClusterPickerCard(items: List<MapItem>, onPick: (MapItem) -> Unit
         }
         Spacer(Modifier.height(6.dp))
         LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(items, key = { MapAgg.key(it.layer, it.id) }) { m ->
-                val col = categoryColor(m.category)
-                val (badge, badgeCol) = placeBadgeOf(m.place)
-                Row(
-                    Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 7.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(9.dp).background(col, CircleShape))
-                    Spacer(Modifier.width(7.dp))
-                    Icon(categoryIcon(m.category), contentDescription = null, tint = col, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(m.label, color = ConsoleText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${m.category.short} · ${m.bestRssi} dBm · $badge", color = badgeCol.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1)
+            for ((cat, list) in groups) {
+                val open = mapGroupOpen(cat, only = groups.size == 1, openGroups)
+                stickyHeader(key = "group-${cat.name}") {
+                    val flagged = if (categoryTier(cat) == DeviceTier.HINT) 0 else list.size
+                    GroupHeader(cat, list.size, flagged, open, { openGroups[cat.name] = !open })
+                }
+                if (open) items(list, key = { MapAgg.key(it.layer, it.id) }) { m ->
+                    val col = categoryColor(cat)
+                    val (badge, badgeCol) = placeBadgeOf(m.place)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 7.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(9.dp).background(col, CircleShape))
+                        Spacer(Modifier.width(7.dp))
+                        Icon(categoryIcon(cat), contentDescription = null, tint = col, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(m.label, color = ConsoleText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${m.bestRssi} dBm · $badge", color = badgeCol.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1)
+                        }
+                        Text("›", color = ConsoleMuted, fontSize = 18.sp)
                     }
-                    Text("›", color = ConsoleMuted, fontSize = 18.sp)
                 }
             }
         }
@@ -1151,9 +1165,7 @@ private fun MapCapturesDrawer(
     onSelect: (MapItem) -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
-    val grouped = remember(items) {
-        com.rfwatch.core.df.RadarTracker.groupByCategory(items, { it.category }, { -it.bestRssi.toDouble() }, { it.bestRssi })
-    }
+    val grouped = remember(items) { mapGroups(items) }
     Column(
         Modifier.fillMaxWidth()
             .background(SheetBg, shape)

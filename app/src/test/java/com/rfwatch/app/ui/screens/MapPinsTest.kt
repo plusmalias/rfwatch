@@ -4,6 +4,8 @@ import com.rfwatch.core.detect.Category
 import com.rfwatch.core.map.Layer
 import com.rfwatch.core.map.MapItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapPinsTest {
@@ -26,5 +28,27 @@ class MapPinsTest {
         assertEquals(2, pins.flagged.size)
         assertEquals(2, pins.all.size)
         assertEquals(listOf("aa"), pins.live.map { it.id })
+    }
+
+    @Test fun aClusterHasTheSameHeadingsAsRadarStrongestFirst() {
+        val phone = ble("cc", "Pixel", Category.PHONES.title)
+        val weak = ble("dd", "Galaxy", Category.PHONES.title).copy(bestRssi = -90)
+        val police = ble("ee", "Body camera", Category.POLICE.title)
+        val groups = mapGroups(listOf(weak, phone, police, tracker))
+        assertEquals(listOf(Category.TRACKERS, Category.POLICE, Category.PHONES), groups.map { it.first })
+        assertEquals(listOf("cc", "dd"), groups.last().second.map { it.id })
+        assertTrue(mapGroups(emptyList()).isEmpty())
+    }
+
+    @Test fun groupsStartLikeOnDevicesAndThenStayAsChosen() {
+        assertTrue(mapGroupOpen(Category.PHONES, only = false, emptyMap()))
+        for (c in ClosedByDefault) assertFalse(mapGroupOpen(c, only = false, emptyMap()))
+        assertFalse(mapGroupOpen(Category.PHONES, only = false, mapOf("PHONES" to false)))
+        assertTrue(mapGroupOpen(Category.UNNAMED, only = false, mapOf("UNNAMED" to true)))
+    }
+
+    @Test fun theOnlyGroupStartsOpenButCanBeClosed() {
+        assertTrue(mapGroupOpen(Category.UNNAMED, only = true, emptyMap()))
+        assertFalse(mapGroupOpen(Category.UNNAMED, only = true, mapOf("UNNAMED" to false)))
     }
 }
