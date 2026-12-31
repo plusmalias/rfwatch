@@ -29,6 +29,19 @@ class RadarLayoutTest {
         assertEquals(RadarView.NO_DIRECTION to null, shown(Heading(null, HeadingSource.NONE, SensorAccuracy.NO_CONTACT)))
     }
 
+    @Test fun theAdviceMovesToTheListWhereTheRadarIsTooSmall() {
+        assertTrue(adviceFits(225f, 1f)) // an upright phone
+        assertTrue(!adviceFits(225f, 2f))
+        assertTrue(!adviceFits(60f, 1f))
+        assertTrue(adviceFits(640f, 2f)) // full screen
+    }
+
+    @Test fun fullScreenStillSaysWhatItsHiddenNoticesSay() {
+        assertEquals(null, fullScreenNote(null, lawActive = false, followers = 0))
+        assertEquals("NOT SCANNING", fullScreenNote("NOT SCANNING", lawActive = false, followers = 0))
+        assertEquals("LOCATION OFF · Public-safety notice · Travelling with you: 2", fullScreenNote("LOCATION OFF", lawActive = true, followers = 2))
+    }
+
     @Test fun aPhoneWithoutACompassKeepsItsSectors() {
         assertEquals(RadarView.SECTORS to null, shown(Heading(null, HeadingSource.NONE, SensorAccuracy.NO_CONTACT), hasCompass = false))
         assertEquals(RadarView.SECTORS to null, shown(Heading(90.0, HeadingSource.GPS_BEARING, SensorAccuracy.HIGH), hasCompass = false))

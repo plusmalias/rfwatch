@@ -22,6 +22,19 @@ internal fun radarView(hasCompass: Boolean, headingDeg: Double?): RadarView = wh
 internal const val COMPASS_ADVICE =
     "Move away from metal, magnets and computers. Then move the phone in a figure of eight a few times."
 
+/**
+ * Whether the compass advice fits on the radar itself, between the texts in its corners. Where it doesn't, as at large
+ * text sizes with a notice above, it goes above the list instead.
+ */
+internal fun adviceFits(radarHeightDp: Float, fontScale: Float): Boolean = radarHeightDp >= 88f + 100f * fontScale
+
+/** What the full screen radar must still say, because the notices that say it are hidden there. Null when there is nothing. */
+internal fun fullScreenNote(problem: String?, lawActive: Boolean, followers: Int): String? = listOfNotNull(
+    problem,
+    if (lawActive) "Public-safety notice" else null,
+    if (followers > 0) "Travelling with you: $followers" else null,
+).joinToString(" · ").ifEmpty { null }
+
 /** What to do about a lost direction. Null when there is one, when there is no compass, or before the compass has said anything. */
 internal fun compassAdvice(hasCompass: Boolean, heading: Heading): String? =
     COMPASS_ADVICE.takeIf { radarView(hasCompass, heading.deg) == RadarView.NO_DIRECTION && heading.accuracy != SensorAccuracy.NO_CONTACT }

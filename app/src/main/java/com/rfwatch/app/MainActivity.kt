@@ -286,6 +286,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
 
+                var radarFull by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(tab) { if (tab != Tab.RADAR) radarFull = false }
+                val full = radarFull && tab == Tab.RADAR
                 // Scaffold and NavigationBar handle the system bars; in landscape the camera cutout needs its own padding.
                 Box(
                     Modifier.fillMaxSize().background(ConsoleBackground)
@@ -294,7 +297,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 Scaffold(
                     containerColor = ConsoleBackground,
                     bottomBar = {
-                        NavigationBar(
+                        if (!full) NavigationBar(
                             containerColor = ConsolePanel,
                             contentColor = ConsoleText,
                             tonalElevation = 0.dp,
@@ -325,7 +328,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding)) {
-                        if (tab.primary && tab != Tab.MAP) {
+                        if (tab.primary && tab != Tab.MAP && !full) {
                             Surface(
                                 color = ConsoleBackground,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, ConsoleOutline.copy(alpha = 0.7f)),
@@ -358,7 +361,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 }
                             }
                         }
-                        if (tab == Tab.RADAR) {
+                        if (tab == Tab.RADAR && !full) {
                             val running by MonitorService.running.collectAsState()
                             val bleState by vm.bleScanState.collectAsState()
                             val lasting by repo.scanProblem.collectAsState()
@@ -384,7 +387,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 },
                             )
                         }
-                        if (permissionsAnswered && !mayMonitor) {
+                        // The full screen radar says these in one line of its own.
+                        if (full) Unit
+                        else if (permissionsAnswered && !mayMonitor) {
                             // On Radar the control above says it, with the same button.
                             if (tab != Tab.RADAR) LocationNotice(
                                 title = "Not scanning: precise location isn't allowed",
@@ -425,12 +430,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             }
                         }
                         val historyProblems by vm.historyProblems.collectAsState()
-                        historyProblems.forEach { LocationNotice(title = it.title, text = it.text) }
+                        if (!full) historyProblems.forEach { LocationNotice(title = it.title, text = it.text) }
                         if (!tab.primary && tab != Tab.STALKERWARE) ToolHeader(tab.label, tabNav.backLabel) { tabNav.back() }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             val contentModifier = Modifier.fillMaxSize()
                             when (tab) {
-                                Tab.RADAR -> RadarScreen(vm, contentModifier)
+                                Tab.RADAR -> {
+                                    val running by MonitorService.running.collectAsState()
+                                    val bleState by vm.bleScanState.collectAsState()
+                                    val lasting by repo.scanProblem.collectAsState()
+                                    val problem = listOfNotNull(
+                                        scanProblem(running, locationEnabled, mayScanBluetooth, bleState),
+                                        lasting,
+                                        "Notifications are off".takeIf { permissionsAnswered && alertsHidden },
+                                    ) + historyProblems.map { it.title }
+                                    RadarScreen(vm, contentModifier, full, problem.joinToString(" · ").ifEmpty { null }) { radarFull = it }
+                                }
                                 Tab.DEVICES -> DevicesScreen(vm, contentModifier, onRoom = { tab = Tab.ROOM })
                                 Tab.SWEEP -> SweepScreen(vm, contentModifier)
                                 Tab.CELL -> CellScreen(vm, contentModifier)

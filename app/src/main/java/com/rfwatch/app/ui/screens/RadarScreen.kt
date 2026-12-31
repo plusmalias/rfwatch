@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -79,6 +81,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -194,7 +198,14 @@ private const val SCROLL_RESULTS_AT = 2
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
+fun RadarScreen(
+    vm: RfWatchViewModel,
+    modifier: Modifier = Modifier,
+    /** The radar alone fills the screen. [problem] is then the only word about what stops the scanning. */
+    full: Boolean = false,
+    problem: String? = null,
+    onFull: (Boolean) -> Unit = {},
+) {
     val headingState by vm.heading.collectAsState()
     val contacts by vm.contacts.collectAsState()
     val devices by vm.devices.collectAsState()
@@ -237,6 +248,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         if (n.dest != DeviceDest.LOCATE) return@LaunchedEffect
         selected = n.deviceId
         chartContactId = n.deviceId
+        onFull(false) // its card is in the list
         vm.consumeNav(n)
     }
 
@@ -455,21 +467,42 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
             toResults()
         }
     }
+    val northToggle: @Composable () -> Unit = {
+        Row(
+            Modifier.defaultMinSize(minHeight = 36.dp)
+                .background(ConsolePanel, RoundedCornerShape(10.dp))
+                .border(1.dp, ConsoleOutline, RoundedCornerShape(10.dp))
+                .clickable { northUp = !northUp }
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (northUp) "N-UP" else "HDG",
+                color = OkGreen, fontSize = 11.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+    val density = LocalDensity.current
+    var radarHeight by remember { mutableStateOf(Float.MAX_VALUE) } // dp
+    val adviceOnRadar = full || adviceFits(radarHeight, density.fontScale)
     val scopePane: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             RadarScope(
-                visible, placed, rangeM, flaggedMode, view, advice, northUp, heading, coverageMask, selected,
-                onSelect = { selected = it }, modifier = Modifier.fillMaxWidth().weight(1f),
+                visible, placed, rangeM, flaggedMode, view, advice.takeIf { adviceOnRadar }, northUp, heading, coverageMask, selected,
+                onSelect = { selected = it }, full = full, onFull = onFull,
+                modifier = Modifier.fillMaxWidth().weight(1f).onSizeChanged { radarHeight = it.height / density.density },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 RadarRangeChip(if (zoom == null) "Auto ${rangeM.toInt()}m" else "Auto", zoom == null, Modifier.weight(1.45f)) { zoom = null }
                 for (r in RadarRangesM) RadarRangeChip("${r.toInt()}m", zoom == r, Modifier.weight(1f)) { zoom = r }
+                if (full && view != RadarView.SECTORS) northToggle()
             }
         }
     }
     // Police notice and "Travelling with you". Always part of the first item of what they are in: as an item of their
     // own they would be added above the rows on screen, out of view.
     val warnings: @Composable () -> Unit = {
+        if (advice != null && !adviceOnRadar) CompassAdvice(advice, Modifier.fillMaxWidth())
         law?.let { encounter ->
             if (encounter.active || nowMs - encounter.lastSeenMs < LAW_BANNER_KEEP_MS) LawBanner(encounter)
         }
@@ -544,21 +577,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 )
             }
 
-            if (view != RadarView.SECTORS) {
-                Row(
-                    Modifier.defaultMinSize(minHeight = 36.dp)
-                        .background(ConsolePanel, RoundedCornerShape(10.dp))
-                        .border(1.dp, ConsoleOutline, RoundedCornerShape(10.dp))
-                        .clickable { northUp = !northUp }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (northUp) "N-UP" else "HDG",
-                        color = OkGreen, fontSize = 11.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            if (view != RadarView.SECTORS) northToggle()
         }
     }
     val results: LazyListScope.() -> Unit = {
@@ -729,7 +748,15 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         item { Spacer(Modifier.height(12.dp)) }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    if (full) {
+        BackHandler { onFull(false) }
+        Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            fullScreenNote(problem, law?.active == true, followers.size)?.let {
+                Text(it, color = WarnAmber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            }
+            scopePane(Modifier.fillMaxWidth().weight(1f))
+        }
+    } else BoxWithConstraints(modifier.fillMaxSize()) {
         val layout = radarLayout(maxWidth.value, maxHeight.value)
         SideEffect {
             resultsAt = if (layout == RadarLayout.SCROLL) SCROLL_RESULTS_AT else 0
@@ -837,6 +864,25 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun CompassAdvice(advice: String, modifier: Modifier, scroll: Boolean = false) {
+    Column(
+        modifier
+            .background(Color(0xF0050B0F), RoundedCornerShape(12.dp))
+            .border(1.dp, WarnAmber.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("The compass can't tell the direction", color = WarnAmber, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+        Text(advice, color = ConsoleText, fontSize = 12.5.sp)
+    }
+}
+
+internal const val RADAR_FULL = "Full screen radar"
+internal const val RADAR_NORMAL = "Back to radar and list"
+
 /** The round radar itself, centred in whatever space it gets. */
 @Composable
 private fun RadarScope(
@@ -851,6 +897,8 @@ private fun RadarScope(
     coverageMask: Int,
     selected: String?,
     onSelect: (String?) -> Unit,
+    full: Boolean,
+    onFull: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val coveredBins = Integer.bitCount(coverageMask)
@@ -1104,19 +1152,8 @@ private fun RadarScope(
         }
 
         if (advice != null) {
-            // Over the empty rings, so nothing moves when it comes and goes. It scrolls at the largest text sizes.
-            Column(
-                Modifier.align(Alignment.Center).padding(horizontal = 20.dp, vertical = 26.dp)
-                    .background(Color(0xF0050B0F), RoundedCornerShape(12.dp))
-                    .border(1.dp, WarnAmber.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                    .verticalScroll(rememberScrollState())
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text("The compass can't tell the direction", color = WarnAmber, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                Text(advice, color = ConsoleText, fontSize = 12.5.sp)
-            }
+            // Over the empty rings, so nothing moves when it comes and goes. It scrolls where it doesn't fit.
+            CompassAdvice(advice, Modifier.align(Alignment.Center).padding(horizontal = 20.dp, vertical = 44.dp), scroll = true)
         }
         Text(
             when {
@@ -1140,8 +1177,14 @@ private fun RadarScope(
                 else -> RadarCyan
             },
             fontSize = 9.5.sp, fontFamily = HuntMono, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 44.dp),
         )
+        IconButton(onClick = { onFull(!full) }, modifier = Modifier.align(Alignment.TopEnd).size(44.dp)) {
+            Icon(
+                if (full) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                if (full) RADAR_NORMAL else RADAR_FULL, tint = RadarCyan, modifier = Modifier.size(24.dp),
+            )
+        }
         Text(
             "RNG ${rangeM.toInt()}m",
             color = Color(0xFF6B8E9B), fontSize = 9.5.sp, fontFamily = HuntMono,
