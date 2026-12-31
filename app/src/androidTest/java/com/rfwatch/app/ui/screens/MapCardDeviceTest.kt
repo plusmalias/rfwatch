@@ -125,9 +125,14 @@ class MapCardDeviceTest {
 
     private fun onMap(block: ActivityScenario<MainActivity>.() -> Unit) = ActivityScenario.launch(MainActivity::class.java).use { app ->
         rule.waitUntil(30_000) { count("Map") > 0 }
-        rule.onNodeWithText("Map").performClick()
+        // A tap before the app's window is on screen is lost, so it is made sure that the Map opened.
+        var tries = 0
+        do {
+            rule.onNodeWithText("Map").performClick()
+            val opened = runCatching { rule.waitUntil(10_000) { count("mapped captures", part = true) > 0 } }.isSuccess
+        } while (!opened && ++tries < 3)
         rule.waitUntil(60_000) {
-            rule.mainClock.advanceTimeBy(500) // or a second load, if the first came too early, would never be due
+            letPass(500) // or a second load, if the first came too early, would never be due
             count("mapped captures", part = true) > 0 && count("0 mapped captures · 0 categories") == 0
         }
         // A small drag, so that the map stops following the phone's own place.
@@ -153,9 +158,12 @@ class MapCardDeviceTest {
     }
     private fun pressClose() { rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle() }
 
-    /** The Map loads its captures anew every 6 s. That wait goes by the test's own clock, which stands still while a test sleeps. */
+    /** Moves the test's clock, which the screen's timers go by and which stands still while a test sleeps. On the main thread, or it may meet Android drawing. */
+    private fun letPass(ms: Long) = instrumentation.runOnMainSync { rule.mainClock.advanceTimeBy(ms) }
+
+    /** The Map loads its captures anew every 6 s. */
     private fun reload() = repeat(2) {
-        rule.mainClock.advanceTimeBy(6_500)
+        letPass(6_500)
         SystemClock.sleep(2_000)
         rule.waitForIdle()
     }
@@ -242,6 +250,16 @@ class MapCardDeviceTest {
         rule.onNodeWithContentDescription("Layers").performClick()
         rule.waitUntil(10_000) { count("All ($before)") == 0 }
         SystemClock.sleep(1_000)
+    }
+
+    /** Compose reads the screen from the test's thread, which can meet Android drawing it on the main one. Only that is tried again. */
+    private fun scrollTo(text: String) {
+        fun go() = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true, ignoreCase = true))
+        try { go() } catch (e: IllegalArgumentException) {
+            if ("multithreaded access" !in e.message.orEmpty()) throw e
+            SystemClock.sleep(1_000)
+            go()
+        }
     }
 
     /** One heading; the list is scrolled to it first. */
@@ -334,7 +352,7 @@ class MapCardDeviceTest {
         assertEquals("list of 3", card())
         for ((name, category) in listOf("Lost tag" to Category.TRACKERS) + untypedOnes) {
             heading(category)
-            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+            scrollTo(name)
             assertDrawnIn(name, category, "Map-untyped")
         }
         for (wrong in listOf(Category.AUDIO, Category.TV)) assertEquals(0, count(wrong.title.uppercase()))
@@ -351,18 +369,18 @@ class MapCardDeviceTest {
         pressClose()
         // The bottom list agrees, and your own devices aren't on the Map.
         rule.onNodeWithText("mapped captures", substring = true).performClick()
+        SystemClock.sleep(1_000)
         for ((name, category) in untypedOnes) {
-            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+            scrollTo(name)
             assertEquals(name, categoryColor(category).toArgb(), colorOf(hasText("NEAR ±", substring = true) and hasAnySibling(hasText(name))).toArgb())
         }
-        assertTrue(runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lost tag")) }.isFailure)
+        assertTrue(runCatching { scrollTo("Lost tag") }.isFailure)
         rule.onAllNodesWithText("Devices").onLast().performClick()
         SystemClock.sleep(1_500)
-        fun onDevices(text: String) = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true, ignoreCase = true))
-        for ((name, category) in untypedOnes) { onDevices(name); assertDrawnIn(name, category, "Devices-untyped") }
-        onDevices("Yours")
+        for ((name, category) in untypedOnes) { scrollTo(name); assertDrawnIn(name, category, "Devices-untyped") }
+        scrollTo("Yours")
         rule.onAllNodesWithText("Yours", substring = true, ignoreCase = true).onFirst().performClick()
-        onDevices("Lost tag")
+        scrollTo("Lost tag")
         assertDrawnIn("Lost tag", Category.BEACONS, "Devices-mine")
     }
 
