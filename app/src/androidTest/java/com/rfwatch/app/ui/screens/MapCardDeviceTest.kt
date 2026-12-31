@@ -100,6 +100,9 @@ class MapCardDeviceTest {
 
     /** A finger on the glass, so the map gets the tap twice as on a phone: when it lifts, and again once it can't be a double tap. */
     private fun ActivityScenario<MainActivity>.tap(at: GeoPoint) {
+        // Pins that were just replaced don't answer until they are drawn, which takes a slow emulator longer than one frame.
+        rule.waitForIdle()
+        SystemClock.sleep(500)
         val p = Point()
         map { mv ->
             mv.projection.toPixels(at, p)
