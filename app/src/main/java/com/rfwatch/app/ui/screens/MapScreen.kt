@@ -188,6 +188,8 @@ private fun darkTileColorFilter(): ColorMatrixColorFilter {
 private class TacticalClusterOverlay(
     private val items: List<MapItem>,
     private val density: Float,
+    /** When the finger went down for the last tap that was answered here. Kept by the screen: answering a tap replaces this overlay. */
+    private val answeredTap: LongArray,
     private val onTapItem: (MapItem) -> Unit,
     private val onTapCluster: (List<MapItem>) -> Unit,
     private val onMiss: () -> Unit,
@@ -218,7 +220,6 @@ private class TacticalClusterOverlay(
     @Volatile private var lastClusters: List<MapCluster.ScreenCluster> = emptyList()
     @Volatile private var lastSingles: List<MapCluster.ScreenPoint> = emptyList()
     @Volatile private var lastThreats: List<MapCluster.ScreenPoint> = emptyList()
-    private var handledTapDownTime = -1L
 
     private fun clusterRadiusPx(n: Int): Float = when {
         n >= 100 -> 14.5f * density
@@ -311,16 +312,20 @@ private class TacticalClusterOverlay(
     }
 
     override fun onSingleTapUp(e: MotionEvent, mapView: MapView): Boolean {
-        if (!hasDrawn) return false
+        if (!hasDrawn) {
+            answeredTap[0] = e.downTime // just replaced, so what is under the finger isn't known: not a tap on empty map
+            return false
+        }
         val hits = MapCluster.resolveTap(e.x, e.y, reachPx, lastThreats, lastSingles, lastClusters)
         if (hits.isEmpty()) return false
-        handledTapDownTime = e.downTime
+        answeredTap[0] = e.downTime
         if (hits.size == 1) onTapItem(hits[0]) else onTapCluster(hits)
         return true
     }
 
+    /** The same tap again, once it can't be a double tap. By then this is often another overlay than the one that answered it. */
     override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
-        if (e.downTime == handledTapDownTime) return true
+        if (e.downTime == answeredTap[0]) return true
         onMiss()
         return false
     }
@@ -447,6 +452,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     var rawItems by remember { mutableStateOf<List<MapItem>>(emptyList()) }
     var selectedItem by remember { mutableStateOf<MapItem?>(null) }
+    /** "Captures here". Kept while a capture picked from it is open, so that closing the capture goes back to the list. */
     var clusterItems by remember { mutableStateOf<List<MapItem>?>(null) }
     var layersOpen by remember { mutableStateOf(false) }
     var drawerExpanded by remember { mutableStateOf(false) }
@@ -457,6 +463,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     val mapRef = remember { arrayOfNulls<MapView>(1) }
     val centeredOnce = remember { booleanArrayOf(false) }
+    val answeredTap = remember { longArrayOf(-1L) }
     val lastFollowed = remember { arrayOfNulls<GeoPoint>(1) }
     val storedById = remember(devices) { devices.associateBy { it.id } }
 
@@ -550,7 +557,6 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
 
     fun focusItem(m: MapItem) {
         selectedItem = m
-        clusterItems = null
         layersOpen = false
         drawerExpanded = false
         followUser = false
@@ -652,6 +658,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 newOverlays += TacticalClusterOverlay(
                     items = displayItems,
                     density = density,
+                    answeredTap = answeredTap,
                     onTapItem = { item ->
                         selectedItem = item
                         clusterItems = null
@@ -663,8 +670,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         layersOpen = false
                     },
                     onMiss = {
-                        selectedItem = null
-                        clusterItems = null
+                        if (selectedItem != null) selectedItem = null else clusterItems = null
                         layersOpen = false
                     },
                 )
@@ -807,12 +813,6 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                     onClose = { layersOpen = false },
                 )
 
-                clusterItems != null -> MapClusterPickerCard(
-                    items = clusterItems!!,
-                    onPick = { m -> selectedItem = m; clusterItems = null },
-                    onClose = { clusterItems = null },
-                )
-
                 selectedItem != null -> {
                     val sel = selectedItem!!
                     val stored = storedById[sel.id]
@@ -841,6 +841,12 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         onClose = { selectedItem = null },
                     )
                 }
+
+                clusterItems != null -> MapClusterPickerCard(
+                    items = clusterItems!!,
+                    onPick = { m -> selectedItem = m },
+                    onClose = { clusterItems = null },
+                )
 
                 else -> MapCapturesDrawer(
                     items = displayItems,
