@@ -36,8 +36,8 @@ android {
         applicationId = "com.rfwatch.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.7.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("boolean", "IS_PLAY_BUILD", "false")

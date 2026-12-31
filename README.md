@@ -12,7 +12,7 @@ stalkerware and surveillance gear**, and warns you when something seems to be
 
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.7.0-blue)
+![Version](https://img.shields.io/badge/version-0.7.1-blue)
 ![Offline](https://img.shields.io/badge/default%20build-no%20internet%20permission-success)
 ![Encrypted](https://img.shields.io/badge/data-SQLCipher%20encrypted-informational)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
@@ -89,7 +89,7 @@ Everything happens on your phone, and it never removes or changes anything.
 - **Hunt mode**: a hotter/colder tone guides you to a device.
 - **Heading sweep**: turn slowly on the spot and RFWatch estimates the direction.
 - **Drive-by locate**: GPS-tagged readings estimate a fixed transmitter's position, and how uncertain it is.
-- **Map and history**: where each signal was heard over time (MapLibre + OpenStreetMap in the maps build).
+- **Map and history**: where each signal was heard over time, sorted and coloured the same way as Devices. Tap a spot with several signals to see them in groups. The maps build adds streets from OpenStreetMap.
 
 ### 🗂️ Organised and easy to use
 - **Devices list** with filters (time window, threats, new, named, hide mine), multi-kind selection, sorting and nicknames.
@@ -108,14 +108,14 @@ Everything happens on your phone, and it never removes or changes anything.
 ## 📲 Install
 
 1. Go to [**Releases**](../../releases/latest) and download an APK:
-   - **`RFWatch-0.7.0-maps.apk`**: recommended. Live street maps; uses the internet **only** for map tiles.
-   - **`RFWatch-0.7.0-offline.apk`**: maximum privacy. The app has **no internet permission at all**.
+   - **`RFWatch-0.7.1-maps.apk`**: recommended. Live street maps; uses the internet **only** for map tiles.
+   - **`RFWatch-0.7.1-offline.apk`**: maximum privacy. The app has **no internet permission at all**.
 2. Open the downloaded file on your phone. If Android says it can't install unknown apps, tap **Settings**, allow **"Install from this source"**, then go back and tap **Install**.
    Updating? **Don't uninstall the old version**, because that deletes your history. Android should offer to update it.
 3. Open RFWatch and grant **Location**, **Nearby devices / Bluetooth** and **Notifications**. It can't hear anything without them.
 4. Keep **Bluetooth and Location switched on** while scanning.
 
-**Requirements:** Android 8.0 (API 26) or newer. 0.7.0 was tried on a Pixel 9 Pro and an Android 14 emulator.
+**Requirements:** Android 8.0 (API 26) or newer. 0.7.1 was tried on an Android 14 emulator, and 0.7.0 on a Pixel 9 Pro too.
 
 > These are early **test builds** (debug-signed), not Play Store releases. Expect rough edges, and please report what you find.
 
