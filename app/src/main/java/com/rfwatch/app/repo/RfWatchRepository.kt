@@ -184,9 +184,6 @@ internal fun mergeSightings(rows: List<ObservationEntity>): List<DeviceSighting>
             )
         }
 
-/** Whether a lower-case category names ambulance / EMS gear. */
-internal fun isAmbulanceCategory(category: String): Boolean = "ambulance" in category || EMS_WORD in category
-private val EMS_WORD = Regex("\\bems\\b") // not "Systems"
 
 /**
  * Devices whose first signal can change the hints for [target]: only those that appeared around the time it
@@ -310,118 +307,9 @@ class RfWatchRepository(
             val rid = live?.remoteId ?: liveRemoteIds[d.id]
             val hasExactRid = rid?.lat != null && rid.lon != null
             if (devObs.isEmpty() && d.observedLat == null && !hasExactRid) continue
-            val layer = if (d.band == Band.WIFI.name) com.rfwatch.core.map.Layer.WIFI else com.rfwatch.core.map.Layer.BLE
-            val label = d.nickname?.takeIf { it.isNotBlank() }
-                ?: d.displayName?.takeIf { it.isNotBlank() && it != d.id }
-                ?: d.model?.let { m -> d.brand?.takeIf { !m.contains(it, ignoreCase = true) }?.let { "$it $m" } ?: m }
-                ?: d.brand?.let { "$it device" }
-                ?: if (layer == com.rfwatch.core.map.Layer.WIFI) "(hidden network)" else "Unknown Bluetooth device"
-            val kind = mapKindOf(d, live)
-            val group = if (layer == com.rfwatch.core.map.Layer.BLE) mapBleGroupOf(d, kind) else ""
-            val advStr = buildList {
-                live?.txPower1m?.let { add("tx:$it") }
-                d.wifiSecurity?.takeIf { it.isNotBlank() }?.let { add(it) }
-                d.wifiBand?.takeIf { it.isNotBlank() }?.let { add(it) }
-                if (live?.phy?.isNotEmpty() == true && live.phy != "LE 1M") add(live.phy)
-            }.joinToString(" · ")
-            val detail = live?.detail?.takeIf { it.isNotBlank() }
-                ?: d.category?.takeIf { it.isNotBlank() }
-                ?: ""
-            var item: com.rfwatch.core.map.MapItem? = null
-            // Feed oldest-to-newest observations through Hunt's MapAgg.merge for 2D Gauss-Newton trilateration!
-            for (o in devObs.asReversed()) {
-                val lat = o.lat ?: continue; val lon = o.lon ?: continue
-                item = com.rfwatch.core.map.MapAgg.merge(
-                    item, layer, d.id, label, kind, d.brand, detail,
-                    o.rssi, lat, lon, o.timestampMs / 1000.0,
-                    accM = o.gpsAccuracyM ?: 15.0,
-                    group = group,
-                    adv = advStr,
-                    exactLat = rid?.lat ?: 0.0, exactLon = rid?.lon ?: 0.0,
-                )
-            }
-            if (item == null) {
-                val lat = rid?.lat ?: d.observedLat ?: continue
-                val lon = rid?.lon ?: d.observedLon ?: continue
-                item = com.rfwatch.core.map.MapAgg.merge(
-                    null, layer, d.id, label, kind, d.brand, detail,
-                    d.lastRssi, lat, lon, d.lastSeenMs / 1000.0,
-                    accM = d.observedAccuracyM ?: 15.0,
-                    group = group,
-                    adv = advStr,
-                    exactLat = rid?.lat ?: 0.0, exactLon = rid?.lon ?: 0.0,
-                )
-            }
-            out += item
+            mapItemOf(d, devObs, live, rid)?.let { out += it }
         }
         return out
-    }
-
-    private fun mapKindOf(d: DeviceEntity, live: LiveContact?): String {
-        if (live?.remoteId != null || d.kind == com.rfwatch.core.id.DeviceKind.DRONE.name) {
-            return if (d.band == Band.WIFI.name) "drone_wifi" else "remote_id"
-        }
-        val cat = d.category.orEmpty().lowercase()
-        val k = runCatching { com.rfwatch.core.id.DeviceKind.valueOf(d.kind ?: "") }.getOrDefault(com.rfwatch.core.id.DeviceKind.UNKNOWN)
-        return when {
-            d.classification == "TRACKER" && "owner nearby" !in cat -> "tracker"
-            k == com.rfwatch.core.id.DeviceKind.LAW_ENFORCEMENT || "axon" in cat || "taser" in cat || "law-enforcement" in cat -> "police"
-            k == com.rfwatch.core.id.DeviceKind.MILITARY -> "military"
-            k == com.rfwatch.core.id.DeviceKind.SURVEILLANCE_HUB -> "surveillance_hub"
-            "fire & rescue" in cat || "fire_rescue" in cat -> "fire_rescue"
-            isAmbulanceCategory(cat) -> "ambulance"
-            k == com.rfwatch.core.id.DeviceKind.EMERGENCY -> "public_safety"
-            k == com.rfwatch.core.id.DeviceKind.ATTACK_TOOL -> "hacking"
-            "licence-plate" in cat || "alpr" in cat -> "alpr"
-            "camera glasses" in cat -> "camera_glasses"
-            k == com.rfwatch.core.id.DeviceKind.CAMERA_IOT -> "camera"
-            k == com.rfwatch.core.id.DeviceKind.FLEET -> "fleet"
-            k == com.rfwatch.core.id.DeviceKind.TRACKER && "owner nearby" !in cat -> "tracker"
-            else -> if (d.band == Band.WIFI.name) "ap" else "other"
-        }
-    }
-
-    private fun mapBleGroupOf(d: DeviceEntity, mapKind: String): String {
-        val k = runCatching { com.rfwatch.core.id.DeviceKind.valueOf(d.kind ?: "") }.getOrDefault(com.rfwatch.core.id.DeviceKind.UNKNOWN)
-        return when (mapKind) {
-            "remote_id", "drone_ble" -> com.rfwatch.core.detect.Category.DRONES.title
-            "police" -> com.rfwatch.core.detect.Category.POLICE.title
-            "fire_rescue" -> com.rfwatch.core.detect.Category.FIRE_RESCUE.title
-            "ambulance" -> com.rfwatch.core.detect.Category.AMBULANCE.title
-            "military" -> com.rfwatch.core.detect.Category.MILITARY.title
-            "surveillance_hub" -> com.rfwatch.core.detect.Category.SURVEILLANCE_HUB.title
-            "public_safety" -> com.rfwatch.core.detect.Category.EMERGENCY.title
-            "hacking" -> com.rfwatch.core.detect.Category.HACKING.title
-            "alpr" -> com.rfwatch.core.detect.Category.PLATE_READERS.title
-            "camera_glasses" -> com.rfwatch.core.detect.Category.GLASSES.title
-            "camera" -> com.rfwatch.core.detect.Category.CAMERAS.title
-            "fleet" -> com.rfwatch.core.detect.Category.FLEET.title
-            "tracker" -> com.rfwatch.core.detect.Category.TRACKERS.title
-            else -> when (k) {
-                com.rfwatch.core.id.DeviceKind.PHONE -> com.rfwatch.core.detect.Category.PHONES.title
-                com.rfwatch.core.id.DeviceKind.COMPUTER -> com.rfwatch.core.detect.Category.COMPUTERS.title
-                com.rfwatch.core.id.DeviceKind.AUDIO -> com.rfwatch.core.detect.Category.AUDIO.title
-                com.rfwatch.core.id.DeviceKind.WEARABLE -> com.rfwatch.core.detect.Category.WEARABLES.title
-                com.rfwatch.core.id.DeviceKind.HEALTH -> com.rfwatch.core.detect.Category.MEDICAL.title
-                com.rfwatch.core.id.DeviceKind.TV_MEDIA -> com.rfwatch.core.detect.Category.TV.title
-                com.rfwatch.core.id.DeviceKind.SMART_HOME -> com.rfwatch.core.detect.Category.SMART_HOME.title
-                com.rfwatch.core.id.DeviceKind.LOCK -> com.rfwatch.core.detect.Category.LOCKS.title
-                com.rfwatch.core.id.DeviceKind.VEHICLE -> com.rfwatch.core.detect.Category.VEHICLES.title
-                com.rfwatch.core.id.DeviceKind.MARINE -> com.rfwatch.core.detect.Category.MARINE.title
-                com.rfwatch.core.id.DeviceKind.AGRICULTURE -> com.rfwatch.core.detect.Category.AGRICULTURE.title
-                com.rfwatch.core.id.DeviceKind.ENVIRONMENT -> com.rfwatch.core.detect.Category.ENVIRONMENT.title
-                com.rfwatch.core.id.DeviceKind.INFRASTRUCTURE -> com.rfwatch.core.detect.Category.INFRASTRUCTURE.title
-                com.rfwatch.core.id.DeviceKind.ENERGY -> com.rfwatch.core.detect.Category.ENERGY.title
-                com.rfwatch.core.id.DeviceKind.TOOL -> com.rfwatch.core.detect.Category.TOOLS.title
-                com.rfwatch.core.id.DeviceKind.RETAIL_POS -> com.rfwatch.core.detect.Category.RETAIL.title
-                com.rfwatch.core.id.DeviceKind.INPUT -> com.rfwatch.core.detect.Category.INPUT.title
-                com.rfwatch.core.id.DeviceKind.BEACON -> com.rfwatch.core.detect.Category.BEACONS.title
-                com.rfwatch.core.id.DeviceKind.HOTSPOT -> com.rfwatch.core.detect.Category.HOTSPOTS.title
-                com.rfwatch.core.id.DeviceKind.NETWORK -> com.rfwatch.core.detect.Category.ROUTERS.title
-                else -> if (!d.displayName.isNullOrBlank() || !d.model.isNullOrBlank()) com.rfwatch.core.detect.Category.NAMED.title
-                else com.rfwatch.core.detect.Category.UNNAMED.title
-            }
-        }
     }
 
     private val _heading = MutableStateFlow(NO_HEADING_YET)

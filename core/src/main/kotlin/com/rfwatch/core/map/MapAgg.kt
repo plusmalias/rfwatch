@@ -30,13 +30,15 @@ data class MapItem(
     val weakRssi: Int = 0,
     /** The strongest GPS-tagged hearings (at most [MapAgg.MAX_READINGS]): what the position is worked out from. */
     val readings: List<Reading> = emptyList(),
+    /** What the other tabs call this device. null = nothing is saved about it but this capture (cells, aircraft), so it is worked out below. */
+    val known: com.rfwatch.core.detect.Category? = null,
 ) {
     /** Where this thing most likely is (see [Place]). */
     val place: Place by lazy(LazyThreadSafetyMode.PUBLICATION) { MapAgg.placeOf(this) }
 
     /** The app-wide strict category of this capture. */
     val category: com.rfwatch.core.detect.Category by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        when (layer) {
+        known ?: when (layer) {
             Layer.BLE -> {
                 val resolved = if (com.rfwatch.core.detect.Category.isGroup(group)) {
                     val existingCat = com.rfwatch.core.detect.Category.ofGroup(group)

@@ -40,3 +40,9 @@ internal fun mapGroupOpen(category: Category, only: Boolean, chosen: Map<String,
 
 /** The colour of a capture on the Map, its text included: the same as its category's heading. */
 internal fun mapRowColor(item: MapItem): Color = categoryColor(item.category)
+
+/** An open list keeps the captures it was opened with, but not an old category: [latest] is from the last reload, by id. */
+internal fun inStep(items: List<MapItem>, latest: Map<String, MapItem>): List<MapItem> = items.map { m ->
+    val now = latest[m.id]?.takeIf { it.layer == m.layer }?.category
+    if (now == null || now == m.category) m else m.copy(known = now)
+}

@@ -59,6 +59,7 @@ class MapCardDeviceTest {
     private val mixed = GeoPoint(-26.9991, 157.0)
     private val oneKind = GeoPoint(-26.9991, 157.0006)
     private val nearby = GeoPoint(-27.0009, 157.0)
+    private val untyped = GeoPoint(-27.0009, 157.0006)
 
     private class Near(val n: Int, val name: String, val kind: DeviceKind, val category: Category, val classification: String = "UNKNOWN")
     private val near = listOf(
@@ -71,8 +72,8 @@ class MapCardDeviceTest {
     @Before fun saveCaptures() {
         assumeTrue("Skipped: this is not an emulator", Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
         val now = System.currentTimeMillis()
-        fun heard(n: Int, name: String?, at: GeoPoint, classification: String = "UNKNOWN", kind: DeviceKind? = null) = DeviceEntity(
-            id = "map-card-test-$n", band = "BLE", displayName = name, lastMac = null, firstSeenMs = now - 60_000, lastSeenMs = now,
+        fun heard(n: Int, name: String?, at: GeoPoint, classification: String = "UNKNOWN", kind: DeviceKind? = null, band: String = "BLE") = DeviceEntity(
+            id = "map-card-test-$n", band = band, displayName = name, lastMac = null, firstSeenMs = now - 60_000, lastSeenMs = now,
             lastRssi = -50 - n, observedLat = at.latitude, observedLon = at.longitude, observedAccuracyM = 8.0, observedAtMs = now, classification = classification,
             kind = kind?.name,
         )
@@ -80,8 +81,9 @@ class MapCardDeviceTest {
         runBlocking {
             app.container.database.deviceDao().upsertAll(
                 listOf(heard(1, "Kitchen speaker", group), heard(2, "Hall lamp", group), heard(3, "Desk fan", group), heard(4, "Garden light", alone),
-                    heard(5, "Blue tag", mixed, "TRACKER"), heard(6, "Travel headphones", mixed), heard(7, "Porch lamp", mixed), heard(8, null, mixed),
-                    heard(9, "Red box", oneKind), heard(10, "Green box", oneKind)) +
+                    heard(5, "Blue tag", mixed, "TRACKER", DeviceKind.TRACKER), heard(6, "Travel headphones", mixed, kind = DeviceKind.AUDIO), heard(7, "Porch lamp", mixed), heard(8, null, mixed),
+                    heard(9, "Red box", oneKind), heard(10, "Green box", oneKind),
+                    heard(15, "Lost tag", untyped, "TRACKER", DeviceKind.TRACKER), heard(16, "Den speaker", untyped), heard(17, "Living room TV", untyped, band = "WIFI")) +
                     near.map { heard(it.n, it.name, nearby, it.classification, it.kind) },
             )
         }
@@ -308,6 +310,44 @@ class MapCardDeviceTest {
                 assertDrawnIn(d.name, d.category, tab)
             }
         }
+    }
+
+    /** Their names say speaker and TV, but nothing else does, and marking a tracker as yours calms it down. Devices decides all three. */
+    @Test fun untypedDevicesAndYourOwnTrackerAreSortedAsOnDevices() = onMap {
+        val untypedOnes = listOf("Den speaker" to Category.NAMED, "Living room TV" to Category.ROUTERS)
+        tap(untyped)
+        assertEquals("list of 3", card())
+        for ((name, category) in untypedOnes + ("Lost tag" to Category.TRACKERS)) {
+            heading(category)
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+            assertDrawnIn(name, category, "Map-untyped")
+        }
+        for (wrong in listOf(Category.AUDIO, Category.TV)) assertEquals(0, count(wrong.title.uppercase()))
+        rule.onNodeWithText("Lost tag").performClick()
+        assertEquals(categoryColor(Category.TRACKERS).toArgb(), colorOf("NEAR ±").toArgb())
+        rule.onNodeWithText("Mark mine").performClick()
+        // The open card and the list behind it follow with the next reload.
+        rule.waitUntil(20_000) { colorOf("NEAR ±").toArgb() == categoryColor(Category.BEACONS).toArgb() }
+        pressClose()
+        assertEquals("list of 3", card())
+        heading(Category.BEACONS)
+        assertEquals(0, count(Category.TRACKERS.title.uppercase()))
+        pressClose()
+        // The bottom list agrees, and your own devices aren't on the Map.
+        rule.onNodeWithText("mapped captures", substring = true).performClick()
+        for ((name, category) in untypedOnes) {
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+            assertDrawnIn(name, category, "Map-bottom-list")
+        }
+        assertTrue(runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lost tag")) }.isFailure)
+        rule.onAllNodesWithText("Devices").onLast().performClick()
+        SystemClock.sleep(1_500)
+        fun onDevices(text: String) = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true, ignoreCase = true))
+        for ((name, category) in untypedOnes) { onDevices(name); assertDrawnIn(name, category, "Devices-untyped") }
+        onDevices("Yours")
+        rule.onAllNodesWithText("Yours", substring = true, ignoreCase = true).onFirst().performClick()
+        onDevices("Lost tag")
+        assertDrawnIn("Lost tag", Category.BEACONS, "Devices-mine")
     }
 
     @Test fun aMixedClusterIsDividedIntoCategories() = onMap {

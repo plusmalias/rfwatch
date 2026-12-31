@@ -533,8 +533,8 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         MapMode.ALL -> pins.all
         MapMode.TRACK -> emptyList()
     }
-    // Keep the open card and its ring in step with the reloaded position.
-    LaunchedEffect(pins) {
+    // Keep the open card and its ring in step with the reload. Your own devices have no pin, so the pins alone don't tell.
+    LaunchedEffect(pins, rawItems) {
         val sel = selectedItem ?: return@LaunchedEffect
         fun same(m: MapItem) = m.id == sel.id && m.layer == sel.layer
         selectedItem = displayItems.firstOrNull(::same) ?: rawItems.firstOrNull(::same) ?: sel
@@ -848,7 +848,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 }
 
                 clusterItems != null -> MapClusterPickerCard(
-                    items = clusterItems!!,
+                    items = remember(clusterItems, rawItems) { inStep(clusterItems.orEmpty(), rawItems.associateBy { it.id }) },
                     openGroups = clusterGroups,
                     onPick = { m -> selectedItem = m },
                     onClose = { clusterItems = null },
@@ -874,7 +874,7 @@ fun MapScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         HuntBleInspectorSheet(
             id = id,
             title = item?.label ?: stored?.displayName ?: id,
-            category = item?.category ?: Category.NAMED,
+            category = item?.category ?: stored?.let { categoryOf(it) } ?: Category.NAMED,
             vendor = item?.vendor ?: stored?.brand,
             phy = live?.phy ?: "LE 1M",
             rssi = live?.lastRssi ?: item?.bestRssi ?: stored?.lastRssi ?: -90,
