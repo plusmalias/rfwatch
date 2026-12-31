@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.graphics.toArgb
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -86,6 +88,8 @@ class MapCardDeviceTest {
                     heard(15, "Lost tag", untyped, "TRACKER", DeviceKind.TRACKER), heard(16, "Den speaker", untyped), heard(17, "Living room TV", untyped, band = "WIFI")) +
                     near.map { heard(it.n, it.name, nearby, it.classification, it.kind) },
             )
+            // A run before this one may have left them marked, and the app may have read that already.
+            for (n in listOf(5, 15)) app.container.repository.setDeviceFlags("map-card-test-$n", own = false)
         }
     }
 
@@ -122,7 +126,10 @@ class MapCardDeviceTest {
     private fun onMap(block: ActivityScenario<MainActivity>.() -> Unit) = ActivityScenario.launch(MainActivity::class.java).use { app ->
         rule.waitUntil(30_000) { count("Map") > 0 }
         rule.onNodeWithText("Map").performClick()
-        rule.waitUntil(30_000) { count("mapped captures", part = true) > 0 && count("0 mapped captures · 0 categories") == 0 }
+        rule.waitUntil(60_000) {
+            rule.mainClock.advanceTimeBy(500) // or a second load, if the first came too early, would never be due
+            count("mapped captures", part = true) > 0 && count("0 mapped captures · 0 categories") == 0
+        }
         // A small drag, so that the map stops following the phone's own place.
         var x = 0f; var y = 0f
         app.map { mv -> val c = IntArray(2).also(mv::getLocationOnScreen); x = c[0] + mv.width / 2f; y = c[1] + mv.height / 2f }
@@ -145,6 +152,13 @@ class MapCardDeviceTest {
         else -> "none"
     }
     private fun pressClose() { rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle() }
+
+    /** The Map loads its captures anew every 6 s. That wait goes by the test's own clock, which stands still while a test sleeps. */
+    private fun reload() = repeat(2) {
+        rule.mainClock.advanceTimeBy(6_500)
+        SystemClock.sleep(2_000)
+        rule.waitForIdle()
+    }
 
     @Test fun oneCaptureStaysOpenUntilItIsClosed() = onMap {
         tap(alone)
@@ -210,10 +224,10 @@ class MapCardDeviceTest {
 
     @Test fun theReloadEverySixSecondsLeavesTheCardOpen() = onMap {
         tap(group)
-        SystemClock.sleep(8_000)
+        reload()
         assertEquals("list of 3", card())
         rule.onNodeWithText("Hall lamp").performClick()
-        SystemClock.sleep(8_000)
+        reload()
         assertEquals("Hall lamp", card())
         pressClose()
         assertEquals("list of 3", card())
@@ -240,8 +254,9 @@ class MapCardDeviceTest {
     }
 
     /** The colour a text is really drawn in. */
-    private fun colorOf(text: String) = mutableListOf<TextLayoutResult>().also {
-        rule.onNodeWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it)
+    private fun colorOf(text: String) = colorOf(hasText(text, substring = true))
+    private fun colorOf(text: SemanticsMatcher) = mutableListOf<TextLayoutResult>().also {
+        rule.onNode(text, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it)
     }.single().layoutInput.style.color.copy(alpha = 1f)
 
     @Test fun textHasItsCategorysColour() = onMap {
@@ -317,17 +332,18 @@ class MapCardDeviceTest {
         val untypedOnes = listOf("Den speaker" to Category.NAMED, "Living room TV" to Category.ROUTERS)
         tap(untyped)
         assertEquals("list of 3", card())
-        for ((name, category) in untypedOnes + ("Lost tag" to Category.TRACKERS)) {
+        for ((name, category) in listOf("Lost tag" to Category.TRACKERS) + untypedOnes) {
             heading(category)
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
             assertDrawnIn(name, category, "Map-untyped")
         }
         for (wrong in listOf(Category.AUDIO, Category.TV)) assertEquals(0, count(wrong.title.uppercase()))
+        rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0) // to a row, it would stop with the row still under the heading
         rule.onNodeWithText("Lost tag").performClick()
         assertEquals(categoryColor(Category.TRACKERS).toArgb(), colorOf("NEAR ±").toArgb())
         rule.onNodeWithText("Mark mine").performClick()
-        // The open card and the list behind it follow with the next reload.
-        rule.waitUntil(20_000) { colorOf("NEAR ±").toArgb() == categoryColor(Category.BEACONS).toArgb() }
+        reload() // the open card and the list behind it follow
+        assertEquals(categoryColor(Category.BEACONS).toArgb(), colorOf("NEAR ±").toArgb())
         pressClose()
         assertEquals("list of 3", card())
         heading(Category.BEACONS)
@@ -337,7 +353,7 @@ class MapCardDeviceTest {
         rule.onNodeWithText("mapped captures", substring = true).performClick()
         for ((name, category) in untypedOnes) {
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
-            assertDrawnIn(name, category, "Map-bottom-list")
+            assertEquals(name, categoryColor(category).toArgb(), colorOf(hasText("NEAR ±", substring = true) and hasAnySibling(hasText(name))).toArgb())
         }
         assertTrue(runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lost tag")) }.isFailure)
         rule.onAllNodesWithText("Devices").onLast().performClick()
@@ -375,12 +391,12 @@ class MapCardDeviceTest {
         assertEquals("list of 4", card())
         heading(Category.TRACKERS).performClick()
         heading(Category.UNNAMED).performClick()
-        SystemClock.sleep(8_000)
+        reload()
         assertGroup(Category.TRACKERS, open = false)
         assertGroup(Category.UNNAMED, open = true)
         heading(Category.NAMED)
         rule.onNodeWithText("Porch lamp").performClick()
-        SystemClock.sleep(8_000)
+        reload()
         assertEquals(1, count("Copy"))
         pressClose()
         assertEquals("list of 4", card())
