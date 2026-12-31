@@ -26,6 +26,10 @@ object HeadingFusion {
     const val MAX_GPS_ACCURACY_M = 25.0
     const val FIELD_MIN_UT = 25.0
     const val FIELD_MAX_UT = 65.0
+    const val MAX_FIX_AGE_MS = 15_000L
+
+    /** [gps] while it is recent. An old one says which way the phone was going, not which way it is. */
+    fun recent(gps: GpsFix?, nowMs: Long): GpsFix? = gps?.takeIf { kotlin.math.abs(nowMs - it.timestampMs) <= MAX_FIX_AGE_MS }
 
     fun fuse(
         magneticHeadingDeg: Double?,

@@ -424,7 +424,7 @@ class RfWatchRepository(
         }
     }
 
-    private val _heading = MutableStateFlow(Heading(null, HeadingSource.NONE, SensorAccuracy.UNRELIABLE))
+    private val _heading = MutableStateFlow(NO_HEADING_YET)
     val heading: StateFlow<Heading> = _heading.asStateFlow()
 
     private val _userLocation = MutableStateFlow<GpsFix?>(null)
@@ -1285,9 +1285,13 @@ class RfWatchRepository(
             }
         }
         scope.launch {
-            headingProvider.headings().collect { h ->
-                _heading.value = h
-                h.deg?.let { deg -> radarTracker.observeHeading(deg, System.currentTimeMillis()) }
+            try {
+                headingProvider.headings().collect { h ->
+                    _heading.value = h
+                    h.deg?.let { deg -> radarTracker.observeHeading(deg, System.currentTimeMillis()) }
+                }
+            } finally {
+                _heading.value = NO_HEADING_YET // monitoring stopped: the last direction is no longer live
             }
         }
         scope.launch {
@@ -2372,6 +2376,7 @@ class RfWatchRepository(
     }
 
     companion object {
+        private val NO_HEADING_YET = Heading(null, HeadingSource.NONE, SensorAccuracy.NO_CONTACT)
         private const val ALERT_DEBOUNCE_MS = 60_000L
         private const val BLE_SPAM_COOLDOWN_MS = 5 * 60_000L
         private val OWN_ALERT_CATEGORIES = setOf(

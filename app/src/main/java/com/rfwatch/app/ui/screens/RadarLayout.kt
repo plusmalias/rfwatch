@@ -1,5 +1,31 @@
 package com.rfwatch.app.ui.screens
 
+import com.rfwatch.core.model.Heading
+import com.rfwatch.core.model.SensorAccuracy
+
+/** What the round radar can say about direction. */
+internal enum class RadarView {
+    /** A direction is known now: devices sit where they are. */
+    DIRECTION,
+    /** The phone has a compass, but no direction can be trusted now: rings only, with no letters and no devices on them. */
+    NO_DIRECTION,
+    /** No compass in this phone: devices sit by type. */
+    SECTORS,
+}
+
+internal fun radarView(hasCompass: Boolean, headingDeg: Double?): RadarView = when {
+    !hasCompass -> RadarView.SECTORS
+    headingDeg != null -> RadarView.DIRECTION
+    else -> RadarView.NO_DIRECTION
+}
+
+internal const val COMPASS_ADVICE =
+    "Move away from metal, magnets and computers. Then move the phone in a figure of eight a few times."
+
+/** What to do about a lost direction. Null when there is one, when there is no compass, or before the compass has said anything. */
+internal fun compassAdvice(hasCompass: Boolean, heading: Heading): String? =
+    COMPASS_ADVICE.takeIf { radarView(hasCompass, heading.deg) == RadarView.NO_DIRECTION && heading.accuracy != SensorAccuracy.NO_CONTACT }
+
 /** How the Radar tab shares its space between the radar and the list of what is nearby. */
 internal enum class RadarLayout {
     /** Radar in the top half, list in the bottom half. */

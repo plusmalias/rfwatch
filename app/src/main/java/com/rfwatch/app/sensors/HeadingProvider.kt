@@ -79,7 +79,7 @@ class HeadingProvider(context: Context) {
                             declinationDeg = declination,
                             accuracy = effectiveAccuracy,
                             fieldMagnitudeUT = fieldMagnitudeUt,
-                            gps = fix,
+                            gps = HeadingFusion.recent(fix, System.currentTimeMillis()),
                         )
                         trySend(heading)
                     }

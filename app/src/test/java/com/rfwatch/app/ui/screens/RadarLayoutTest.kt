@@ -1,10 +1,39 @@
 package com.rfwatch.app.ui.screens
 
+import com.rfwatch.core.df.HeadingFusion
+import com.rfwatch.core.model.Heading
+import com.rfwatch.core.model.HeadingSource
+import com.rfwatch.core.model.SensorAccuracy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RadarLayoutTest {
+    private fun compass(accuracy: SensorAccuracy, fieldUt: Double) = HeadingFusion.fuse(90.0, 0.0, accuracy, fieldUt, gps = null)
+    private fun shown(h: Heading, hasCompass: Boolean = true) = radarView(hasCompass, h.deg) to compassAdvice(hasCompass, h)
+
+    @Test fun aLostDirectionKeepsTheDirectionViewAndSaysWhatToDo() {
+        for (lost in listOf(SensorAccuracy.MEDIUM, SensorAccuracy.LOW, SensorAccuracy.UNRELIABLE).map { compass(it, 48.0) } +
+            listOf(compass(SensorAccuracy.HIGH, 120.0), compass(SensorAccuracy.HIGH, 10.0))) {
+            assertEquals(RadarView.NO_DIRECTION to COMPASS_ADVICE, shown(lost))
+        }
+        for (word in listOf("metal", "magnets", "computers", "figure of eight")) assertTrue(word in COMPASS_ADVICE)
+    }
+
+    @Test fun theAdviceGoesOnceTheCompassIsGoodAgain() {
+        assertEquals(RadarView.NO_DIRECTION, shown(compass(SensorAccuracy.LOW, 48.0)).first)
+        assertEquals(RadarView.DIRECTION to null, shown(compass(SensorAccuracy.HIGH, 48.0)))
+    }
+
+    @Test fun beforeTheCompassSaysAnythingItIsNotBlamed() {
+        assertEquals(RadarView.NO_DIRECTION to null, shown(Heading(null, HeadingSource.NONE, SensorAccuracy.NO_CONTACT)))
+    }
+
+    @Test fun aPhoneWithoutACompassKeepsItsSectors() {
+        assertEquals(RadarView.SECTORS to null, shown(Heading(null, HeadingSource.NONE, SensorAccuracy.NO_CONTACT), hasCompass = false))
+        assertEquals(RadarView.SECTORS to null, shown(Heading(90.0, HeadingSource.GPS_BEARING, SensorAccuracy.HIGH), hasCompass = false))
+    }
+
     @Test fun aPhoneHeldUprightGetsTwoHalves() {
         assertEquals(RadarLayout.SPLIT, radarLayout(412f, 640f))
         assertEquals(RadarLayout.SPLIT, radarLayout(360f, 460f))

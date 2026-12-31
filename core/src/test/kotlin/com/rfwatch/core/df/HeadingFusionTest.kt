@@ -60,6 +60,17 @@ class HeadingFusionTest {
     }
 
     @Test
+    fun anOldFixGivesNoDirection() {
+        val driving = fix(bearing = 200.0, speed = 15.0) // at 0 ms
+        fun at(nowMs: Long, accuracy: SensorAccuracy) =
+            HeadingFusion.fuse(10.0, 0.0, accuracy, 48.0, HeadingFusion.recent(driving, nowMs))
+        assertEquals(200.0, at(HeadingFusion.MAX_FIX_AGE_MS, SensorAccuracy.HIGH).deg!!, 1e-6)
+        assertEquals(HeadingSource.COMPASS, at(HeadingFusion.MAX_FIX_AGE_MS + 1, SensorAccuracy.HIGH).source)
+        assertNull(at(HeadingFusion.MAX_FIX_AGE_MS + 1, SensorAccuracy.LOW).deg)
+        assertNull(HeadingFusion.recent(null, 0))
+    }
+
+    @Test
     fun compassWrapsPastNorth() {
         val h = HeadingFusion.fuse(
             magneticHeadingDeg = 355.0, declinationDeg = 10.0,

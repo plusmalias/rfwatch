@@ -34,7 +34,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -77,6 +79,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,6 +188,7 @@ private const val SCROLL_RESULTS_AT = 2
  *  - Scan-health console sourced from the same live targets as the scope (no status contradiction).
  *  - High-contrast dark phosphor scope with pulsing markers reserved strictly for ALERT tier.
  *  - Compass phones: Heading-Up / North-Up bearings with 30°-arc turn-coverage bezel.
+ *    While the direction is lost it stays empty and says how to get it back.
  *  - No-compass phones: 8-sector layout with anti-collision spreading.
  *  - Bluetooth & Wi-Fi category picker + one-tap BLE Advert / Drone Telemetry / GATT / Ring Inspector.
  */
@@ -363,9 +369,10 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }.sortedWith(compareByDescending<HuntRadarTarget> { it.tier.ordinal }.thenBy { it.distM })
     }
 
-    val useCompassScope = heading != null && vm.hasCompass
-    val sectorAngles = remember(visible, useCompassScope, flaggedMode) {
-        if (useCompassScope) emptyMap()
+    val view = radarView(vm.hasCompass, heading)
+    val advice = compassAdvice(vm.hasCompass, headingState)
+    val sectorAngles = remember(visible, view, flaggedMode) {
+        if (view != RadarView.SECTORS) emptyMap()
         else {
             val out = HashMap<String, Double>(visible.size)
             val bySector = visible.groupBy { RadarTracker.sectorCenterDeg(it.category, threatsOnly = flaggedMode) }
@@ -376,16 +383,17 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    fun screenAngleDeg(t: HuntRadarTarget): Double? = when {
-        useCompassScope -> t.bearingDeg?.let { brg -> if (northUp) brg else brg - heading!! }
-        else -> sectorAngles[t.id]
+    fun screenAngleDeg(t: HuntRadarTarget): Double? = when (view) {
+        RadarView.DIRECTION -> t.bearingDeg?.let { brg -> if (northUp) brg else brg - heading!! }
+        RadarView.NO_DIRECTION -> null
+        RadarView.SECTORS -> sectorAngles[t.id]
     }
 
     val placed = remember(visible, heading, northUp, sectorAngles) {
         visible.mapNotNull { t -> screenAngleDeg(t)?.let { a -> t to a } }
     }
     val pendingCompass = remember(visible, heading, placed) {
-        if (!useCompassScope) emptyList()
+        if (view == RadarView.SECTORS) emptyList()
         else {
             val placedIds = placed.mapTo(HashSet()) { it.first.id }
             visible.filter { it.id !in placedIds }
@@ -396,7 +404,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     }
     val rangeM = zoom ?: autoRange
     val coverageMask = remember(headingState.deg, nowMs) {
-        if (useCompassScope) vm.radarTracker.turnCoverageMask(nowMs) else 0
+        if (view == RadarView.DIRECTION) vm.radarTracker.turnCoverageMask(nowMs) else 0
     }
     val coveredBins = Integer.bitCount(coverageMask)
 
@@ -450,7 +458,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
     val scopePane: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             RadarScope(
-                visible, placed, rangeM, flaggedMode, useCompassScope, northUp, heading, coverageMask, selected,
+                visible, placed, rangeM, flaggedMode, view, advice, northUp, heading, coverageMask, selected,
                 onSelect = { selected = it }, modifier = Modifier.fillMaxWidth().weight(1f),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -536,7 +544,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                 )
             }
 
-            if (useCompassScope) {
+            if (view != RadarView.SECTORS) {
                 Row(
                     Modifier.defaultMinSize(minHeight = 36.dp)
                         .background(ConsolePanel, RoundedCornerShape(10.dp))
@@ -586,7 +594,9 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
                         }
                     }
 
-                    val bearingLine = selTarget.bearingDeg?.let { brg ->
+                    // Without a direction now, one worked out by turning round earlier isn't shown as if it still held.
+                    val bearingNow = selTarget.bearingDeg.takeUnless { view == RadarView.NO_DIRECTION && selTarget.bearingSource == BearingSource.COMPASS_SHADOW }
+                    val bearingLine = bearingNow?.let { brg ->
                         val cue = heading?.let { " · ${RadarTracker.turnCue(brg, it)}" } ?: ""
                         val src = when (selTarget.bearingSource) {
                             BearingSource.EXACT_GPS -> "Exact GPS"
@@ -635,7 +645,7 @@ fun RadarScreen(vm: RfWatchViewModel, modifier: Modifier = Modifier) {
         chartContact?.let { c ->
             item(key = "locate-${c.id}") { DeviceLocateChart(vm, c, userLocation) { chartContactId = null } }
         }
-        if (useCompassScope && placed.isEmpty() && visible.isNotEmpty()) {
+        if (view == RadarView.DIRECTION && placed.isEmpty() && visible.isNotEmpty()) {
             item(key = "turn-hint") {
                 Text(
                     "Turn slowly in a circle ($coveredBins/12 arcs swept) to lock compass bearings on ${visible.size} live devices.",
@@ -834,7 +844,8 @@ private fun RadarScope(
     placed: List<Pair<HuntRadarTarget, Double>>,
     rangeM: Double,
     flaggedMode: Boolean,
-    useCompassScope: Boolean,
+    view: RadarView,
+    advice: String?,
     northUp: Boolean,
     heading: Double?,
     coverageMask: Int,
@@ -953,7 +964,7 @@ private fun RadarScope(
             }
             drawCircle(Color(0xFF214E59), r, c, style = Stroke(1.8f))
 
-            if (useCompassScope) {
+            if (view == RadarView.DIRECTION) {
                 val refRot = if (northUp) 0.0 else -heading!!
                 for (bin in 0 until 12) {
                     if ((coverageMask and (1 shl bin)) != 0) {
@@ -995,7 +1006,7 @@ private fun RadarScope(
                     }
                     drawContext.canvas.nativeCanvas.drawText(lbl, pt.x, pt.y + 3.5.dp.toPx(), cardPaint)
                 }
-            } else {
+            } else if (view == RadarView.SECTORS) {
                 for (i in 0 until 8) {
                     val divRad = Math.toRadians(i * 45.0 + 22.5 - 90.0)
                     drawLine(Color(0xFF143139), c, Offset(c.x + r * cos(divRad).toFloat(), c.y + r * sin(divRad).toFloat()), 1.2f)
@@ -1092,9 +1103,25 @@ private fun RadarScope(
             }
         }
 
+        if (advice != null) {
+            // Over the empty rings, so nothing moves when it comes and goes. It scrolls at the largest text sizes.
+            Column(
+                Modifier.align(Alignment.Center).padding(horizontal = 20.dp, vertical = 26.dp)
+                    .background(Color(0xF0050B0F), RoundedCornerShape(12.dp))
+                    .border(1.dp, WarnAmber.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .verticalScroll(rememberScrollState())
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("The compass can't tell the direction", color = WarnAmber, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                Text(advice, color = ConsoleText, fontSize = 12.5.sp)
+            }
+        }
         Text(
             when {
-                useCompassScope -> "${if (northUp) "N-UP" else "HDG"} %03d° %s".format(heading!!.toInt(), compassOf(heading))
+                view == RadarView.NO_DIRECTION -> "NO DIRECTION"
+                view == RadarView.DIRECTION -> "${if (northUp) "N-UP" else "HDG"} %03d° %s".format(heading!!.toInt(), compassOf(heading))
                 flaggedMode -> "FLAGGED SECTORS"
                 else -> "8-SECTOR SCOPE"
             },
@@ -1121,8 +1148,8 @@ private fun RadarScope(
             modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
         )
         Text(
-            if (useCompassScope) "ARC $coveredBins/12 · ${placed.size}/${visible.size}" else "${placed.size} PLOTTED",
-            color = if (useCompassScope && coveredBins >= 8) OkGreen else Color(0xFF6B8E9B),
+            if (view == RadarView.DIRECTION) "ARC $coveredBins/12 · ${placed.size}/${visible.size}" else "${placed.size} PLOTTED",
+            color = if (view == RadarView.DIRECTION && coveredBins >= 8) OkGreen else Color(0xFF6B8E9B),
             fontSize = 9.5.sp, fontFamily = HuntMono,
             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
         )
